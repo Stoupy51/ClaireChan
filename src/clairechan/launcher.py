@@ -28,6 +28,12 @@ SET_ASIDE: str = "CLAIRECHAN_SET_ASIDE"
 
 
 # Functions
+def role_python(role: str) -> str:
+	""" The Python that runs a role, its `Claire <role>` copy from `scripts/name_processes.py` when there is one. """
+	named = Path(sys.executable).with_name(f"Claire {role}.exe")
+	return str(named if named.exists() else sys.executable)
+
+
 def main() -> None:
 	""" Runs the app until it quits for good, or fails to start on code that is not a change it can put aside. """
 	logging.basicConfig(filename=LAUNCHER_LOG, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -58,7 +64,7 @@ def run_app(env: dict[str, str], *, relay: bool) -> tuple[bool, JsonDict, int]:
 		Whether it got ready, the change it quit to apply, empty for none, and its exit code.
 	"""
 	app = subprocess.Popen(
-		[sys.executable, "-m", "clairechan.app"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+		[role_python("Core"), "-m", "clairechan.app"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 		text=True, env=env, creationflags=subprocess.CREATE_NO_WINDOW,
 	)
 	assert app.stdout

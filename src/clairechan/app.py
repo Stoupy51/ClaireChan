@@ -103,8 +103,9 @@ class Face(QObject):
 	def start(self) -> None:
 		self.started_at = time.monotonic()
 		self.process = subprocess.Popen(
-			[sys.executable, "-m", "clairechan.face", self.server.serverName()], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-			stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
+			[launcher.role_python("Face"), "-m", "clairechan.face", self.server.serverName()],
+			stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
 		)
 		threading.Thread(target=self.relay_log, args=(self.process,), daemon=True).start()
 		self.late.start()
@@ -260,7 +261,8 @@ def main() -> None:
 	stp.progress("Starting ClaireChan, which takes about 15 s...")
 	# A gui-script would not do: uv makes the venv's pythonw.exe a copy of the console python.exe, which opens a window
 	app = subprocess.Popen(
-		[sys.executable, "-m", "clairechan.launcher"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+		[launcher.role_python("Launcher"), "-m", "clairechan.launcher"],
+		stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 		text=True, creationflags=subprocess.CREATE_NO_WINDOW,
 	)
 	assert app.stdout
