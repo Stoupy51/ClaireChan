@@ -101,9 +101,32 @@ def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_
 	assert not (memory / "tests.md").exists()
 
 	hook: JsonDict = {"path": "hooks/commit_memory.py", "content": "import os\n"}
-	assert propose("Speed up the hook", [hook]) == "Refused: a proposal only changes files of memory/, not hooks/commit_memory.py."
+	assert propose("Speed up the hook", [hook]) == (
+		"Refused: a proposal only changes files of memory, skills, rules, CLAUDE.md, not hooks/commit_memory.py."
+	)
 	assert str(propose("Speed up the hook", [hook | {"path": "memory/../hooks/commit_memory.py"}])).startswith("Refused")
 	assert len(dream.proposals()) == 1
+
+
+def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory: Path) -> None:
+	find("dream_digest").run({})
+	skill: JsonDict = {"path": "skills/video/SKILL.md", "content": "---\nname: video\n---\nUpload with gh image.\n"}
+	assert propose("Add the video skill", [skill]) == "Proposal 1 recorded."
+	in_place = dream.REPO / "skills" / "video" / "SKILL.md"
+	assert in_place.read_text(encoding="utf-8") == skill["content"]
+	assert dream.git(dream.REPO, "status", "--porcelain").stdout.strip() == "?? skills/"
+	assert "+Upload with gh image." in str(find("dream_review").run({}))
+
+	assert str(find("dream_apply").run({"number": "1"})) == "Proposal 1 is in the memory."
+	assert in_place.read_text(encoding="utf-8") == skill["content"]
+	assert dream.git(dream.REPO, "status", "--porcelain").stdout == ""
+
+	find("dream_digest").run({})
+	propose("Add the audio skill", [skill | {"path": "skills/audio/SKILL.md"}])
+	assert (dream.REPO / "skills" / "audio" / "SKILL.md").is_file()
+	find("dream_reject").run({"number": "1", "reason": "no"})
+	assert not (dream.REPO / "skills" / "audio" / "SKILL.md").exists()
+	assert in_place.is_file()
 
 
 def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside(memory: Path) -> None:

@@ -163,7 +163,8 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="dream_propose",
-		description="For the dream session only: records one change to the shared memory, as a proposal the user accepts or refuses.",
+		description="For the dream session only: records one change to the shared memory, CLAUDE.md, rules or skills, "
+		"as a proposal the user accepts or refuses. A new file outside memory/ is also left in place, uncommitted.",
 		run=lambda arguments: dream.propose(
 			arguments["summary"] or "", arguments["reason"] or "", arguments["sessions"] or "", arguments["files"] or "[]",
 		),
@@ -173,7 +174,8 @@ ACTIONS: list[Action] = [
 			"sessions": Parameter("Ids of the sessions that show it, separated by commas.", required=True),
 			"files": Parameter(
 				'One {"path": "memory/name.md", "content": "its whole new text"} per file written, '
-				'one {"path": "memory/name.md"} per file deleted.', kind="array", required=True,
+				'one {"path": "memory/name.md"} per file deleted. A path is in memory/, skills/, rules/ or CLAUDE.md.',
+				kind="array", required=True,
 			),
 		},
 		threaded=True,
