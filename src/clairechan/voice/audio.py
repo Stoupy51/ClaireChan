@@ -24,6 +24,8 @@ FRAME: int = 512
 """ Samples per VAD step, the window Silero expects at 16 kHz (32 ms). """
 EARLY_CHECK_FRAMES: int = 40
 """ Length (1.3 s) at which a sentence still being spoken is transcribed once, so she reacts to the wake phrase before it ends. """
+VOICED_START: int = 8
+""" Voiced frames in a row (250 ms) that start a sentence, and that a held key's sound needs to be sent. """
 STALL_S: float = 2.0
 """ Seconds without a frame after which the microphone's stream is considered dead. """
 GPU: bool = ctranslate2.get_cuda_device_count() > 0
@@ -87,6 +89,11 @@ def microphone() -> Iterator[Audio]:
 		LOG.warning("Microphone silent for %.0f s, reopening", STALL_S)
 
 
+def has_voice(frames: list[Audio]) -> bool:
+	""" Whether the frames hold a voice, as many voiced ones in a row as a sentence needs to start. """
+	return any(voiced >= VOICED_START for _, voiced, _ in voice_activity(iter(frames)))
+
+
 def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | None]:
 	""" Sentences cut out of the frames: one starts after 250 ms above the threshold and ends after 500 ms of silence or 15 s.
 
@@ -96,7 +103,7 @@ def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | Non
 	for window, voiced, silent in voice_activity(frames):
 		if speech:
 			speech.append(window[-1])
-		elif voiced >= 8:
+		elif voiced >= VOICED_START:
 			speech = list(window)
 		elif silent == round(pause_s * RATE / FRAME):
 			yield None

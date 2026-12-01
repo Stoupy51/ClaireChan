@@ -414,7 +414,9 @@ def run() -> None:
 	saved.timeout.connect(partial(core.reload_config, watcher))
 	watcher.fileChanged.connect(lambda: saved.start())
 	threading.Thread(target=listener.run, args=(microphone(),), daemon=True).start()
-	threading.Thread(target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding), daemon=True).start()
+	threading.Thread(
+		target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding, listener.held.emit), daemon=True,
+	).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(session, listener, face), daemon=True).start()
 	threading.Thread(target=report_update, args=(session, face), daemon=True).start()

@@ -147,6 +147,14 @@ def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp
 	assert config.read_text(encoding="utf-8") == 'cancel = "stop"\n\nvolume = 0.25\n'
 
 
+def voiced(frames: list[Audio]) -> bool:
+	return True
+
+
+def silent(frames: list[Audio]) -> bool:
+	return False
+
+
 def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_release(monkeypatch: pytest.MonkeyPatch) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)
@@ -164,7 +172,28 @@ def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_rel
 		yield frame
 
 	monkeypatch.setattr(listener_module, "transcribe", transcribe)
+	monkeypatch.setattr(listener_module, "has_voice", voiced)
 	passed = list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
 	assert sent == ["320 samples"]
 	assert len(passed) == 2
+
+
+def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	frame: Audio = np.zeros(160, np.float32)
+
+	def frames() -> Iterator[Audio]:
+		voice.holding.set()
+		yield frame
+		voice.holding.clear()
+		yield frame
+
+	def never(*arguments: object) -> tuple[str, str, float]:
+		raise AssertionError("Whisper heard a silence")
+
+	monkeypatch.setattr(listener_module, "transcribe", never)
+	monkeypatch.setattr(listener_module, "has_voice", silent)
+	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
+	assert sent == ["<cancelled>"]
 

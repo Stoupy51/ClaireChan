@@ -24,13 +24,17 @@ def keys_down() -> tuple[int, ...]:
 	return tuple(key for key in PICKABLE if ctypes.windll.user32.GetAsyncKeyState(key) & DOWN)
 
 
-def watch(shortcut: Callable[[], tuple[int, ...]], holding: threading.Event) -> None:
-	""" Sets `holding` while the keys `shortcut` gives are all down, reading it on each poll so a saved config applies at once. """
+def watch(shortcut: Callable[[], tuple[int, ...]], holding: threading.Event, pressed: Callable[[], None]) -> None:
+	""" Sets `holding` while the keys `shortcut` gives are all down and calls `pressed` as they go down, so the press shows at once.
+
+	It reads the shortcut on each poll so a saved config applies at once.
+	"""
 	while True:
-		if held(shortcut()):
-			holding.set()
-		else:
+		if not held(shortcut()):
 			holding.clear()
+		elif not holding.is_set():
+			holding.set()
+			pressed()
 		time.sleep(POLL_S)
 
 

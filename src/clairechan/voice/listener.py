@@ -12,7 +12,7 @@ from PySide6.QtCore import QObject, Signal
 from clairechan import i18n
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.phrases import match_phrase
-from clairechan.voice.audio import GPU, RATE, Audio, Speech, Whisper, load_whisper, utterances
+from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
 from clairechan.voice.wake import spot_wake
 
 # Constants
@@ -85,15 +85,16 @@ class Listener(QObject):
 			if self.holding.is_set():
 				if not kept:
 					self.request = []
-					self.held.emit()
 				kept.append(frame)
 				continue
 			if kept:
-				text, language, _ = transcribe(whisper, np.concatenate(kept), self.config.language)
-				kept = []
-				LOG.info("Said to her while holding the keys")
-				i18n.heard = language
+				spoken, kept = kept, []
+				started = time.monotonic()
+				said = transcribe(whisper, np.concatenate(spoken), self.config.language) if has_voice(spoken) else ("", "", 0.0)
+				text, language, _ = said
+				LOG.info("Held the keys %.1f s, handled in %.2f s", len(spoken) * FRAME / RATE, time.monotonic() - started)
 				if text.strip():
+					i18n.heard = language
 					self.heard.emit(text.strip())
 				else:
 					self.cancelled.emit()
