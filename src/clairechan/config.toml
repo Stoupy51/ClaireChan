@@ -68,6 +68,10 @@ fps = "VSync"
 # Windows virtual key codes, such as [17, 130] for Ctrl + F19. "Push to talk" in her tray menu records them as you press them.
 push_to_talk = []
 
+# Whether she listens for the wake phrase. False with `push_to_talk` keys set makes those keys the only way to speak to her:
+# the microphone then feeds nothing to the wake spotter, the voice detector or Whisper between two presses, which frees the CPU and the GPU.
+wake_phrase = true
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

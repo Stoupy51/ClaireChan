@@ -79,7 +79,10 @@ class Listener(QObject):
 			self.hear(text, language, ended=speech.ended)
 
 	def held_apart(self, frames: Iterator[Audio], whisper: Whisper) -> Iterator[Audio]:
-		""" Passes the sound on, except while the push to talk keys are down: that sound is one request, sent on their release. """
+		""" Passes the sound on, except while the push to talk keys are down: that sound is one request, sent on their release.
+
+		Without the wake phrase, nothing else passes: the sound between two presses is dropped before anything listens to it.
+		"""
 		kept: list[Audio] = []
 		for frame in frames:
 			if self.holding.is_set():
@@ -88,17 +91,24 @@ class Listener(QObject):
 				kept.append(frame)
 				continue
 			if kept:
-				spoken, kept = kept, []
-				started = time.monotonic()
-				said = transcribe(whisper, np.concatenate(spoken), self.config.language) if has_voice(spoken) else ("", "", 0.0)
-				text, language, _ = said
-				LOG.info("Held the keys %.1f s, handled in %.2f s", len(spoken) * FRAME / RATE, time.monotonic() - started)
-				if text.strip():
-					i18n.heard = language
-					self.heard.emit(text.strip())
-				else:
-					self.cancelled.emit()
-			yield frame
+				self.say_held(kept, whisper)
+				kept = []
+			if self.config.wake_phrase or not self.config.push_to_talk:
+				yield frame
+
+	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
+		""" Sends what was said while the keys were held, or answers her permission request, and cancels when no voice was held. """
+		started = time.monotonic()
+		said = transcribe(whisper, np.concatenate(spoken), self.config.language) if has_voice(spoken) else ("", "", 0.0)
+		text, language, _ = said
+		LOG.info("Held the keys %.1f s, handled in %.2f s", len(spoken) * FRAME / RATE, time.monotonic() - started)
+		i18n.heard = language
+		if not text.strip():
+			self.cancelled.emit()
+		elif self.asking and (verdict := self.verdict(text.strip())) is not None:
+			self.answered.emit(verdict)
+		else:
+			self.heard.emit(text.strip())
 
 	def hear(self, text: str, language: str, *, ended: bool) -> None:
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """

@@ -1,6 +1,7 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -147,6 +148,10 @@ def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp
 	assert config.read_text(encoding="utf-8") == 'cancel = "stop"\n\nvolume = 0.25\n'
 
 
+def oui(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+	return "oui", "fr", 1.0
+
+
 def voiced(frames: list[Audio]) -> bool:
 	return True
 
@@ -176,6 +181,30 @@ def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_rel
 	passed = list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
 	assert sent == ["320 samples"]
 	assert len(passed) == 2
+
+
+def test_with_the_wake_phrase_off_only_the_held_keys_speak_to_her_and_a_held_yes_answers_a_permission(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	voice.config = replace(voice.config, wake_phrase=False, push_to_talk=(124,))
+	answers: list[bool] = []
+	voice.answered.connect(answers.append)
+	voice.asking = True
+	frame: Audio = np.zeros(160, np.float32)
+
+	def frames() -> Iterator[Audio]:
+		yield frame
+		voice.holding.set()
+		yield frame
+		voice.holding.clear()
+		yield frame
+
+	monkeypatch.setattr(listener_module, "transcribe", oui)
+	monkeypatch.setattr(listener_module, "has_voice", voiced)
+	assert list(voice.held_apart(frames(), whisper=None)) == []  # pyright: ignore[reportArgumentType]
+	assert answers == [True] and sent == []
 
 
 def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
