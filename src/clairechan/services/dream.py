@@ -122,6 +122,11 @@ def launch(model: str = "", effort: str = "") -> str:
 			f"{len(waiting)} proposals of the last dream still wait for you: accept or refuse them first.",
 			f"{len(waiting)} propositions du dernier rêve t'attendent encore : accepte-les ou refuse-les d'abord.",
 		)
+	if not has_main():
+		return tr(
+			f"There is no shared memory yet: {REPO} must be a git repository with a branch main.",
+			f"Il n'y a pas encore de mémoire partagée : {REPO} doit être un dépôt git avec une branche main.",
+		)
 	HOME.mkdir(parents=True, exist_ok=True)
 	return CHILDREN.start(tr("Dream", "Rêve"), BRIEF, str(HOME), model, effort)
 
@@ -130,6 +135,8 @@ def digest() -> str:
 	""" Writes the digest files of what the sessions did since the last dream, empties the branch of proposals, and tells both. """
 	if waiting := pending():
 		return f"Refused: {len(waiting)} proposals of the last dream still wait for the user's word."
+	if not has_main():
+		return f"Refused: the shared memory {REPO} is not a git repository with a branch main."
 	if PROPOSALS.exists():
 		git(PROPOSALS, "reset", "--hard", "main")
 	else:
@@ -155,13 +162,15 @@ def digest() -> str:
 		file.write_text(text, encoding="utf-8")
 
 	megabytes = sum(read.end - read.begin for read in reads) / 1e6
-	index = (REPO / "memory" / "MEMORY.md").read_text(encoding="utf-8")
+	index_file = REPO / "memory" / "MEMORY.md"
+	index = index_file.read_text(encoding="utf-8") if index_file.exists() else ""
 	refused = [f"- {refusal['summary']}: {refusal['reason'] or 'no reason given'}" for refusal in state.get("rejected", [])]
 	return "\n".join([
 		f"{megabytes:.1f} MB of transcripts read, {len(said)} of them holding messages." if said
 		else f"No digest file: {megabytes:.1f} MB of transcripts read, no message extracted.",
 		*(f"Digest file: {file}" for file in files),
-		f"MEMORY.md: {len(index.splitlines())} lines, {len(index.encode()) / 1000:.1f} KB. A session loads 200 lines or 25 KB of it.",
+		f"MEMORY.md: {len(index.splitlines())} lines, {len(index.encode()) / 1000:.1f} KB. A session loads 200 lines or 25 KB of it."
+		if index_file.exists() else "MEMORY.md: none yet, the memory is empty.",
 		"Proposals the user refused:" if refused else "No proposal was refused so far.",
 		*refused,
 	])
@@ -259,6 +268,10 @@ def pending() -> dict[int, str]:
 	applied = git(REPO, "log", "--format=%b", "dream..main").stdout
 	rejected = {refusal["commit"] for refusal in read_state().get("rejected", [])}
 	return {number: commit for number, commit in enumerate(proposals(), 1) if commit not in applied and commit not in rejected}
+
+
+def has_main() -> bool:
+	return git(REPO, "rev-parse", "--verify", "--quiet", "main").returncode == 0
 
 
 def proposals() -> list[str]:

@@ -169,3 +169,15 @@ def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dr
 	assert "- Say how to run the tests: c'est déjà dans le README" in str(find("dream_digest").run({}))
 	assert not dream.proposals()
 
+
+def test_a_dream_without_an_index_still_digests_and_one_without_a_memory_repository_says_so(
+	memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	(memory / "MEMORY.md").unlink()
+	assert "MEMORY.md: none" in str(find("dream_digest").run({}))
+
+	(tmp_path / "nowhere").mkdir()
+	monkeypatch.setattr(dream, "REPO", tmp_path / "nowhere")
+	assert str(find("dream_digest").run({})).startswith("Refused: the shared memory")
+	assert "no shared memory" in str(dream.launch()).lower()
+
