@@ -151,8 +151,9 @@ ACTIONS: list[Action] = [
 		name="agent_usage",
 		description="What the background agents and the child sessions used over a period, by model: "
 		"tokens written and read, largest context.",
-		phrases=r"(?:usage|consommation|coûts?) (?:des |de l')?agents?|agents? (?:usage|costs?)",
-		run=lambda arguments: agents.usage(float((arguments.get("days") or "1").replace(",", "."))),
+		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
+		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",
+		run=lambda arguments: agents.usage(agents.period_days(arguments.get("period") or arguments.get("days") or "")),
 		parameters={"days": Parameter("How many days back, 1 by default: 3, 7 for a week, 30 for a month.", kind="number")},
 	),
 	Action(

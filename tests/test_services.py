@@ -117,9 +117,15 @@ def test_english_requests_reach_the_same_actions_as_french_ones() -> None:
 		"Set a timer for 8 seconds.": "timer", "Mets un minuteur de 8 secondes.": "timer",
 		"What's the weather in London?": "weather", "Quel temps fait-il à Rennes ?": "weather",
 		"Show me the context.": "context", "Quel est le contexte ?": "context",
+		"Usage des agences sur le dernier mois.": "agent_usage", "Agent usage over the last week.": "agent_usage",
 	}
 	routed = {request: (route(request) or (None,))[0] for request in requests}
 	assert routed == {request: find(name) for request, name in requests.items()}
+
+
+def test_a_spoken_period_sets_the_days_the_agent_usage_covers() -> None:
+	routed = route("Usage des agents sur 7 jours")
+	assert routed and agents.period_days(routed[1]["period"] or "") == 7
 
 
 def test_a_minecraft_tool_relays_the_bridge_answer_and_says_when_the_client_is_off(monkeypatch: pytest.MonkeyPatch) -> None:

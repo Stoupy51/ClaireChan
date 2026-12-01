@@ -1,6 +1,7 @@
 """ What the session's tool calls and its background agents do, the agents read from the transcripts Claude Code keeps. """
 # Imports
 import json
+import re
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -23,6 +24,8 @@ ACTIVE_S: int = 180
 MAX_AGENTS: int = 3
 HANDBACK: str = "SubagentHandback"
 """ The tool an agent ends with, to hand its report back. """
+PERIOD_UNITS: dict[str, float] = {"mois": 30, "month": 30, "semaine": 7, "week": 7}
+""" Days in each unit a period is spoken in, which `period_days` looks for in its text. """
 USAGE_LOG: Path = APP_DATA / "usage.jsonl"
 """ One line per time an agent stopped, holding what it used since it started: the last line of an agent is its total. """
 
@@ -94,6 +97,19 @@ def log_transcript(transcript: Path, agent: str, description: str, model: str) -
 	}
 	with USAGE_LOG.open("a", encoding="utf-8") as log:
 		log.write(json.dumps(line) + "\n")
+
+
+def period_days(period: str) -> float:
+	""" The days a spoken period covers, one day when it names none.
+
+	>>> period_days("le dernier mois"), period_days("les 7 derniers jours"), period_days("2 semaines"), period_days("0,5")
+	(30.0, 7.0, 14.0, 0.5)
+	>>> period_days("")
+	1.0
+	"""
+	count = re.search(r"\d+(?:[.,]\d+)?", period)
+	days = next((days for unit, days in PERIOD_UNITS.items() if unit in period.lower()), 1)
+	return float(count.group().replace(",", ".")) * days if count else float(days)
 
 
 def usage(days: float = 1) -> Report:
