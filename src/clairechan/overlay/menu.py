@@ -38,6 +38,7 @@ from PySide6.QtWidgets import QWidget
 
 from clairechan.overlay.bubble import BUTTON_RADIUS, GOLD, INK, paint_button, paint_paper, paint_shadow, paint_tag, paint_twinkles
 from clairechan.overlay.effects import ACCENT
+from clairechan.voice.push_to_talk import POLL_S, keys_down, shortcut_name
 
 # Constants
 WIDTH: float = 252.0
@@ -62,6 +63,10 @@ WATCH_MS: int = 30
 """ How often the mouse buttons are read while the menu is up, to close it on a click anywhere else. """
 MOUSE_BUTTONS: tuple[int, ...] = (0x01, 0x02, 0x04)
 """ The virtual keys of the left, right and middle mouse buttons. """
+ESCAPE: tuple[int, ...] = (0x1B,)
+""" Pressed alone while a shortcut is recorded, it keeps the shortcut it had. """
+ERASERS: tuple[tuple[int, ...], ...] = ((0x08,), (0x2E,))
+""" Backspace or Delete pressed alone while a shortcut is recorded, which removes it. """
 
 
 # Classes
@@ -110,7 +115,16 @@ class Switch:
 	toggled: Callable[[bool], None]
 
 
-type Row = Entry | Slider | Switch
+@dataclass
+class KeyPicker:
+	""" A row showing a keyboard shortcut, which a click records again from the keys held together next, once they are released. """
+	label: str
+	glyph: str
+	keys: tuple[int, ...]
+	changed: Callable[[tuple[int, ...]], None]
+
+
+type Row = Entry | Slider | Switch | KeyPicker
 
 
 class Menu(QWidget):
@@ -154,6 +168,11 @@ class Menu(QWidget):
 		self.mouse_was_down = False
 		self.watch = QTimer(self, interval=WATCH_MS)
 		self.watch.timeout.connect(self.watch_mouse)
+		self.recording: KeyPicker | None = None
+		self.recorded: set[int] = set()
+		""" Every key held since the recording started, whatever the window with the focus. """
+		self.listen = QTimer(self, interval=round(POLL_S * 1000))
+		self.listen.timeout.connect(self.record_keys)
 
 		self.appear = QVariantAnimation(self, startValue=0.0, endValue=1.0, duration=SHOW_MS)
 		self.appear.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -214,9 +233,27 @@ class Menu(QWidget):
 			self.close()
 		self.mouse_was_down = down
 
+	def record_keys(self) -> None:
+		""" Gathers the keys held, and once they are all released makes them the shortcut of the row being recorded. """
+		if down := keys_down():
+			self.recorded.update(down)
+			return
+		if not self.recording or not self.recorded:
+			return
+		keys = tuple(sorted(self.recorded))
+		if keys != ESCAPE:
+			self.recording.keys = () if keys in ERASERS else keys
+			self.recording.changed(self.recording.keys)
+		self.stop_recording()
+
+	def stop_recording(self) -> None:
+		self.recording = None
+		self.listen.stop()
+		self.update()
+
 	@override
 	def keyPressEvent(self, event: QKeyEvent) -> None:
-		if event.key() == Qt.Key.Key_Escape:
+		if event.key() == Qt.Key.Key_Escape and not self.recording:
 			self.close()
 
 	@override
@@ -227,6 +264,7 @@ class Menu(QWidget):
 	@override
 	def hideEvent(self, event: QHideEvent) -> None:
 		self.watch.stop()
+		self.stop_recording()
 		self.hover(None)
 		self.sliding = None
 		self.pressed = False
@@ -273,6 +311,11 @@ class Menu(QWidget):
 				switch.toggled(switch.on)
 				self.flipped = switch
 				self.flip.start()
+			case KeyPicker() as picker:
+				self.recording = picker
+				self.recorded = set()
+				self.listen.start()
+				self.update()
 			case _:
 				pass
 
@@ -360,6 +403,11 @@ class Menu(QWidget):
 				flipping = row is self.flipped and self.flip.state() == QAbstractAnimation.State.Running
 				knob = float(self.flip.currentValue()) if flipping else 1.0
 				paint_switch(painter, QRectF(rect.right() - 46, rect.center().y() - 9, 36, 18), knob if row.on else 1 - knob)
+			case KeyPicker():
+				painter.setPen(ACCENT if row is self.recording else MUTED)
+				painter.setFont(QFont("Segoe UI", 9))
+				shown = "Press the keys..." if row is self.recording else shortcut_name(row.keys) or "None"
+				painter.drawText(rect.adjusted(0, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, shown)
 			case Entry():
 				pass
 

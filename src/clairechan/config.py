@@ -81,6 +81,8 @@ class Config:
 	""" Frame rate of her windows, one of `FPS_CHOICES`. """
 	trusted_folders: tuple[Path, ...]
 	""" Folders where she has Claude Code trust a project before starting a child session in it. """
+	push_to_talk: tuple[int, ...]
+	""" Virtual keys held together to speak to her without the wake phrase, empty for none. """
 
 	@classmethod
 	def load(cls) -> Self:
@@ -114,6 +116,7 @@ class Config:
 			volume=float(values["volume"]),
 			fps=str(values["fps"]),
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
+			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
 		)
 
 

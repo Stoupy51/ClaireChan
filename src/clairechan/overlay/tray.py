@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QSystemTrayIcon
 
 from clairechan.config import APP_DATA, FPS_CHOICES, LOG_FILE, USER_CONFIG, ZOOM_CHOICES
 from clairechan.overlay.avatar import face
-from clairechan.overlay.menu import Entry, Menu, Slider, Switch
+from clairechan.overlay.menu import Entry, KeyPicker, Menu, Slider, Switch
 
 # Constants
 SIZES: tuple[str, ...] = tuple(f"{choice:.0%}" for choice in ZOOM_CHOICES)
@@ -37,7 +37,10 @@ class Tray(QSystemTrayIcon):
 	zoom_changed = Signal(float)
 	""" The size of her avatar, one of `ZOOM_CHOICES`, the slider was moved to. """
 
-	def __init__(self, volume: float, fps: str, zoom: float) -> None:
+	push_to_talk_changed = Signal(tuple)
+	""" The virtual keys recorded for push to talk, empty when removed. """
+
+	def __init__(self, volume: float, fps: str, zoom: float, push_to_talk: tuple[int, ...]) -> None:
 		super().__init__(QIcon(face(64)))
 		self.setToolTip("Claire")
 		self.menu = Menu([
@@ -50,6 +53,7 @@ class Tray(QSystemTrayIcon):
 				Slider("Volume", "\ue767", volume, self.volume_changed.emit),
 				Slider("Frame rate", "\ue916", FPS_CHOICES.index(fps) / (len(FPS_CHOICES) - 1), self.pick_fps, FPS_CHOICES),
 				Slider("Size", "\ue799", nearest(zoom) / (len(ZOOM_CHOICES) - 1), self.pick_zoom, SIZES),
+				KeyPicker("Push to talk", "\ue720", push_to_talk, self.push_to_talk_changed.emit),
 			],
 			[
 				Entry("Open the config", "\ue713", lambda: os.startfile(USER_CONFIG)),

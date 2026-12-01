@@ -1,5 +1,6 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
@@ -11,7 +12,7 @@ from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
 from clairechan.voice import listener as listener_module
-from clairechan.voice.audio import RATE, Speech
+from clairechan.voice.audio import RATE, Audio, Speech
 from clairechan.voice.listener import SPELLING, Listener
 
 
@@ -144,4 +145,26 @@ def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp
 	save_setting("volume", "0.50", config)
 	save_setting("volume", "0.25", config)
 	assert config.read_text(encoding="utf-8") == 'cancel = "stop"\n\nvolume = 0.25\n'
+
+
+def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_release(monkeypatch: pytest.MonkeyPatch) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	frame: Audio = np.zeros(160, np.float32)
+
+	def transcribe(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+		return f"{len(audio)} samples", "fr", 1.0
+
+	def frames() -> Iterator[Audio]:
+		yield frame
+		voice.holding.set()
+		yield frame
+		yield frame
+		voice.holding.clear()
+		yield frame
+
+	monkeypatch.setattr(listener_module, "transcribe", transcribe)
+	passed = list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
+	assert sent == ["320 samples"]
+	assert len(passed) == 2
 

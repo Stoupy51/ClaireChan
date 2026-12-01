@@ -104,6 +104,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_permission_asked(verdict(fields["request"]))
 		case "woke":
 			assistant.on_wake()
+		case "held":
+			assistant.on_hold()
 		case "dictated":
 			assistant.on_dictation(fields["value"])
 		case "heard":

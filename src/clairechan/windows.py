@@ -26,7 +26,7 @@ class Windows:
 	def __init__(self, config: Config) -> None:
 		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom)
+		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -42,6 +42,7 @@ class Windows:
 		self.tray.volume_changed.connect(self.set_volume)
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
+		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
@@ -76,10 +77,15 @@ class Windows:
 		self.avatar.set_zoom(zoom, self.assistant.config.text_zoom)
 		self.pill.set_zoom(zoom)
 
+	def set_push_to_talk(self, keys: tuple[int, ...]) -> None:
+		self.assistant.config = replace(self.assistant.config, push_to_talk=keys)
+
 	def save_settings(self) -> None:
+		""" Saves what the tray changed, which her ears read again from the file: the push to talk keys apply as the menu closes. """
 		save_setting("volume", f"{self.assistant.config.volume:.2f}")
 		save_setting("fps", f'"{self.assistant.config.fps}"')
 		save_setting("avatar_zoom", f"{self.assistant.config.avatar_zoom}")
+		save_setting("push_to_talk", f"[{', '.join(map(str, self.assistant.config.push_to_talk))}]")
 
 	def pass_clicks_through_in_full_screen(self) -> None:
 		""" Lets the clicks reach a full screen game under her, which her translucent windows would catch. """

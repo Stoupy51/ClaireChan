@@ -35,6 +35,7 @@ from clairechan.link import PEER
 from clairechan.mcp import ActionServer
 from clairechan.services import claude
 from clairechan.session import HookServer, Session
+from clairechan.voice import push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
@@ -400,7 +401,7 @@ def run() -> None:
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
-		(listener.cancelled, "cancelled"), (listener.answered, "answered"),
+		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
 	):
 		heard.connect(partial(tell_face, kind))
 	for close in (session.close, voice.close, face.close):
@@ -411,6 +412,7 @@ def run() -> None:
 	saved.timeout.connect(partial(core.reload_config, watcher))
 	watcher.fileChanged.connect(lambda: saved.start())
 	threading.Thread(target=listener.run, args=(microphone(),), daemon=True).start()
+	threading.Thread(target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding), daemon=True).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(session, listener, face), daemon=True).start()
 	threading.Thread(target=report_update, args=(session, face), daemon=True).start()

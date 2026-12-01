@@ -64,6 +64,10 @@ volume = 1.0
 # Frame rate of her windows: "VSync" (the refresh rate of their screen), 10, 20, 24, 30, 48, 60, 75, 90, 120, 180, 240, 360 or 1000. The slider of her tray menu sets it.
 fps = "VSync"
 
+# Keys to hold while you speak to her, without the wake phrase: she listens from the press and sends what you said on the release.
+# Windows virtual key codes, such as [17, 130] for Ctrl + F19. "Push to talk" in her tray menu records them as you press them.
+push_to_talk = []
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

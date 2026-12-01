@@ -110,6 +110,13 @@ class Assistant(QObject):
 		self.appear("hello", bubble=tr("Yes?", "Oui ?"))
 		self.dismiss.start(round(FOLLOW_UP_S * 1000))
 
+	def on_hold(self) -> None:
+		""" She listens as long as the push to talk keys stay down, so she does not leave after the usual wait. """
+		self.hush.emit()
+		avatar_module.chime(*WAKE_NOTES)
+		self.appear("hello", bubble=tr("I'm listening...", "Je t'écoute..."))
+		self.dismiss.stop()
+
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
 		self.appear("idle", bubble=tr(f'"{text}" Say "{english_hint}" to send.', f"« {text} » Dis « {french_hint} » pour envoyer."))

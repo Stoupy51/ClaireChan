@@ -6,6 +6,7 @@ import threading
 import time
 from collections.abc import Iterator
 
+import numpy as np
 from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
@@ -40,11 +41,15 @@ class Listener(QObject):
 	cancelled = Signal()
 	answered = Signal(bool)
 	""" The user allowed (True) or refused (False) the permission request she is asking about. """
+	held = Signal()
+	""" The push to talk keys went down: she listens until they are released. """
 
 	def __init__(self, config: Config) -> None:
 		super().__init__()
 		self.config = config
 		self.loaded = threading.Event()
+		self.holding = threading.Event()
+		""" Set while the push to talk keys are down, by the thread that watches them. """
 		self.awake_until = 0.0
 		self.asking = False
 		""" Set from the Qt thread while a permission request waits: a bare yes or no then answers it. """
@@ -55,7 +60,7 @@ class Listener(QObject):
 
 	def run(self, frames: Iterator[Audio]) -> None:
 		whisper = load_whisper()
-		frames = spot_wake(frames, self.on_spotted)
+		frames = spot_wake(self.held_apart(frames, whisper), self.on_spotted)
 		self.loaded.set()
 		for speech in utterances(frames, self.config.pause_s):
 			if speech is None:
@@ -72,6 +77,27 @@ class Listener(QObject):
 				"ended" if speech.ended else "ongoing",
 			)
 			self.hear(text, language, ended=speech.ended)
+
+	def held_apart(self, frames: Iterator[Audio], whisper: Whisper) -> Iterator[Audio]:
+		""" Passes the sound on, except while the push to talk keys are down: that sound is one request, sent on their release. """
+		kept: list[Audio] = []
+		for frame in frames:
+			if self.holding.is_set():
+				if not kept:
+					self.request = []
+					self.held.emit()
+				kept.append(frame)
+				continue
+			if kept:
+				text, language, _ = transcribe(whisper, np.concatenate(kept), self.config.language)
+				kept = []
+				LOG.info("Said to her while holding the keys")
+				i18n.heard = language
+				if text.strip():
+					self.heard.emit(text.strip())
+				else:
+					self.cancelled.emit()
+			yield frame
 
 	def hear(self, text: str, language: str, *, ended: bool) -> None:
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """

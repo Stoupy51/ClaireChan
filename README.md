@@ -57,6 +57,7 @@ uv run clairechan
 The app starts in the background with a hidden Claude Code session in her folder, prints the session's link and your plan usage once ready, and keeps running until you quit it from her tray icon.
 The session stays in claude.ai's list after you quit, and the app resumes it on its next start.
 Say *"Hey Claire, ..."*: she shows up as soon as she hears it, shows the sentence she understood, then what the session does and its answer.
+Or hold the push to talk keys, which "Push to talk" in her tray menu records, while you speak: she sends what you said when you release them.
 Her own lines are in French when you speak French, in English otherwise.
 Her Japanese voice says her replies and her permission requests: Claude Haiku translates each line, which takes a little of your plan's usage, and AivisSpeech says it on the CPU, about 4 s after the bubble shows.
 
