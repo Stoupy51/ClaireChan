@@ -47,11 +47,11 @@ class Children(QObject):
 		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", "mcp__clairechan", "--", brief, cwd=folder)
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
-			return tr(f"The child session did not start: {failure}", f"La session fille n'a pas démarré : {failure}")
+			return tr(f"The child session did not start: {failure}", f"La session petite sœur n'a pas démarré : {failure}")
 		self.follow(child_id, name)
 		return tr(
 			f"Child session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
-			f"Session fille {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
+			f"Session petite sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
 		)
 
 	def resume(self) -> None:

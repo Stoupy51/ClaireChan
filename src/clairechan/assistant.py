@@ -216,7 +216,7 @@ class Assistant(QObject):
 		rules = "~/.claude/rules/reports.md"
 		self.commands.append(tr(
 			f"The child session {name} ({child_id}) has finished its turn: read its rapport.md and sum it up for me as {rules} says.",
-			f"La session fille {name} ({child_id}) a fini son tour : lis son rapport.md et résume-le-moi comme le dit {rules}.",
+			f"La session petite sœur {name} ({child_id}) a fini son tour : lis son rapport.md et résume-le-moi comme le dit {rules}.",
 		))
 		self.flush()
 
