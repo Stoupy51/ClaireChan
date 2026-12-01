@@ -1,21 +1,27 @@
-""" Makes the venv's `Claire Launcher.exe`, `Claire Core.exe` and `Claire Face.exe`, listed by the task manager under those names.
+""" Names her processes in the task manager: `Claire Launcher`, `Claire Core`, `Claire Face` and `Claire Voice`, each with her icon.
 
-Each is a copy of the Python that runs the venv, with its DLLs beside it as `python -m venv --copies` does, patched with rcedit.
-Run it again after `uv sync` replaces the venv's Python: `uv run scripts/name_processes.py path/to/rcedit-x64.exe path/to/claire.ico`.
+The first three are copies of the venv's Python made with the DLLs beside it, as `python -m venv --copies` does.
+`Claire Voice` is the AivisSpeech engine's own `run.exe`, patched in place.
+Run it with ClaireChan quit, which locks these files, and again after `uv sync` replaces the venv's Python
+or the engine is installed again: `uv run scripts/name_processes.py path/to/rcedit-x64.exe`.
 """
 # Imports
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
 
+from clairechan.voice.speech import RUN
+
 # Constants
 ROLES: tuple[str, ...] = ("Launcher", "Core", "Face")
 DLLS: tuple[str, ...] = ("python314.dll", "python3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+ICON: Path = Path(__file__).parents[1] / "assets" / "claire.ico"
 
 
 # Functions
-def main(rcedit: str, icon: str) -> None:
+def main(rcedit: str) -> None:
 	base = Path(sys.base_prefix)
 	scripts = Path(sys.prefix) / "Scripts"
 	for dll in DLLS:
@@ -24,12 +30,31 @@ def main(rcedit: str, icon: str) -> None:
 	for role in ROLES:
 		exe = scripts / f"Claire {role}.exe"
 		shutil.copy(base / "python.exe", exe)
-		subprocess.run([
-			rcedit, str(exe), "--set-icon", icon, "--set-version-string", "FileDescription", f"Claire {role}",
-			"--set-version-string", "ProductName", "Claire", "--set-version-string", "OriginalFilename", exe.name,
-		], check=True)
+		patch(rcedit, exe, f"Claire {role}")
+
+	# rcedit drops what PyInstaller appends to the engine's exe, which holds its code
+	engine = RUN.read_bytes()
+	overlay = engine[pe_end(engine):]
+	patch(rcedit, RUN, "Claire Voice")
+	RUN.write_bytes(RUN.read_bytes() + overlay)
+
+
+def patch(rcedit: str, exe: Path, name: str) -> None:
+	subprocess.run([
+		rcedit, str(exe), "--set-icon", str(ICON), "--set-file-version", "1.0.0.0", "--set-version-string", "FileDescription", name,
+		"--set-version-string", "ProductName", "Claire", "--set-version-string", "OriginalFilename", exe.name,
+	], check=True)
+
+
+def pe_end(data: bytes) -> int:
+	""" Offset just after the last section of a PE file, where its overlay starts. """
+	header = struct.unpack_from("<I", data, 0x3C)[0]
+	sections = struct.unpack_from("<H", data, header + 6)[0]
+	optional_size = struct.unpack_from("<H", data, header + 20)[0]
+	table = header + 24 + optional_size
+	return max(sum(struct.unpack_from("<II", data, table + 40 * index + 16)) for index in range(sections))
 
 
 if __name__ == "__main__":
-	main(sys.argv[1], sys.argv[2])
+	main(sys.argv[1])
 
