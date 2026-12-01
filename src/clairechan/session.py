@@ -225,8 +225,8 @@ class Session(QObject):
 	def send(self, prompt: str) -> None:
 		self.pty.write(prompt)
 		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
-		# A slash command runs without a turn, so no hook would tell it was taken
-		if not prompt.startswith("/"):
+		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
+		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
 
 	def check_submitted(self, submitted_before: int) -> None:

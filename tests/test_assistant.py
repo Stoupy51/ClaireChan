@@ -1,4 +1,4 @@
-""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed during a turn. """
+""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed into a dialog. """
 # Imports
 from concurrent.futures import Future
 from ctypes import windll
@@ -39,16 +39,20 @@ def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant)
 	assert assistant.avatar.bubble.text == "Claude Code updated to 2.1.400 and I can no longer read: usage, hooks. The log says why."
 
 
-def test_commands_wait_for_the_running_turn(assistant: Assistant) -> None:
+def test_a_command_joins_the_running_turn_but_waits_for_a_question_on_screen(assistant: Assistant) -> None:
 	sent: list[str] = []
 	assistant.send.connect(sent.append)
 	assistant.on_command("ouvre Spotify")
 	assistant.on_hook(hook("UserPromptSubmit", prompt="ouvre Spotify"))
 	assistant.on_command("mets de la musique")
-	assert sent == ["ouvre Spotify"]
-
-	assistant.on_hook(hook("Stop", last_assistant_message="Spotify est ouvert."))
 	assert sent == ["ouvre Spotify", "mets de la musique"]
+
+	assistant.on_hook(hook("PreToolUse", tool_name="AskUserQuestion", tool_input={"questions": [{"question": "Quel son ?"}]}))
+	assistant.on_command("monte le son")
+	assert sent == ["ouvre Spotify", "mets de la musique"]
+
+	assistant.on_hook(hook("PostToolUse", tool_name="AskUserQuestion", tool_input={"questions": [{"question": "Quel son ?"}]}))
+	assert sent == ["ouvre Spotify", "mets de la musique", "monte le son"]
 
 
 def test_commands_wait_for_a_compaction_between_turns(assistant: Assistant) -> None:
@@ -63,13 +67,10 @@ def test_commands_wait_for_a_compaction_between_turns(assistant: Assistant) -> N
 
 
 def test_an_automatic_compaction_keeps_the_turn_running(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
 	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
 	assistant.on_hook(hook("PreCompact", trigger="auto", custom_instructions=None))
 	assistant.on_hook(hook("PostCompact", trigger="auto", compact_summary="Résumé"))
-	assistant.on_command("ouvre Spotify")
-	assert sent == []
+	assert assistant.busy
 
 
 def log_nothing(session_transcript: str, agent_id: str) -> None:

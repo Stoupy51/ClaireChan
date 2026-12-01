@@ -34,6 +34,8 @@ CONFIG_NOTICE_MS: int = 6000
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
 SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes"})
+DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
+""" Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
 """ Settings Claude Code reads only when it starts, applied by restarting the session on the same conversation. """
 FILLERS: tuple[tuple[str, str], ...] = (
 	("I'm on it, I'll tell you when it's done.", "Je m'en occupe, je te préviens."),
@@ -47,7 +49,7 @@ FILLERS: tuple[tuple[str, str], ...] = (
 class Assistant(QObject):
 	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
 	send = Signal(str)
-	""" A command to type, emitted only between turns: keys typed while a dialog is open would answer it. """
+	""" A command to type, which Claude Code reads at the next step of a running turn, held while a dialog would take the keys. """
 	idle = Signal()
 	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
 	listening_for_answer = Signal()
@@ -79,6 +81,9 @@ class Assistant(QObject):
 		self.asking = False
 		self.asked_tool: tuple[str, JsonDict] | None = None
 		""" Name and input of the tool waiting for permission: only its completion answers the request, others run alongside. """
+		self.dialog: str | None = None
+		""" The tool showing a question on screen until it completes (`DIALOG_TOOLS`), None when none does. """
+		self.compacting = False
 		self.pending: Future[bool] | None = None
 		self.worked = False
 		""" Whether the turn used a tool, which makes her present the result rather than smile. """
@@ -171,7 +176,7 @@ class Assistant(QObject):
 			self.dismiss.start(reading_ms(str(said)))
 			return
 
-		later = tr(" I'll get to it right after.", " Je m'en occupe juste après.") if self.busy else ""
+		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.keys_taken else ""
 		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
 		self.dismiss.start(HEARD_MS)
 		self.commands.append(text)
@@ -250,7 +255,12 @@ class Assistant(QObject):
 			case "UserPromptSubmit":
 				self.on_prompt(event["prompt"])
 			case "PreToolUse":
+				if event["tool_name"] in DIALOG_TOOLS:
+					self.dialog = event["tool_name"]
 				self.on_tool(describe_tool(event["tool_name"], event["tool_input"]))
+			case "PostToolUse" | "PostToolUseFailure" if event["tool_name"] == self.dialog:
+				self.dialog = None
+				self.flush()
 			case "PostToolUse" if self.asking and (event["tool_name"], event["tool_input"]) == self.asked_tool:
 				self.settle_permission()
 				self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
@@ -276,6 +286,7 @@ class Assistant(QObject):
 			# Claude Code compacts on its own during a turn, which stays busy
 			case "PreCompact" if event["trigger"] != "auto":
 				self.busy = True
+				self.compacting = True
 			case "PostCompact" if event["trigger"] != "auto":
 				self.end_turn()
 				self.flush()
@@ -348,6 +359,7 @@ class Assistant(QObject):
 			self.asking = False
 			self.long_task.start()
 			self.answer_settled.emit()
+			self.flush()
 
 	def on_text(self, message_id: str, delta: str, *, streaming: bool) -> None:
 		self.message = self.message + delta if message_id == self.message_id else delta
@@ -429,12 +441,22 @@ class Assistant(QObject):
 	def end_turn(self) -> None:
 		self.busy = False
 		self.asking = False
+		self.dialog = None
+		self.compacting = False
 		self.long_task.stop()
 
+	@property
+	def keys_taken(self) -> bool:
+		""" Whether typed keys would miss the prompt: a question waits on screen, or a compaction the user asked for runs. """
+		return self.asking or self.dialog is not None or self.compacting
+
 	def flush(self) -> None:
-		if self.commands and not self.busy:
+		""" Types the waiting commands, even during a turn: Claude Code then hands them over at its next step, within the turn. """
+		while self.commands and not self.keys_taken:
 			command = self.commands.popleft()
 			self.typed.append(command)
+			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
+			self.own_turn = self.own_turn or self.busy
 			self.send.emit(command)
 
 	def appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None:
