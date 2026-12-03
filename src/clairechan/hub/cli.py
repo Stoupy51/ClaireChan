@@ -1,7 +1,9 @@
 """ `clairechan-hub`: serves the hub, and pairs or revokes the devices that may reach it. """
 # Imports
 import argparse
+import ctypes
 import logging
+import os
 import socket
 import subprocess
 import threading
@@ -26,6 +28,9 @@ RUNNER_SERVICE: str = "clairechan-runner"
 DAY_S: int = 86400
 HUB_SYNC: tuple[str, ...] = ("uv", "sync", "--no-default-groups", "--group", "hub")
 """ The dependencies a hub installs: those of the hub group only. """
+SYNCHRONIZE: int = 0x00100000
+""" The right to wait for a Windows process to end. """
+INFINITE: int = 0xFFFFFFFF
 
 
 # Functions
@@ -37,6 +42,7 @@ def main() -> None:
 	serve.add_argument("--host", action="append", help=f"An address to listen on, those of {SETTINGS} when none is given.")
 	serve.add_argument("--port", type=int, help="The port of the URL of the settings when not given.")
 	serve.add_argument("--tls", type=Path, help="Folder of fullchain.pem and privkey.pem.")
+	serve.add_argument("--while-running", type=int, metavar="PID", help="Stops once this Windows process ends, as her app's hub does.")
 	pair = commands.add_parser(
 		"pair", help="Prints the token of a new device, shown only this once, revoking the one its name had in that role.",
 	)
@@ -59,6 +65,8 @@ def main() -> None:
 			hosts = arguments.host or list(settings.listen)
 			if not hosts or not settings.networks:
 				raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
+			if arguments.while_running:
+				threading.Thread(target=exit_after, args=(arguments.while_running,), daemon=True).start()
 			serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
 		case "pair" if arguments.qr:
 			show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
@@ -114,6 +122,14 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	uvicorn.Server(config).run(sockets=sockets)
 
 
+def exit_after(pid: int) -> None:
+	""" Ends the hub once the process of `pid` has ended, at once when it is already gone. """
+	kernel32 = ctypes.windll.kernel32
+	inherit_handle = False
+	kernel32.WaitForSingleObject(kernel32.OpenProcess(SYNCHRONIZE, inherit_handle, pid), INFINITE)
+	os._exit(0)
+
+
 def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> None:
 	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
 	and restarts the hub's service when it brought new commits. """
@@ -153,4 +169,8 @@ def bound(host: str, port: int) -> socket.socket | None:
 		listening.close()
 		return None
 	return listening
+
+
+if __name__ == "__main__":
+	main()
 

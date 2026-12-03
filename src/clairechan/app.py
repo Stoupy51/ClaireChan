@@ -32,6 +32,7 @@ from clairechan.changes import Changes, reach_this_process
 from clairechan.claude_code import probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
 from clairechan.console import enable_colors
+from clairechan.hub import service
 from clairechan.hub.settings import HubSettings
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.i18n import tr
@@ -141,7 +142,7 @@ class Face(QObject):
 		edited = self.changes.edited()
 		if not edited:
 			return
-		if reach_this_process(edited):
+		if reach_this_process(edited) or service.reached(edited):
 			LOG.info("Restarting the app for: %s", ", ".join(edited))
 			restart(json.dumps({"files": edited, "since": self.changes.since}))
 			return
@@ -735,6 +736,8 @@ def run() -> None:
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
 	threading.Thread(target=report_update, args=(face,), daemon=True).start()
+	if settings.listen:
+		service.HubService(app, settings.tls)
 	if hub:
 		hub.start()
 	if hub and settings.wsl:

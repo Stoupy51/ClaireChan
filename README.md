@@ -246,7 +246,8 @@ uv sync --no-default-groups --group hub
 cp deploy/*.service ~/.config/systemd/user/ && systemctl --user enable --now clairechan-hub clairechan-runner
 ```
 
-On the PC, `uv run clairechan-setup --mode both` asks whether the hub runs here or elsewhere. Here, it pairs the PC's runner and terminal itself, then `uv run clairechan-hub serve` starts the hub.
+On the PC, `uv run clairechan-setup --mode both` asks whether the hub runs here or elsewhere. Here, it pairs the PC's runner and terminal itself, and the app serves the hub beside itself, once its certificate is there,
+starting it again when it stops and logging to `%APPDATA%\ClaireChan\hub.log`.
 On the PC, the app itself is the `pc` runner once `%APPDATA%\ClaireChan\runner.token` exists: the phone's conversations run in her own sessions, with her tools, and her spoken conversations show live on the phone, which can go on with them. A permission is answered by voice or on the phone, whichever comes first. Without the app, `uv run clairechan-runner pc` runs the phone's conversations alone: never both at once, as they share the name `pc`.
 
 With `wsl = true` in the PC's `hub.toml` (`clairechan-setup --mode both --wsl`), the app also starts the `wsl` runner in WSL's default distribution, on this same copy of the code, at low priority, and stops it when it quits.

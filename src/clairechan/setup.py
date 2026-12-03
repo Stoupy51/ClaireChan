@@ -302,6 +302,8 @@ def pair_this_machine(url: str, *, server: bool, runs: bool) -> None:
 	if not runs:
 		forget_token(RUNNER_TOKEN)
 
+	if not server:
+		stp.info("Her app serves the hub from its next start")
 	stp.info(f"For the phone: {stp.CYAN}uv run clairechan-hub pair phone --qr{stp.RESET}, then scan the code")
 
 
