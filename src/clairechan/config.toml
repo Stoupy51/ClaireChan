@@ -72,6 +72,10 @@ push_to_talk = []
 # the microphone then feeds nothing to the wake spotter, the voice detector or Whisper between two presses, which frees the CPU and the GPU.
 wake_phrase = true
 
+# Keys that do what the cross of her bubble does, from any window: she stops speaking, drops what she was listening to and steps aside.
+# Windows virtual key codes, as for push_to_talk. "Close key" in her tray menu records them.
+close_key = []
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

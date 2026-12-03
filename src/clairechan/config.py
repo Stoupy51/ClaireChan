@@ -85,6 +85,8 @@ class Config:
 	""" Virtual keys held together to speak to her without the wake phrase, empty for none. """
 	wake_phrase: bool
 	""" Whether she listens for the wake phrase, which `push_to_talk` keys alone replace when it is false. """
+	close_key: tuple[int, ...]
+	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 
 	@classmethod
 	def load(cls) -> Self:
@@ -120,6 +122,7 @@ class Config:
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
 			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
 			wake_phrase=bool(values["wake_phrase"]),
+			close_key=tuple(int(key) for key in values["close_key"]),
 		)
 
 
