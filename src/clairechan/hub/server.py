@@ -96,7 +96,7 @@ USAGE_DAYS: int = 30
 """ How many days of usage the PWA shows unless it asks for another span. """
 LIVE_STEPS: int = 20
 """ The most steps of a child session sent to the clients one by one: past that, they read its history again. """
-HEAVY_CONTEXT: int = 150_000
+HEAVY_CONTEXT: int = 350_000
 """ The context, in tokens, above which the PWA suggests going on in a new conversation: each step reads it all again. """
 VOICES_KEPT: int = 32
 """ The sounds of the last replies kept, for a phone that asks again or a second phone. """
