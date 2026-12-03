@@ -250,6 +250,7 @@ class Core(QObject):
 			return
 		self.listener.config = config
 		self.voice.volume = config.volume
+		self.voice.switch(on=config.voice, style=config.voice_style)
 
 
 # Functions

@@ -1,5 +1,6 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -15,6 +16,7 @@ from clairechan.i18n import tr
 from clairechan.voice import listener as listener_module
 from clairechan.voice.audio import RATE, Audio, Speech
 from clairechan.voice.listener import SPELLING, Listener
+from clairechan.voice.speech import Voice
 
 
 # Functions
@@ -225,4 +227,40 @@ def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypat
 	monkeypatch.setattr(listener_module, "has_voice", silent)
 	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
 	assert sent == ["<cancelled>"]
+
+
+class Process:
+	""" A process of her voice, the engine or the translator, that only records being killed. """
+
+	def __init__(self) -> None:
+		self.killed = False
+
+	def kill(self) -> None:
+		self.killed = True
+
+
+def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
+	voice = Voice(None, 1.0)
+	engine, translator = Process(), Process()
+	voice.engine, voice.translator = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
+	voice.on = True
+	voice.switch(on=False, style=1)
+	assert (engine.killed, translator.killed) == (True, True)
+	assert (voice.engine, voice.translator) == (None, None)
+
+
+def test_her_voice_switched_on_again_readies_the_engine_with_her_style(monkeypatch: pytest.MonkeyPatch) -> None:
+	readied: list[int] = []
+	done = threading.Event()
+
+	def ready(_voice: Voice, style: int) -> None:
+		readied.append(style)
+		done.set()
+
+	monkeypatch.setattr(Voice, "ready_engine", ready)
+	voice = Voice(None, 1.0)
+	voice.switch(on=True, style=7)
+	voice.switch(on=True, style=7)
+	assert done.wait(timeout=5)
+	assert readied == [7]
 

@@ -26,7 +26,7 @@ class Windows:
 	def __init__(self, config: Config) -> None:
 		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk)
+		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk, voice=config.voice)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -43,6 +43,7 @@ class Windows:
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
+		self.tray.voice_switched.connect(self.set_voice)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
@@ -79,6 +80,11 @@ class Windows:
 
 	def set_push_to_talk(self, keys: tuple[int, ...]) -> None:
 		self.assistant.config = replace(self.assistant.config, push_to_talk=keys)
+
+	def set_voice(self, on: bool) -> None:
+		""" Saves the switch at once: the core reads the file again and stops or lets her voice speak. """
+		self.assistant.config = replace(self.assistant.config, voice=on)
+		save_setting("voice", "true" if on else "false")
 
 	def save_settings(self) -> None:
 		""" Saves what the tray changed, which her ears read again from the file: the push to talk keys apply as the menu closes. """

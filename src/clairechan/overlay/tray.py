@@ -40,7 +40,10 @@ class Tray(QSystemTrayIcon):
 	push_to_talk_changed = Signal(tuple)
 	""" The virtual keys recorded for push to talk, empty when removed. """
 
-	def __init__(self, volume: float, fps: str, zoom: float, push_to_talk: tuple[int, ...]) -> None:
+	voice_switched = Signal(bool)
+	""" Whether her voice says her lines, as its switch was flipped. """
+
+	def __init__(self, volume: float, fps: str, zoom: float, push_to_talk: tuple[int, ...], *, voice: bool) -> None:
 		super().__init__(QIcon(face(64)))
 		self.setToolTip("Claire")
 		self.menu = Menu([
@@ -50,6 +53,7 @@ class Tray(QSystemTrayIcon):
 				Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
 			],
 			[
+				Switch("Her voice", "\ue8d6", voice, self.voice_switched.emit),
 				Slider("Volume", "\ue767", volume, self.volume_changed.emit),
 				Slider("Frame rate", "\ue916", FPS_CHOICES.index(fps) / (len(FPS_CHOICES) - 1), self.pick_fps, FPS_CHOICES),
 				Slider("Size", "\ue799", nearest(zoom) / (len(ZOOM_CHOICES) - 1), self.pick_zoom, SIZES),

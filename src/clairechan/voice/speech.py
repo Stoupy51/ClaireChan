@@ -102,6 +102,10 @@ class Voice(QObject):
 		self.engine: subprocess.Popen[bytes] | None = None
 		self.translator: subprocess.Popen[str] | None = None
 		self.translated = 0
+		self.on = style is not None
+		""" Whether her voice is on, as `switch` last left it. """
+		self.starting = threading.Lock()
+		""" Held while the engine starts, so that her line and `ready_engine` never start two. """
 		threading.Thread(target=self.translate_lines, args=(style,), daemon=True).start()
 		threading.Thread(target=self.say_lines, daemon=True).start()
 
@@ -120,6 +124,28 @@ class Voice(QObject):
 		for process in (self.engine, self.translator):
 			if process:
 				process.kill()
+
+	def switch(self, *, on: bool, style: int) -> None:
+		""" Off, hushes her and stops the engine and the translator, which her next line starts again once she is on.
+		On again, readies the engine with the voice of `style` on a thread, so that her next line does not wait for it. """
+		if on == self.on:
+			return
+		self.on = on
+		if on:
+			threading.Thread(target=self.ready_engine, args=(style,), daemon=True).start()
+			return
+		self.hush()
+		self.close()
+		self.engine = self.translator = None
+
+	def ready_engine(self, style: int) -> None:
+		try:
+			with self.starting:
+				if not self.engine and not engine_answers():
+					self.engine = start_engine()
+			post(f"/initialize_speaker?speaker={style}")
+		except Exception:
+			LOG.exception("Could not ready her voice")
 
 	def translate_lines(self, style: int | None) -> None:
 		if style is not None:
@@ -180,8 +206,9 @@ class Voice(QObject):
 
 	def speak(self, japanese: str, style: int, hushes: int) -> None:
 		""" Says each sentence once it is synthesized, the next one being synthesized while it plays. """
-		if not self.engine and not engine_answers():
-			self.engine = start_engine()
+		with self.starting:
+			if not self.engine and not engine_answers():
+				self.engine = start_engine()
 		chunk = round(CHUNK_S * RATE)
 		with (
 			ThreadPoolExecutor(max_workers=1) as synthesizer,
