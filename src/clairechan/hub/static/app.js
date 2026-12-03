@@ -30,7 +30,7 @@ const TEXT = {
 		rename: "Rename the conversation",
 		delete: "Delete the conversation",
 		attach: "Attach an image",
-		attachTitle: "Attach an image (or paste, or drag and drop)",
+		attachTitle: "Attach an image (or paste, or drag and drop images, files and folders)",
 		writeTo: "Write to Claire",
 		writeToTitle: "Write to Claire, paste an image, or hold the microphone to talk",
 		holdToTalk: "Hold to talk",
@@ -97,6 +97,10 @@ const TEXT = {
 		whichMachine: "On which machine?",
 		noMachineHint: "No machine connected: turn on the PC or the server.",
 		badImage: "This image can't be read.",
+		notLocated: "Not found on the PC, drop it from a File Explorer window: {0}",
+		noFolderUpload: "A folder can't be sent to the server: zip it and drop the archive ({0}).",
+		uploadFailed: "{0} wasn't sent: {1}",
+		noFiles: "Files can only be dropped into a conversation on the PC or the server.",
 		copy: "Copy",
 		copied: "Copied",
 		copyFailed: "Unable",
@@ -226,7 +230,7 @@ const TEXT = {
 		rename: "Renommer la conversation",
 		delete: "Supprimer la conversation",
 		attach: "Joindre une image",
-		attachTitle: "Joindre une image (ou coller, ou glisser-déposer)",
+		attachTitle: "Joindre une image (ou coller, ou glisser-déposer images, fichiers et dossiers)",
 		writeTo: "Écris à Claire",
 		writeToTitle: "Écris à Claire, colle une image, ou maintiens le micro pour parler",
 		holdToTalk: "Maintenir pour parler",
@@ -293,6 +297,10 @@ const TEXT = {
 		whichMachine: "Sur quelle machine ?",
 		noMachineHint: "Aucune machine connectée : allume le PC ou le serveur.",
 		badImage: "Cette image ne peut pas être lue.",
+		notLocated: "Introuvable sur le PC, dépose-le depuis une fenêtre de l'Explorateur : {0}",
+		noFolderUpload: "Un dossier ne peut pas être envoyé au serveur : compresse-le et dépose l'archive ({0}).",
+		uploadFailed: "{0} n'a pas été envoyé : {1}",
+		noFiles: "On ne peut déposer de fichiers que dans une conversation sur le PC ou le serveur.",
 		copy: "Copier",
 		copied: "Copié",
 		copyFailed: "Impossible",
@@ -473,6 +481,8 @@ const state = {
 	contexts: {},
 	// Whether the list shows the child sessions that ended, those running or open being always shown
 	childrenOpen: load(CHILDREN_KEY) === "1",
+	// The items dropped for the PC, by the request that asks it where they lie, unique as every page is told the answers
+	locating: new Map(),
 };
 
 // A child session Claire started in the background: read only, told by the PC as it runs, then ends or fails
@@ -944,7 +954,7 @@ async function api(path, init = {}) {
 	const token = state.token;
 	const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
 	if (response.status === 401 && token === state.token) forget();
-	if (!response.ok) throw new Error(String(response.status));
+	if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || String(response.status));
 	return response;
 }
 
@@ -996,6 +1006,9 @@ function receive(message) {
 		case "queue":
 			state.queues[message.conversation] = message.items;
 			if (message.conversation === state.current) renderThread();
+			break;
+		case "located":
+			onLocated(message);
 			break;
 		case "voice":
 			state.voice = message.conversation || "";
@@ -1371,6 +1384,69 @@ async function attach(files) {
 		}
 	}
 	renderAttachments();
+}
+
+// Other files and folders: the PC, which can read them, is asked where they lie, as a browser never tells a dropped file's path;
+// the server is sent the files, which the hub keeps where its sessions read them
+const FILE_BYTES = 50_000_000;
+
+function dropped(transfer) {
+	const items = [...(transfer?.items || [])].filter((item) => item.kind === "file");
+	const entries = items.map((item) => {
+		const entry = item.webkitGetAsEntry?.();
+		const file = item.getAsFile();
+		return { file, name: entry?.name || file?.name || "", folder: Boolean(entry?.isDirectory) };
+	});
+	attach(entries.filter(({ file, folder }) => file && !folder && file.type.startsWith("image/")).map(({ file }) => file));
+	const others = entries.filter(({ file, folder }) => folder || (file && !file.type.startsWith("image/")));
+	if (!others.length) return;
+	const machine = state.current ? state.conversations.get(state.current)?.runner || preferred() : state.picked || preferred();
+	if (machine === "pc") locateOnPc(others);
+	else if (machine === "server") others.forEach(upload);
+	else notice(t("noFiles"));
+}
+
+function locateOnPc(entries) {
+	const request = crypto.randomUUID();
+	const items = entries.map(({ file, name, folder }) => ({ name, size: file?.size ?? 0, modified: file?.lastModified ?? 0, folder }));
+	if (send({ kind: "locate", request, items })) state.locating.set(request, items);
+	else notice(t("noConnection"));
+}
+
+function onLocated(message) {
+	const items = state.locating.get(message.request);
+	if (!items) return;
+	state.locating.delete(message.request);
+	const paths = message.paths || [];
+	insertPaths(paths.filter(Boolean));
+	const missing = items.filter((_item, index) => !paths[index]).map((item) => item.name);
+	if (missing.length) notice(t("notLocated", missing.join(", ")));
+}
+
+async function upload({ file, name, folder }) {
+	if (folder) return notice(t("noFolderUpload", name));
+	if (file.size > FILE_BYTES) return notice(t("uploadFailed", name, `> ${FILE_BYTES / 1_000_000} MB`));
+	try {
+		const response = await api(`/api/files?name=${encodeURIComponent(name)}`, { method: "POST", body: file });
+		insertPaths([(await response.json()).path]);
+	} catch (error) {
+		notice(t("uploadFailed", name, error.message));
+	}
+}
+
+// Absolute paths put where the cursor is in the message, quoted when they hold a space
+function insertPaths(paths) {
+	if (!paths.length) return;
+	const box = $("text");
+	const text = paths.map((path) => (path.includes(" ") ? `"${path}"` : path)).join(" ");
+	const start = box.selectionStart ?? box.value.length;
+	const before = box.value.slice(0, start);
+	const after = box.value.slice(box.selectionEnd ?? start);
+	const spaced = `${before && !/\s$/.test(before) ? " " : ""}${text}${after && !/^\s/.test(after) ? " " : ""}`;
+	box.value = before + spaced + after;
+	box.selectionStart = box.selectionEnd = before.length + spaced.length;
+	grow();
+	box.focus();
 }
 
 function clearAttachments() {
@@ -2146,7 +2222,7 @@ function wire() {
 	main.addEventListener("drop", (event) => {
 		event.preventDefault();
 		main.classList.remove("dropping");
-		attach([...(event.dataTransfer?.files || [])]);
+		dropped(event.dataTransfer);
 	});
 	const mic = $("mic");
 	mic.addEventListener("pointerdown", startRecording);

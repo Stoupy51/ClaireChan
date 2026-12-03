@@ -61,6 +61,14 @@ BUSY_TIMEOUT_MS: int = 5000
 """ How long a connection waits for another's write, such as an import's, before it fails. """
 CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
 """ What a child session of the PC is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
+FILE_BYTES: int = 50_000_000
+""" The largest file dropped for a conversation of the server. """
+FILES_BYTES: int = 2_000_000_000
+""" The most the dropped files take together, past which the hub refuses new ones. """
+REFUSED_SUFFIXES: frozenset[str] = frozenset({
+	".exe", ".dll", ".msi", ".com", ".scr", ".sys", ".so", ".dylib", ".apk", ".iso", ".dmg", ".img",
+})
+""" Programs and disk images, which a session cannot read and has no reason to be given. """
 
 
 # Classes
@@ -105,6 +113,8 @@ class Store:
 		self.path = Path(path)
 		self.images = self.path.parent / "images"
 		""" Where the pictures pasted with prompts are kept, named by the hub. """
+		self.files = self.path.parent / "files"
+		""" Where the files dropped for a conversation of the server are kept, each in a folder named by the hub, never served. """
 		self.lifetime = lifetime
 		""" Seconds a client's token lasts once issued, unless renewed before, 0 for ever. """
 		self.db = sqlite3.connect(path, check_same_thread=False, timeout=BUSY_TIMEOUT_MS / 1000)
@@ -252,6 +262,31 @@ class Store:
 		name = f"{uuid.uuid4().hex}.{IMAGE_TYPES[media_type]}"
 		(self.images / name).write_bytes(base64.b64decode(data, validate=True))
 		return name
+
+	def keep_file(self, name: str, data: bytes) -> Path:
+		""" Keeps a file dropped for a conversation of the server, under its own name in a folder of its own,
+		and returns its absolute path, which the server's sessions read.
+
+		Raises:
+			ValueError: The file is empty, too large, a program, or past what the dropped files may take together.
+		"""
+		safe = re.sub(r"[^\w.\- ()]+", "_", name.replace("\\", "/").rsplit("/", 1)[-1]).strip(" .")[:120] or "file"
+		if not data or len(data) > FILE_BYTES:
+			raise ValueError(f"A file must hold between 1 byte and {FILE_BYTES // 1_000_000} MB.")
+		if Path(safe).suffix.lower() in REFUSED_SUFFIXES:
+			raise ValueError(f"A {Path(safe).suffix} file is not given to a session.")
+
+		used = sum(path.stat().st_size for path in self.files.rglob("*") if path.is_file()) if self.files.exists() else 0
+		if used + len(data) > FILES_BYTES:
+			raise ValueError("The hub keeps no more dropped files: delete some from its files folder.")
+
+		folder = (self.files / uuid.uuid4().hex).resolve()
+		path = folder / safe
+		if path.parent != folder:
+			raise ValueError(f"Not a file name: {name}")
+		folder.mkdir(parents=True)
+		path.write_bytes(data)
+		return path
 
 	def image(self, name: str) -> Path | None:
 		""" The file of a kept picture, None for a name the hub never gave, which keeps a request out of other folders. """

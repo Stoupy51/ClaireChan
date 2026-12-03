@@ -41,7 +41,7 @@ from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import notification
-from clairechan.hub.store import CHILD_STATES, IMAGE_TYPES, Conversation, Device, Store
+from clairechan.hub.store import CHILD_STATES, FILE_BYTES, IMAGE_TYPES, Conversation, Device, Store
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
@@ -64,6 +64,8 @@ MESSAGE_BYTES: int = IMAGES * IMAGE_CHARS + 1_000_000
 """ The largest WebSocket message the hub reads: a prompt with its most pictures, each of the largest, and its text. """
 RECORDING_BYTES: int = 10_000_000
 """ The largest recording transcribed, about ten minutes of Opus. """
+LOCATED: int = 20
+""" The most dropped items the PC looks for at once. """
 HOOK_BYTES: int = 16_000_000
 """ The largest hook of a terminal session read, which holds a whole tool input, such as a file written. """
 IMPORT_BYTES: int = 256_000_000
@@ -103,7 +105,7 @@ SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError,
 REQUIRED: dict[str, tuple[str, ...]] = {
 	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
-	"voice": ("conversation",), "context": ("conversation",),
+	"voice": ("conversation",), "context": ("conversation",), "locate": ("request", "items"),
 }
 """ The fields each kind of a client's message needs. """
 PUSH_SERVICES: tuple[str, ...] = (
@@ -116,7 +118,7 @@ RENEW_S: float = 86400.0
 TERMINAL: str = "-terminal"
 """ The end of the name of a terminal's device, such as `pc-terminal`, the rest being its machine. """
 FIELDS: dict[str, type] = {
-	"conversation": str, "text": str, "title": str, "request": str, "runner": str, "allowed": bool, "images": list,
+	"conversation": str, "text": str, "title": str, "request": str, "runner": str, "allowed": bool, "images": list, "items": list,
 }
 """ The type of each field of a client's message, when it has it. """
 
@@ -589,10 +591,18 @@ class Hub:
 				if known := self.contexts.get(conversation.id):
 					await self.broadcast({"kind": "context", "conversation": conversation.id, **known})
 				await self.tell_runner(conversation, {"kind": "context", "conversation": conversation.id})
+			case "locate":
+				await self.locate(message)
 			case "voice" if "pc" in self.runners and (not message["conversation"] or self.speakable(message["conversation"])):
 				await self.send_runner("pc", {"kind": "focus", "conversation": message["conversation"]})
 			case _:
 				LOG.warning("Unknown message from a client: %s", message.get("kind"))
+
+	async def locate(self, message: JsonDict) -> None:
+		""" Asks the PC where files dropped into a client's page lie, which the browser does not tell: none while it is away. """
+		located: JsonDict = {"request": message.get("request"), "items": (message.get("items") or [])[:LOCATED]}
+		if "pc" not in self.runners or not await self.send_runner("pc", {"kind": "locate", **located}):
+			await self.broadcast({"kind": "located", "request": located["request"], "paths": []})
 
 	def drop(self, conversation_id: str) -> None:
 		""" Forgets the turn, queues and held prompts of a deleted conversation, so that no waiting queue brings it back. """
@@ -694,6 +704,8 @@ class Hub:
 			await self.adopt(name, message)
 		elif message.get("kind") == "child":
 			await self.on_child(name, message)
+		elif message.get("kind") == "located" and name == "pc":
+			await self.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})
@@ -957,6 +969,7 @@ def create_app(
 
 	add_pages(app)
 	add_ears(app, authorize, ears or Ears())
+	add_files(app, authorize, store)
 	add_terminals(app, authorize, hub)
 	add_voice(app, authorize, hub, speaker)
 	if notifier:
@@ -1121,6 +1134,24 @@ def add_ears(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | N
 			return JSONResponse({"error": "empty or too long"}, status_code=413)
 		text, language = await asyncio.to_thread(ears, audio)
 		return JSONResponse({"text": text, "language": language})
+
+
+def add_files(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], store: Store) -> None:
+	""" Keeps a file dropped for a conversation of the server, and answers its path there, which the client puts in its prompt.
+	The hub never serves these files back. """
+
+	@app.post("/api/files")
+	async def upload(request: Request, name: str = "") -> JSONResponse:
+		if not authorize(request, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		data = await body_of(request, FILE_BYTES)
+		if data is None:
+			return JSONResponse({"error": f"larger than {FILE_BYTES // 1_000_000} MB"}, status_code=413)
+		try:
+			path = await asyncio.to_thread(store.keep_file, name, data)
+		except ValueError as error:
+			return JSONResponse({"error": str(error)}, status_code=415)
+		return JSONResponse({"path": str(path)})
 
 
 def device_of(

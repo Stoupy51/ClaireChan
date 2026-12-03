@@ -1,5 +1,6 @@
 """ The PC app's core as the hub's runner: the phone's prompts run in her sessions, and her conversations show on the hub. """
 # Imports
+import asyncio
 import json
 import subprocess
 import time
@@ -85,6 +86,29 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 	monkeypatch.setattr(link, "send", send)
 	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	return HubBridge(link, core), core, sent  # type: ignore[arg-type]
+
+
+def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	class Socket:
+		def __init__(self) -> None:
+			self.sent: list[JsonDict] = []
+
+		async def send(self, message: str) -> None:
+			self.sent.append(json.loads(message))
+
+	link, socket = HubLink("token", "wss://hub.test/ws/runner"), Socket()
+	link.socket = socket
+	relayed: list[dict[str, object]] = []
+	link.received.connect(relayed.append)
+	def locate_shown(items: list[JsonDict]) -> list[str]:
+		return [f"D:\\{item['name']}" for item in items]
+
+	monkeypatch.setattr(hub_link, "locate_shown", locate_shown)
+	asyncio.run(link.handle({"kind": "locate", "request": "3", "items": [{"name": "site", "folder": True}, "not an item"]}))
+	assert socket.sent == [{"kind": "located", "request": "3", "paths": ["D:\\site"]}]
+	assert relayed == []
 
 
 def hook(name: str, **fields: object) -> JsonDict:

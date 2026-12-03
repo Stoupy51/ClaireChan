@@ -85,6 +85,7 @@ flowchart LR
 ```
 
 With a hub, the hub keeps every conversation and gives each to a runner: the PC while it is on, else the server. Another device follows and drives them in its browser.
+A file or a folder dropped into its message box from the PC's File Explorer puts its absolute path there for a conversation on the PC, which reads it in place. For a conversation on the server, a file is sent to the hub, up to 50 MB, and its path on the server put there instead; a folder is refused, to be zipped first.
 
 ```mermaid
 flowchart LR

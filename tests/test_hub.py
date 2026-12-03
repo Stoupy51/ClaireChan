@@ -561,6 +561,48 @@ def test_a_prompt_with_no_runner_connected_is_answered_with_an_error(store: Stor
 		assert receive_until(user, "error")["text"] == "No runner is connected."
 
 
+def test_a_file_dropped_for_the_server_is_kept_in_its_own_folder_for_paired_clients_only(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	kept = client.post("/api/files?name=notes.md", content=b"# Notes", headers=headers)
+	path = Path(kept.json()["path"])
+	assert path.is_absolute() and path.name == "notes.md" and path.read_bytes() == b"# Notes"
+	assert path.parent.parent == store.files.resolve()
+	assert "access-control-allow-origin" not in kept.headers
+	assert client.post("/api/files?name=notes.md", content=b"x").status_code == 401
+	assert client.get(f"/api/files/{path.parent.name}/notes.md", headers=headers).status_code == 404
+
+
+def test_a_dropped_files_name_never_takes_it_out_of_its_folder(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	for name in ("../../hub.db", "..\\..\\evil.txt", "..", "/etc/passwd", ""):
+		path = Path(client.post("/api/files", params={"name": name}, content=b"x", headers=headers).json()["path"])
+		assert path.parent.parent == store.files.resolve() and path.name not in ("", ".", "..")
+
+
+def test_a_dropped_program_an_empty_or_too_large_file_is_refused(
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	refused = client.post("/api/files?name=setup.EXE", content=b"MZ", headers=headers)
+	assert refused.status_code == 415 and ".EXE" in refused.json()["error"]
+	assert client.post("/api/files?name=empty.txt", content=b"", headers=headers).status_code == 415
+	monkeypatch.setattr(server, "FILE_BYTES", 4)
+	assert client.post("/api/files?name=big.txt", content=b"12345", headers=headers).status_code == 413
+	assert not store.files.exists() or not any(path.is_file() for path in store.files.rglob("*"))
+
+
+def test_the_pc_tells_the_phone_where_the_items_dropped_into_its_page_lie(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	items: list[JsonDict] = [{"name": "site", "size": 0, "modified": 0, "folder": True}]
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		user.send_json({"kind": "locate", "request": "1", "items": items})
+		assert receive_until(user, "located") == {"kind": "located", "request": "1", "paths": []}
+		with runner(client, pc) as on_pc:
+			user.send_json({"kind": "locate", "request": "2", "items": items})
+			assert receive_until(on_pc, "locate") == {"kind": "locate", "request": "2", "items": items}
+			on_pc.send_json({"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]})
+			assert receive_until(user, "located") == {"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]}
+
 
 def test_a_malformed_message_of_a_client_is_skipped_and_a_client_that_leaves_is_forgotten(store: Store, client: TestClient) -> None:
 	phone = store.pair("phone", "client")
