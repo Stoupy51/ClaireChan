@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 CREATE TABLE IF NOT EXISTS conversations (
 	id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL,
-	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT ''
+	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL
@@ -46,7 +46,7 @@ TOTALS: str = (
 TOTAL_NAMES: tuple[str, ...] = (
 	"turns", "input", "output", "cache_read", "cache_write", "cost", "duration_ms", "steps", "peak_context",
 )
-COLUMNS: str = "id, title, runner, session, account, updated, cwd"
+COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned"
 """ The columns of a conversation, in the order of `Conversation`'s fields. """
 ROLES: tuple[str, ...] = ("client", "runner", "terminal")
 """ What a device may do: talk to the conversations, run them, or, for a terminal's `claire`, post its hooks and past sessions. """
@@ -82,6 +82,8 @@ class Conversation:
 	updated: float = 0.0
 	cwd: str = ""
 	""" The folder its sessions work in on the machine that started it, empty for her own folder. """
+	pinned: bool = False
+	""" Whether the user put it on the server, which then keeps it while the PC is connected. """
 
 	def public(self) -> JsonDict:
 		""" What a client is told of it. """
@@ -104,11 +106,15 @@ class Store:
 		self.db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 		self.db.execute("PRAGMA journal_mode = WAL")
 		columns = {row[1] for row in self.db.execute("PRAGMA table_info(devices)")}
+		held = {row[1] for row in self.db.execute("PRAGMA table_info(conversations)")}
 		self.db.executescript(SCHEMA)
 		if columns and "issued" not in columns:
 			with self.db:
 				self.db.execute("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0")
 				self.db.execute("UPDATE devices SET issued = created")
+		if held and "pinned" not in held:
+			with self.db:
+				self.db.execute("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 
 	def pair(self, name: str, role: str) -> str:
 		""" A new device's token, shown once: only its digest is kept.
@@ -162,12 +168,12 @@ class Store:
 	def save(self, conversation: Conversation) -> None:
 		fields = (
 			conversation.title, conversation.runner, conversation.session,
-			conversation.account, conversation.updated, conversation.cwd,
+			conversation.account, conversation.updated, conversation.cwd, conversation.pinned,
 		)
 		with self.db:
 			self.db.execute(
-				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?) "
-				"ON CONFLICT (id) DO UPDATE SET title = ?, runner = ?, session = ?, account = ?, updated = ?, cwd = ?",
+				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+				"ON CONFLICT (id) DO UPDATE SET title = ?, runner = ?, session = ?, account = ?, updated = ?, cwd = ?, pinned = ?",
 				(conversation.id, *fields, *fields),
 			)
 

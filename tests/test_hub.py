@@ -140,6 +140,24 @@ def test_a_prompt_goes_to_the_pc_while_it_is_on_and_the_server_takes_over_with_w
 		assert taken_over["text"] == "Et le Bureau ?"
 		assert store.conversations()[0].runner == "server"
 		assert store.conversations()[0].title == "Range le dossier Téléchargements"
+		on_server.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Rangé aussi."})
+		receive_until(user, "event", "reply")
+
+		with runner(client, pc) as back:
+			while "pc" not in receive_until(user, "runners")["runners"]:
+				pass
+			user.send_json({"kind": "prompt", "conversation": conversation, "text": "Merci."})
+			assert receive_until(on_server, "forget")["conversation"] == conversation
+			taken_back = receive_until(back, "prompt")
+			assert (taken_back["moved"], taken_back["session"]) == (True, "")
+			assert "Claire: Rangé aussi." in taken_back["history"]
+
+			user.send_json({"kind": "prompt", "conversation": "", "text": "Reste là-bas.", "runner": "server"})
+			chosen = receive_until(on_server, "prompt")["conversation"]
+			on_server.send_json({"kind": "event", "conversation": chosen, "type": "reply", "text": "J'y reste."})
+			receive_until(user, "event", "reply")
+			user.send_json({"kind": "prompt", "conversation": chosen, "text": "Encore."})
+			assert receive_until(on_server, "prompt")["text"] == "Encore."
 
 
 def test_what_each_turn_used_is_kept_and_summed_up_for_paired_clients_with_a_warning_once_the_context_is_heavy(

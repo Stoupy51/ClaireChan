@@ -111,8 +111,8 @@ class HubBridge(QObject):
 				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
 				text, history = str(message["text"]), str(message.get("history") or "")
 				session = self.core.session_of(conversation)
-				# A conversation its session does not resume, such as one started on the phone or the server, is told what was said
-				if history and not resumes(session) and conversation_id not in self.told:
+				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
+				if history and (message.get("moved") or (not resumes(session) and conversation_id not in self.told)):
 					text = history + text
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)

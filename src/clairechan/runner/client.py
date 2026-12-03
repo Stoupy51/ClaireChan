@@ -115,7 +115,7 @@ class Runner:
 		if process.process is None:
 			await process.start()
 		self.turns.setdefault(conversation, []).append(("User", text))
-		if history and not process.resumed and conversation not in self.told:
+		if history and (message.get("moved") or (not process.resumed and conversation not in self.told)):
 			text = history + text
 		self.told.add(conversation)
 		await process.send(text, images_of(message))

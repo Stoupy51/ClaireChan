@@ -230,6 +230,7 @@ and restarts `clairechan-hub`, and `clairechan-runner` when it runs from the sam
 ### 🛰️ Hub and runners
 
 The hub keeps conversations that a phone or the PC reach, and hands each to a runner: the PC's while it is connected, otherwise the server's, which is told what was said before.
+Once the PC is back, it takes back at their next prompt the conversations the server took over, never those you put on the server yourself.
 It runs on the PC itself, or on a Linux server that keeps the conversations going while the PC is off.
 Reaching it is up to you: a VPN or your home network, a name that points to its machine, and a certificate for that name, such as one `certbot` renews.
 A page that stays empty over an OpenVPN tunnel, from a phone on mobile data, means its large packets get lost: `mssfix 1300` in the server's OpenVPN config makes them smaller.

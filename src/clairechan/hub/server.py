@@ -216,8 +216,10 @@ class Hub:
 		return {"kind": "conversations", "conversations": [conversation.public() for conversation in self.store.conversations()]}
 
 	def place(self, conversation: Conversation) -> str | None:
-		""" The runner the conversation's next prompt goes to: the one that holds it while connected, else the preferred one. """
-		if conversation.runner in self.runners:
+		""" The runner the conversation's next prompt goes to: the one that holds it while connected, else the preferred one.
+		The PC also takes back from the server what the user did not put there. """
+		taken_back = conversation.runner == "server" and not conversation.pinned and "pc" in self.runners
+		if conversation.runner in self.runners and not taken_back:
 			return conversation.runner
 		return next((name for name in (*PREFERENCE, *self.runners) if name in self.runners), None)
 
@@ -228,6 +230,8 @@ class Hub:
 		if conversation is None:
 			conversation = self.store.create(title_of(text))
 			conversation.runner = picked
+			# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
+			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 
 		runner = self.place(conversation)
@@ -237,8 +241,11 @@ class Hub:
 
 		# The session of another machine means nothing here: the runner starts one, told the history
 		history = self.store.handoff(conversation.id)
-		if conversation.runner and conversation.runner != runner:
-			conversation.session = ""
+		moved = bool(conversation.runner) and conversation.runner != runner
+		if moved:
+			await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
+			conversation.cwd = moved_folder(conversation.cwd, runner)
+			conversation.session, conversation.pinned = "", False
 		conversation.runner = runner
 		conversation.title = conversation.title or title_of(text)
 		conversation.updated = time.time()
@@ -258,7 +265,7 @@ class Hub:
 		await self.broadcast({"kind": "conversation", **conversation.public()})
 		sent = {"conversation": conversation.id, "session": conversation.session, "account": conversation.account}
 		sent["cwd"] = conversation.cwd
-		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures}
+		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
 
@@ -288,6 +295,7 @@ class Hub:
 			title = title_of(str(event.get("prompt", "")))
 			conversation = conversation or Conversation(session, title=title, session=session, cwd=str(event.get("cwd", "")))
 			conversation.runner, conversation.updated = machine, time.time()
+			conversation.pinned = machine == "server"
 			self.store.save(conversation)
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 
@@ -462,6 +470,7 @@ class Hub:
 		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
 		conversation.cwd = moved_folder(conversation.cwd, runner)
 		conversation.runner, conversation.session = runner, ""
+		conversation.pinned = runner == "server"
 		self.store.save(conversation)
 		await self.broadcast({"kind": "conversation", **conversation.public()})
 

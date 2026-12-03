@@ -146,6 +146,8 @@ def test_a_conversation_its_session_resumes_is_not_told_its_history_again(
 	assert core.sessions["held"].sent == ["Et la cuisine ?"]
 	hub.on_message({"kind": "prompt", "conversation": "new", "text": "Et la cuisine ?", "history": history})
 	assert core.sessions["new"].sent == [history + "Et la cuisine ?"]
+	hub.on_message({"kind": "prompt", "conversation": "held", "moved": True, "text": "Merci.", "history": history})
+	assert core.sessions["held"].sent[-1] == history + "Merci."
 
 
 def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
