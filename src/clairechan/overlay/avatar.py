@@ -1,7 +1,7 @@
 """ Claire on screen: the sprite overlay with her speech bubble, the pill she shrinks to during long tasks, and her chimes.
 
-A click on her or on the pill lists the conversations, a long press on either lets you drag her somewhere else,
-and a right click on the pill opens the menu of her tray icon.
+A click on her or on the pill opens the Remote Control session, or lists the conversations without Remote Control.
+A long press on either lets you drag her somewhere else, and a right click on the pill opens the menu of her tray icon.
 """
 # Imports
 import math
@@ -213,7 +213,7 @@ class Avatar(QWidget):
 	def speak(self, vowels: Vowels) -> None:
 		""" Moves her mouth on the vowels of the line her voice starts saying, in a pose that can talk. """
 		if self.expression not in TALK_FRAMES:
-			self.set_expression("idle", bubble=self.bubble.report or self.bubble.text)
+			self.set_expression("idle", bubble=self.bubble.source)
 		self.speech = (self.now(), vowels)
 
 	def pop_in(self) -> None:

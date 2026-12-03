@@ -111,7 +111,7 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 		case "settled" if answer := ASKED.get(fields["request"]):
 			assistant.on_answered_elsewhere(answer)
 		case "permission_expired" if answer := ASKED.get(fields["request"]):
-			assistant.on_permission_expired(answer)
+			assistant.on_permission_expired(answer, left_open=fields.get("open", False))
 		case "background":
 			assistant.on_background(fields["title"], fields["reply"], failed=fields["failed"])
 		case "focus":

@@ -90,12 +90,21 @@ class Config:
 	""" Virtual keys held together to speak to her without the wake phrase, empty for none. """
 	wake_phrase: bool
 	""" Whether she listens for the wake phrase, which `push_to_talk` keys alone replace when it is false. """
-	close_key: tuple[int, ...]
-	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 	remote_control: bool
-	""" A single `claude --remote-control` in a hidden terminal, instead of a headless Claude Code per conversation. """
+	""" An interactive `claude --remote-control` per conversation in a hidden terminal, instead of a headless Claude Code. """
 	rtk: bool
 	""" Whether the session's shell commands go through RTK when it is installed, read when a session starts. """
+	meeting_microphones: tuple[str, ...]
+	""" Parts of the names of the microphones a meeting transcription records, Windows' default one when empty. """
+	meeting_speakers: tuple[str, ...]
+	""" Parts of the names of the speakers whose sound a meeting transcription records, Windows' default ones when empty. """
+	close_key: tuple[int, ...]
+	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
+
+	@property
+	def speaks(self) -> bool:
+		""" Whether her voice runs: turned on, and not at a volume of zero. """
+		return self.voice and self.volume > 0
 
 	@classmethod
 	def load(cls) -> Self:
@@ -133,9 +142,11 @@ class Config:
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
 			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
 			wake_phrase=bool(values["wake_phrase"]),
-			close_key=tuple(int(key) for key in values["close_key"]),
 			remote_control=bool(values["remote_control"]),
 			rtk=bool(values["rtk"]),
+			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
+			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
+			close_key=tuple(int(key) for key in values["close_key"]),
 		)
 
 

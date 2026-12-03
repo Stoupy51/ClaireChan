@@ -64,6 +64,18 @@ URI: re.Pattern[str] = re.compile(
 	r"https?://[^\s<>\"')\]]*[^\s<>\"')\].,;:!?]|\b[A-Za-z]:[\\/][^\s<>\"'|*?]*[^\s<>\"'|*?)\].,;:!?]",
 )
 """ A web address or a Windows path, without the punctuation that ends the sentence around it. """
+TABLE_ROW: re.Pattern[str] = re.compile(r"^\s*\|.*\|\s*$")
+EMPHASIS: re.Pattern[str] = re.compile(r"[*`]")
+""" The Markdown marks of emphasis and code, the only ones a table's cell has. """
+MARKS: re.Pattern[str] = re.compile(rf"{EMPHASIS.pattern}|^\s*#+ |^\s*[-+] ")
+""" The Markdown marks the bubble drops from a line: emphasis, code, heading and list marks. """
+TABLE_RULE: re.Pattern[str] = re.compile(r":?-+:?")
+""" A cell of the rule under a table's header, its colons aligning the column. """
+CELLS: str = "\t"
+""" What stands between the cells of a table's row in the shown text, where only tables keep a tab. """
+LINE: re.Pattern[str] = re.compile(r"[^\n]+")
+TABLE_BORDER: str = "#d8cfbd"
+TABLE_HEADER: str = "#f0d6bf"
 INK_RGB: str = f"{INK.red()}, {INK.green()}, {INK.blue()}"
 LINK_RGB: str = f"{LINK.red()}, {LINK.green()}, {LINK.blue()}"
 GOLD: QColor = QColor(242, 184, 112)
@@ -80,6 +92,8 @@ class Bubble:
 
 	def __init__(self) -> None:
 		self.text = ""
+		self.source: str | Report = ""
+		""" What `say` was last given, which `text` is the shown form of: showing it again keeps a table a table. """
 		self.report: Report | None = None
 		self.shown_at = -1.0
 		""" When the bubble popped out of its tail, which a new text shown while it is up does not repeat. """
@@ -126,6 +140,7 @@ class Bubble:
 
 		A report appears at once, since it is a bar and a table rather than a text to read as it comes.
 		"""
+		self.source = text
 		self.report = text if isinstance(text, Report) else None
 		shown = plain(str(text))
 		if not shown:
@@ -233,17 +248,43 @@ class Bubble:
 			self.fitted = ""
 			return
 
-		solid = max(0, math.floor(self.revealed - FADE_CHARS))
-		head = min(len(self.text), math.ceil(self.revealed))
-		fading = "".join(self.segment(i, i + 1, round(255 * min(1.0, (self.revealed - i) / FADE_CHARS))) for i in range(solid, head))
-		self.document.setHtml(
-			f'<p style="line-height: 118%">{self.segment(0, solid, 255)}{fading}{self.segment(head, len(self.text), 0)}</p>',
-		)
+		self.document.setHtml(self.body())
 		if self.fitted != self.text:
 			self.fitted = self.text
 			self.document.setTextWidth(MAX_TEXT_WIDTH)
 			self.text_width = min(MAX_TEXT_WIDTH, math.ceil(self.document.idealWidth()))
 			self.document.setTextWidth(self.text_width)
+
+	def body(self) -> str:
+		""" The markup of the text: its lines in paragraphs, and the rows of a table, the lines holding `CELLS`, in a table. """
+		blocks: list[str] = []
+		lines = [(line.start(), line.end()) for line in LINE.finditer(self.text)]
+		for _, group in itertools.groupby(zip(blocks_of(self.text, lines), lines, strict=True), key=lambda pair: pair[0]):
+			spans = [span for _, span in group]
+			if CELLS in self.text[spans[0][0]:spans[0][1]]:
+				blocks.append(self.table(spans))
+			else:
+				blocks.append(f'<p style="line-height: 118%">{"<br>".join(self.ink(start, end) for start, end in spans)}</p>')
+		return "".join(blocks)
+
+	def table(self, rows: list[tuple[int, int]]) -> str:
+		""" The markup of a table with borders, one row per span of the text, the first being the header, bold on a darker ground. """
+		header = f'bgcolor="{TABLE_HEADER}" style="font-weight: 600"'
+		markup = "".join(
+			"<tr>" + "".join(
+				f'<td {header if number == 0 else ""}>{self.ink(first, last)}</td>' for first, last in cells(self.text, start, end)
+			) + "</tr>"
+			for number, (start, end) in enumerate(rows)
+		)
+		style = f"border-collapse: collapse; border-color: {TABLE_BORDER}"
+		return f'<table border="1" cellspacing="0" cellpadding="4" style="{style}">{markup}</table>'
+
+	def ink(self, start: int, end: int) -> str:
+		""" The markup of `text[start:end]`: typed letters in ink, the latest ones fading in, the rest transparent. """
+		solid = min(end, max(start, math.floor(self.revealed - FADE_CHARS)))
+		head = min(end, max(solid, math.ceil(self.revealed)))
+		fading = "".join(self.segment(i, i + 1, round(255 * min(1.0, (self.revealed - i) / FADE_CHARS))) for i in range(solid, head))
+		return f"{self.segment(start, solid, 255)}{fading}{self.segment(head, end, 0)}"
 
 	def segment(self, start: int, end: int, alpha: int) -> str:
 		""" The markup of `text[start:end]` at `alpha` out of 255, its links being anchors in the color of links. """
@@ -287,13 +328,88 @@ def on_whole_pixels(painter: QPainter, point: QPointF) -> QPointF:
 
 
 def plain(text: str) -> str:
-	""" The text as the bubble shows it: Markdown marks dropped, spaces collapsed, one line per line of text.
+	""" The text as the bubble shows it: Markdown marks dropped, spaces collapsed, one line per line of text,
+	a table's row being its cells between `CELLS`, the rule under its header dropped, and an empty line kept only between two tables.
 
 	>>> plain("**Done**: edited `app.py`.\\n\\n- one\\n- two")
 	'Done: edited app.py.\\none\\ntwo'
+	>>> plain("| Branch | Size |\\n| --- | :---: |\\n| `fix/echo` | +20 |") == f"Branch{CELLS}Size\\nfix/echo{CELLS}+20"
+	True
+	>>> plain("| a | b |\\n\\n\\n| c | d |\\n\\nEnd.") == f"a{CELLS}b\\n\\nc{CELLS}d\\nEnd."
+	True
 	"""
-	lines = re.sub(r"[*`]|^\s*#+ ?|^\s*[-+] ", "", text, flags=re.MULTILINE).splitlines()
-	return "\n".join(" ".join(line.split()) for line in lines if line.strip())
+	shown = [line for line in map(shown_line, text.splitlines()) if line is not None]
+	return "\n".join(
+		line for index, line in enumerate(shown)
+		if line or (index and CELLS in shown[index - 1] and CELLS in next((after for after in shown[index + 1:] if after), ""))
+	)
+
+
+def shown_line(line: str) -> str | None:
+	""" A line with its Markdown marks dropped and its spaces collapsed, a table's row as its cells between `CELLS`,
+	None for the rule under a table's header.
+
+	>>> shown_line(r"| `a|b` | c \\| d |") == f"a|b{CELLS}c | d"
+	True
+	>>> shown_line("| # | #2 |") == f"#{CELLS}#2", shown_line("## Done"), shown_line("#2 is merged")
+	(True, 'Done', '#2 is merged')
+	"""
+	if not TABLE_ROW.match(line):
+		return " ".join(MARKS.sub("", line).split())
+	row = [" ".join(EMPHASIS.sub("", cell).split()) for cell in table_cells(line.strip().removeprefix("|").removesuffix("|"))]
+	if all(TABLE_RULE.fullmatch(cell) for cell in row):
+		return None
+	return CELLS.join(row)
+
+
+def table_cells(row: str) -> list[str]:
+	""" The cells of a table's row without its outer pipes, a pipe inside code or after a backslash being part of a cell.
+
+	>>> table_cells(r"a | `b|c` | d \\| e")
+	['a ', ' `b|c` ', ' d | e']
+	"""
+	cells: list[str] = [""]
+	in_code = False
+	escaped = False
+	for letter in row:
+		if escaped:
+			cells[-1] += letter if letter == "|" else "\\" + letter
+			escaped = False
+		elif letter == "\\":
+			escaped = True
+		elif letter == "|" and not in_code:
+			cells.append("")
+		else:
+			in_code ^= letter == "`"
+			cells[-1] += letter
+	return cells
+
+
+def blocks_of(text: str, lines: list[tuple[int, int]]) -> list[int]:
+	""" The number of the block of each line of the shown text: a paragraph, or a table, an empty line ending one.
+
+	>>> blocks_of("p\\na\\tb\\n\\nc\\td", [(0, 1), (2, 5), (7, 10)])
+	[0, 1, 2]
+	"""
+	numbers: list[int] = []
+	for index, (start, end) in enumerate(lines):
+		if index == 0:
+			numbers.append(0)
+			continue
+		previous_start, previous_end = lines[index - 1]
+		kind_changed = (CELLS in text[start:end]) != (CELLS in text[previous_start:previous_end])
+		numbers.append(numbers[-1] + (kind_changed or start > previous_end + 1))
+	return numbers
+
+
+def cells(text: str, start: int, end: int) -> list[tuple[int, int]]:
+	""" The span of each cell of the table's row `text[start:end]`.
+
+	>>> cells("x\\na\\tbc", 2, 6)
+	[(2, 3), (4, 6)]
+	"""
+	bounds = [start - 1, *(i for i in range(start, end) if text[i] == CELLS), end]
+	return [(first + 1, last) for first, last in itertools.pairwise(bounds)]
 
 
 def report_markup(report: Report) -> str:

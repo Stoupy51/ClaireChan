@@ -35,9 +35,9 @@ model = "sonnet"
 # Model of the agent the session hands complicated requests to, such as code, research or several steps, in the background
 agent_model = "opus"
 
-# How she runs Claude Code, read when she starts. true: a single interactive `claude --remote-control` in a hidden terminal,
+# How she runs Claude Code, read when she starts. true: an interactive `claude --remote-control` per conversation in a hidden terminal,
 # which claude.ai and the Claude app list as a session to follow and continue. false: a headless Claude Code per conversation,
-# several at once, which the hub mode needs to show them on another device.
+# without Remote Control, for a plan that does not offer it.
 remote_control = true
 
 # When RTK (rtk-ai/rtk) is installed, the session's shell commands go through it, which shortens their output before the model
@@ -69,14 +69,14 @@ typing_speed = 80.0
 
 # She says her replies and her permission requests aloud in Japanese, whatever language you speak, the bubble being their subtitles.
 # Claude Haiku translates each line, which takes a little of your plan's usage, and AivisSpeech says it on the CPU (0.5 GB, downloaded by the setup).
-# false keeps her silent.
+# false keeps her silent and stops both, without a restart.
 voice = true
 
 # Her AivisSpeech voice, by its style id. 1431611904 is Mai (MAHOPROGRAM, ACML 1.0, https://hub.aivis-project.com/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6).
 # Another voice of AivisHub goes into %APPDATA%\AivisSpeech-Engine\Models, and http://127.0.0.1:10101/speakers lists the style ids while she speaks.
 voice_style = 1431611904
 
-# How loud her voice is, from 0.0 (silent) to 1.0. The slider of her tray menu sets it.
+# How loud her voice is, from 0.0 to 1.0. The slider of her tray menu sets it, and at 0.0 AivisSpeech and the translator are stopped.
 volume = 1.0
 
 # Frame rate of her windows: "VSync" (the refresh rate of their screen), 10, 20, 24, 30, 48, 60, 75, 90, 120, 180, 240, 360 or 1000. The slider of her tray menu sets it.
@@ -89,6 +89,14 @@ push_to_talk = []
 # Whether she listens for the wake phrase. False with `push_to_talk` keys set makes those keys the only way to speak to her:
 # the microphone then feeds nothing to the wake spotter, the voice detector or Whisper between two presses, which frees the CPU and the GPU.
 wake_phrase = true
+
+# What "transcribe the meeting" records, each device by a part of its name as the Windows sound settings show it,
+# such as ["RODE"] or ["Chat", "Media"]. Empty, the Windows default microphone and speakers. A name that matches nothing,
+# or several devices, makes her list the names. With several on one side, each line names its device by the part given here,
+# such as "PC (Chat)", where a lone one is "Me" or "PC". Read at each start of a transcription.
+meeting_microphones = []
+meeting_speakers = []
+
 # Keys that do what the cross of her bubble does, from any window: she stops speaking, drops what she was listening to and steps aside.
 # Windows virtual key codes, as for push_to_talk. "Close key" in her tray menu records them.
 close_key = []

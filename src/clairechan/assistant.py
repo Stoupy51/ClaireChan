@@ -14,6 +14,7 @@ from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
 
 from clairechan import actions
+from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module, bubble as bubble_module
@@ -236,10 +237,11 @@ class Assistant(QObject):
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
-		rules = "~/.claude/claire/reports.md"
 		self.commands.append(tr(
-			f"The child session {name} ({child_id}) has finished its turn: read its rapport.md and sum it up for me as {rules} says.",
-			f"La session petite sœur {name} ({child_id}) a fini son tour : lis son rapport.md et résume-le-moi comme le dit {rules}.",
+			f"The child session {name} ({child_id}) has finished its turn: "
+			f"read its rapport.md and sum it up for me as {REPORTS} says.",
+			f"La session petite sœur {name} ({child_id}) a fini son tour : "
+			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
 		))
 		self.flush()
 
@@ -346,7 +348,10 @@ class Assistant(QObject):
 		LOG.info("Permission asked: %s", request)
 		self.asking = True
 		self.long_task.stop()
-		asked = tr(f"I need your OK: {request}. Say yes or no.", f"J'ai besoin de ton accord : {request}. Dis oui ou non.")
+		click = tr(", or click on me", ", ou clique sur moi") if self.terminal else ""
+		asked = tr(
+			f"I need your OK: {request}. Say yes or no{click}.", f"J'ai besoin de ton accord : {request}. Dis oui ou non{click}.",
+		)
 		self.appear("please", bubble=asked)
 		# The same words each time, so their translation and sound are kept rather than made again
 		self.say_aloud(tr("I need your OK: say yes or no.", "J'ai besoin de ton accord : dis oui ou non."))
@@ -370,13 +375,13 @@ class Assistant(QObject):
 		if self.terminal:
 			self.answer_from = 0.0
 			return
-		delay_ms = SPEECH_WAIT_MS if self.config.voice else 0
+		delay_ms = SPEECH_WAIT_MS if self.config.speaks else 0
 		self.answer_from = time.monotonic() + delay_ms / 1000
 		self.answer_window.start(delay_ms + ANSWER_WINDOW_MS)
 
 	def on_unanswered(self) -> None:
-		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them, as the remote control mode does,
-		unless the PC is a runner of the hub, where it waits for the phone while her voice no longer takes an answer. """
+		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them, unless the PC is a runner of the hub,
+		where it waits for the phone while her voice no longer takes an answer. """
 		if not self.pending:
 			return
 		LOG.info("Permission unanswered within %s ms", ANSWER_WINDOW_MS)
@@ -388,10 +393,20 @@ class Assistant(QObject):
 		self.dismiss.start(HEARD_MS)
 		self.settle_permission()
 
-	def on_permission_expired(self, answer: Future[bool]) -> None:
-		""" A permission request was refused for the user, who did not answer in time: she no longer asks it. """
+	def on_permission_expired(self, answer: Future[bool], *, left_open: bool) -> None:
+		""" A permission request no longer takes a spoken answer: refused for the user, or left open in Claude Code's dialog,
+		which takes the keys until it is answered on another device. """
 		LOG.info("Permission unanswered")
-		self.stop_asking(answer, tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé."))
+		if left_open and answer is self.pending and self.asked_tool:
+			self.dialog = self.asked_tool[0]
+		if left_open:
+			bubble = tr(
+				"No answer: answer it in the session or on your phone.",
+				"Pas de réponse : réponds dans la session ou sur ton téléphone.",
+			)
+		else:
+			bubble = tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé.")
+		self.stop_asking(answer, bubble)
 
 	def on_background(self, title: str, reply: str, *, failed: bool) -> None:
 		""" Another conversation than the one her voice talks to ended its turn: she tells it, unless she waits for an answer. """

@@ -372,15 +372,29 @@ def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(a
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
 	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
 	assistant.on_permission_request("Read", {"file_path": "a.md"}, "", third)
-	assistant.on_permission_expired(second)
+	assistant.on_permission_expired(second, left_open=False)
 	assert second.cancelled()
-	assistant.on_permission_expired(first)
+	assistant.on_permission_expired(first, left_open=False)
 	assert first.cancelled()
 	assert settled == [True]
 	assert assistant.asking
 	say_it(assistant)
 	assistant.on_verdict(allowed=True)
 	assert third.result() is True
+
+
+def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answered(assistant: Assistant) -> None:
+	sent: list[str] = []
+	assistant.send.connect(sent.append)
+	assistant.terminal = True
+	answer: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assistant.on_permission_expired(answer, left_open=True)
+	assert not assistant.asking
+	assistant.on_command("monte le son")
+	assert sent == []
+	assistant.on_hook(hook("PostToolUse", tool_name="Bash", tool_input={"command": "git push"}, tool_response={}))
+	assert sent == ["monte le son"]
 
 
 def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:
@@ -398,4 +412,17 @@ def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant
 	assert sent == ["mets de la musique"]
 	assistant.on_hook(hook("PostToolUse", tool_name="ExitPlanMode", tool_input={}, tool_response={}))
 	assert sent == ["mets de la musique", "monte le son"]
+def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+	def broken() -> Config:
+		raise ValueError("Invalid value (at line 3, column 9)")
+
+	monkeypatch.setattr(app.Config, "load", broken)
+	assert "ValueError" in app.start_meeting()
+	assert not app.MEETING.running.is_set()
+
+
+def test_a_table_stays_a_table_once_her_voice_starts_saying_it(assistant: Assistant) -> None:
+	assistant.on_stop("| Chiffre | Lettre |\n|---|---|\n| 1 | A |")
+	assistant.avatar.speak(((0.0, "a"), (0.5, "")))
+	assert assistant.avatar.bubble.text == "Chiffre\tLettre\n1\tA"
 

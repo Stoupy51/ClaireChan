@@ -15,7 +15,7 @@ from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.services.desktop import full_screen
-from clairechan.voice.push_to_talk import POLL_S, held
+from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held
 
 # Constants
 GWL_EXSTYLE: int = -20
@@ -46,6 +46,7 @@ class Windows:
 		self.assistant = assistant
 		self.tray.quit_requested.connect(self.quit)
 		self.tray.action_requested.connect(self.announce)
+		self.tray.open_session.connect(self.open_session)
 		self.tray.volume_changed.connect(self.set_volume)
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
@@ -56,14 +57,21 @@ class Windows:
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
-		self.avatar.clicked.connect(lambda: self.announce("conversations"))
-		self.pill.clicked.connect(lambda: self.announce("conversations"))
+		self.avatar.clicked.connect(self.open_session)
+		self.pill.clicked.connect(self.open_session)
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
 			dismissed.connect(lambda: PEER.send("hush"))
+
+	def open_session(self) -> None:
+		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
+		if self.assistant.terminal:
+			PEER.send("open_session")
+		else:
+			self.announce("conversations")
 
 	def announce(self, action: str) -> None:
 		self.assistant.announce(actions.find(action), {})
@@ -94,9 +102,10 @@ class Windows:
 		self.assistant.config = replace(self.assistant.config, close_key=keys)
 
 	def close_on_key(self) -> None:
-		""" Does what the cross of her bubble does once per press of the close key, read from any window. """
-		down = held(self.assistant.config.close_key)
-		if down and not self.close_key_down:
+		""" Does what the cross of her bubble does once per press of the close key, read from any window,
+		but not while her menu records a shortcut, which may be the close key itself. """
+		down = held(self.assistant.config.close_key, CLOSE_KEY_SLOT)
+		if down and not self.close_key_down and not self.tray.menu.recording:
 			self.avatar.closed.emit()
 		self.close_key_down = down
 

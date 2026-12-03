@@ -18,7 +18,7 @@ SYNC: tuple[str, ...] = (sys.executable, "-c", "open('synced', 'w').write('yes')
 def commit(repository: Path, name: str, text: str = "x") -> None:
 	(repository / name).write_text(text, encoding="utf-8")
 	git(repository, "add", name)
-	git(repository, "-c", "user.name=T", "-c", "user.email=t@t", "commit", "--quiet", "-m", name)
+	git(repository, "-c", "user.name=T", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", name)
 
 
 def clone(source: Path, target: Path) -> Path:

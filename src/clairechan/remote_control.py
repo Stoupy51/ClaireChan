@@ -1,9 +1,14 @@
-""" The engine of the remote control mode: one interactive `claude --remote-control` in a hidden pseudo-terminal, which Claude's
-own apps follow and drive, its permission dialogs answered by voice through the `PermissionRequest` hook. """
+""" The engine of the remote control mode: one interactive `claude --remote-control` per live conversation, each in a hidden
+pseudo-terminal, which Claude's own apps follow and drive. Its permission dialogs are answered by voice through the
+`PermissionRequest` hook. """
 # Imports
+import base64
 import contextlib
+import re
 import secrets
 import threading
+import time
+from collections.abc import Sequence
 from concurrent.futures import Future, InvalidStateError
 from functools import partial
 from pathlib import Path
@@ -15,31 +20,37 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan import session
-from clairechan.claude_code import hooks, terminal
-from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, UNANSWERED, Session
+from clairechan.claude_code import hooks, stream, terminal
+from clairechan.config import CAPTURES
+from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session
 
 # Constants
 NAME: str = "ClaireChan"
-""" The session's name in the Code list of Claude's apps. """
+""" Her sessions' name in the Code list of Claude's apps, followed by the conversation's title when it has one. """
 COLUMNS, ROWS = 200, 50
 """ The size of the hidden terminal, wide enough that the dialogs Claude Code draws keep their lines whole. """
 SUBMIT_WAIT_MS: int = 15_000
 """ How long a typed prompt may take to start a turn before the session counts as stuck on something on its screen. """
+START_WAIT_MS: int = 60_000
+""" How long Claude Code may take to print the session's link before what its hidden screen shows counts as what holds it. """
 ANSWER_WAIT_S: float = 60.0
-""" How long a permission request posted by a hook waits for the spoken answer before it is refused, so that the turn goes on. """
+""" How long a permission request posted by a hook waits for the spoken answer. Then Claude Code's own dialog asks it,
+which the user answers on claude.ai or on their phone. """
+ESCAPE: str = "\x1b"
 WAITING: dict[str, Future[bool | None]] = {}
 """ The permission requests whose hook waits for the user's answer, by the id `settle` takes. """
 INTRO: str = CLAIRE + (
 	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
-	"as the user's only conversation. It resumes it each time it starts, and follows it through hooks to animate your avatar "
-	"on the screen. Prompts also come from the Remote Control, on claude.ai or in the Claude app on the user's phone.\n"
+	"as one of the user's conversations, which they start, name and switch between by voice. It resumes it each time it starts, "
+	"and follows it through hooks to animate your avatar on the screen. "
+	"Prompts also come from the Remote Control, on claude.ai or in the Claude app on the user's phone.\n"
 ) + SESSION_RULES
 """ What the app tells the session about itself, before the user's additions from the config. """
 
 
 # Classes
 class Expiry(QObject):
-	""" Tells the Qt thread which permission requests their hook refused for the user, who did not answer in time. """
+	""" Tells the Qt thread which permission requests their hook left to Claude Code's dialog, the user giving no spoken answer. """
 	expired = Signal(str)
 
 
@@ -51,7 +62,8 @@ class RemoteSession(Session):
 	intro = INTRO
 	events = (*hooks.EVENTS, hooks.PERMISSION_REQUEST)
 	hook_timeouts: ClassVar[dict[str, float]] = {hooks.PERMISSION_REQUEST: ANSWER_WAIT_S + 10}
-	single = True
+	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
+	""" Remote Control notifies the user's phone when Claude Code waits for them. """
 	terminal = True
 
 	@override
@@ -62,12 +74,15 @@ class RemoteSession(Session):
 		""" The permission requests of this session whose hook waits for the user's answer. """
 		EXPIRY.expired.connect(self.on_expired)
 		self.screen_lock = threading.Lock()
+		self.started.clear()
+		name = session_name(self.conversation.title)
 		# chcp 65001: without it the pseudo console feeds Claude Code accented letters in cp850
-		argv = ["cmd.exe", "/c", "chcp", "65001", ">nul", "&&", *session.COMMAND, "--remote-control", NAME, *options]
+		argv = ["cmd.exe", "/c", "chcp", "65001", ">nul", "&&", *session.COMMAND, "--remote-control", name, *options]
 		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
 		self.screen = pyte.Screen(COLUMNS, ROWS)
 		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
 		threading.Thread(target=self.read_output, args=(self.pty, self.screen), daemon=True).start()
+		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
 
 	def read_output(self, pty: PtyProcess, screen: pyte.Screen) -> None:
 		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe. """
@@ -93,6 +108,10 @@ class RemoteSession(Session):
 		if self.alive and pty is self.pty:
 			self.died.emit(self)
 
+	def check_started(self, pty: PtyProcess) -> None:
+		if self.alive and pty is self.pty and not self.started.is_set():
+			self.stuck.emit(self, terminal.bottom(self.text()))
+
 	def text(self) -> str:
 		with self.screen_lock:
 			return "\n".join(self.screen.display)
@@ -110,7 +129,10 @@ class RemoteSession(Session):
 				pass
 
 	@override
-	def send(self, prompt: str) -> None:
+	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
+		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
+		if pictures := [save_picture(media_type, data) for media_type, data in images]:
+			prompt = f"{prompt} (pictures: {', '.join(str(path) for path in pictures)})".lstrip()
 		self.pty.write(prompt)
 		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
@@ -120,6 +142,17 @@ class RemoteSession(Session):
 	def check_submitted(self, submitted_before: int) -> None:
 		if self.submitted == submitted_before:
 			self.stuck.emit(self, terminal.bottom(self.text()))
+
+	@override
+	def stop(self) -> None:
+		""" Presses Escape, which interrupts the running turn without its Stop hook. """
+		with self.lock:
+			if not self.busy:
+				return
+			self.busy = False
+		self.pty.write(ESCAPE)
+		self.active_at = time.monotonic()
+		self.stopped.emit(self)
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
@@ -149,8 +182,26 @@ class RemoteSession(Session):
 
 
 # Functions
+def session_name(title: str) -> str:
+	""" The session's name in Claude's apps: `NAME`, then the title, without the characters cmd.exe would read as its own syntax.
+
+	>>> session_name(""), session_name("Météo & 100% (demain)")
+	('ClaireChan', 'ClaireChan - Météo 100 demain')
+	"""
+	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
+	return f"{NAME} - {cleaned}" if cleaned else NAME
+
+
+def save_picture(media_type: str, data: str) -> Path:
+	""" Writes a picture sent with a prompt in `CAPTURES`, a folder the session reads without asking. """
+	path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
+	path.write_bytes(base64.b64decode(data))
+	return path
+
+
 def wait_for_answer(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes:
-	""" Relays a permission request with the id `settle` takes, and waits for the user's answer to give it to Claude Code. """
+	""" Relays a permission request with the id `settle` takes, and waits for the user's spoken answer to give it to Claude Code,
+	or leaves the request to Claude Code's own dialog after `ANSWER_WAIT_S`. """
 	request = secrets.token_hex(8)
 	answer: Future[bool | None] = Future()
 	WAITING[request] = answer
@@ -159,7 +210,7 @@ def wait_for_answer(relay: SignalInstance, conversation_id: str, event: JsonDict
 		allowed = answer.result(ANSWER_WAIT_S)
 	except TimeoutError:
 		EXPIRY.expired.emit(request)
-		return hooks.permission_decision(allowed=False, reason=UNANSWERED)
+		return hooks.permission_decision(None, "")
 	finally:
 		WAITING.pop(request, None)
 	return hooks.permission_decision(allowed, REFUSED)

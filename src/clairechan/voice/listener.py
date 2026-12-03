@@ -25,6 +25,7 @@ SPELLING: str = "Hey Claire, question."
 It continues with a word both languages share, so that Whisper does not write the bare wake phrase on noise.
 
 Whisper still writes it back whole on some noise, or on a silent push to talk: `transcribe` drops that sentence. """
+WORDS: re.Pattern[str] = re.compile(r"\w+")
 
 
 # Classes
@@ -198,5 +199,14 @@ def transcribe(whisper: Whisper, audio: Audio, language: str | None) -> tuple[st
 		audio, language=language, beam_size=1, condition_on_previous_text=False, initial_prompt=SPELLING,
 	)
 	text = " ".join(segment.text.strip() for segment in segments)
-	return ("" if text.strip().casefold() == SPELLING.casefold() else text), info.language, info.language_probability
+	return ("" if is_echo(text) else text), info.language, info.language_probability
+
+
+def is_echo(text: str) -> bool:
+	""" Whether the text is `SPELLING` written back, whatever its case and punctuation.
+
+	>>> is_echo("Hey Claire, question."), is_echo("hey claire question"), is_echo("Hey Claire, question: il pleut ?")
+	(True, True, False)
+	"""
+	return WORDS.findall(text.casefold()) == WORDS.findall(SPELLING.casefold())
 
