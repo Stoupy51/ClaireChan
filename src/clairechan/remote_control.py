@@ -40,6 +40,9 @@ which the user answers on claude.ai or on their phone. """
 ESCAPE: str = "\x1b"
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
+TRANSCRIPT_WAIT_S: float = 10.0
+""" How long the end of a turn may take to reach its transcript after its Stop hook, before it is read as it is. """
+TRANSCRIPT_POLL_S: float = 0.5
 LIMITS_EVERY_S: float = 300.0
 """ How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
 LIMITS_READ: dict[str, float] = {}
@@ -156,7 +159,13 @@ class RemoteSession(Session):
 	def report_turn(self, transcript: Path) -> None:
 		""" Tells what the turn that ended used, read from its transcript, and the plan's limits from `/usage` once they are
 		older than `LIMITS_EVERY_S`: what a headless session tells on its own lines. """
-		spent, self.context, model = stream.spent_in_transcript(transcripts.read_rows(transcript))
+		# Claude Code writes the end of the turn, with its duration, only once its Stop hooks answered
+		deadline = time.monotonic() + TRANSCRIPT_WAIT_S
+		while True:
+			spent, self.context, model = stream.spent_in_transcript(transcripts.read_rows(transcript))
+			if spent.duration_ms or time.monotonic() > deadline:
+				break
+			time.sleep(TRANSCRIPT_POLL_S)
 		self.model = model or self.model
 		self.spent.emit(self, spent)
 		# `/usage` reads the account Claude Code signs in with by default

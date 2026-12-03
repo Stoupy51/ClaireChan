@@ -281,6 +281,7 @@ def test_a_prompt_waits_for_the_session_and_a_turn_tells_what_it_used_and_the_li
 		rows: list[JsonDict] = [
 			{"type": "user", "message": {"content": "Bonjour"}},
 			{"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": usage, "content": []}},
+			{"type": "system", "subtype": "turn_duration", "durationMs": 1500},
 		]
 		transcript = tmp_path / "c1.jsonl"
 		transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
