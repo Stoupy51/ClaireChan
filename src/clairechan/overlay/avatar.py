@@ -213,7 +213,7 @@ class Avatar(QWidget):
 	def speak(self, vowels: Vowels) -> None:
 		""" Moves her mouth on the vowels of the line her voice starts saying, in a pose that can talk. """
 		if self.expression not in TALK_FRAMES:
-			self.set_expression("idle", bubble=self.bubble.report or self.bubble.text)
+			self.set_expression("idle", bubble=self.bubble.source)
 		self.speech = (self.now(), vowels)
 
 	def pop_in(self) -> None:
