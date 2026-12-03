@@ -27,11 +27,11 @@ from clairechan.report import Report, Slice
 
 # Constants
 WIDTH: int = 400
-""" Room the bubble takes left of the sprite, its tail included. """
-TEXT_HEIGHT: float = 210.0
-""" Tallest the text area gets: a longer text scrolls inside it. """
-REPORT_HEIGHT: float = 290.0
-""" Tallest it gets for a report, which is read at a glance rather than line by line. """
+""" Room the bubble takes left of the sprite, its tail included, until the config's `bubble_width` replaces it. """
+TEXT_HEIGHT: int = 210
+""" Tallest the text area gets, a longer text scrolling inside it, until the config's `bubble_height` replaces it. """
+REPORT_EXTRA: float = 80.0
+""" How much taller it gets for a report, which is read at a glance rather than line by line. """
 SLICE_COLORS: dict[str, str] = {
 	"Messages": "#3b82f6", "System tools": "#ea5a2b", "Memory files": "#1fa97a", "Skills": "#d99a1e", "System prompt": "#9ca3af",
 	"MCP tools": "#8b5cf6", "MCP server instructions": "#6b7280", "Autocompact buffer": "#4b5563", "Free space": "#e3dccf",
@@ -39,10 +39,8 @@ SLICE_COLORS: dict[str, str] = {
 }
 """ The color of each part of the context, in the order of the usual `/context` bar. """
 PADDING: float = 16.0
-MAX_TEXT_WIDTH: float = WIDTH - 20 - 2 * PADDING
-""" Widest the text area gets: a longer line wraps. A shorter text narrows the bubble to its longest line. """
-RIGHT_EDGE: float = WIDTH - 12.0
-""" Where the bubble ends, whatever its width, so that its tail stays by her. """
+TOP_MARGIN: float = 18.0
+""" Room kept above the bubble for its name tag: a bubble taller than the room above `bottom` stops there and grows down. """
 SUBPIXEL_SCALE: float = 1.0001
 """ Qt draws text and unscaled pixmaps at whole pixels, so a slow scroll jumps. Any scale makes it interpolate the pixmap instead. """
 POP_S: float = 0.35
@@ -90,7 +88,10 @@ RAYS: tuple[float, ...] = (1.0, 0.8, 0.95, 0.85, 1.0, 0.75, 0.95, 0.8, 1.0, 0.8,
 class Bubble:
 	""" Her speech bubble, its text laid out in full from the start so that words never jump to the next line while typed. """
 
-	def __init__(self) -> None:
+	def __init__(self, width: int = WIDTH, height: int = TEXT_HEIGHT) -> None:
+		""" An empty bubble taking `width` pixels left of the sprite, its text scrolling past `height` pixels. """
+		self.width = width
+		self.text_height = float(height)
 		self.text = ""
 		self.source: str | Report = ""
 		""" What `say` was last given, which `text` is the shown form of: showing it again keeps a table a table. """
@@ -109,8 +110,8 @@ class Bubble:
 		""" The text laid out, kept between frames while `typed` is unchanged. """
 		self.document.setDefaultFont(QFont("Segoe UI", 11))
 		self.document.setDocumentMargin(0)
-		self.document.setTextWidth(MAX_TEXT_WIDTH)
-		self.text_width = MAX_TEXT_WIDTH
+		self.document.setTextWidth(self.max_text_width)
+		self.text_width = self.max_text_width
 		self.fitted = ""
 		""" The text `text_width` was fitted to. """
 		self.typed = ("", -1.0)
@@ -130,6 +131,29 @@ class Bubble:
 		""" Where the text was last drawn, in the coordinates the bubble is painted in. """
 		self.buttons: dict[str, QRectF] = {}
 		""" Where its "close" and "hide" buttons were last drawn, in the coordinates the bubble is painted in. """
+
+	@property
+	def max_text_width(self) -> float:
+		""" Widest the text area gets: a longer line wraps. A shorter text narrows the bubble to its longest line. """
+		return self.width - 20 - 2 * PADDING
+
+	@property
+	def right_edge(self) -> float:
+		""" Where the bubble ends, whatever its width, so that its tail stays by her. """
+		return self.width - 12.0
+
+	@property
+	def tallest(self) -> float:
+		""" Height of the box at its tallest, around a report. """
+		return tallest(self.text_height)
+
+	def set_size(self, width: int, height: int) -> None:
+		""" Lays the shown text out again in a bubble of `width` by `height`, as the constructor takes them. """
+		self.width = width
+		self.text_height = float(height)
+		self.typed = ("", -1.0)
+		self.fitted = ""
+		self.pixmap_key = (("", -1.0), 0.0)
 
 	def scroll(self, pixels: float, now: float) -> None:
 		self.dragged = max(0.0, min(self.max_scroll, self.scrolled + pixels))
@@ -166,12 +190,12 @@ class Bubble:
 		""" The bubble with its bottom edge at `bottom`, growing upward, popping out once and then easing to each new text size. """
 		self.lay_out()
 		height = self.document.size().height()
-		visible = min(height, REPORT_HEIGHT if self.report else TEXT_HEIGHT)
+		visible = min(height, self.text_height + REPORT_EXTRA if self.report else self.text_height)
 		self.max_scroll = height - visible
 		automatic = SCROLL_SPEED * max(0.0, now - self.started_at - SCROLL_DELAY_S)
 		scrolled = self.scrolled = min(self.max_scroll, automatic if self.dragged is None else self.dragged)
 		size = self.eased_size(QSizeF(self.text_width + 2 * PADDING, visible + 2 * PADDING), now)
-		box = QRectF(RIGHT_EDGE - size.width(), max(18.0, bottom - size.height()), size.width(), size.height())
+		box = QRectF(self.right_edge - size.width(), max(TOP_MARGIN, bottom - size.height()), size.width(), size.height())
 		shape = outline(box)
 		tip = QPointF(box.right() + 18, box.bottom() - 14)
 		close = QPointF(box.right() - 6, box.top() + 2)
@@ -243,16 +267,16 @@ class Bubble:
 		self.typed = (self.text, self.revealed)
 		if self.report:
 			self.document.setHtml(report_markup(self.report))
-			self.document.setTextWidth(MAX_TEXT_WIDTH)
-			self.text_width = MAX_TEXT_WIDTH
+			self.document.setTextWidth(self.max_text_width)
+			self.text_width = self.max_text_width
 			self.fitted = ""
 			return
 
 		self.document.setHtml(self.body())
 		if self.fitted != self.text:
 			self.fitted = self.text
-			self.document.setTextWidth(MAX_TEXT_WIDTH)
-			self.text_width = min(MAX_TEXT_WIDTH, math.ceil(self.document.idealWidth()))
+			self.document.setTextWidth(self.max_text_width)
+			self.text_width = min(self.max_text_width, math.ceil(self.document.idealWidth()))
 			self.document.setTextWidth(self.text_width)
 
 	def body(self) -> str:
@@ -307,6 +331,15 @@ class Bubble:
 
 
 # Functions
+def tallest(text_height: float) -> float:
+	""" Height of the box at its tallest, around a report, when its text scrolls past `text_height`.
+
+	>>> tallest(TEXT_HEIGHT), tallest(600)
+	(322.0, 712.0)
+	"""
+	return text_height + REPORT_EXTRA + 2 * PADDING
+
+
 def links(text: str) -> list[tuple[int, int, str]]:
 	""" The web addresses and Windows paths of the text, each as its span and the URL to open.
 

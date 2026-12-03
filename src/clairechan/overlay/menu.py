@@ -41,7 +41,7 @@ from clairechan.overlay.effects import ACCENT
 from clairechan.voice.push_to_talk import KEYS_PER_SLOT, POLL_S, keys_down, shortcut_name
 
 # Constants
-WIDTH: float = 252.0
+WIDTH: float = 270.0
 MARGIN: float = 22.0
 """ Room around the paper for its shadow, its name tag and its slide. """
 TOP: float = 18.0
@@ -55,7 +55,7 @@ SLIDE_PX: float = 10.0
 HOVER_MS: int = 120
 ICONS: str = "Segoe MDL2 Assets"
 MUTED: QColor = QColor(INK.red(), INK.green(), INK.blue(), 150)
-TRACK_LEFT: float = 114.0
+TRACK_LEFT: float = 132.0
 """ Where the slider's track starts, from the left of its row, past its icon and label. """
 VOLUME_STEP: float = 0.05
 """ Share of the slider one notch of the mouse wheel moves. """

@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication
 
@@ -12,11 +12,24 @@ import clairechan.config
 from clairechan import windows as windows_module
 from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
-from clairechan.overlay.avatar import Avatar, Pill
+from clairechan.overlay.avatar import SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
+from clairechan.overlay.bubble import PADDING, TOP_MARGIN
 from clairechan.overlay.menu import KeyPicker
+
+# Constants
+WIDE: QRect = QRect(0, 0, 2560, 1400)
+""" A screen roomier than the offscreen platform's, for a big bubble. """
 
 
 # Functions
+def stand_in(monkeypatch: pytest.MonkeyPatch, room: list[QRect]) -> None:
+	""" Has her stand on a screen whose available area is the first of `room`, which the test may replace. """
+	def area(_self: Avatar) -> QRect:
+		return room[0]
+
+	monkeypatch.setattr(Avatar, "room", area)
+
+
 def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_recorded(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -160,4 +173,137 @@ def test_a_new_text_resizes_the_bubble_smoothly_instead_of_popping_it_out_again(
 	assert bubble.shown_at == shown_at
 	paint(shown_at + 1.05)
 	assert small < bubble.size.width() < bubble.text_width + 2 * 16
+
+
+def test_a_bigger_bubble_widens_her_window_and_raises_its_top_her_bottom_right_corner_staying_put(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	stand_in(monkeypatch, [WIDE])
+	avatar = Avatar()
+	assert avatar.height() == SPRITE_TOP + SPRITE_HEIGHT
+	avatar.settings = QSettings(str(tmp_path / "overlay.ini"), QSettings.Format.IniFormat)
+	avatar.settings.setValue("pos", QPoint(900, 500))
+	before = avatar.size()
+
+	avatar.set_bubble_size(800, 600)
+	assert avatar.width() > before.width() + 300
+	assert avatar.height() > before.height() + 250
+	grown = QPoint(avatar.width() - before.width(), avatar.height() - before.height())
+	assert avatar.settings.value("pos") == QPoint(900, 500) - grown
+
+	avatar.set_expression("present", bubble="Je préfère ne pas enquêter sur cette personne. " * 40)
+	avatar.bubble.revealed = 1e9
+	image = QImage(avatar.size(), QImage.Format.Format_ARGB32)
+	image.fill(0)
+	avatar.render(image)
+	assert avatar.bubble.text_area.height() == 600
+	assert QRectF(avatar.rect()).contains(avatar.bubble.text_area)
+
+
+def test_the_tray_sliders_and_the_config_resize_her_bubble(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
+	stand_in(monkeypatch, [WIDE])
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	config = Config.load()
+	windows = windows_module.Windows(config)
+	windows.wire(Assistant(windows.avatar, windows.pill, config))
+
+	windows.tray.pick_height(1.0)
+	windows.tray.pick_width(0.0)
+	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (300, 800)
+	assert (windows.assistant.config.bubble_width, windows.assistant.config.bubble_height) == (300, 800)
+
+	windows.assistant.on_config(replace(windows.assistant.config, bubble_width=500), ["bubble_width"])
+	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (500, 800)
+
+	windows.tray.pick_height(0.0)
+	assert (windows.assistant.config.bubble_width, windows.assistant.config.bubble_height) == (500, 120)
+	windows.tray.hide()
+
+
+def test_her_face_stays_put_whatever_bubbles_come_and_go_and_a_tall_one_grows_upward(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	stand_in(monkeypatch, [WIDE])
+	avatar = Avatar()
+	assert Path(avatar.settings.fileName()).is_relative_to(tmp_path)
+	avatar.settings.setValue("pos", QPoint(1900, 1400) - QPoint(avatar.width(), avatar.height()))
+
+	def face() -> QPointF:
+		return QPointF(avatar.home()) + QPointF(0, avatar.headroom) + avatar.face_center() * avatar.zoom
+
+	def corner() -> QPoint:
+		return avatar.home() + QPoint(avatar.width(), avatar.height())
+
+	start, start_corner = face(), corner()
+	for width, height in ((800, 600), (300, 120), (1000, 800), (400, 210), (800, 600)):
+		avatar.set_bubble_size(width, height)
+		for words in (3, 40, 400):
+			avatar.set_expression("present", bubble="Je préfère ne pas enquêter. " * words)
+			avatar.bubble.revealed = 1e9
+			image = QImage(avatar.size(), QImage.Format.Format_ARGB32)
+			image.fill(0)
+			avatar.render(image)
+			box_bottom = avatar.text_zoom * (avatar.bubble.text_area.bottom() + PADDING)
+			assert (face(), corner()) == (start, start_corner)
+			assert avatar.bubble.text_area.top() >= TOP_MARGIN
+			assert box_bottom <= avatar.headroom + avatar.bubble_floor(avatar.zoom, avatar.text_zoom) + 1
+
+
+def test_her_bubble_shrinks_to_fit_a_smaller_screen_and_grows_back_once_she_is_dropped_on_a_bigger_one(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	room = [QRect(0, 0, 1707, 912)]
+	stand_in(monkeypatch, room)
+	avatar = Avatar()
+	avatar.settings.setValue("pos", QPoint(1707, 912) - QPoint(avatar.width(), avatar.height()))
+	avatar.set_bubble_size(1000, 800)
+	assert avatar.bubble_size == (1000, 800)
+	assert avatar.width() <= 1707
+	assert avatar.height() <= 912
+	assert avatar.bubble.text_height < 800
+	assert avatar.settings.value("pos") + QPoint(avatar.width(), avatar.height()) == QPoint(1707, 912)
+
+	room[0] = QRect(0, 0, 2560, 1400)
+	avatar.show()
+	avatar.start_drag()
+	avatar.move(100, 100)
+	dropped = QPoint(100 + avatar.width(), 100 + avatar.height())
+	point = QPointF(10, 10)
+	left, none, no_keys = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier
+	avatar.mouseReleaseEvent(QMouseEvent(QEvent.Type.MouseButtonRelease, point, point, left, none, no_keys))
+	assert (avatar.bubble.width, avatar.bubble.text_height) == (1000, 800)
+	assert avatar.settings.value("pos") + QPoint(avatar.width(), avatar.height()) == dropped
+	avatar.hide()
+
+
+def test_sending_her_to_another_screen_fits_her_bubble_to_it(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
+	room = [QRect(0, 0, 1280, 720)]
+	stand_in(monkeypatch, room)
+	avatar = Avatar(bubble_width=1000, bubble_height=800)
+	assert avatar.bubble.text_height < 800
+
+	room[0] = WIDE
+	avatar.move_to_screen(1)
+	assert (avatar.bubble.width, avatar.bubble.text_height) == (1000, 800)
+	area = QGuiApplication.screens()[0].availableGeometry()
+	assert avatar.settings.value("pos") == QPoint(area.right() - avatar.width(), area.bottom() - avatar.height())
+
+
+def test_a_bubble_size_out_of_range_in_the_config_is_brought_back_within_bounds(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	user_config = tmp_path / "config.toml"
+	user_config.write_text("bubble_width = 0\nbubble_height = -100\n", encoding="utf-8")
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", user_config)
+	config = Config.load()
+	assert (config.bubble_width, config.bubble_height) == (200, 60)
+
+	avatar = Avatar(bubble_width=config.bubble_width, bubble_height=config.bubble_height)
+	avatar.set_expression("present", bubble="Je préfère ne pas enquêter sur cette personne. " * 12)
+	avatar.bubble.revealed = 1e9
+	image = QImage(avatar.size(), QImage.Format.Format_ARGB32)
+	image.fill(0)
+	avatar.render(image)
+	assert avatar.bubble.text_area.width() > 100
+	assert avatar.bubble.text_area.height() > 50
 

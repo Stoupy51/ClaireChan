@@ -90,3 +90,45 @@ def test_two_tables_apart_stay_two_tables(app: QApplication) -> None:
 	tables = [frame for frame in bubble.document.rootFrame().childFrames() if isinstance(frame, QTextTable)]
 	assert [(table.rows(), table.columns()) for table in tables] == [(2, 2), (2, 2)]
 
+
+def test_a_wider_bubble_wraps_a_long_reply_on_fewer_lines_and_a_taller_one_shows_more_of_it_at_once(app: QApplication) -> None:
+	def shown(bubble: Bubble) -> tuple[float, float, float]:
+		""" The width and height of the text area once the reply is typed, and how far it can scroll. """
+		bubble.say("Je préfère ne pas enquêter sur cette personne. " * 12, now=0.0)
+		bubble.revealed = 1e9
+		image = QImage(1200, 1000, QImage.Format.Format_ARGB32)
+		painter = QPainter(image)
+		bubble.paint(painter, now=0.1, bottom=900)
+		painter.end()
+		return bubble.text_area.width(), bubble.text_area.height(), bubble.max_scroll
+
+	default, large = Bubble(), Bubble(800, 600)
+	default_width, default_height, default_scroll = shown(default)
+	large_width, large_height, large_scroll = shown(large)
+	assert large_width > 1.5 * default_width
+	assert large_height > default_height
+	assert large_scroll < default_scroll
+
+	default.set_size(800, 600)
+	assert shown(default) == (large_width, large_height, large_scroll)
+
+
+def test_a_text_scrolling_when_her_bubble_is_resized_wraps_to_the_new_width(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("Je préfère ne pas enquêter sur cette personne. " * 60, now=0.0)
+	bubble.revealed = 1e9
+	image = QImage(1200, 1000, QImage.Format.Format_ARGB32)
+
+	def paint() -> None:
+		painter = QPainter(image)
+		bubble.paint(painter, now=SCROLL_DELAY_S + 1, bottom=900)
+		painter.end()
+
+	paint()
+	assert bubble.scrolled > 0
+	narrow = bubble.pixmap.width()
+	bubble.set_size(800, 300)
+	paint()
+	assert bubble.pixmap.width() > 1.5 * narrow
+	assert bubble.pixmap.width() >= bubble.text_width
+

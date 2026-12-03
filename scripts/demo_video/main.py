@@ -253,7 +253,8 @@ class Studio:
 		self.assistant = Assistant(self.avatar, self.pill, config)
 		self.assistant.send.connect(self.sent.append)
 		self.assistant.speak.connect(self.say)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk, config.close_key)
+		bubble_size = (config.bubble_width, config.bubble_height)
+		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key)
 		self.tray.volume_changed.connect(partial(setattr, self, "volume"))
 		self.listener = Listener(config)
 		self.listener.phrases = PHRASES

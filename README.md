@@ -138,7 +138,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
   With `remote_control = false`, answer within 10 s once her voice has said the request (once it shows when her voice is off): she takes no answer before, so that a word meant for the last request never answers the next one, and refuses the request after, unless the PC is a runner of the hub: the request then waits for the phone, her voice no longer taking an answer. In the remote control mode, a request nobody answers by voice within 60 s stays open in Claude Code: answer it on claude.ai or in the Claude app.
 - A click on a link or a path in her bubble opens it. A click on her or on her pill opens the session of the conversation your voice talks to on claude.ai (lists your conversations with `remote_control = false`), and a long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, your conversations, the context of the current one, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), the screen she stands on, the config, the log, the start with Windows, and quitting.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, your conversations, the context of the current one, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), her size, the width and height of her bubble, the screen she stands on, the config, the log, the start with Windows, and quitting.
 
 ### 🧰 Actions
 
@@ -334,7 +334,7 @@ With a GPU, `wake_gate = true` in the config gives it the same role, so that Whi
 
 *Open the config* in the tray menu opens `%APPDATA%\ClaireChan\config.toml`, which explains each key:
 the speech recognition language, the wake phrase, the pause and the phrases that end a spoken request,
-the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
+the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls), her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
 A change applies as soon as you save the file, and she tells you what changed. The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
 ## 🧑‍💻 Development
