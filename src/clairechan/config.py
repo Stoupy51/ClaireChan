@@ -85,6 +85,10 @@ class Config:
 	""" Virtual keys held together to speak to her without the wake phrase, empty for none. """
 	wake_phrase: bool
 	""" Whether she listens for the wake phrase, which `push_to_talk` keys alone replace when it is false. """
+	meeting_microphones: tuple[str, ...]
+	""" Parts of the names of the microphones a meeting transcription records, Windows' default one when empty. """
+	meeting_speakers: tuple[str, ...]
+	""" Parts of the names of the speakers whose sound a meeting transcription records, Windows' default ones when empty. """
 	close_key: tuple[int, ...]
 	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 
@@ -127,6 +131,8 @@ class Config:
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
 			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
 			wake_phrase=bool(values["wake_phrase"]),
+			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
+			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
 			close_key=tuple(int(key) for key in values["close_key"]),
 		)
 

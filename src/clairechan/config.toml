@@ -72,6 +72,13 @@ push_to_talk = []
 # the microphone then feeds nothing to the wake spotter, the voice detector or Whisper between two presses, which frees the CPU and the GPU.
 wake_phrase = true
 
+# What "transcribe the meeting" records, each device by a part of its name as the Windows sound settings show it,
+# such as ["RODE"] or ["Chat", "Media"]. Empty, the Windows default microphone and speakers. A name that matches nothing,
+# or several devices, makes her list the names. With several on one side, each line names its device by the part given here,
+# such as "PC (Chat)", where a lone one is "Me" or "PC". Read at each start of a transcription.
+meeting_microphones = []
+meeting_speakers = []
+
 # Keys that do what the cross of her bubble does, from any window: she stops speaking, drops what she was listening to and steps aside.
 # Windows virtual key codes, as for push_to_talk. "Close key" in her tray menu records them.
 close_key = []
