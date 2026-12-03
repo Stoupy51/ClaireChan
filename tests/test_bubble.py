@@ -5,7 +5,7 @@ from itertools import pairwise
 import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QImage, QPainter, QTextTable
 from PySide6.QtWidgets import QApplication
 
 from clairechan.overlay.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
@@ -70,4 +70,23 @@ def test_a_link_in_the_text_is_found_under_the_point_it_was_drawn_at(app: QAppli
 	row = bubble.text_area.top() + 8
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 100, row)) == "https://claude.ai/code"
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 2, row)) == ""
+
+def test_a_markdown_table_is_laid_out_as_a_table_of_its_cells(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("Voici :\n\n| Chiffre | Lettre |\n|---|---|\n| 1 | A |\n| 2 | B |\n| 3 | C |\n\nFin.", now=0.0)
+	bubble.revealed = 1e9
+	bubble.lay_out()
+	tables = [frame for frame in bubble.document.rootFrame().childFrames() if isinstance(frame, QTextTable)]
+	assert [(table.rows(), table.columns()) for table in tables] == [(4, 2)]
+	assert tables[0].cellAt(3, 1).firstCursorPosition().block().text() == "C"
+	assert bubble.document.toPlainText().startswith("Voici :")
+
+
+def test_two_tables_apart_stay_two_tables(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("| A | B |\n|---|---|\n| 1 | 2 |\n\n| C | D |\n|---|---|\n| 3 | 4 |", now=0.0)
+	bubble.revealed = 1e9
+	bubble.lay_out()
+	tables = [frame for frame in bubble.document.rootFrame().childFrames() if isinstance(frame, QTextTable)]
+	assert [(table.rows(), table.columns()) for table in tables] == [(2, 2), (2, 2)]
 

@@ -250,6 +250,7 @@ class Core(QObject):
 			return
 		self.listener.config = config
 		self.voice.volume = config.volume
+		self.voice.switch(on=config.speaks, style=config.voice_style)
 
 
 # Functions
@@ -403,7 +404,7 @@ def run() -> None:
 	hooks = HookServer(ask_first)
 	tools = ActionServer(PEER)
 	session = Session(hooks.url, tools.urls["main"], config)
-	voice = Voice(config.voice_style if config.voice else None, config.volume)
+	voice = Voice(config.voice_style if config.speaks else None, config.volume)
 	listener = Listener(config)
 	core = Core(face, session, tools, listener, voice)
 	instance.newConnection.connect(partial(shut_down, session))

@@ -1,9 +1,13 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
 import itertools
+import re
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -13,10 +17,11 @@ from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
-from clairechan.voice import audio, listener as listener_module, meeting
+from clairechan.voice import audio, listener as listener_module, meeting, speech as speech_module
 from clairechan.voice.audio import FRAME, RATE, Audio, Speech
-from clairechan.voice.listener import SPELLING, Listener
+from clairechan.voice.listener import SPELLING, Listener, transcribe
 from clairechan.voice.meeting import Meeting
+from clairechan.voice.speech import Voice
 
 
 # Functions
@@ -135,11 +140,16 @@ def test_a_stop_said_as_a_sentence_of_its_own_replaces_the_request_being_dictate
 	assert sent == ["Annule tout."]
 
 
-def test_the_sentence_given_to_whisper_as_context_does_not_wake_her_when_it_writes_it_back(monkeypatch: pytest.MonkeyPatch) -> None:
-	sent: list[str] = []
-	voice = listener(sent, monkeypatch)
-	voice.hear(SPELLING, "en", ended=True)
-	assert voice.awake_until == 0.0
+def test_the_sentence_given_to_whisper_as_context_is_dropped_when_it_writes_it_back_on_silence() -> None:
+	whisper = Mock()
+
+	def written(text: str) -> str:
+		whisper.transcribe.return_value = [SimpleNamespace(text=f" {text}")], SimpleNamespace(language="en", language_probability=0.5)
+		return transcribe(whisper, np.zeros(RATE, np.float32), None)[0]
+
+	assert written(SPELLING) == ""
+	assert written("Hey Claire question") == ""
+	assert written("Hey Claire, question: il pleut ?") == "Hey Claire, question: il pleut ?"
 
 
 def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp_path: Path) -> None:
@@ -238,7 +248,10 @@ class Device:
 
 
 class SoundCard:
-	""" The devices of a PC with two microphones and two outputs, the loopback of an output named as the output itself. """
+	""" The devices of a PC with two microphones and two outputs, the loopback of an output named as the output itself.
+
+	A name matches as in soundcard: by id, then as a part of the name, then as a regex of its letters.
+	"""
 	microphones = (Device("Microphone (RODE NT-USB)"), Device("Microphone (Webcam)"))
 	speakers = (Device("Sonar - Chat"), Device("Sonar - Media"))
 
@@ -249,14 +262,15 @@ class SoundCard:
 		return self.speakers[1]
 
 	def get_speaker(self, name: str) -> Device:
-		matching = [device for device in self.speakers if name in device.name]
-		if not matching:
-			raise IndexError(name)
-		return matching[0]
+		return self.match(name, self.speakers)
 
 	def get_microphone(self, name: str, include_loopback: bool = False) -> Device:
-		devices = [*self.microphones, *(self.speakers if include_loopback else ())]
-		matching = [device for device in devices if name == device.id or name in device.name]
+		return self.match(name, (*self.microphones, *(self.speakers if include_loopback else ())))
+
+	def match(self, name: str, devices: tuple[Device, ...]) -> Device:
+		matching = [
+			device for device in devices if name == device.id or name in device.name or re.match(".*".join(name), device.name)
+		]
 		if not matching:
 			raise IndexError(name)
 		return matching[0]
@@ -300,6 +314,18 @@ def test_a_device_the_config_names_wrong_is_answered_with_the_names_windows_has(
 	said = transcription.start(microphones=("Blue Yeti",), speakers=())
 	assert "Microphone (RODE NT-USB), Microphone (Webcam)" in said
 	assert not transcription.running.is_set()
+	assert not recording
+
+
+def test_a_name_that_matches_several_devices_is_answered_with_them_and_records_nothing(recording: list[str]) -> None:
+	said = Meeting().start(microphones=(), speakers=("Sonar",))
+	assert "Sonar - Chat, Sonar - Media" in said
+	assert not recording
+
+
+def test_a_device_name_with_a_lone_parenthesis_is_answered_with_the_names_windows_has(recording: list[str]) -> None:
+	said = Meeting().start(microphones=(), speakers=("Speakers (Realtek",))
+	assert "Sonar - Chat, Sonar - Media" in said
 	assert not recording
 
 
@@ -374,15 +400,35 @@ def levels(device: Recorded, count: int) -> list[float]:
 
 
 def test_a_microphone_that_stalls_or_fails_is_opened_again(monkeypatch: pytest.MonkeyPatch) -> None:
-	""" A stalled stream gives zeros for `STALL_S` before the next one opens, a failed one none. """
+	""" A stalled stream gives zeros for `STALL_S` before the next one opens, a failed one a single zero. """
 	def rest(_seconds: float) -> None:
 		pass
 
 	monkeypatch.setattr(audio.time, "sleep", rest)
 	stall = round(audio.STALL_S * RATE / FRAME)
 	device = Recorded([Stream([0.5]), Stream([], fails=True), Stream([0.25])])
-	assert levels(device, 1 + stall + 1) == [0.5, *[0.0] * stall, 0.25]
+	assert levels(device, 1 + stall + 2) == [0.5, *[0.0] * stall, 0.0, 0.25]
 	assert device.opened == 3
+
+
+def test_a_device_that_keeps_failing_still_gives_frames_so_a_stopped_meeting_ends_its_thread(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	def rest(_seconds: float) -> None:
+		pass
+
+	monkeypatch.setattr(audio.time, "sleep", rest)
+	device = Recorded([Stream([], fails=True)] * 3)
+	assert levels(device, 3) == [0.0] * 3
+
+
+def test_a_muted_microphone_is_warned_about_once_per_silence(caplog: pytest.LogCaptureFixture) -> None:
+	""" Two silent streams, one that is heard before falling silent, and a last one: two silences. """
+	stall = round(audio.STALL_S * RATE / FRAME)
+	device = Recorded([Stream([]), Stream([]), Stream([0.5]), Stream([])])
+	levels(device, 3 * stall + 2)
+	assert device.opened == 4
+	assert sum("silent for" in record.getMessage() for record in caplog.records) == 2
 
 
 def test_speakers_playing_nothing_keep_their_stream() -> None:
@@ -390,4 +436,66 @@ def test_speakers_playing_nothing_keep_their_stream() -> None:
 	count = 10 * round(audio.STALL_S * RATE / FRAME)
 	assert levels(device, count) == [0.0] * count
 	assert device.opened == 1
+
+
+class Process:
+	""" A process of her voice, the engine or the translator, that only records being killed. """
+
+	def __init__(self) -> None:
+		self.killed = False
+
+	def kill(self) -> None:
+		self.killed = True
+
+
+def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
+	voice = Voice(None, 1.0)
+	engine, translator = Process(), Process()
+	voice.engine, voice.translator = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
+	voice.on = True
+	voice.switch(on=False, style=1)
+	assert (engine.killed, translator.killed) == (True, True)
+	assert (voice.engine, voice.translator) == (None, None)
+
+
+def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice = Voice(None, 1.0)
+	voice.on = True
+	engine = Process()
+
+	def start() -> Process:
+		voice.switch(on=False, style=1)
+		return engine
+
+	monkeypatch.setattr(speech_module, "engine_answers", lambda: False)
+	monkeypatch.setattr(speech_module, "start_engine", start)
+	voice.ensure_engine()
+	assert engine.killed
+	assert voice.engine is None
+
+
+def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice = Voice(None, 1.0)
+	queued: list[object] = []
+	monkeypatch.setattr(voice.lines, "put", queued.append)
+	voice.say("Hello.", 1)
+	voice.on = True
+	voice.say("Hello again.", 1)
+	assert queued == [("Hello again.", 1)]
+
+
+def test_her_voice_switched_on_again_readies_the_engine_with_her_style(monkeypatch: pytest.MonkeyPatch) -> None:
+	readied: list[int] = []
+	done = threading.Event()
+
+	def ready(_voice: Voice, style: int) -> None:
+		readied.append(style)
+		done.set()
+
+	monkeypatch.setattr(Voice, "ready_engine", ready)
+	voice = Voice(None, 1.0)
+	voice.switch(on=True, style=7)
+	voice.switch(on=True, style=7)
+	assert done.wait(timeout=5)
+	assert readied == [7]
 

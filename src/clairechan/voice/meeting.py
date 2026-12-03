@@ -1,6 +1,7 @@
 """ A meeting transcribed until it is stopped: the PC's speakers and the microphones, each on its own thread, into one text file. """
 # Imports
 import itertools
+import re
 import threading
 from collections.abc import Iterator
 from datetime import datetime
@@ -30,10 +31,10 @@ class Meeting:
 		devices: list[tuple[str, sc.Microphone]] = []
 		for who, names, playing in ((tr("Me", "Moi"), microphones, False), ("PC", speakers, True)):
 			for name in names or ("",):
-				try:
-					devices.append((f"{who} ({name})" if len(names) > 1 else who, sound_device(name, speakers=playing)))
-				except IndexError:
-					return unknown_device(name, speakers=playing)
+				device = named_device(name, speakers=playing)
+				if isinstance(device, str):
+					return device
+				devices.append((f"{who} ({name})" if len(names) > 1 else who, device))
 
 		folder = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)) / "Transcriptions"
 		folder.mkdir(parents=True, exist_ok=True)
@@ -76,6 +77,24 @@ class Meeting:
 
 
 # Functions
+def named_device(name: str, *, speakers: bool) -> sc.Microphone | str:
+	""" The device a name of the config stands for, or what she says when it matches none, or several and none in full. """
+	names = device_names(speakers=speakers) if name else []
+	matches = [full for full in names if name in full]
+	if len(matches) > 1 and name not in names:
+		listed = ", ".join(matches)
+		return tr(
+			f'Several devices match "{name}": {listed}. Give a longer part of the name in the config.',
+			f"Plusieurs périphériques correspondent à « {name} » : {listed}. Donne un morceau de nom plus long dans la config.",
+		)
+
+	try:
+		return sound_device(name, speakers=speakers)
+	# soundcard last tries the name as a pattern of its letters, which a lone parenthesis breaks
+	except (IndexError, re.error):
+		return unknown_device(name, speakers=speakers)
+
+
 def unknown_device(name: str, *, speakers: bool) -> str:
 	""" What she says when no device matches a name of the config, with the names Windows gives them. """
 	names = ", ".join(device_names(speakers=speakers))

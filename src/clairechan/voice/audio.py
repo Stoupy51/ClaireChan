@@ -148,22 +148,29 @@ def device_names(*, speakers: bool) -> list[str]:
 def recorded(device: sc.Microphone) -> Iterator[Audio]:
 	""" What a device hears or plays, at the microphone's rate, silence included.
 
-	Its stream is opened again when it fails, as an unplugged device's does.
+	Its stream is opened again when it fails, as an unplugged device's does, with a frame of silence per try so the reader can stop.
 	A microphone's is also opened again after `STALL_S` of zeros, which soundcard gives when the stream delivers nothing.
 	"""
 	stall = round(STALL_S * RATE / FRAME)
+	# A muted microphone is reopened for as long as it is: only the start of its silence is logged
+	muted = False
 	while True:
 		try:
 			# WASAPI records garbage on a single channel, so both are recorded and averaged
 			with device.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
-				LOG.info("Recording %s", device.name)
+				if not muted:
+					LOG.info("Recording %s", device.name)
 				silent = 0
 				while silent < stall or device.isloopback:
 					frame: Audio = recorder.record(numframes=FRAME).mean(axis=1)
 					silent = 0 if frame.any() else silent + 1
+					muted = muted and silent > 0
 					yield frame
-			LOG.warning("%s silent for %.0f s, reopening", device.name, STALL_S)
+			if not muted:
+				LOG.warning("%s silent for %.0f s, reopening until it is heard", device.name, STALL_S)
+			muted = True
 		except RuntimeError as error:
 			LOG.warning("%s failed, reopening in %.0f s: %s", device.name, STALL_S, error)
 			time.sleep(STALL_S)
+			yield np.zeros(FRAME, dtype=np.float32)
 
