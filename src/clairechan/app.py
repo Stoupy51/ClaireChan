@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import webbrowser
 from datetime import datetime
 from functools import partial
 from logging.handlers import RotatingFileHandler
@@ -79,6 +80,8 @@ PIPES: str = "\\\\.\\pipe\\"
 """ Where Windows lists the named pipes, the local server among them, without connecting to them. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
+CLAUDE_CODE_WEB: str = "https://claude.ai/code"
+""" Where a click on her goes while her session has no Remote Control link yet. """
 
 
 # Classes
@@ -227,8 +230,10 @@ class Core(QObject):
 			case "restart_session":
 				self.restart_sessions()
 			case "interrupt":
-				if not self.engine.terminal and (session := self.sessions.get(self.registry.focused)):
+				if session := self.sessions.get(self.registry.focused):
 					session.stop()
+			case "open_session":
+				webbrowser.open(self.focused().link or CLAUDE_CODE_WEB)
 			case "compact":
 				if session := self.sessions.get(self.registry.focused):
 					session.compact()
@@ -296,11 +301,6 @@ class Core(QObject):
 	def on_conversation(self, op: str, value: str) -> str:
 		""" Lists, starts, picks or renames a conversation, and returns what she says about it. """
 		match op:
-			case "new" | "switch" if self.engine.single:
-				return tr(
-					"The remote control mode has a single conversation.",
-					"Le mode Remote Control n'a qu'une seule conversation.",
-				)
 			case "new":
 				conversation = self.registry.add(value)
 				self.refocus()
@@ -364,19 +364,19 @@ class Core(QObject):
 			session.answer(request, tool_input, allowed)
 
 	def on_expired(self, session: Session, request: str) -> None:
-		""" Has her face stop asking a permission request that its session refused for the user, who did not answer in time. """
+		""" Has her face stop asking a permission request that its session left to Claude Code's dialog, unanswered by voice. """
 		for number, (asking, asked, _tool_input) in list(self.permissions.items()):
 			if asking is session and asked == request:
 				del self.permissions[number]
-				PEER.send("permission_expired", request=number)
+				PEER.send("permission_expired", request=number, open=True)
 
 	def on_limited(self, session: Session, used: dict[str, float], allowed: bool) -> None:
 		self.pool.update(session.account.name, used, allowed=allowed)
 
 	def on_rate_limit(self, session: Session) -> None:
 		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
-		The remote control mode keeps its single session on its account. """
-		if self.engine.single:
+		The remote control mode keeps each session on its account. """
+		if self.engine.terminal:
 			return
 		self.pool.exhaust(session.account.name)
 		account = self.pool.choose(session.account.name)

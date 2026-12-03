@@ -8,6 +8,7 @@ from datetime import datetime
 
 from PySide6.QtGui import QGuiApplication
 
+from clairechan.claude_code import REPORTS
 from clairechan.config import CAPTURES, SCREENSHOTS
 from clairechan.i18n import tr
 from clairechan.link import PEER
@@ -169,7 +170,7 @@ ACTIONS: list[Action] = [
 		description=(
 			"Starts a child Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
-			"the session writes when done, in the format of ~/.claude/claire/reports.md, outside any git repository. "
+			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
 			"You are told when it has finished. Never run claude stop on it."
 		),
 		run=lambda arguments: CHILDREN.start(

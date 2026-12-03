@@ -1,6 +1,7 @@
 """ The remote control mode's session: `claude --remote-control` in a pseudo-terminal, played by `FakePty`, typed into,
 its permission dialogs answered through the hook server. """
 # Imports
+import base64
 import json
 import queue
 import subprocess
@@ -126,6 +127,7 @@ def test_the_session_runs_remote_control_and_is_ready_once_it_shows_its_address(
 	assert argv[argv.index("--session-id") + 1] == "c1"
 	settings = json.loads(session.settings.read_text(encoding="utf-8"))
 	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] > remote_module.ANSWER_WAIT_S
+	assert settings["inputNeededNotifEnabled"]
 
 
 def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_screen(
@@ -195,7 +197,7 @@ def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_t
 		session.close()
 
 
-def test_a_permission_request_nobody_answers_is_refused_so_that_the_turn_goes_on(
+def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code(
 	app: QApplication, server: HookServer, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(remote_module, "ANSWER_WAIT_S", 0.2)
@@ -214,6 +216,25 @@ def test_a_permission_request_nobody_answers_is_refused_so_that_the_turn_goes_on
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post)
 		wait_until(app, lambda: reply.done() and bool(expired))
-	assert reply.result()["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": session_module.UNANSWERED}
+	assert reply.result() == {}
 	assert not session.requests
+
+
+def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
+	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(remote_module, "CAPTURES", tmp_path)
+	wait_until(app, session.started.is_set)
+	stopped: list[Session] = []
+	session.stopped.connect(stopped.append)
+	session.stop()
+	session.on_hook(hook("UserPromptSubmit", prompt="compte jusqu'à 100"))
+	session.stop()
+	assert stopped == [session]
+	assert not session.busy
+
+	session.send("Et ça ?", [("image/png", base64.b64encode(b"png").decode())])
+	picture = next(tmp_path.glob("pasted-*.png"))
+	assert picture.read_bytes() == b"png"
+	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
 

@@ -23,7 +23,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import HOME, environment, hooks, instructions, stream, transcripts, trust
+from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
 from clairechan.config import APP_DATA, CAPTURES, ROOT, SCREENSHOTS, USER_CONFIG, Config
 
 # Constants
@@ -49,7 +49,8 @@ WORKER_PROMPT: str = (
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
-RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": "rtk hook claude", "timeout": HOOK_TIMEOUT_S}]}
+RTK_COMMAND: str = "rtk hook claude"
+RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
 which compacts their output before the model reads it, saving tokens. """
 RTK_QUIET: dict[str, str] = {"RTK_SUPPRESS_HOOK_WARNING": "1"}
@@ -123,7 +124,7 @@ class Session(QObject):
 	limited = Signal(object, dict, bool)
 	""" What this session's account used of each window of its limits, from 0 to 1, and whether its calls still pass. """
 	expired = Signal(object, str)
-	""" A permission request of this session no longer waits: it was refused for the user, who did not answer in time. """
+	""" A permission request of this session no longer takes a spoken answer, left to Claude Code's own dialog. """
 	compacted = Signal()
 	died = Signal(object)
 	""" This session's Claude Code stopped by itself, with whatever it was running. """
@@ -137,8 +138,8 @@ class Session(QObject):
 	""" The hook events the session posts. """
 	hook_timeouts: ClassVar[dict[str, float]] = {}
 	""" The hooks that take longer than `HOOK_TIMEOUT_S` to answer. """
-	single: bool = False
-	""" Whether the engine runs one conversation only, so that none is started or switched to. """
+	engine_settings: ClassVar[JsonDict] = {}
+	""" What the engine adds to the session's `--settings`. """
 	terminal: bool = False
 	""" Whether prompts are typed into a terminal, where the keys would pick an option of a dialog Claude Code shows. """
 
@@ -169,10 +170,12 @@ class Session(QObject):
 			name: [{"hooks": [{"type": "http", "url": url, "timeout": self.hook_timeouts.get(name, HOOK_TIMEOUT_S)}]}]
 			for name in self.events
 		}
-		if config.rtk and shutil.which("rtk"):
+		user_settings = (self.account.config or CONFIG) / "settings.json"
+		has_rtk = user_settings.exists() and RTK_COMMAND in user_settings.read_text(encoding="utf-8")
+		if config.rtk and shutil.which("rtk") and not has_rtk:
 			events["PreToolUse"].append(RTK_HOOK)
 		# Without the skill, Claude Code never offers its auto mode setup, a dialog that would take a prompt's Enter
-		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}}
+		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}} | self.engine_settings
 		self.settings.write_text(json.dumps(settings), encoding="utf-8")
 
 	def start(self, config: Config) -> None:
@@ -246,8 +249,8 @@ class Session(QObject):
 		self.send("/compact")
 		return True
 
-	def send(self, prompt: str) -> None:
-		""" Sends a prompt, which Claude Code takes at the next step of a running turn. """
+	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
+		""" Sends a prompt with the pictures pasted along, which Claude Code takes at the next step of a running turn. """
 		raise NotImplementedError
 
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
@@ -336,7 +339,6 @@ class StreamSession(Session):
 
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
-		""" Sends a prompt with the pictures pasted along, the model seeing them. """
 		self.write(stream.prompt(prompt, images))
 
 	@override

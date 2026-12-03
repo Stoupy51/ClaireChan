@@ -13,6 +13,11 @@ CONFIG_VAR: str = "CLAUDE_CONFIG_DIR"
 """ The environment variable that gives Claude Code another folder of its own, and so another account. """
 INSTRUCTIONS: Path = CONFIG / "claire" / "CLAUDE.md"
 """ The user's personal instructions, which only her sessions read, in the `~/.claude` every machine shares through git. """
+REPORTS: str = next(
+	(f"~/.claude/{name}" for name in ("claire/reports.md", "rules/reports.md") if (CONFIG / name).exists()),
+	"~/.claude/claire/reports.md",
+)
+""" The user's format for the report of a child session: next to `INSTRUCTIONS`, or among the rules all their sessions read. """
 PROJECTS: Path = CONFIG / "projects"
 """ Where Claude Code keeps the transcripts of every session, under a folder per project. """
 SESSION_ID: Path = APP_DATA / "session_id"

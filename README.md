@@ -55,9 +55,9 @@ Optional, once:
 uv run clairechan
 ```
 
-By default (`remote_control = true` in her config), the app starts in the background a single Claude Code session with Remote Control (`claude --remote-control`) in a hidden terminal in her folder, prints the session's link and your plan usage once ready, and keeps running until you quit it from her tray icon.
-The session stays in claude.ai's list after you quit, and the app resumes it on its next start.
-With `remote_control = false` in her config, she runs a headless Claude Code (`claude --print`) per conversation instead, several at once, which you start, name and switch between by voice, without Remote Control: she starts on the conversation you last talked to and prints its title.
+The app starts in the background and keeps running until you quit it from her tray icon. Your conversations with her, which you start, name and switch between by voice, run side by side, and she starts on the one you last talked to.
+By default (`remote_control = true` in her config), each is a Claude Code session with Remote Control (`claude --remote-control`) in a hidden terminal in her folder, named ClaireChan followed by the conversation's title in claude.ai's list and the Claude app, which notifies your phone when it waits for you. The app prints the link of the first one and your plan usage once ready. A session stays in claude.ai's list after you quit, and the app resumes it on its next start.
+With `remote_control = false`, for a plan without Remote Control, each conversation is a headless Claude Code (`claude --print`) instead.
 Say *"Hey Claire, ..."*: she shows up as soon as she hears it, shows the sentence she understood, then what the session does and its answer.
 Or hold the push to talk keys, which "Push to talk" in her tray menu records, while you speak: she sends what you said when you release them. Windows hides the keyboard from her while a window run as administrator has the focus, as Genshin Impact's does: `scripts/key_relay/install.ps1`, run once from an elevated PowerShell, builds a small relay into Program Files that reads it for her, started elevated at each logon. It reads only the keys of her two shortcuts, at most four each, never what you type: run it again after recording other keys. It only reads the state of those few keys, injecting nothing and reading no other program's memory, yet an anti-cheat may still flag an elevated process that runs all the time: should a game complain, remove it from an elevated PowerShell with `Unregister-ScheduledTask 'ClaireChan key relay (admin)' -TaskPath '\ClaireChan\' -Confirm:$false; Stop-Process -Name key-relay; Remove-Item -Recurse "$env:ProgramFiles\ClaireChan"`. The close key, which "Close key" records, does what the cross of her bubble does from any window: she stops speaking, drops what she was listening to and steps aside.
 Her own lines are in French when you speak French, in English otherwise.
@@ -67,10 +67,10 @@ Her Japanese voice says her replies and her permission requests: Claude Haiku tr
 You may pause while you speak: she sends your request after 15 s of silence, or as soon as you say *"done"* (or *"terminé"*, *"termine"*) as a sentence of its own after a pause, or end it with *"over"* (or *"c'est tout"*). *"Cancel"* said alone, or *"cancel prompt"* at the end, drops it. The bubble reminds you of the word.
 
 - When she asks your permission, say *"yes"* or *"no"* as a sentence of its own. A request of another conversation names it, and waits until you answered the one she asks.
-  With `remote_control = false`, answer within 10 s once her voice has said the request (once it shows when her voice is off): she takes no answer before, so that a word meant for the last request never answers the next one, and refuses the request after. In the remote control mode, a request nobody answers is refused after 60 s.
-- A click on a link or a path in her bubble opens it. A click on her or on her pill lists your conversations, and a long press on either drags it.
+  With `remote_control = false`, answer within 10 s once her voice has said the request (once it shows when her voice is off): she takes no answer before, so that a word meant for the last request never answers the next one, and refuses the request after. In the remote control mode, a request nobody answers by voice within 60 s stays open in Claude Code: answer it on claude.ai or in the Claude app.
+- A click on a link or a path in her bubble opens it. A click on her or on her pill opens the session of the conversation your voice talks to on claude.ai (lists your conversations with `remote_control = false`), and a long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session (your conversations with `remote_control = false`), the context of the current one, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, your conversations, the context of the current one, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
 
 ### 🧰 Actions
 
@@ -82,7 +82,7 @@ A request that is exactly one of the phrases below is done by the app itself, at
 | Clipboard | *"read my clipboard"*, *"lis mon presse-papier"* | Shows what you copied: text, file paths, or a picture saved in `%APPDATA%\ClaireChan\captures`. The session can also put text in it for you to paste |
 | Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence, from the Windows default devices or those `meeting_microphones` and `meeting_speakers` name in the config |
 | Stop the transcription | *"stop the transcription"*, *"arrête la transcription"* | Closes that file |
-| Conversations | *"mes conversations"*, *"list the conversations"*, a click on her, or the tray menu | Lists your conversations, newest first, the one your voice talks to marked |
+| Conversations | *"mes conversations"*, *"list the conversations"*, or the tray menu | Lists your conversations, newest first, the one your voice talks to marked |
 | New conversation | *"nouvelle conversation sur la météo"*, *"new conversation"* | Starts a conversation, which your voice talks to from then on. Without a title, it takes the first words of your first request |
 | Resume a conversation | *"reprends la conversation 2"*, *"passe sur la conversation des tests"* | Your voice talks to that conversation again, picked by its number in the list or by its title, while the others go on. She tells you when one of them ends its turn |
 | Rename the conversation | *"renomme la conversation en refonte du menu"* | Renames the one your voice talks to |
@@ -122,7 +122,7 @@ config = "C:/Users/you/.claude-pro"
 ```
 
 Past 90 % of its 5-hour window or of its week, the next conversation she starts goes to the account with the most room left.
-A turn that fails on the limits goes on with another account, its transcript copied there, after a single "Continue.". This happens with `remote_control = false` only: the remote control mode stays on its account.
+A turn that fails on the limits goes on with another account, its transcript copied there, after a single "Continue.". This happens with `remote_control = false` only: in the remote control mode, each conversation stays on its account.
 
 > [!WARNING]
 > Using several Claude accounts must follow [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms) and the terms of each plan: check that yours allow it before you list more than one account.

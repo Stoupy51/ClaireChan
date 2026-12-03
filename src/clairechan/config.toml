@@ -35,9 +35,9 @@ model = "sonnet"
 # Model of the agent the session hands complicated requests to, such as code, research or several steps, in the background
 agent_model = "opus"
 
-# How she runs Claude Code, read when she starts. true: a single interactive `claude --remote-control` in a hidden terminal,
+# How she runs Claude Code, read when she starts. true: an interactive `claude --remote-control` per conversation in a hidden terminal,
 # which claude.ai and the Claude app list as a session to follow and continue. false: a headless Claude Code per conversation,
-# several at once, each with its own voice conversation.
+# without Remote Control, for a plan that does not offer it.
 remote_control = true
 
 # When RTK (rtk-ai/rtk) is installed, the session's shell commands go through it, which shortens their output before the model

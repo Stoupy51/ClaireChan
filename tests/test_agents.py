@@ -47,7 +47,6 @@ class FakeSession(QObject):
 	died = Signal(object)
 	stopped = Signal(object)
 	stuck = Signal(object, str)
-	single: bool = False
 	terminal: bool = False
 
 	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
@@ -61,7 +60,7 @@ class FakeSession(QObject):
 		self.started_at = 0.0
 		self.active_at = time.monotonic()
 
-	def send(self, prompt: str) -> None:
+	def send(self, prompt: str, _images: object = ()) -> None:
 		self.sent.append(prompt)
 
 	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
@@ -312,33 +311,31 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	assert ("account_switched", {"account": "pro"}) in peer.sent
 
 
-def test_a_permission_request_refused_for_lack_of_an_answer_leaves_her_face(core: tuple[app_module.Core, Peer]) -> None:
+def test_a_permission_request_left_to_the_dialog_of_claude_code_leaves_her_face(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	asking = core_.focused()
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
 	core_.on_expired(asking, "r1")
-	assert peer.sent[-1] == ("permission_expired", {"request": 1})
+	assert peer.sent[-1] == ("permission_expired", {"request": 1, "open": True})
 	core_.on_verdict(1, allowed=None)
 	assert fake(asking).answers == []
 
 
-class SingleSession(FakeSession):
-	single = True
+class TerminalSession(FakeSession):
+	terminal = True
 
 
-def test_the_remote_control_mode_keeps_its_single_conversation(core: tuple[app_module.Core, Peer]) -> None:
+def test_the_remote_control_mode_runs_a_session_per_conversation(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
-	core_.engine = SingleSession  # type: ignore[assignment]
+	core_.engine = TerminalSession  # type: ignore[assignment]
 	first = core_.registry.current()
-	assert core_.on_conversation("new", "la météo") == "The remote control mode has a single conversation."
-	assert core_.on_conversation("switch", "1") == "The remote control mode has a single conversation."
-	assert core_.registry.current() is first
-	assert list(core_.sessions) == [first.id]
+	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
+	assert list(core_.sessions) == [first.id, core_.registry.focused]
 
 
 def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
-	core_.engine = SingleSession  # type: ignore[assignment]
+	core_.engine = TerminalSession  # type: ignore[assignment]
 	conversation = core_.registry.current()
 	only = core_.focused()
 	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
