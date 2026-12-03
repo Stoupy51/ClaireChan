@@ -22,7 +22,7 @@ from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation
+from clairechan.agents.conversations import Conversation, folder_of
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
 from clairechan.config import APP_DATA, CAPTURES, ROOT, SCREENSHOTS, USER_CONFIG, Config
 
@@ -130,6 +130,8 @@ class Session(QObject):
 	""" This session's Claude Code stopped by itself, with whatever it was running. """
 	stopped = Signal(object)
 	""" The running turn ended because it was told to stop. """
+	spent = Signal(object, object)
+	""" A turn of this session ends, with what it used (`stream.Spent`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
 	intro: str = ""
@@ -150,12 +152,18 @@ class Session(QObject):
 		self.prompt = self.settings.with_suffix(".md")
 		""" What `--append-system-prompt-file` reads, one per session as each may start with another config. """
 		self.transcript = ""
+		self.model = ""
+		""" The full id of the model Claude Code answers with, known once it started. """
+		self.context = 0
+		""" The tokens the model read for its last step. """
 		self.link = ""
 		""" Where the user follows this session from another device, empty when Claude's own apps do not show it. """
 		self.lock = threading.Lock()
 		""" Held to change `busy`, which the Qt thread and the thread reading the session both write. """
 		self.busy = False
 		""" Whether a turn or a compaction runs, between the hooks that open and close them. """
+		self.taking = False
+		""" Whether a prompt was sent that no turn took or ended yet, as while a long conversation is resumed. """
 		self.active_at = time.monotonic()
 		""" When the session last started, or started or ended a turn, in `time.monotonic` seconds. """
 		self.started = threading.Event()
@@ -200,7 +208,7 @@ class Session(QObject):
 		]
 		self.alive = True
 		self.started_at = time.monotonic()
-		self.launch(options, HOME, environment(self.account.config) | RTK_QUIET)
+		self.launch(options, folder_of(self.conversation.cwd), environment(self.account.config, self.account.token) | RTK_QUIET)
 
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
 		""" Starts the engine's Claude Code with the options both engines share, in the conversation's folder. """
@@ -229,7 +237,7 @@ class Session(QObject):
 		match event["hook_event_name"]:
 			case "UserPromptSubmit" | "Stop" | "StopFailure" as hook:
 				with self.lock:
-					self.busy = hook == "UserPromptSubmit"
+					self.busy, self.taking = hook == "UserPromptSubmit", False
 				self.active_at = time.monotonic()
 			# Claude Code compacts on its own during a turn, which stays busy
 			case "PreCompact" if event["trigger"] != "auto":
@@ -237,10 +245,15 @@ class Session(QObject):
 					self.busy = True
 			case "PostCompact" if event["trigger"] != "auto":
 				with self.lock:
-					self.busy = False
+					self.busy = self.taking = False
 				self.compacted.emit()
 			case _:
 				pass
+
+	@property
+	def occupied(self) -> bool:
+		""" Whether closing the session would lose a turn, running or about to start. """
+		return self.busy or self.taking
 
 	def compact(self) -> bool:
 		""" Sends `/compact` when the conversation is large enough to be worth that request, and says whether it did. """
@@ -318,10 +331,16 @@ class StreamSession(Session):
 			LOG.exception("Could not record the fields of a line from Claude Code")
 		for event in events:
 			match event:
+				case stream.Started(_session, model):
+					self.model = model
 				case stream.Asked(request, tool, tool_input):
 					self.asked.emit(self, request, tool, tool_input)
 				case stream.Limits(used, allowed):
 					self.limited.emit(self, used, allowed)
+				case stream.Context(tokens):
+					self.context = tokens
+				case stream.Spent():
+					self.spent.emit(self, event)
 				case stream.Finished():
 					self.on_finished()
 				case _:
@@ -332,13 +351,14 @@ class StreamSession(Session):
 		with self.lock:
 			stopped, self.stopping = self.stopping, False
 			if stopped:
-				self.busy = False
+				self.busy = self.taking = False
 		if stopped:
 			self.active_at = time.monotonic()
 			self.stopped.emit(self)
 
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
+		self.taking = True
 		self.write(stream.prompt(prompt, images))
 
 	@override

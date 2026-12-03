@@ -13,6 +13,8 @@ from clairechan.claude_code import PROJECTS
 # Constants
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """ The usage fields adding up to what the model read on a turn. """
+TAIL_BYTES: int = 1_000_000
+""" How much of the end of a transcript is read first to find its last turn, four times more until it holds the turn's prompt. """
 
 
 # Functions
@@ -31,6 +33,26 @@ def replies(rows: Iterable[JsonDict]) -> list[JsonDict]:
 	"""
 	messages = (row["message"] for row in rows if row["type"] == "assistant")
 	return list({message["id"]: message for message in messages if "usage" in message}.values())
+
+
+def last_turn(transcript: Path) -> list[JsonDict]:
+	""" The entries of a transcript from the last prompt the user typed on.
+
+	It is read from its end, as a long conversation's transcript holds hundreds of megabytes.
+	"""
+	size, tail = transcript.stat().st_size, TAIL_BYTES
+	while True:
+		with transcript.open("rb") as file:
+			file.seek(max(size - tail, 0))
+			lines = file.read().decode("utf-8", errors="replace").splitlines()
+		rows: list[JsonDict] = []
+		# The first line read from within the file may start in the middle of an entry, and the last one be still written
+		for line in lines[1 if tail < size else 0:]:
+			with suppress(json.JSONDecodeError):
+				rows.append(json.loads(line))
+		if (prompts := [index for index, row in enumerate(rows) if is_prompt(row)]) or tail >= size:
+			return rows[prompts[-1] if prompts else 0:]
+		tail *= 4
 
 
 def context_size(usage: JsonDict) -> int:
@@ -52,6 +74,53 @@ def context_tokens(transcript: Path) -> int:
 def sessions(session_id: str, projects: Path | None = None) -> list[Path]:
 	""" The transcripts of a session, one per project it ran in, under the `projects` folder of an account, `PROJECTS` by default. """
 	return list((projects or PROJECTS).glob(f"*/{session_id}.jsonl"))
+
+
+def exchanges(rows: Iterable[JsonDict]) -> list[tuple[str, str]]:
+	""" The prompts the user typed and the reply that ended each turn, leaving out tool results, slash commands and agents.
+
+	>>> rows = [
+	... 	{"type": "user", "message": {"content": "Lance les tests."}},
+	... 	{"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}, {"type": "tool_use"}]}},
+	... 	{"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}},
+	... 	{"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}},
+	... 	{"type": "user", "message": {"content": "<command-name>/clear</command-name>"}},
+	... ]
+	>>> exchanges(rows)
+	[('prompt', 'Lance les tests.'), ('reply', 'Ils passent.')]
+	"""
+	turns: list[tuple[str, str]] = []
+	reply = ""
+	for row in rows:
+		if row.get("isSidechain") or row.get("isMeta"):
+			continue
+		if is_prompt(row):
+			turns += [("reply", reply)] if reply else []
+			turns.append(("prompt", " ".join(texts_of(row))))
+			reply = ""
+		elif row.get("type") == "assistant" and (texts := texts_of(row)):
+			reply = texts[-1]
+	return turns + ([("reply", reply)] if reply else [])
+
+
+def is_prompt(row: JsonDict) -> bool:
+	""" Whether the entry is a prompt the user typed, not a tool result, a slash command or an agent's. """
+	if row.get("type") != "user" or row.get("isSidechain") or row.get("isMeta"):
+		return False
+	texts = texts_of(row)
+	return bool(texts) and not texts[0].startswith("<")
+
+
+def texts_of(row: JsonDict) -> list[str]:
+	""" The texts of an entry's message, its tool calls, results and thinking left out. """
+	content = row.get("message", {}).get("content", "")
+	texts = [content] if isinstance(content, str) else [block.get("text", "") for block in content if block.get("type") == "text"]
+	return [text.strip() for text in texts if text.strip()]
+
+
+def folder_of_session(rows: Iterable[JsonDict]) -> str:
+	""" The folder a session worked in, as its entries record it. """
+	return next((str(row["cwd"]) for row in rows if row.get("cwd")), "")
 
 
 def carry(session_id: str, source: Path, target: Path) -> None:

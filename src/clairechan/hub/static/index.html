@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="fr">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+	<meta name="theme-color" content="#2b1812">
+	<title>Claire</title>
+	<link rel="manifest" href="/manifest.webmanifest">
+	<link rel="icon" href="/static/icon-192.png">
+	<link rel="apple-touch-icon" href="/static/icon-192.png">
+	<link rel="stylesheet" href="/static/style.css">
+	<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+	<div class="app">
+		<aside class="drawer" id="drawer" aria-label="Conversations" data-i18n-aria-label="conversations">
+			<div class="drawer-head">
+				<button class="reload" id="reload" type="button" aria-label="Reload the page" title="Reload the page" data-i18n-aria-label="reload" data-i18n-title="reload">
+					<img class="face" src="/static/icon-192.png" alt="">
+				</button>
+				<div>
+					<div class="name">Claire</div>
+					<div class="runners" id="runners"></div>
+				</div>
+			</div>
+			<div class="drawer-actions">
+				<button class="new" id="new" type="button" data-i18n="newConversation">New conversation</button>
+				<button class="icon small gear" id="open-consumption" type="button" aria-label="Consumption" title="Consumption" data-i18n-aria-label="consumption" data-i18n-title="consumption">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+				</button>
+				<button class="icon small gear" id="open-settings" type="button" aria-label="Hub settings" title="Hub settings" data-i18n-aria-label="hubSettings" data-i18n-title="hubSettings">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+				</button>
+			</div>
+			<nav class="list" id="list"></nav>
+			<section class="usage" id="usage" aria-label="Account usage" data-i18n-aria-label="accountUsage"></section>
+		</aside>
+		<div class="scrim" id="scrim"></div>
+		<main class="main">
+			<header class="bar">
+				<button class="icon" id="menu" type="button" aria-label="Conversations" data-i18n-aria-label="conversations">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+				</button>
+				<div class="title">
+					<div id="title">New conversation</div>
+					<div class="where" id="where"></div>
+					<div class="place" id="place" hidden></div>
+				</div>
+				<button class="icon small" id="listen" type="button" aria-label="Attach the PC's assistant to it" title="Attach the PC's assistant to it" data-i18n-aria-label="listen" data-i18n-title="listen" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+				</button>
+				<button class="icon small" id="unlisten" type="button" aria-label="Detach the PC's assistant from it, which will open a new conversation" title="Detach the PC's assistant from it, which will open a new conversation" data-i18n-aria-label="unlisten" data-i18n-title="unlisten" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9l3-3a3 3 0 0 0-4.2-4.2L11 4.6M9 15l-3 3a3 3 0 0 0 4.2 4.2L13 19.4M4 4l16 16"/></svg>
+				</button>
+				<button class="icon small" id="rename" type="button" aria-label="Rename the conversation" data-i18n-aria-label="rename" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+				</button>
+				<button class="icon small" id="delete" type="button" aria-label="Delete the conversation" data-i18n-aria-label="delete" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+				</button>
+				<span class="status" id="status" title="Offline" data-i18n-title="offline"></span>
+			</header>
+			<div class="thread" id="thread" aria-live="polite"></div>
+			<div class="attachments" id="attachments" hidden></div>
+			<form class="composer" id="composer">
+				<input id="file" type="file" accept="image/*" multiple hidden>
+				<button class="icon attach" id="attach" type="button" aria-label="Attach an image" title="Attach an image (or paste, or drag and drop)" data-i18n-aria-label="attach" data-i18n-title="attachTitle">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></svg>
+				</button>
+				<textarea id="text" rows="1" placeholder="Write to Claire" title="Write to Claire, paste an image, or hold the microphone to talk" data-i18n-placeholder="writeTo" data-i18n-title="writeToTitle" enterkeyhint="send"></textarea>
+				<button class="icon mic" id="mic" type="button" aria-label="Hold to talk" data-i18n-aria-label="holdToTalk">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+				</button>
+				<button class="icon stop" id="stop" type="button" aria-label="Stop" title="Stop what she is doing" data-i18n-aria-label="stop" data-i18n-title="stopTitle" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+				</button>
+				<button class="icon send" id="send" type="submit" aria-label="Send" data-i18n-aria-label="send">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+				</button>
+			</form>
+		</main>
+		<main class="page" id="settings" aria-labelledby="settings-title" hidden>
+			<header class="bar">
+				<button class="icon" id="close-settings" type="button" aria-label="Back to the conversations" title="Back to the conversations" data-i18n-aria-label="back" data-i18n-title="back">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+				</button>
+				<div class="title"><div id="settings-title" data-i18n="hubSettings">Hub settings</div></div>
+			</header>
+			<div class="page-body">
+				<section class="card">
+					<h3 data-i18n="thisDevice">On this device</h3>
+					<label class="toggle"><input type="checkbox" id="speak"> <span data-i18n="speak">Read the replies aloud</span></label>
+					<label class="toggle"><input type="checkbox" id="notify"> <span data-i18n="notify">Notify me of her replies</span></label>
+					<label class="toggle"><input type="checkbox" id="seconds"> <span data-i18n="seconds">Show the seconds of the times</span></label>
+					<label class="field"><span data-i18n="timeZone">Time zone</span> <select id="zone"></select></label>
+					<label class="field"><span data-i18n="language">Language</span> <select id="language"></select></label>
+				</section>
+				<section class="card">
+					<h3 data-i18n="hub">Hub</h3>
+					<div class="field"><span data-i18n="address">Address</span> <span class="hub-address" id="hub-address"></span></div>
+					<div class="field"><span data-i18n="machines">Machines</span> <span class="runners" id="machines"></span></div>
+					<button class="link" id="forget" type="button" data-i18n="forget">Sign this device out, revoking its token</button>
+				</section>
+			</div>
+		</main>
+		<main class="page" id="consumption" aria-labelledby="consumption-title" hidden>
+			<header class="bar">
+				<button class="icon" id="close-consumption" type="button" aria-label="Back to the conversations" title="Back to the conversations" data-i18n-aria-label="back" data-i18n-title="back">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+				</button>
+				<div class="title"><div id="consumption-title" data-i18n="consumption">Consumption</div></div>
+				<select class="span-picker" id="usage-span" aria-label="Period" data-i18n-aria-label="span">
+					<option value="7">7</option>
+					<option value="30" selected>30</option>
+					<option value="90">90</option>
+				</select>
+			</header>
+			<div class="page-body" id="consumption-body"></div>
+		</main>
+	</div>
+	<dialog id="pairing">
+		<form method="dialog" id="pairing-form">
+			<img class="face big" src="/static/icon-192.png" alt="">
+			<h1 data-i18n="hello">Hello</h1>
+			<p><span data-i18n="pairBefore">Paste this device's token, given by </span><code>clairechan-hub pair</code><span data-i18n="pairAfter">, or scan its QR code.</span></p>
+			<input id="token" type="password" autocomplete="off" placeholder="Token" data-i18n-placeholder="token" required>
+			<button type="submit" data-i18n="enter">Enter</button>
+		</form>
+	</dialog>
+	<dialog id="viewer" aria-label="Image preview" data-i18n-aria-label="imagePreview">
+		<img id="viewer-image" alt="Sent image" data-i18n-alt="sentImage">
+		<button id="viewer-close" type="button" aria-label="Close" data-i18n-aria-label="close">&times;</button>
+	</dialog>
+</body>
+</html>

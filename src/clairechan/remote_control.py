@@ -37,6 +37,8 @@ ANSWER_WAIT_S: float = 60.0
 """ How long a permission request posted by a hook waits for the spoken answer. Then Claude Code's own dialog asks it,
 which the user answers on claude.ai or on their phone. """
 ESCAPE: str = "\x1b"
+READY_POLL_MS: int = 500
+""" How often a prompt sent before Claude Code is ready checks again whether it is. """
 WAITING: dict[str, Future[bool | None]] = {}
 """ The permission requests whose hook waits for the user's answer, by the id `settle` takes. """
 INTRO: str = CLAIRE + (
@@ -133,6 +135,11 @@ class RemoteSession(Session):
 		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
 		if pictures := [save_picture(media_type, data) for media_type, data in images]:
 			prompt = f"{prompt} (pictures: {', '.join(str(path) for path in pictures)})".lstrip()
+		self.taking = True
+		# Typed before Claude Code draws its prompt, the keys would be lost
+		if not self.started.is_set():
+			QTimer.singleShot(READY_POLL_MS, partial(self.send, prompt))
+			return
 		self.pty.write(prompt)
 		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
@@ -149,7 +156,7 @@ class RemoteSession(Session):
 		with self.lock:
 			if not self.busy:
 				return
-			self.busy = False
+			self.busy = self.taking = False
 		self.pty.write(ESCAPE)
 		self.active_at = time.monotonic()
 		self.stopped.emit(self)

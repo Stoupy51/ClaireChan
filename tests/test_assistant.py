@@ -1,4 +1,4 @@
-""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed into a dialog. """
+""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed during a turn. """
 # Imports
 from concurrent.futures import Future
 from ctypes import windll
@@ -170,6 +170,11 @@ def test_stopping_everything_restarts_the_session_and_forgets_the_work(assistant
 	assert assistant.avatar.expression == "present"
 
 
+def test_she_moves_only_to_a_screen_the_pc_has(assistant: Assistant) -> None:
+	assistant.on_command("Va sur l'écran 3.")
+	assert assistant.avatar.bubble.text == "I only see 1 screen."
+
+
 def test_telling_her_to_restart_asks_for_the_whole_app_to_start_again(assistant: Assistant) -> None:
 	restarts: list[bool] = []
 	assistant.restart_app.connect(lambda: restarts.append(True))
@@ -215,6 +220,20 @@ def test_a_permission_request_of_another_conversation_waits_for_the_one_she_asks
 	assert second.result() is True
 
 
+def test_a_permission_answered_on_the_phone_is_no_longer_asked(assistant: Assistant) -> None:
+	first: Future[bool] = Future()
+	second: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
+	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
+	assistant.on_answered_elsewhere(second)
+	assert second.cancelled()
+	assert not assistant.waiting
+	assistant.on_answered_elsewhere(first)
+	assert first.cancelled()
+	assert not assistant.asking
+	assert assistant.avatar.bubble.text == "Answered from your phone."
+
+
 def test_a_second_yes_does_not_answer_the_next_request_before_she_has_said_it(assistant: Assistant) -> None:
 	first: Future[bool] = Future()
 	second: Future[bool] = Future()
@@ -248,6 +267,17 @@ def test_a_permission_request_nobody_answers_in_time_is_refused(assistant: Assis
 	assert answer.cancelled()
 	assert not assistant.asking
 	assert assistant.avatar.bubble.text == "No answer, so I refused it."
+
+
+def test_a_permission_request_unanswered_by_voice_waits_for_the_phone_on_a_runner_of_the_hub(assistant: Assistant) -> None:
+	answer: Future[bool] = Future()
+	assistant.phone = True
+	assistant.config = replace(assistant.config, voice=False)
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assistant.answer_window.timeout.emit()
+	assert answer.cancelled()
+	assert not assistant.asking
+	assert assistant.avatar.bubble.text == "No answer here: it waits for your phone."
 
 
 def test_the_remote_control_mode_takes_the_answer_at_once_and_lets_its_hook_time_it(assistant: Assistant) -> None:

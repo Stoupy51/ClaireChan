@@ -1,0 +1,1675 @@
+// Claire's PWA: her conversations on the hub, a thread per conversation, push to talk transcribed by the hub
+const $ = (id) => document.getElementById(id);
+const TOKEN_KEY = "claire.token";
+const SPEAK_KEY = "claire.speak";
+const CURRENT_KEY = "claire.current";
+const PLACES_KEY = "claire.places";
+const ZONE_KEY = "claire.zone";
+const SECONDS_KEY = "claire.seconds";
+const LANG_KEY = "claire.lang";
+const RETRY_MS = [1000, 2000, 5000, 10000];
+const MIN_RECORDING_MS = 400;
+const UPDATE_CHECK_MS = 5 * 60 * 1000;
+
+// Her words on the phone, in the language the settings pick, else the device's: French for fr*, English otherwise.
+// Both sides carry the same keys, `{0}` standing for a value
+const LANG = (load(LANG_KEY) || navigator.language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
+const LOCALE = LANG === "fr" ? "fr-FR" : navigator.language || "en-US";
+const TEXT = {
+	en: {
+		assistant: "Assistant",
+		voiceBadge: "The conversation Claire talks to on the PC, the one push to talk goes to",
+		newConversation: "New conversation",
+		conversations: "Conversations",
+		hubSettings: "Hub settings",
+		accountUsage: "Account usage",
+		listen: "Attach the PC's assistant to it",
+		unlisten: "Detach the PC's assistant from it, which will open a new conversation",
+		rename: "Rename the conversation",
+		delete: "Delete the conversation",
+		attach: "Attach an image",
+		attachTitle: "Attach an image (or paste, or drag and drop)",
+		writeTo: "Write to Claire",
+		writeToTitle: "Write to Claire, paste an image, or hold the microphone to talk",
+		holdToTalk: "Hold to talk",
+		stop: "Stop",
+		stopTitle: "Stop what she is doing",
+		send: "Send",
+		back: "Back to the conversations",
+		thisDevice: "On this device",
+		speak: "Read the replies aloud",
+		notify: "Notify me of her replies",
+		timeZone: "Time zone",
+		language: "Language",
+		deviceLanguage: "The device's",
+		seconds: "Show the seconds of the times",
+		reload: "Reload the page",
+		hub: "Hub",
+		address: "Address",
+		machines: "Machines",
+		forget: "Sign this device out, revoking its token",
+		hello: "Hello",
+		pairBefore: "Paste this device's token, given by ",
+		pairAfter: ", or scan its QR code.",
+		token: "Token",
+		enter: "Enter",
+		imagePreview: "Image preview",
+		close: "Close",
+		sentImage: "Sent image",
+		attachedImage: "Attached image",
+		removeImage: "Remove the image",
+		deviceZone: "The device's ({0})",
+		runCommand: "Runs a command: {0}",
+		read: "Reads {0}",
+		write: "Writes {0}",
+		edit: "Edits {0}",
+		grep: "Searches the code for \"{0}\"",
+		glob: "Looks for files {0}",
+		webFetch: "Reads the page {0}",
+		webSearch: "Searches the web for \"{0}\"",
+		agent: "Starts an agent: {0}",
+		todo: "Updates her task list",
+		loadTools: "Loads tools",
+		claireAction: "Claire action: {0}",
+		tool: "Tool {0}: {1}",
+		steps: "{0} steps",
+		connected: "Connected",
+		offline: "Offline",
+		noConnection: "No connection to the hub: try again in a moment.",
+		whichMachine: "On which machine?",
+		noMachineHint: "No machine connected: turn on the PC or the server.",
+		badImage: "This image can't be read.",
+		copy: "Copy",
+		copied: "Copied",
+		copyFailed: "Unable",
+		renamePrompt: "New name of the conversation",
+		deleteConfirm: "Delete \"{0}\" and its history?",
+		machineOf: "Machine of the conversation",
+		disconnected: "Disconnected",
+		noMachine: "No machine connected",
+		moveConfirm: "Move \"{0}\" to {1}? She resumes there with the history, in a new session.",
+		working: "working",
+		fresh: "new",
+		noMessages: "No message yet.",
+		loading: "Loading...",
+		whatAbout: "What do you want to talk about?",
+		failed: "The request failed: {0}",
+		died: "Claude Code stopped: the next request starts it again.",
+		queuedHeld: "Told to the PC: goes out at the next step",
+		queuedWaiting: "Waiting: goes out at the next step",
+		images: "{0} attached images",
+		oneImage: "1 attached image",
+		cancel: "Cancel",
+		asks: "Claire asks for your approval: {0}",
+		allowConfirm: "Allow {0} for real, from this phone?\n\n{1}",
+		yes: "Yes",
+		no: "No",
+		account: "Account",
+		fiveHours: "5 h",
+		week: "Week",
+		weekOpus: "Week, Opus",
+		weekSonnet: "Week, Sonnet",
+		micRefused: "The microphone is refused: allow it in the site settings.",
+		heardNothing: "I heard nothing.",
+		transcriptionFailed: "The transcription failed.",
+		noNotifications: "This browser gets no notifications. On iPhone, add Claire to the home screen first.",
+		notificationsFailed: "Notifications could not be turned on.",
+		stopped: "Stopped.",
+		compacted: "Conversation compacted.",
+		noRunner: "No machine is connected.",
+		pictureUnreadable: "A picture could not be read.",
+		turnRunning: "It runs a turn: move it once done.",
+		consumption: "Consumption",
+		span: "Period",
+		lastDays: "Last {0} days",
+		inAll: "In all",
+		turns: "Turns",
+		tokensRead: "Tokens read",
+		readFromCache: "of which from the cache",
+		tokensWritten: "Tokens written",
+		apiCost: "API equivalent cost",
+		apiCostNote: "What these tokens would cost through the API: on a subscription, a way to compare, not a bill.",
+		workTime: "Working time",
+		byDay: "By day",
+		byConversation: "By conversation",
+		byModel: "By model, account and machine",
+		context: "Context",
+		heavy: "heavy",
+		heavyNote: "Above {0} tokens, each step reads it all again: going on in a new conversation costs less and resumes faster.",
+		heavyContext: "This conversation now carries {0} tokens of context: going on in a new one would cost less and resume faster.",
+		noUsage: "Nothing recorded over this period yet.",
+		usageFailed: "The consumption could not be loaded.",
+		removedConversation: "Deleted conversation",
+		loadFailed: "The conversation could not be loaded: open it again in a moment.",
+		fromAgent: "Message from an agent",
+	},
+	fr: {
+		assistant: "Assistant",
+		voiceBadge: "La conversation à laquelle parle Claire sur le PC, celle du push to talk",
+		newConversation: "Nouvelle conversation",
+		conversations: "Conversations",
+		hubSettings: "Paramètres du hub",
+		accountUsage: "Usage des comptes",
+		listen: "Y attacher l'assistant du PC",
+		unlisten: "En détacher l'assistant du PC, qui ouvrira une nouvelle conversation",
+		rename: "Renommer la conversation",
+		delete: "Supprimer la conversation",
+		attach: "Joindre une image",
+		attachTitle: "Joindre une image (ou coller, ou glisser-déposer)",
+		writeTo: "Écris à Claire",
+		writeToTitle: "Écris à Claire, colle une image, ou maintiens le micro pour parler",
+		holdToTalk: "Maintenir pour parler",
+		stop: "Arrêter",
+		stopTitle: "Arrêter ce qu'elle fait",
+		send: "Envoyer",
+		back: "Retour aux conversations",
+		thisDevice: "Sur cet appareil",
+		speak: "Lire les réponses à voix haute",
+		notify: "Me notifier de ses réponses",
+		timeZone: "Fuseau horaire",
+		language: "Langue",
+		deviceLanguage: "Celle de l'appareil",
+		seconds: "Afficher les secondes des heures",
+		reload: "Recharger la page",
+		hub: "Hub",
+		address: "Adresse",
+		machines: "Machines",
+		forget: "Déconnecter cet appareil, en révoquant son jeton",
+		hello: "Bonjour",
+		pairBefore: "Colle le jeton de cet appareil, donné par ",
+		pairAfter: ", ou scanne son QR code.",
+		token: "Jeton",
+		enter: "Entrer",
+		imagePreview: "Aperçu de l'image",
+		close: "Fermer",
+		sentImage: "Image envoyée",
+		attachedImage: "Image jointe",
+		removeImage: "Retirer l'image",
+		deviceZone: "Celui de l'appareil ({0})",
+		runCommand: "Lance une commande : {0}",
+		read: "Lit {0}",
+		write: "Écrit {0}",
+		edit: "Modifie {0}",
+		grep: "Cherche « {0} » dans le code",
+		glob: "Cherche les fichiers {0}",
+		webFetch: "Lit la page {0}",
+		webSearch: "Cherche sur le web « {0} »",
+		agent: "Lance un agent : {0}",
+		todo: "Met à jour sa liste de tâches",
+		loadTools: "Charge des outils",
+		claireAction: "Action de Claire : {0}",
+		tool: "Outil {0} : {1}",
+		steps: "{0} étapes",
+		connected: "Connectée",
+		offline: "Hors ligne",
+		noConnection: "Pas de connexion au hub : réessaie dans un instant.",
+		whichMachine: "Sur quelle machine ?",
+		noMachineHint: "Aucune machine connectée : allume le PC ou le serveur.",
+		badImage: "Cette image ne peut pas être lue.",
+		copy: "Copier",
+		copied: "Copié",
+		copyFailed: "Impossible",
+		renamePrompt: "Nouveau nom de la conversation",
+		deleteConfirm: "Supprimer « {0} » et son historique ?",
+		machineOf: "Machine de la conversation",
+		disconnected: "Déconnectée",
+		noMachine: "Aucune machine connectée",
+		moveConfirm: "Passer « {0} » sur {1} ? Elle y reprend avec l'historique, dans une nouvelle session.",
+		working: "travaille",
+		fresh: "nouveau",
+		noMessages: "Pas encore de message.",
+		loading: "Chargement...",
+		whatAbout: "De quoi veux-tu parler ?",
+		failed: "La demande a échoué : {0}",
+		died: "Claude Code s'est arrêté : la prochaine demande le relance.",
+		queuedHeld: "Dit au PC : partira à la prochaine étape",
+		queuedWaiting: "En attente : partira à la prochaine étape",
+		images: "{0} images jointes",
+		oneImage: "1 image jointe",
+		cancel: "Annuler",
+		asks: "Claire demande ton accord : {0}",
+		allowConfirm: "Autoriser vraiment {0}, depuis ce téléphone ?\n\n{1}",
+		yes: "Oui",
+		no: "Non",
+		account: "Compte",
+		fiveHours: "5 h",
+		week: "Semaine",
+		weekOpus: "Semaine, Opus",
+		weekSonnet: "Semaine, Sonnet",
+		micRefused: "Le micro est refusé : autorise-le dans les réglages du site.",
+		heardNothing: "Je n'ai rien entendu.",
+		transcriptionFailed: "La transcription a échoué.",
+		noNotifications: "Ce navigateur ne reçoit pas de notifications. Sur iPhone, ajoute d'abord Claire à l'écran d'accueil.",
+		notificationsFailed: "Les notifications n'ont pas pu être activées.",
+		stopped: "Arrêté.",
+		compacted: "Conversation compactée.",
+		noRunner: "Aucune machine n'est connectée.",
+		pictureUnreadable: "Une image n'a pas pu être lue.",
+		turnRunning: "Elle exécute un tour : déplace-la une fois fini.",
+		consumption: "Consommation",
+		span: "Période",
+		lastDays: "{0} derniers jours",
+		inAll: "En tout",
+		turns: "Tours",
+		tokensRead: "Tokens lus",
+		readFromCache: "dont lus depuis le cache",
+		tokensWritten: "Tokens écrits",
+		apiCost: "Coût équivalent API",
+		apiCostNote: "Ce que ces tokens coûteraient par l'API : avec un abonnement, un repère pour comparer, pas une facture.",
+		workTime: "Temps de travail",
+		byDay: "Par jour",
+		byConversation: "Par conversation",
+		byModel: "Par modèle, compte et machine",
+		context: "Contexte",
+		heavy: "chargé",
+		heavyNote: "Au-delà de {0} tokens, chaque étape relit tout : continuer dans une nouvelle conversation coûte moins et reprend plus vite.",
+		heavyContext: "Cette conversation porte maintenant {0} tokens de contexte : continuer dans une nouvelle coûterait moins et reprendrait plus vite.",
+		noUsage: "Rien d'enregistré sur cette période pour l'instant.",
+		usageFailed: "La consommation n'a pas pu être chargée.",
+		removedConversation: "Conversation supprimée",
+		loadFailed: "La conversation n'a pas pu être chargée : rouvre-la dans un instant.",
+		fromAgent: "Message d'un agent",
+	},
+};
+
+function t(key, ...values) {
+	return (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
+}
+
+// The texts the hub sends in English, which the page words in its own language; the old French of the stored history too
+const HUB_TEXTS = {
+	"Stopped.": "stopped",
+	"Arrêté.": "stopped",
+	"Conversation compacted.": "compacted",
+	"No runner is connected.": "noRunner",
+	"A picture could not be read.": "pictureUnreadable",
+	"It runs a turn: move it once done.": "turnRunning",
+};
+const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);
+
+// The static page: `data-i18n` words an element's text, `data-i18n-<attribute>` one of its attributes
+function translatePage() {
+	document.documentElement.lang = LANG;
+	for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+	for (const attribute of ["aria-label", "title", "placeholder", "alt"]) {
+		for (const node of document.querySelectorAll(`[data-i18n-${attribute}]`)) node.setAttribute(attribute, t(node.getAttribute(`data-i18n-${attribute}`)));
+	}
+}
+
+const state = {
+	token: "",
+	socket: null,
+	retry: 0,
+	failures: 0,
+	conversations: new Map(),
+	current: "",
+	runners: [],
+	picked: "",
+	outdated: false,
+	machines: {},
+	limits: {},
+	places: {},
+	events: new Map(),
+	loaded: new Set(),
+	loading: new Map(),
+	unreachable: new Set(),
+	busy: new Set(),
+	stick: true,
+	unread: new Set(),
+	answered: new Set(),
+	// The text of the prompt this page sent from the new conversation's page, whose echo opens the conversation it created
+	pending: null,
+	voice: "",
+	speech: false,
+	said: 0,
+	attachments: [],
+	queues: {},
+};
+
+// The conversation the PC's voice talks to, which its push to talk goes to
+function voiceBadge() {
+	const badge = element("span", "voice", t("assistant"));
+	badge.title = t("voiceBadge");
+	return badge;
+}
+
+// Storage can be refused in a private window: the page still works, it only forgets
+function load(key) {
+	try { return localStorage.getItem(key) || ""; } catch { return ""; }
+}
+function save(key, value) {
+	try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* not kept */ }
+}
+
+// What Claude Code hands the session from its subagents and background tasks, which comes as a prompt nobody typed
+const AGENT = /^\s*<(agent-message|task-notification)\b/;
+
+function element(tag, className, text) {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	if (text !== undefined) node.textContent = text;
+	return node;
+}
+
+// Markdown with its ``` code blocks, built as elements and text nodes only: nothing the model writes becomes markup
+function rich(node, text) {
+	text.split("```").forEach((part, index) => {
+		if (index % 2) {
+			const pre = element("pre");
+			pre.textContent = part.replace(/^[\w-]*\n/, "");
+			pre.append(copyButton(() => pre.firstChild?.textContent || ""));
+			node.append(pre);
+		} else if (part.trim()) {
+			markdown(node, part);
+		}
+	});
+	return node;
+}
+
+const INLINE = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|\b_[^_\s][^_\n]*?_\b)|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
+
+// Code, bold, strikethrough, italics and links inside a line
+function inline(node, text) {
+	let last = 0;
+	for (const match of text.matchAll(INLINE)) {
+		const [whole, code, bold, strike, italic, label, href, url] = match;
+		node.append(text.slice(last, match.index));
+		if (code) node.append(element("code", "", code.slice(1, -1)));
+		else if (bold) node.append(inline(element("strong"), bold.slice(2, -2)));
+		else if (strike) node.append(inline(element("s"), strike.slice(2, -2)));
+		else if (italic) node.append(inline(element("em"), italic.slice(1, -1)));
+		else node.append(link(label || url, href || url));
+		last = match.index + whole.length;
+	}
+	node.append(text.slice(last));
+	return node;
+}
+
+function link(label, href) {
+	const anchor = element("a", "", label);
+	anchor.href = href;
+	anchor.target = "_blank";
+	anchor.rel = "noopener noreferrer";
+	return anchor;
+}
+
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+// Headings, lists (one level of nesting), quotes, tables, rules and paragraphs
+function markdown(node, text) {
+	const lines = text.replace(/\r/g, "").split("\n");
+	let paragraph = [];
+	let lists = [];
+	const flush = () => {
+		if (paragraph.length) node.append(inline(element("p"), paragraph.join("\n")));
+		paragraph = [];
+	};
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index];
+		const item = line.match(LIST_ITEM);
+		if (item) {
+			flush();
+			lists = listItem(node, lists, item);
+			continue;
+		}
+		if (lists.length && /^\s{2,}\S/.test(line)) {
+			inline(lists.at(-1).lastChild, ` ${line.trim()}`);
+			continue;
+		}
+		lists = [];
+		const heading = line.match(/^(#{1,6})\s+(.*)$/);
+		if (!line.trim()) flush();
+		else if (heading) (flush(), node.append(inline(element(`h${Math.min(heading[1].length + 2, 6)}`), heading[2])));
+		else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) (flush(), node.append(element("hr")));
+		else if (/^\s*>/.test(line)) (flush(), node.append(inline(element("blockquote"), line.replace(/^\s*>\s?/, ""))));
+		else if (line.includes("|") && TABLE_RULE.test(lines[index + 1] || "")) {
+			flush();
+			index = table(node, lines, index);
+		} else paragraph.push(line);
+	}
+	flush();
+}
+
+// Adds a list item, nested under the previous one when indented, and returns the open lists
+function listItem(node, lists, [, indent, marker, text]) {
+	const tag = /\d/.test(marker) ? "ol" : "ul";
+	const depth = indent.length >= 2 && lists.length ? 1 : 0;
+	lists = lists.slice(0, depth + 1);
+	if (!lists[depth] || lists[depth].tagName.toLowerCase() !== tag) {
+		const list = element(tag);
+		if (tag === "ol" && parseInt(marker, 10) > 1) list.start = parseInt(marker, 10);
+		(depth ? lists[0].lastChild : node).append(list);
+		lists[depth] = list;
+	}
+	lists[depth].append(inline(element("li"), text));
+	return lists;
+}
+
+// A table of the lines from `start`, its header then its rows, and returns the index of its last line
+function table(node, lines, start) {
+	const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+	const grid = element("table");
+	const head = element("tr");
+	cells(lines[start]).forEach((cell) => head.append(inline(element("th"), cell)));
+	grid.append(head);
+	let index = start + 2;
+	for (; index < lines.length && lines[index].includes("|"); index++) {
+		const row = element("tr");
+		cells(lines[index]).forEach((cell) => row.append(inline(element("td"), cell)));
+		grid.append(row);
+	}
+	const wrapper = element("div", "table");
+	wrapper.append(grid);
+	node.append(wrapper);
+	return index - 1;
+}
+
+// When a conversation last moved, in the zone and language of the thread's times: its hour today, else its day
+function when(seconds) {
+	const date = new Date(seconds * 1000);
+	const timeZone = load(ZONE_KEY) || undefined;
+	const day = (moment) => moment.toLocaleDateString(LOCALE, { timeZone });
+	return day(date) === day(new Date())
+		? date.toLocaleTimeString(LOCALE, { timeZone, hour: "2-digit", minute: "2-digit" })
+		: date.toLocaleDateString(LOCALE, { timeZone, day: "numeric", month: "short" });
+}
+
+function title(conversation) {
+	return conversation?.title || t("newConversation");
+}
+
+// What a tool works on, in a few words
+function summary(input) {
+	const value = input?.command ?? input?.file_path ?? input?.pattern ?? input?.url ?? input?.description;
+	return value ? String(value) : JSON.stringify(input ?? {}).slice(0, 160);
+}
+
+const fileName = (path) => String(path || "").split(/[\\/]/).pop();
+
+// The site of an address, or the address itself when it is relative or not one
+function site(url) {
+	try { return new URL(url).host || String(url); } catch { return String(url || ""); }
+}
+
+// A tool call as a sentence: the description Claude gives a command, or what the tool does and on what
+function describe(tool, input = {}) {
+	switch (tool) {
+		case "Bash":
+		case "PowerShell":
+			return input.description || t("runCommand", input.command || "");
+		case "Read":
+			return t("read", fileName(input.file_path));
+		case "Write":
+			return t("write", fileName(input.file_path));
+		case "Edit":
+		case "MultiEdit":
+		case "NotebookEdit":
+			return t("edit", fileName(input.file_path || input.notebook_path));
+		case "Grep":
+			return t("grep", input.pattern || "");
+		case "Glob":
+			return t("glob", input.pattern || "");
+		case "WebFetch":
+			return t("webFetch", site(input.url));
+		case "WebSearch":
+			return t("webSearch", input.query || "");
+		case "Agent":
+		case "Task":
+			return t("agent", input.description || "");
+		case "TodoWrite":
+			return t("todo");
+		case "ToolSearch":
+			return t("loadTools");
+		default: {
+			const [, server, name] = tool.match(/^mcp__(.+?)__(.+)$/) || [];
+			if (server === "clairechan") return t("claireAction", name.replaceAll("_", " "));
+			return server ? t("tool", server, name.replaceAll("_", " ")) : tool;
+		}
+	}
+}
+
+// A run of tool calls, folded into its last step and how many there were, unfolded on a tap
+const unfolded = new Set();
+
+// When an event happened, in the zone picked in the settings, else the device's own, which a browser that hides it gives as UTC
+function stamp(at) {
+	const node = element("time", "at");
+	if (!at) return node;
+	const date = new Date(at * 1000);
+	const zone = load(ZONE_KEY) || undefined;
+	const day = (moment) => moment.toLocaleDateString(LOCALE, { timeZone: zone });
+	const options = { timeZone: zone, hour: "2-digit", minute: "2-digit" };
+	if (load(SECONDS_KEY) === "1") options.second = "2-digit";
+	if (day(date) !== day(new Date())) Object.assign(options, { day: "numeric", month: "short" });
+	node.textContent = date.toLocaleString(LOCALE, options);
+	node.dateTime = date.toISOString();
+	return node;
+}
+
+// Every text is written once at start, so a new language reloads the page
+function languagePicker() {
+	const own = element("option", "", t("deviceLanguage"));
+	own.value = "";
+	const languages = [["fr", "Fran\u00e7ais"], ["en", "English"]].map(([code, name]) => {
+		const option = element("option", "", name);
+		option.value = code;
+		return option;
+	});
+	$("language").replaceChildren(own, ...languages);
+	$("language").value = load(LANG_KEY);
+	$("language").onchange = () => {
+		save(LANG_KEY, $("language").value);
+		location.reload();
+	};
+}
+
+function zonePicker() {
+	const device = Intl.DateTimeFormat().resolvedOptions().timeZone;
+	const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
+	const own = element("option", "", t("deviceZone", device));
+	own.value = "";
+	$("zone").replaceChildren(own, ...zones.map((zone) => {
+		const option = element("option", "", zone);
+		option.value = zone;
+		return option;
+	}));
+	$("zone").value = load(ZONE_KEY) || "";
+	$("zone").onchange = () => {
+		save(ZONE_KEY, $("zone").value);
+		renderList();
+		renderThread();
+	};
+}
+
+function steps(tools) {
+	const group = element("details", "steps");
+	const key = `${state.current}:${tools[0].id}`;
+	group.open = unfolded.has(key);
+	group.ontoggle = () => (group.open ? unfolded.add(key) : unfolded.delete(key));
+	const last = tools.at(-1);
+	const head = element("summary");
+	head.append(element("span", "step-text", describe(last.tool, last.input)), stamp(last.at));
+	if (tools.length > 1) head.append(element("span", "step-count", t("steps", tools.length)));
+	group.append(head);
+	const list = element("ol");
+	for (const tool of tools) {
+		const item = element("li");
+		item.append(element("span", "", describe(tool.tool, tool.input)), stamp(tool.at));
+		item.append(element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
+		list.append(item);
+	}
+	group.append(list);
+	return group;
+}
+
+// Connection
+
+// The socket of a previous connection, closed without the reconnection its close would schedule
+function dropSocket() {
+	clearTimeout(state.retry);
+	const socket = state.socket;
+	state.socket = null;
+	if (!socket) return;
+	socket.onclose = socket.onmessage = null;
+	socket.close();
+	$("status").classList.remove("on");
+	$("status").title = t("offline");
+}
+
+function connect() {
+	dropSocket();
+	// Another tab may have renewed the token since: the stored one is the one that works
+	state.token = load(TOKEN_KEY) || state.token;
+	const token = state.token;
+	const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/client?token=${encodeURIComponent(token)}`;
+	const socket = new WebSocket(url);
+	state.socket = socket;
+	socket.onopen = () => {
+		state.failures = 0;
+		$("status").classList.add("on");
+		$("status").title = t("connected");
+	};
+	socket.onmessage = (message) => receive(JSON.parse(message.data));
+	socket.onclose = (closing) => {
+		$("status").classList.remove("on");
+		$("status").title = t("offline");
+		if (closing.code === 4401 && load(TOKEN_KEY) === token) {
+			forget();
+			return;
+		}
+		state.retry = setTimeout(connect, RETRY_MS[Math.min(state.failures++, RETRY_MS.length - 1)]);
+	};
+}
+
+function send(message) {
+	if (state.socket?.readyState === WebSocket.OPEN) {
+		state.socket.send(JSON.stringify(message));
+		return true;
+	}
+	return false;
+}
+
+// A call to the hub's API with the device's token: a refused token is forgotten, and any failure throws
+async function api(path, init = {}) {
+	const token = state.token;
+	const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+	if (response.status === 401 && token === state.token) forget();
+	if (!response.ok) throw new Error(String(response.status));
+	return response;
+}
+
+// A token lasts a few weeks once issued: the hub asks for a new one each day the page is used, the former one ending at once
+async function renew() {
+	try {
+		const { token } = await (await api("/api/token", { method: "POST" })).json();
+		if (!token) return;
+		state.token = token;
+		save(TOKEN_KEY, token);
+	} catch { /* kept until the next day it is asked */ }
+}
+
+// Signing out revokes the token on the hub too, so that a copy of it left elsewhere opens nothing
+async function signOut() {
+	try { await api("/api/token", { method: "DELETE" }); } catch { /* forgotten here all the same */ }
+	forget();
+}
+
+function receive(message) {
+	switch (message.kind) {
+		case "hello":
+			state.conversations = new Map(message.conversations.map((conversation) => [conversation.id, conversation]));
+			setRunners(message.runners);
+			state.machines = message.machines || {};
+			state.limits = message.limits || {};
+			state.voice = message.voice || "";
+			state.speech = Boolean(message.speech);
+			state.queues = message.queues || {};
+			state.busy = new Set(message.busy || []);
+			if (message.renew) renew();
+			// The thread on screen stays until its history comes again, the others are fetched once opened
+			state.loaded.clear();
+			state.loading.clear();
+			for (const id of state.events.keys()) if (id !== state.current) state.events.delete(id);
+			if (state.current && !state.conversations.has(state.current)) state.current = "";
+			listen();
+			renderAll();
+			if (state.current) open(state.current);
+			break;
+		case "conversation":
+			state.conversations.set(message.id, { ...state.conversations.get(message.id), ...message });
+			renderList();
+			renderBar();
+			break;
+		case "queue":
+			state.queues[message.conversation] = message.items;
+			if (message.conversation === state.current) renderThread();
+			break;
+		case "voice":
+			state.voice = message.conversation || "";
+			renderList();
+			renderBar();
+			break;
+		case "deleted":
+			state.conversations.delete(message.conversation);
+			state.events.delete(message.conversation);
+			state.loaded.delete(message.conversation);
+			state.loading.delete(message.conversation);
+			if (state.current === message.conversation) open("");
+			else renderList();
+			break;
+		case "runners":
+			setRunners(message.runners);
+			renderRunners();
+			renderBar();
+			if (!state.current) renderThread();
+			break;
+		case "event":
+			onEvent(message);
+			break;
+		case "usage":
+			onUsage(message);
+			break;
+		case "error":
+			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
+			if (message.conversation) state.busy.delete(message.conversation);
+			renderThread();
+			break;
+	}
+}
+
+function onEvent(event) {
+	const id = event.conversation;
+	if (event.type === "prompt" && !state.current && (event.text ?? "") === state.pending) {
+		state.current = id;
+		save(CURRENT_KEY, id);
+		state.pending = null;
+		state.loaded.add(id);
+		listen();
+	}
+	if (event.type === "limits") {
+		state.limits[event.account || ""] = event;
+		renderUsage();
+		return;
+	}
+	if (event.type === "place") {
+		state.places[id] = { cwd: event.cwd || "", branch: event.branch || "", model: event.model || "", effort: event.effort || "" };
+		save(PLACES_KEY, JSON.stringify(state.places));
+		renderBar();
+		return;
+	}
+	if (["prompt", "said", "tool", "asked"].includes(event.type)) state.busy.add(id);
+	if (["reply", "failed", "died"].includes(event.type)) state.busy.delete(id);
+	const item = { ...event, kind: event.type };
+	if (state.loaded.has(id)) state.events.set(id, [...(state.events.get(id) || []), item]);
+	else state.loading.get(id)?.push(item);
+	if (id === state.current) {
+		renderThread();
+		if (event.type === "reply") say(event);
+	} else if (["reply", "asked", "failed"].includes(event.type)) {
+		state.unread.add(id);
+	}
+	renderList();
+	renderBar();
+}
+
+// Conversations
+
+// The settings or the consumption take the place of the conversation, until one is opened or the back button pressed
+function showPage(page) {
+	for (const id of ["settings", "consumption"]) $(id).hidden = id !== page;
+	document.querySelector(".main").hidden = Boolean(page);
+	closeDrawer();
+}
+
+const showSettings = (shown) => showPage(shown ? "settings" : "");
+
+// Consumption
+
+const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 });
+const dollars = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+const read = (row) => row.input + row.cache_read + row.cache_write;
+
+function hours(ms) {
+	const minutes = Math.round(ms / 60000);
+	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
+
+async function showConsumption() {
+	showPage("consumption");
+	const days = Number($("usage-span").value);
+	const body = $("consumption-body");
+	try {
+		renderConsumption(await (await api(`/api/usage?days=${days}`)).json());
+	} catch {
+		body.replaceChildren(element("div", "alert", t("usageFailed")));
+	}
+}
+
+function card(heading, ...children) {
+	const section = element("section", "card");
+	section.append(element("h3", "", heading), ...children);
+	return section;
+}
+
+function figure(label, value, note) {
+	const row = element("div", "figure");
+	row.append(element("span", "", label), element("strong", "", value));
+	if (note) row.title = note;
+	return row;
+}
+
+// A label, a track filled to `share` of its width, and the value it stands for
+function gauge(className, label, share, value, high = false) {
+	const line = element("div", className);
+	const track = element("div", "track");
+	const fill = element("div", high ? "fill high" : "fill");
+	fill.style.width = `${100 * share}%`;
+	track.append(fill);
+	line.append(label, track, value);
+	return line;
+}
+
+function bars(rows, label, size, shown) {
+	const top = Math.max(1, ...rows.map(size));
+	return rows.map((row) => gauge("bar-row", element("span", "bar-label", label(row)), size(row) / top, element("span", "bar-value", shown(row))));
+}
+
+function renderConsumption(data) {
+	const total = data.total;
+	if (!total.turns) {
+		$("consumption-body").replaceChildren(element("div", "empty-note", t("noUsage")));
+		return;
+	}
+	const day = (row) => new Date(`${row.day}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+	const heavy = (row) => row.context > data.heavy_context;
+	const conversations = data.conversations.map((row) => {
+		const line = element("div", `usage-row${heavy(row) ? " heavy" : ""}`);
+		const name = element("button", "usage-name", row.title || t("removedConversation"));
+		name.type = "button";
+		if (state.conversations.has(row.id)) name.onclick = () => open(row.id);
+		else name.disabled = true;
+		const context = `${t("context")} ${compact.format(row.context)}${heavy(row) ? ` · ${t("heavy")}` : ""}`;
+		const details = `${row.turns} ${t("turns").toLowerCase()} · ${compact.format(read(row))} ${t("tokensRead").toLowerCase()} · ${dollars.format(row.cost)}`;
+		line.append(name, element("span", "usage-details", details), element("span", "usage-context", context));
+		return line;
+	});
+	const models = data.models.map((row) => figure(
+		[row.model || "?", row.account, machineName(row.runner)].filter(Boolean).join(" · "),
+		`${compact.format(read(row))} · ${dollars.format(row.cost)}`,
+	));
+	$("consumption-body").replaceChildren(
+		card(t("inAll"),
+			figure(t("turns"), String(total.turns)),
+			figure(t("tokensRead"), compact.format(read(total))),
+			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
+			figure(t("tokensWritten"), compact.format(total.output)),
+			figure(t("apiCost"), dollars.format(total.cost), t("apiCostNote")),
+			figure(t("workTime"), hours(total.duration_ms)),
+			element("p", "card-note", t("apiCostNote")),
+		),
+		card(t("byDay"), ...bars(data.days, day, read, (row) => compact.format(read(row)))),
+		card(t("byConversation"), ...conversations, element("p", "card-note", t("heavyNote", compact.format(data.heavy_context)))),
+		card(t("byModel"), ...models),
+	);
+}
+
+const warned = new Set();
+function onUsage(message) {
+	if (!message.heavy || warned.has(message.conversation)) return;
+	warned.add(message.conversation);
+	if (message.conversation === state.current) notice(t("heavyContext", compact.format(message.context)));
+}
+
+async function open(id) {
+	showSettings(false);
+	state.current = id;
+	state.pending = null;
+	save(CURRENT_KEY, id);
+	listen();
+	state.unread.delete(id);
+	state.stick = true;
+	closeDrawer();
+	renderAll();
+	if (id && !state.loaded.has(id) && !state.loading.has(id)) await history(id);
+}
+
+// A conversation's history, and the events that came while it was fetched, which a new hello or its deletion drops
+async function history(id) {
+	const arrived = [];
+	state.loading.set(id, arrived);
+	state.unreachable.delete(id);
+	try {
+		const events = await (await api(`/api/conversations/${encodeURIComponent(id)}/events`)).json();
+		if (state.loading.get(id) !== arrived) return;
+		const known = new Set(events.map((event) => event.id));
+		state.events.set(id, [...events, ...arrived.filter((event) => !event.id || !known.has(event.id))]);
+		state.loaded.add(id);
+	} catch {
+		if (state.loading.get(id) !== arrived) return;
+		state.unreachable.add(id);
+	}
+	state.loading.delete(id);
+	if (id === state.current) renderThread();
+}
+
+function prompt(text) {
+	text = text.trim();
+	const images = state.attachments.map(({ type, data }) => ({ type, data }));
+	if (!text && !images.length) return false;
+	const runner = state.current ? "" : state.picked || "";
+	if (!send({ kind: "prompt", conversation: state.current, text, images, runner })) {
+		notice(t("noConnection"));
+		return false;
+	}
+	if (!state.current) state.pending = text;
+	clearAttachments();
+	toBottom();
+	return true;
+}
+
+// Pictures: shrunk in the page before they leave it, kept by the hub, shown in the thread through its API
+
+const MAX_SIDE = 1600;
+const pictures = new Map();
+
+async function shrink(file) {
+	const bitmap = await createImageBitmap(file);
+	const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.round(bitmap.width * scale);
+	canvas.height = Math.round(bitmap.height * scale);
+	const context = canvas.getContext("2d");
+	context.fillStyle = "#fff";
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+	const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+	const data = await new Promise((resolve) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result).split(",")[1]);
+		reader.readAsDataURL(blob);
+	});
+	return { type: "image/jpeg", data, url: URL.createObjectURL(blob) };
+}
+
+async function attach(files) {
+	for (const file of files) {
+		if (!file.type.startsWith("image/") || state.attachments.length >= 4) continue;
+		try {
+			state.attachments.push(await shrink(file));
+		} catch {
+			notice(t("badImage"));
+		}
+	}
+	renderAttachments();
+}
+
+function clearAttachments() {
+	state.attachments.forEach((attachment) => URL.revokeObjectURL(attachment.url));
+	state.attachments = [];
+	renderAttachments();
+}
+
+function renderAttachments() {
+	const box = $("attachments");
+	box.hidden = !state.attachments.length;
+	box.replaceChildren(...state.attachments.map((attachment, index) => {
+		const item = element("div", "attachment");
+		const image = element("img");
+		image.src = attachment.url;
+		image.alt = t("attachedImage");
+		const remove = element("button", "", "\u00d7");
+		remove.type = "button";
+		remove.setAttribute("aria-label", t("removeImage"));
+		remove.onclick = () => {
+			URL.revokeObjectURL(attachment.url);
+			state.attachments.splice(index, 1);
+			renderAttachments();
+		};
+		item.append(image, remove);
+		return item;
+	}));
+}
+
+// A picture of the thread, fetched with the token since an <img> cannot send it, then kept for the page's life
+function view(url) {
+	$("viewer-image").src = url;
+	$("viewer").showModal();
+}
+
+function picture(name) {
+	const image = element("img");
+	image.alt = t("sentImage");
+	const show = (url) => {
+		image.src = url;
+		image.onclick = () => view(url);
+	};
+	if (pictures.has(name)) {
+		show(pictures.get(name));
+	} else {
+		api(`/api/images/${encodeURIComponent(name)}`)
+			.then((response) => response.blob())
+			.then((blob) => {
+				pictures.set(name, URL.createObjectURL(blob));
+				show(pictures.get(name));
+			})
+			.catch(() => {});
+	}
+	return image;
+}
+
+function copyButton(text) {
+	const button = element("button", "copy", t("copy"));
+	button.type = "button";
+	button.onclick = async (event) => {
+		event.stopPropagation();
+		try {
+			await navigator.clipboard.writeText(text());
+			button.textContent = t("copied");
+		} catch {
+			button.textContent = t("copyFailed");
+		}
+		setTimeout(() => { button.textContent = t("copy"); }, 1500);
+	};
+	return button;
+}
+
+function rename() {
+	const conversation = state.conversations.get(state.current);
+	const name = conversation && window.prompt(t("renamePrompt"), conversation.title || "");
+	if (name?.trim()) send({ kind: "rename", conversation: conversation.id, title: name.trim() });
+}
+
+function remove() {
+	const conversation = state.conversations.get(state.current);
+	if (conversation && window.confirm(t("deleteConfirm", title(conversation)))) send({ kind: "delete", conversation: conversation.id });
+}
+
+// The tools that only read: anything else, which writes or runs a command, is allowed from the phone only once confirmed
+const READ_ONLY = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebSearch", "TodoWrite"]);
+const confirmed = (event) => READ_ONLY.has(event.tool) || window.confirm(t("allowConfirm", event.tool, summary(event.input)));
+
+function verdict(id, request, allowed) {
+	if (send({ kind: "verdict", conversation: id, request, allowed })) {
+		state.answered.add(`${id}/${request}`);
+		renderThread();
+	}
+}
+
+// Rendering
+
+function renderAll() {
+	renderRunners();
+	renderList();
+	renderBar();
+	renderThread();
+	renderUsage();
+}
+
+// A machine by the name the hub's machines.toml gives it, its id otherwise
+function machineName(machine) {
+	return state.machines[machine] || machine;
+}
+
+// A machine's badge, of a color of its own taken from its id: WSL runs on the PC, so it takes the PC's
+function machineBadge(machine) {
+	const badge = element("span", "env", machineName(machine));
+	const host = machine === "wsl" ? "pc" : machine;
+	const hue = [...host].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 7);
+	badge.style.setProperty("--hue", hue);
+	return badge;
+}
+
+// The machine a new conversation goes to unless the user picks another: the PC while it is connected, as the hub prefers
+function preferred() {
+	return ["pc", "server", ...state.runners].find((machine) => state.runners.includes(machine));
+}
+
+// The machines as radio buttons, the connected ones and the one that holds the conversation, `current` checked.
+// Each group has a name of its own, as the header's and the new conversation's cards show at once.
+let radioGroups = 0;
+function machineRadios(current, onPick, disabled) {
+	const group = element("div", "machines");
+	group.setAttribute("role", "radiogroup");
+	group.setAttribute("aria-label", t("machineOf"));
+	const name = `machine-${++radioGroups}`;
+	for (const machine of new Set([...state.runners, current])) {
+		const option = element("label", "machine");
+		const input = element("input");
+		input.type = "radio";
+		input.name = name;
+		input.checked = machine === current;
+		input.disabled = disabled || !state.runners.includes(machine);
+		input.onchange = () => onPick(machine);
+		option.append(input, machineBadge(machine));
+		if (!state.runners.includes(machine)) option.title = t("disconnected");
+		group.append(option);
+	}
+	return group;
+}
+
+// The machine of a new conversation, the PC's by default
+function machinePicker() {
+	if (!state.runners.length) return element("span", "info", t("noMachine"));
+	return machineRadios(state.picked, pick);
+}
+
+// The connected machines, the one picked for a new conversation kept while it stays connected
+function setRunners(runners) {
+	state.runners = runners;
+	if (!runners.includes(state.picked)) state.picked = preferred() || "";
+}
+
+function pick(machine) {
+	state.picked = machine;
+	renderBar();
+	renderThread();
+}
+
+// The machine of a new conversation, offered first on its empty page: one card per connected machine
+function machineCards() {
+	const block = element("div", "launch");
+	if (!state.runners.length) {
+		block.append(element("div", "launch-title", t("noMachineHint")));
+		return block;
+	}
+	block.append(element("div", "launch-title", t("whichMachine")));
+	const cards = machineRadios(state.picked, pick);
+	cards.classList.add("cards");
+	block.append(cards);
+	return block;
+}
+
+// The machine of a conversation, which moves it once it runs nothing: the new one starts a session told its history
+function machineMover(conversation) {
+	if (!state.runners.length && !conversation.runner) return element("span", "info", t("noMachine"));
+	const current = conversation.runner || preferred();
+	if (state.runners.length === 1 && state.runners[0] === current) return machineBadge(current);
+	return machineRadios(current, (machine) => {
+		const asked = t("moveConfirm", title(conversation), machineName(machine));
+		if (!conversation.runner || window.confirm(asked)) send({ kind: "move", conversation: conversation.id, runner: machine });
+		else renderBar();
+	}, state.busy.has(conversation.id));
+}
+
+// "claude-opus-5-5" as "Opus 5.5", followed by the effort it answers with
+function modelLabel(conversation) {
+	const place = state.places[conversation.id];
+	if (!place?.model) return [];
+	const match = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model);
+	const model = match ? `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2].replaceAll("-", ".")}` : place.model;
+	const label = element("span", "info", [model, place.effort].filter(Boolean).join(" · "));
+	label.title = place.model;
+	return [label];
+}
+
+// The folder and git branch the conversation works in, as its runner told them at the end of its last turn
+
+function renderPlace(conversation) {
+	const place = conversation && (state.places[conversation.id] || { cwd: conversation.cwd, branch: "" });
+	$("place").hidden = !place || !(place.cwd || place.branch);
+	if ($("place").hidden) return;
+	$("place").replaceChildren();
+	if (place.cwd) $("place").append(element("span", "folder", place.cwd));
+	if (place.branch) $("place").append(element("span", "branch", place.branch));
+}
+
+function renderRunners() {
+	const machines = [...new Set(["pc", "server", ...state.runners])];
+	const chips = () => machines.map((machine) => element("span", `chip${state.runners.includes(machine) ? " on" : ""}`, machineName(machine)));
+	$("runners").replaceChildren(...chips());
+	$("machines").replaceChildren(...chips());
+}
+
+function renderList() {
+	const items = [...state.conversations.values()].sort((a, b) => b.updated - a.updated).map((conversation) => {
+		const item = element("button", `item${conversation.id === state.current ? " current" : ""}`);
+		item.type = "button";
+		item.append(element("span", "label", title(conversation)));
+		const meta = element("span", "meta");
+		meta.append(element("span", "", when(conversation.updated)));
+		if (conversation.runner) meta.append(machineBadge(conversation.runner));
+		if (conversation.id === state.voice) meta.append(voiceBadge());
+		if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
+		if (state.unread.has(conversation.id)) meta.append(element("span", "unread", t("fresh")));
+		item.append(meta);
+		item.onclick = () => open(conversation.id);
+		return item;
+	});
+	$("list").replaceChildren(...items);
+}
+
+function renderBar() {
+	const conversation = state.conversations.get(state.current);
+	$("title").textContent = title(conversation);
+	$("rename").hidden = $("delete").hidden = !conversation;
+	const pc = Boolean(conversation) && state.runners.includes("pc");
+	$("listen").hidden = !pc || conversation.id === state.voice;
+	$("unlisten").hidden = !pc || conversation.id !== state.voice;
+	const runner = conversation?.runner;
+	$("where").replaceChildren();
+	if (!conversation) $("where").append(machinePicker());
+	else $("where").append(machineMover(conversation));
+	if (runner && conversation.account) $("where").append(element("span", "info account", conversation.account));
+	if (runner) $("where").append(...modelLabel(conversation));
+	if (conversation && conversation.id === state.voice) $("where").append(voiceBadge());
+	if (conversation && state.busy.has(conversation.id)) $("where").append(element("span", "busy", t("working")));
+	renderPlace(conversation);
+	$("stop").hidden = !conversation || !state.busy.has(conversation.id);
+}
+
+function renderThread() {
+	const thread = $("thread");
+	const events = state.current ? state.events.get(state.current) || [] : [];
+	if (!events.length && !state.busy.has(state.current)) {
+		const empty = element("div", "empty");
+		const face = element("img", "face");
+		face.src = "/static/icon-192.png";
+		face.alt = "";
+		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
+		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed")));
+		else empty.append(face, element("div", "", state.current ? waiting : t("whatAbout")));
+		if (!state.current) empty.append(machineCards());
+		thread.replaceChildren(empty);
+		return;
+	}
+	const nodes = [];
+	let tools = [];
+	events.forEach((event, index) => {
+		if (event.kind === "tool") {
+			tools.push(event);
+			return;
+		}
+		if (tools.length) nodes.push(steps(tools));
+		tools = [];
+		const node = renderEvent(event, events[index + 1], index === events.length - 1);
+		if (node && event.kind !== "asked") node.append(stamp(event.at));
+		if (node) nodes.push(node);
+	});
+	if (tools.length) nodes.push(steps(tools));
+	if (state.busy.has(state.current)) {
+		const typing = element("div", "typing");
+		typing.append(element("span"), element("span"), element("span"));
+		nodes.push(typing);
+	}
+	nodes.push(...(state.queues[state.current] || []).map(queued));
+	const stick = state.stick || events.length < 3;
+	thread.replaceChildren(...nodes);
+	if (stick) toBottom();
+}
+
+function renderEvent(event, next, last) {
+	switch (event.kind) {
+		case "prompt": {
+			if (AGENT.test(event.text || "")) {
+				const node = element("details", "msg agent");
+				node.append(element("summary", "", t("fromAgent")));
+				return rich(node, event.text);
+			}
+			const node = element("div", "msg mine");
+			if (event.images?.length) {
+				const row = element("div", "pictures");
+				row.append(...event.images.map(picture));
+				node.append(row);
+			}
+			return rich(node, event.text || "");
+		}
+		case "said":
+			// The last text of a turn comes again as its reply
+			return next?.kind === "reply" && next.text === event.text ? null : rich(element("div", "msg interim"), event.text);
+		case "asked":
+			return renderAsk(event, last);
+		case "reply": {
+			const text = hubText(event.text);
+			const node = rich(element("div", "msg hers"), text);
+			node.append(copyButton(() => text));
+			return node;
+		}
+		case "failed":
+			return element("div", "alert", t("failed", hubText(event.text)));
+		case "died":
+			return element("div", "alert", t("died"));
+		default:
+			return null;
+	}
+}
+
+// A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled
+function queued(item) {
+	const node = element("div", "msg mine queued");
+	node.append(element("div", "waiting", item.held ? t("queuedHeld") : t("queuedWaiting")));
+	if (item.images) node.append(element("div", "waiting", item.images > 1 ? t("images", item.images) : t("oneImage")));
+	if (item.text) rich(node, item.text);
+	const cancel = element("button", "cancel", t("cancel"));
+	cancel.type = "button";
+	cancel.onclick = () => send({ kind: "unqueue", conversation: state.current, id: item.id });
+	node.append(cancel);
+	return node;
+}
+
+function renderAsk(event, last) {
+	const id = state.current;
+	const done = !last || state.answered.has(`${id}/${event.request}`);
+	const card = element("div", `ask${done ? " done" : ""}`);
+	card.append(element("div", "what", t("asks", event.tool)), element("code", "", summary(event.input)));
+	if (!done) {
+		const buttons = element("div", "buttons");
+		const yes = element("button", "yes", t("yes"));
+		const no = element("button", "no", t("no"));
+		yes.type = no.type = "button";
+		yes.onclick = () => confirmed(event) && verdict(id, event.request, true);
+		no.onclick = () => verdict(id, event.request, false);
+		buttons.append(yes, no);
+		card.append(buttons);
+	}
+	return card;
+}
+
+// The windows of an account's limits, by the names Claude Code gives them; another one shows its name made readable
+const WINDOWS = {
+	"five_hour": "fiveHours",
+	"seven_day": "week",
+	"seven_day_opus": "weekOpus",
+	"seven_day_sonnet": "weekSonnet",
+};
+function windowName(window) {
+	if (WINDOWS[window]) return t(WINDOWS[window]);
+	const words = window.replaceAll("_", " ");
+	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+function renderUsage() {
+	const box = $("usage");
+	const accounts = Object.entries(state.limits).filter(([, limits]) => limits.used);
+	box.replaceChildren(...accounts.map(([name, limits]) => {
+		const block = element("div");
+		block.append(element("div", "account-name", name || t("account")));
+		for (const [window, used] of Object.entries(limits.used)) {
+			const percent = element("span", "", `${Math.round(used * 100)} %`);
+			block.append(gauge("meter", element("span", "", windowName(window)), used, percent, used >= 0.9));
+		}
+		return block;
+	}));
+}
+
+function notice(text) {
+	$("thread").append(element("div", "alert", text));
+	toBottom();
+}
+
+// The thread follows its end while the reader is there: after a render, a picture that loads, or the composer that shrinks
+function toBottom() {
+	state.stick = true;
+	$("thread").scrollTop = $("thread").scrollHeight;
+}
+
+// Her voice: the hub's Japanese sound of a reply when it has a voice, else the phone's own voice reading the reply
+
+const voice = new Audio();
+
+// The conversation whose replies the hub readies the sound of, as soon as they come
+function listen() {
+	send({ kind: "speak", conversation: $("speak").checked ? state.current : "" });
+}
+
+// A phone plays a sound only after a touch has played one: a short silence played on the first touch lets later replies play
+function unlockVoice() {
+	const samples = 800;
+	const wav = new DataView(new ArrayBuffer(44 + samples * 2));
+	const text = (at, value) => [...value].forEach((letter, index) => wav.setUint8(at + index, letter.charCodeAt(0)));
+	text(0, "RIFF");
+	wav.setUint32(4, 36 + samples * 2, true);
+	text(8, "WAVEfmt ");
+	wav.setUint32(16, 16, true);
+	wav.setUint16(20, 1, true);
+	wav.setUint16(22, 1, true);
+	wav.setUint32(24, 8000, true);
+	wav.setUint32(28, 16000, true);
+	wav.setUint16(32, 2, true);
+	wav.setUint16(34, 16, true);
+	text(36, "data");
+	wav.setUint32(40, samples * 2, true);
+	return play(new Blob([wav], { type: "audio/wav" }));
+}
+
+function play(sound) {
+	if (voice.src) URL.revokeObjectURL(voice.src);
+	voice.src = URL.createObjectURL(sound);
+	return voice.play();
+}
+
+async function say(event) {
+	if (!$("speak").checked) return;
+	const turn = ++state.said;
+	voice.pause();
+	if ("speechSynthesis" in window) speechSynthesis.cancel();
+	if (state.speech) {
+		try {
+			const url = `/api/conversations/${encodeURIComponent(event.conversation)}/events/${event.id}/voice`;
+			const response = await api(url);
+			if (turn !== state.said) return;
+			await play(await response.blob());
+			return;
+		} catch {
+			if (turn !== state.said) return;
+		}
+	}
+	readAloud(event.text);
+}
+
+function readAloud(text) {
+	if (!("speechSynthesis" in window)) return;
+	const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g, "").slice(0, 600));
+	utterance.lang = LOCALE;
+	speechSynthesis.speak(utterance);
+}
+
+// Drawer, composer, microphone
+
+function closeDrawer() {
+	$("drawer").classList.remove("open");
+	$("scrim").classList.remove("open");
+}
+
+function grow() {
+	const text = $("text");
+	text.style.height = "auto";
+	text.style.height = `${Math.min(text.scrollHeight, 160)}px`;
+}
+
+const recording = { recorder: null, stream: null, chunks: [], started: 0 };
+
+async function startRecording(event) {
+	event.preventDefault();
+	if (recording.recorder) return;
+	try {
+		recording.stream = recording.stream || await navigator.mediaDevices.getUserMedia({ audio: true });
+	} catch {
+		notice(t("micRefused"));
+		return;
+	}
+	recording.chunks = [];
+	recording.recorder = new MediaRecorder(recording.stream);
+	recording.recorder.ondataavailable = (data) => recording.chunks.push(data.data);
+	recording.recorder.onstop = transcribe;
+	recording.started = Date.now();
+	recording.recorder.start();
+	$("mic").classList.add("recording");
+	navigator.vibrate?.(30);
+}
+
+function stopRecording() {
+	if (!recording.recorder) return;
+	recording.recorder.stop();
+	$("mic").classList.remove("recording");
+}
+
+async function transcribe() {
+	const recorder = recording.recorder;
+	recording.recorder = null;
+	if (Date.now() - recording.started < MIN_RECORDING_MS) return;
+	const audio = new Blob(recording.chunks, { type: recorder.mimeType || "audio/webm" });
+	$("mic").classList.add("working");
+	try {
+		const response = await api("/api/transcribe", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
+		const heard = (await response.json()).text;
+		if (heard) prompt(heard);
+		else notice(t("heardNothing"));
+	} catch {
+		notice(t("transcriptionFailed"));
+	} finally {
+		$("mic").classList.remove("working");
+	}
+}
+
+function forget() {
+	save(TOKEN_KEY, "");
+	state.token = "";
+	dropSocket();
+	if (!$("pairing").open) $("pairing").showModal();
+}
+
+function wire() {
+	translatePage();
+	const thread = $("thread");
+	thread.onscroll = () => (state.stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80);
+	thread.addEventListener("load", () => state.stick && toBottom(), true);
+	new ResizeObserver(() => state.stick && toBottom()).observe(thread);
+	$("stop").onclick = () => send({ kind: "stop", conversation: state.current });
+	$("viewer").onclick = () => $("viewer").close();
+	$("menu").onclick = () => {
+		$("drawer").classList.add("open");
+		$("scrim").classList.add("open");
+	};
+	$("scrim").onclick = closeDrawer;
+	$("new").onclick = () => open("");
+	$("rename").onclick = rename;
+	$("listen").onclick = () => send({ kind: "voice", conversation: state.current });
+	$("unlisten").onclick = () => send({ kind: "voice", conversation: "" });
+	$("delete").onclick = remove;
+	$("forget").onclick = signOut;
+	zonePicker();
+	languagePicker();
+	$("seconds").checked = load(SECONDS_KEY) === "1";
+	$("seconds").onchange = () => {
+		save(SECONDS_KEY, $("seconds").checked ? "1" : "");
+		renderThread();
+	};
+	$("hub-address").textContent = location.host;
+	$("reload").onclick = () => location.reload();
+	$("open-settings").onclick = () => showSettings(true);
+	$("close-settings").onclick = () => showSettings(false);
+	$("open-consumption").onclick = showConsumption;
+	$("close-consumption").onclick = () => showPage("");
+	for (const option of $("usage-span").options) option.textContent = t("lastDays", option.value);
+	$("usage-span").onchange = showConsumption;
+	$("speak").checked = load(SPEAK_KEY) === "1";
+	$("speak").onchange = () => {
+		save(SPEAK_KEY, $("speak").checked ? "1" : "");
+		listen();
+		if ($("speak").checked) unlockVoice().catch(() => {});
+	};
+	document.addEventListener("pointerdown", () => $("speak").checked && unlockVoice().catch(() => {}), { once: true });
+	$("notify").onchange = () => ($("notify").checked ? subscribe() : unsubscribe());
+	$("text").oninput = grow;
+	$("text").onkeydown = (event) => {
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			$("composer").requestSubmit();
+		}
+	};
+	$("composer").onsubmit = (event) => {
+		event.preventDefault();
+		if (prompt($("text").value)) {
+			$("text").value = "";
+			grow();
+			reloadIfIdle();
+		}
+	};
+	$("attach").onclick = () => $("file").click();
+	$("file").onchange = () => {
+		attach([...$("file").files]);
+		$("file").value = "";
+	};
+	document.addEventListener("paste", (event) => {
+		const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
+		if (files.length) {
+			event.preventDefault();
+			attach(files);
+		}
+	});
+	const main = document.querySelector(".main");
+	main.addEventListener("dragover", (event) => {
+		event.preventDefault();
+		main.classList.add("dropping");
+	});
+	main.addEventListener("dragleave", () => main.classList.remove("dropping"));
+	main.addEventListener("drop", (event) => {
+		event.preventDefault();
+		main.classList.remove("dropping");
+		attach([...(event.dataTransfer?.files || [])]);
+	});
+	const mic = $("mic");
+	mic.addEventListener("pointerdown", startRecording);
+	for (const end of ["pointerup", "pointercancel", "pointerleave"]) mic.addEventListener(end, stopRecording);
+	mic.addEventListener("contextmenu", (event) => event.preventDefault());
+	$("pairing-form").onsubmit = () => {
+		state.token = $("token").value.trim();
+		save(TOKEN_KEY, state.token);
+		connect();
+	};
+}
+
+function start() {
+	wire();
+	// A pairing QR code opens the page with the token after the #, which never reaches the server: kept, then taken out of the address.
+	// A notification opens it with its conversation there.
+	const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
+	const fromNotification = new URLSearchParams(location.hash.slice(1)).get("conversation");
+	if (fromNotification) {
+		save(CURRENT_KEY, fromNotification);
+		history.replaceState(null, "", location.pathname);
+	}
+	if (fromLink) {
+		save(TOKEN_KEY, fromLink);
+		history.replaceState(null, "", location.pathname);
+	}
+	state.token = fromLink || load(TOKEN_KEY);
+	state.current = load(CURRENT_KEY);
+	state.places = JSON.parse(load(PLACES_KEY) || "{}");
+	renderAll();
+	if (state.token) connect();
+	else $("pairing").showModal();
+	watchVersion();
+	showSubscription();
+}
+
+// Notifications: the browser subscribes with the hub's key, and the hub notifies it of each reply and permission request
+async function showSubscription() {
+	if (!("PushManager" in window) || !("serviceWorker" in navigator)) {
+		$("notify").disabled = true;
+		$("notify").parentElement.title = t("noNotifications");
+		return;
+	}
+	const registration = await navigator.serviceWorker.ready;
+	$("notify").checked = Boolean(await registration.pushManager.getSubscription()) && Notification.permission === "granted";
+}
+
+async function subscribe() {
+	try {
+		if ((await Notification.requestPermission()) !== "granted") throw new Error("refused");
+		const key = await (await api("/api/push/key")).json();
+		const registration = await navigator.serviceWorker.ready;
+		const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key.key });
+		await api("/api/push", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(subscription),
+		});
+	} catch {
+		$("notify").checked = false;
+		notice(t("notificationsFailed"));
+	}
+}
+
+async function unsubscribe() {
+	const registration = await navigator.serviceWorker.ready;
+	const subscription = await registration.pushManager.getSubscription();
+	if (!subscription) return;
+	await api("/api/push", {
+		method: "DELETE",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ endpoint: subscription.endpoint }),
+	}).catch(() => {});
+	await subscription.unsubscribe();
+}
+
+// A new version of the page takes over by itself: the hub serves a new service worker, which takes control at once,
+// and the page reloads then, or once the composer is empty so that nothing typed is lost
+function watchVersion() {
+	if (!("serviceWorker" in navigator)) return;
+	// The first service worker of a first visit takes control of a page that is already its version
+	let controlled = Boolean(navigator.serviceWorker.controller);
+	navigator.serviceWorker.register("/sw.js").then((registration) => {
+		const check = () => registration.update().catch(() => {});
+		setInterval(check, UPDATE_CHECK_MS);
+		document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+	}).catch(() => {});
+	navigator.serviceWorker.addEventListener("message", (event) => {
+		if (event.data?.kind === "open" && event.data.conversation) open(event.data.conversation);
+	});
+	navigator.serviceWorker.addEventListener("controllerchange", () => {
+		if (!controlled) {
+			controlled = true;
+			return;
+		}
+		state.outdated = true;
+		reloadIfIdle();
+	});
+}
+
+function reloadIfIdle() {
+	if (state.outdated && !$("text").value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
+}
+
+start();

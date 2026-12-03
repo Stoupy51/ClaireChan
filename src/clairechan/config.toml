@@ -49,6 +49,15 @@ rtk = true
 # A change that stops her from loading or starting is put aside in git (stashed, or her commits reverted), and she tells you.
 commit_changes = false
 
+# A git branch of this repository to follow, such as "main": every hour she fetches it and, when this folder is on that branch
+# with no local change and no commit of its own, fast-forwards it, installs the dependencies if uv.lock changed, and reloads herself once her session is idle.
+# On any other state she skips the update and writes one line in her log. A change that stops her from starting is put aside in git, and updates then wait for you.
+# "" turns it off, and she runs no git command.
+update_branch = ""
+# Whether an update applies only commits whose signature git verifies (git verify-commit) with the keys of this PC:
+# import the key of whoever signs the branch first (gpg --import, or gpg.ssh.allowedSignersFile), as a commit it cannot verify stops the update.
+update_verify_signatures = true
+
 # Size of Claire on screen: 1 for the default size, 0.75 for a quarter smaller, 1.5 for half as big again
 avatar_zoom = 1.0
 

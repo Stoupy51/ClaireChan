@@ -238,3 +238,28 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	assert picture.read_bytes() == b"png"
 	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
 
+
+def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
+	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	""" As a phone's prompt to a conversation whose Claude Code the hub just had start. """
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
+	monkeypatch.setattr(remote_module, "READY_POLL_MS", 10)
+	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
+	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
+		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
+	(tmp_path / "app_data").mkdir()
+	monkeypatch.setattr(trust, "trust", trust_nothing)
+	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
+	session = RemoteSession(Conversation("c1"), Account("default"), server.url, "http://127.0.0.1:2", Config.load())
+	try:
+		session.send("Bonjour")
+		assert session.occupied
+		assert FakePty.spawned[-1].typed == []
+		FakePty.spawned[-1].output.put(READY)
+		wait_until(app, lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"])
+	finally:
+		session.close()
+		FakePty.spawned[-1].output.put(None)
+

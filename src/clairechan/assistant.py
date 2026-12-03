@@ -10,6 +10,7 @@ from concurrent.futures import Future
 from functools import partial
 
 from PySide6.QtCore import QObject, QPoint, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
 
 from clairechan import actions
@@ -94,6 +95,8 @@ class Assistant(QObject):
 		""" Whether a compaction the user asked for runs, which a command waits for. """
 		self.terminal = False
 		""" Whether the session types commands into a terminal, as the remote control mode does. """
+		self.phone = False
+		""" Whether the PC is a runner of the hub, whose phone may still answer a request she no longer asks. """
 		self.dialog: str | None = None
 		""" The tool showing a question on that terminal until it completes (`DIALOG_TOOLS`), None when none does. """
 		self.pending: Future[bool] | None = None
@@ -211,6 +214,8 @@ class Assistant(QObject):
 				self.restart_app.emit()
 			case "model" if model := actions.chosen_model(arguments):
 				self.switch_model(model)
+			case "move_to_screen" if (screen := actions.SCREENS[(arguments.get("screen") or "1").lower()]) <= screen_count():
+				self.avatar.move_to_screen(screen)
 			case "compact":
 				self.commands.append("/compact")
 				self.flush()
@@ -375,11 +380,16 @@ class Assistant(QObject):
 		self.answer_window.start(delay_ms + ANSWER_WINDOW_MS)
 
 	def on_unanswered(self) -> None:
-		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them. """
+		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them, unless the PC is a runner of the hub,
+		where it waits for the phone while her voice no longer takes an answer. """
 		if not self.pending:
 			return
 		LOG.info("Permission unanswered within %s ms", ANSWER_WINDOW_MS)
-		self.appear("idle", bubble=tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé."))
+		if self.phone:
+			bubble = tr("No answer here: it waits for your phone.", "Pas de réponse ici : ça attend ton téléphone.")
+		else:
+			bubble = tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé.")
+		self.appear("idle", bubble=bubble)
 		self.dismiss.start(HEARD_MS)
 		self.settle_permission()
 
@@ -387,21 +397,16 @@ class Assistant(QObject):
 		""" A permission request no longer takes a spoken answer: refused for the user, or left open in Claude Code's dialog,
 		which takes the keys until it is answered on another device. """
 		LOG.info("Permission unanswered")
-		if answer is not self.pending:
-			self.waiting = deque(waiting for waiting in self.waiting if waiting[3] is not answer)
-			answer.cancel()
-			return
-		if left_open and self.asked_tool:
+		if left_open and answer is self.pending and self.asked_tool:
 			self.dialog = self.asked_tool[0]
+		if left_open:
 			bubble = tr(
 				"No answer: answer it in the session or on your phone.",
 				"Pas de réponse : réponds dans la session ou sur ton téléphone.",
 			)
 		else:
 			bubble = tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé.")
-		self.appear("idle", bubble=bubble)
-		self.dismiss.start(HEARD_MS)
-		self.settle_permission()
+		self.stop_asking(answer, bubble)
 
 	def on_background(self, title: str, reply: str, *, failed: bool) -> None:
 		""" Another conversation than the one her voice talks to ended its turn: she tells it, unless she waits for an answer. """
@@ -444,6 +449,20 @@ class Assistant(QObject):
 			self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
 		else:
 			self.appear("idle", bubble=tr("Got it, I'll leave it alone.", "Compris, je n'y touche pas."))
+		self.dismiss.start(HEARD_MS)
+		self.settle_permission()
+
+	def on_answered_elsewhere(self, answer: Future[bool]) -> None:
+		""" A permission request was answered on another device, such as the phone: she stops asking it, or will not ask it. """
+		self.stop_asking(answer, tr("Answered from your phone.", "Répondu depuis ton téléphone."))
+
+	def stop_asking(self, answer: Future[bool], bubble: str) -> None:
+		""" Drops a permission request settled without her: from the queue, or from her face with a bubble that says why. """
+		if answer is not self.pending:
+			self.waiting = deque(waiting for waiting in self.waiting if waiting[3] is not answer)
+			answer.cancel()
+			return
+		self.appear("idle", bubble=bubble)
 		self.dismiss.start(HEARD_MS)
 		self.settle_permission()
 
@@ -607,6 +626,10 @@ class Assistant(QObject):
 
 
 # Functions
+def screen_count() -> int:
+	return len(QGuiApplication.screens())
+
+
 def reading_ms(text: str) -> int:
 	""" How long a text stays up: 4 s, plus 50 ms per character, which the bubble scrolls through at that pace, 60 s at most. """
 	return min(4000 + 50 * len(bubble_module.plain(text)), 60_000)

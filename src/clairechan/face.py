@@ -27,6 +27,7 @@ from clairechan.services import desktop
 from clairechan.services.alarms import ALARMS
 from clairechan.services.children import CHILDREN
 from clairechan.tools import content, listed
+from clairechan.voice import mixer
 from clairechan.windows import Windows
 
 # Constants
@@ -36,7 +37,7 @@ CONNECT_MS: int = 5000
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
 ASKED: dict[int, Future[bool]] = {}
-""" The permission requests the core holds that wait for the user's answer, by their number. """
+""" The answers to the permission requests she asks, or will ask in turn, by the number the core gave each. """
 
 
 # Functions
@@ -47,6 +48,7 @@ def run(core: str) -> None:
 	qInstallMessageHandler(log_qt_message)
 	faulthandler.enable()
 	app = QApplication(sys.argv)
+	mixer.name_session()
 	app.setQuitOnLastWindowClosed(False)
 	socket = QLocalSocket()
 	socket.connectToServer(core)
@@ -101,10 +103,13 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 		case "welcome":
 			CHILDREN.tools_url = fields["tools_url"]
 			assistant.terminal = fields["terminal"]
+			assistant.phone = fields.get("phone", False)
 		case "hook":
 			assistant.on_hook(fields["event"])
 		case "permission":
 			assistant.on_permission_request(fields["tool"], fields["input"], fields["title"], verdict(fields["request"]))
+		case "settled" if answer := ASKED.get(fields["request"]):
+			assistant.on_answered_elsewhere(answer)
 		case "permission_expired" if answer := ASKED.get(fields["request"]):
 			assistant.on_permission_expired(answer, left_open=fields.get("open", False))
 		case "background":

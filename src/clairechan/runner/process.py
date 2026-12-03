@@ -1,0 +1,86 @@
+""" One conversation's Claude Code on a runner: `claude --print` in stream-json, without the windows, hooks and tools of her PC. """
+# Imports
+import asyncio
+import uuid
+from collections.abc import Sequence
+
+from clairechan.agents.accounts import Account
+from clairechan.agents.events import STOPPED, branch_of, place_of, shortened, usage_of
+from clairechan.claude_code import effort, environment, instructions, stream, transcripts
+from clairechan.runner.engine import PROMPT, Engine, Listener
+
+# Constants
+COMMAND: tuple[str, ...] = ("claude",)
+""" What starts Claude Code, which the tests replace with a script that plays its part. """
+
+
+# Classes
+class Process(Engine[stream.Event]):
+	""" Claude Code on one conversation and account, started on its first prompt. """
+	name = "Claude Code"
+
+	def __init__(
+		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener, cwd: str = "",
+	) -> None:
+		super().__init__(conversation, session, account, model, machine, listener, cwd)
+		self.answering = ""
+		""" The full id of the model Claude Code answers with, known once it started. """
+		self.context = 0
+		""" The tokens the model read for its last step. """
+
+	async def start(self) -> None:
+		self.resumed = bool(self.session and transcripts.sessions(self.session, self.account.projects))
+		if self.resumed:
+			pick = ["--resume", self.session]
+		else:
+			# A conversation that comes back to this machine after another one held it starts a session of a new id
+			fresh = not transcripts.sessions(self.conversation, self.account.projects)
+			pick = ["--session-id", self.conversation if fresh else str(uuid.uuid4())]
+		argv = [
+			*COMMAND, *stream.OPTIONS, "--permission-mode", "auto", "--model", self.model,
+			"--append-system-prompt", f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip(), *pick,
+		]
+		await self.launch(argv, environment(self.account.config, self.account.token), errors=True)
+
+	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
+		if self.process is None or self.process.returncode is not None:
+			await self.start()
+		await self.write(stream.prompt(text, images))
+
+	async def stop(self) -> None:
+		if self.process and self.process.returncode is None:
+			self.stopping = True
+			await self.refuse_all()
+			await self.write(stream.interrupt(f"stop-{uuid.uuid4()}"))
+
+	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
+		return stream.answer(request, tool_input, allowed=allowed, reason=reason)
+
+	def parse(self, line: str) -> list[stream.Event]:
+		return stream.read(line)
+
+	async def on_message(self, message: stream.Event) -> None:
+		match message:
+			case stream.Started(session, model):
+				self.session, self.answering = session, model
+				await self.listener("session", {"session": session, "account": self.account.name})
+			case stream.Asked(request, tool, tool_input):
+				self.ask(request, tool_input)
+				await self.listener("asked", {"request": request, "tool": tool, "input": shortened(tool_input)})
+			case stream.Limits(used, allowed):
+				self.limited = not allowed
+				await self.listener("limits", {"used": used, "allowed": allowed, "account": self.account.name})
+			case stream.Said(text):
+				await self.listener("said", {"text": text})
+			case stream.Used(tool, tool_input):
+				await self.listener("tool", {"tool": tool, "input": shortened(tool_input)})
+			case stream.Context(tokens):
+				self.context = tokens
+			case stream.Spent() as spent:
+				await self.listener("usage", usage_of(spent, self.context, self.answering, self.account.name))
+			case stream.Finished(failed, text):
+				text, self.stopping = (STOPPED if self.stopping else text), False
+				branch = await asyncio.to_thread(branch_of, self.cwd)
+				await self.listener("place", place_of(self.cwd, branch, self.answering, effort(self.account.config)))
+				await self.listener("failed" if failed else "reply", {"text": text})
+

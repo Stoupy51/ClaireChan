@@ -12,14 +12,16 @@ from clairechan.config import APP_DATA
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 FILE: Path = APP_DATA / "accounts.toml"
-""" One `[[account]]` table per account, with its `name` and the `config` folder it is logged in from.
-Absent, the default account alone. """
+""" One `[[account]]` table per account, with its `name`, its `engine` (`claude` by default or `codex`), the `config` folder
+it is logged in from and its `token_file`. Absent, the default account alone. """
 DEFAULT: str = "default"
 """ The account Claude Code uses without `CLAUDE_CONFIG_DIR`. """
 SWITCH_AT: float = 0.9
 """ How much of a window of its limits an account may use before the next conversation goes to another. """
 REST_S: float = 3600.0
 """ How long an account that hit its limits is left aside, since the limit's reset time is not always known. """
+ENGINES: tuple[str, ...] = ("claude", "codex")
+""" What can run a conversation. Her PC's own sessions run Claude Code only, a runner either. """
 
 
 # Functions
@@ -34,6 +36,10 @@ class Account:
 	name: str
 	config: Path | None = None
 	""" The folder Claude Code keeps this account's login and transcripts in, None for `CONFIG`. """
+	token: Path | None = None
+	""" The file of its `claude setup-token` login, which outlasts the one of `config`: needed on a server nobody signs in to. """
+	engine: str = "claude"
+	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
 
 	@property
 	def projects(self) -> Path:
@@ -62,11 +68,15 @@ class Pool:
 			return cls([Account(DEFAULT)])
 		accounts: list[Account] = []
 		for table in tables:
-			name, config = table.get("name"), table.get("config")
+			name = table.get("name")
 			if not isinstance(name, str) or not name:
 				LOG.warning("An account of %s has no name, left out: %s", file, table)
 				continue
-			accounts.append(Account(name, path_of(config if isinstance(config, str) else None)))
+			config, token, engine = table.get("config"), table.get("token_file"), table.get("engine", "claude")
+			accounts.append(Account(
+				name, path_of(config if isinstance(config, str) else None), path_of(token if isinstance(token, str) else None),
+				engine if isinstance(engine, str) else "claude",
+			))
 		return cls(accounts or [Account(DEFAULT)])
 
 	def find(self, name: str) -> Account:
@@ -89,24 +99,31 @@ class Pool:
 			return 0.0
 		return 1.0 - self.used.get(name, 0.0)
 
-	def choose(self, current: str, now: float | None = None) -> Account:
-		""" The account the next turn of a conversation on `current` goes to: the same one while it has room,
-		otherwise the one with the most room left.
+	def choose(self, current: str, now: float | None = None, engines: tuple[str, ...] = ENGINES) -> Account:
+		""" Where the next turn on `current` goes, of `engines`: there with room left, else its engine's roomiest, else the roomiest.
 
-		>>> pool = Pool([Account("perso"), Account("pro")])
+		>>> pool = Pool([Account("perso"), Account("codex", engine="codex"), Account("pro")])
 		>>> pool.update("perso", {"five_hour": 0.5, "seven_day": 0.2}, allowed=True)
 		>>> pool.choose("perso").name
 		'perso'
 		>>> pool.update("perso", {"five_hour": 0.95}, allowed=True)
-		>>> pool.choose("perso").name
-		'pro'
+		>>> pool.choose("perso").name, pool.choose("perso", engines=("codex",)).name
+		('pro', 'codex')
 		>>> pool.exhaust("pro", now=0.0)
-		>>> pool.choose("perso", now=10.0).name
-		'perso'
+		>>> pool.choose("perso", now=10.0).name, pool.choose("perso", now=10.0, engines=("claude",)).name
+		('codex', 'perso')
+		>>> Pool([Account("codex", engine="codex")]).choose("codex", engines=("claude",)).name
+		'default'
 		"""
-		own = self.find(current)
-		if self.room(own.name, now) > 1.0 - SWITCH_AT:
+		# Without an account of these engines, Claude Code's own login, never another engine's folder
+		candidates = [account for account in self.accounts if account.engine in engines] or [Account(DEFAULT)]
+		own = next((account for account in candidates if account.name == current), None)
+		if own and self.room(own.name, now) > 1.0 - SWITCH_AT:
 			return own
-		best = max(self.accounts, key=lambda account: self.room(account.name, now))
-		return best if self.room(best.name, now) > self.room(own.name, now) else own
+		engine = own.engine if own else self.find(current).engine
+		roomy = [account for account in candidates if self.room(account.name, now) > 1.0 - SWITCH_AT]
+		if same := [account for account in roomy if account.engine == engine]:
+			return max(same, key=lambda account: self.room(account.name, now))
+		best = max(candidates, key=lambda account: self.room(account.name, now))
+		return best if not own or self.room(best.name, now) > self.room(own.name, now) else own
 

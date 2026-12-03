@@ -5,11 +5,13 @@ from ctypes import windll
 from dataclasses import replace
 
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from clairechan import actions
 from clairechan.assistant import Assistant
 from clairechan.config import Config, save_setting
+from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.services.desktop import full_screen
@@ -51,6 +53,7 @@ class Windows:
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.close_key_changed.connect(self.set_close_key)
 		self.close_key_check.start()
+		self.tray.next_screen.connect(self.next_screen)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
@@ -105,6 +108,12 @@ class Windows:
 		if down and not self.close_key_down and not self.tray.menu.recording:
 			self.avatar.closed.emit()
 		self.close_key_down = down
+
+	def next_screen(self) -> None:
+		""" Has her stand on the next screen, and shows her there for a moment. """
+		screen = self.avatar.screen_number() % len(QGuiApplication.screens()) + 1
+		self.avatar.move_to_screen(screen)
+		self.assistant.on_announce(tr(f"I'm on screen {screen}.", f"Je suis sur l'écran {screen}."))
 
 	def save_settings(self) -> None:
 		""" Saves what the tray changed, which her ears read again from the file: the push to talk keys apply as the menu closes. """

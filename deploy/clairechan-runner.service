@@ -1,0 +1,16 @@
+# The server's runner: the conversations the hub gives the server while the PC is off. Installed in ~/.config/systemd/user/.
+# Its token is in ~/.local/share/ClaireChan/runner.token, from: clairechan-hub pair server --role runner
+# Its Claude accounts are in ~/.local/share/ClaireChan/accounts.toml, each with the token_file of its claude setup-token
+[Unit]
+Description=ClaireChan runner (server)
+After=clairechan-hub.service
+
+[Service]
+WorkingDirectory=%h/clairechan
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/clairechan/.venv/bin/clairechan-runner server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from clairechan.agents.accounts import DEFAULT
-from clairechan.claude_code import SESSION_ID
+from clairechan.claude_code import HOME, SESSION_ID
 from clairechan.config import APP_DATA
 from clairechan.i18n import tr
 
@@ -20,6 +20,8 @@ FILE: Path = APP_DATA / "conversations.json"
 """ The conversations, newest first, and the `focused` one. """
 TITLE_CHARS: int = 48
 """ The most a title taken from a first prompt keeps. """
+HUB_SHOWN: int = 15
+""" How many of the hub's conversations a listing names, the most recent ones. """
 MATCH_CUTOFF: float = 0.5
 """ How close a spoken name must be to a title to pick it, as `difflib` scores them from 0 to 1. """
 
@@ -35,6 +37,13 @@ class Conversation:
 	account: str = DEFAULT
 	updated: float = 0.0
 	""" When it last started or ended a turn, in seconds since the epoch. """
+	cwd: str = ""
+	""" The folder its session works in, such as the project of a session started in a terminal, empty for her own. """
+
+	@property
+	def blank(self) -> bool:
+		""" Whether it never ran a turn nor got a name, as her voice talks to once detached from every conversation. """
+		return not self.title and not self.session
 
 
 class Registry:
@@ -89,6 +98,32 @@ class Registry:
 		self.focus(conversation)
 		return conversation
 
+	def detach(self) -> Conversation:
+		""" A blank conversation her voice talks to from now on, so that her next request starts a new one. """
+		current = self.current()
+		return current if current.blank else self.add()
+
+	def adopt(self, conversation_id: str, title: str = "", session: str = "", cwd: str = "") -> Conversation:
+		""" A conversation the hub sent from another device, kept under its id, without taking her voice from the current one. """
+		if conversation := self.get(conversation_id):
+			return conversation
+		conversation = Conversation(conversation_id, title=title.strip(), session=session, updated=time.time(), cwd=cwd)
+		self.conversations.insert(0, conversation)
+		self.save()
+		return conversation
+
+	def remove(self, conversation_id: str) -> bool:
+		""" Forgets a conversation, and says whether her voice talked to it: it then talks to the last one used, or a new one. """
+		self.conversations = [conversation for conversation in self.conversations if conversation.id != conversation_id]
+		if self.focused != conversation_id:
+			self.save()
+			return False
+		if self.conversations:
+			self.focus(self.conversations[0])
+		else:
+			self.add()
+		return True
+
 	def focus(self, conversation: Conversation) -> None:
 		self.focused = conversation.id
 		self.save()
@@ -114,17 +149,17 @@ class Registry:
 
 
 # Functions
-def pick(spoken: str, titles: list[str]) -> int | None:
-	""" The index among `titles` of what a spoken name means: its number in a listing that numbers them from 1,
+def pick(spoken: str, titles: list[str], offset: int = 0) -> int | None:
+	""" The index among `titles` of what a spoken name means: its number in a listing that numbers them from `offset` + 1,
 	or the title that holds it, or the closest one.
 
 	>>> titles = ["la météo", "les tests de l'appli", ""]
-	>>> pick("2", titles), pick("Les Tests", titles), pick("les testes de l'appli", titles), pick("cuisine", titles)
+	>>> pick("3", titles, offset=1), pick("Les Tests", titles), pick("les testes de l'appli", titles), pick("cuisine", titles)
 	(1, 1, 1, None)
 	"""
 	spoken = spoken.strip(" .!?").casefold()
 	if spoken.isdigit():
-		number = int(spoken)
+		number = int(spoken) - offset
 		return number - 1 if 0 < number <= len(titles) else None
 	folded = [title.casefold() for title in titles]
 	if contained := [index for index, title in enumerate(folded) if title and spoken and (spoken in title or title in spoken)]:
@@ -133,8 +168,30 @@ def pick(spoken: str, titles: list[str]) -> int | None:
 	return folded.index(closest[0]) if closest else None
 
 
+def full_listing(registry: Registry, others: list[str]) -> str:
+	""" Her conversations, then those of the hub that are not hers, numbered on from hers, the most recent ones only. """
+	if not others:
+		return registry.listing()
+	here = len(registry.conversations)
+	lines = [
+		f"{here + number}. {title or tr('New conversation', 'Nouvelle conversation')}"
+		for number, title in enumerate(others[:HUB_SHOWN], start=1)
+	]
+	more = [tr(f"And {len(others) - HUB_SHOWN} more.", f"Et {len(others) - HUB_SHOWN} autres.")] if len(others) > HUB_SHOWN else []
+	total = tr(
+		f"{here + len(others)} conversations: {here} here, {len(others)} on the hub.",
+		f"{here + len(others)} conversations : {here} ici, {len(others)} sur le hub.",
+	)
+	return "\n".join([total, registry.listing(), tr("On the hub:", "Sur le hub :"), *lines, *more])
+
+
 def name(conversation: Conversation) -> str:
 	return conversation.title or tr("New conversation", "Nouvelle conversation")
+
+
+def folder_of(cwd: str) -> Path:
+	""" The folder a conversation works in: the one it was started in when this machine has it, her own otherwise. """
+	return Path(cwd) if cwd and Path(cwd).is_dir() else HOME
 
 
 def title_of(prompt: str) -> str:

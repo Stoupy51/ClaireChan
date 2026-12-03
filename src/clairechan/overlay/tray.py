@@ -27,6 +27,8 @@ class Tray(QSystemTrayIcon):
 	open_session = Signal()
 	action_requested = Signal(str)
 	""" The name of an action picked in the menu. """
+	next_screen = Signal()
+	""" Her avatar is to stand on the next screen. """
 	quit_requested = Signal()
 	volume_changed = Signal(float)
 	""" The volume of her voice the slider was moved to, from 0 to 1. """
@@ -59,6 +61,7 @@ class Tray(QSystemTrayIcon):
 				Slider("Size", "\ue799", nearest(zoom) / (len(ZOOM_CHOICES) - 1), self.pick_zoom, SIZES),
 				KeyPicker("Push to talk", "\ue720", push_to_talk, self.push_to_talk_changed.emit),
 				KeyPicker("Close key", "\ue711", close_key, self.close_key_changed.emit),
+				Entry("Next screen", "\ue7f4", self.next_screen.emit),
 			],
 			[
 				Entry("Open the config", "\ue713", lambda: os.startfile(USER_CONFIG)),
