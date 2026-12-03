@@ -1,5 +1,7 @@
 """ Claude Code as the app reaches it: the only package that knows the formats it writes and reads. """
 # Imports
+import json
+import logging
 import os
 import subprocess
 from pathlib import Path
@@ -11,6 +13,8 @@ CONFIG: Path = Path.home() / ".claude"
 """ Where Claude Code keeps its login, settings and transcripts, unless `CONFIG_VAR` names another folder. """
 CONFIG_VAR: str = "CLAUDE_CONFIG_DIR"
 """ The environment variable that gives Claude Code another folder of its own, and so another account. """
+TOKEN_VAR: str = "CLAUDE_CODE_OAUTH_TOKEN"
+""" The environment variable of a long-lived login from `claude setup-token`, for a service with nobody to sign in again. """
 INSTRUCTIONS: Path = CONFIG / "claire" / "CLAUDE.md"
 """ The user's personal instructions, which only her sessions read, in the `~/.claude` every machine shares through git. """
 PROJECTS: Path = CONFIG / "projects"
@@ -32,11 +36,25 @@ PROBE_FLAGS: int = NO_WINDOW | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
 
 
 # Functions
-def environment(config: Path | None = None) -> dict[str, str]:
-	""" The environment of a `claude` the app starts, without `NESTED_SESSION_VARS`, on the account of `config` when given. """
+def effort(config: Path | None = None) -> str:
+	""" The effort Claude Code answers with on the account of `config`, as its settings set it, empty for its default one. """
+	try:
+		settings = json.loads(((config or CONFIG) / "settings.json").read_text(encoding="utf-8"))
+	except (OSError, ValueError):
+		return ""
+	return str(settings.get("effortLevel") or "")
+
+
+def environment(config: Path | None = None, token: Path | None = None) -> dict[str, str]:
+	""" The environment of a `claude` the app starts, without `NESTED_SESSION_VARS`, on the account of `config` when given,
+	signed in with the token of `claude setup-token` that the file `token` holds, when given. """
 	variables = {name: value for name, value in os.environ.items() if name not in NESTED_SESSION_VARS}
 	if config:
 		variables[CONFIG_VAR] = str(config)
+	if token and token.exists():
+		variables[TOKEN_VAR] = token.read_text(encoding="utf-8").strip()
+	elif token:
+		logging.getLogger("clairechan").warning("No token in %s: the account signs in from its config folder", token)
 	return variables
 
 

@@ -24,7 +24,7 @@ SPELLING: str = "Hey Claire, question."
 
 It continues with a word both languages share, so that Whisper does not write the bare wake phrase on noise.
 
-Whisper still writes it back whole on some noise: `hear` ignores that sentence. """
+Whisper still writes it back whole on some noise, or on a silent push to talk: `transcribe` drops that sentence. """
 
 
 # Classes
@@ -112,9 +112,6 @@ class Listener(QObject):
 
 	def hear(self, text: str, language: str, *, ended: bool) -> None:
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """
-		if text.casefold() == SPELLING.casefold():
-			return
-
 		if self.asking and ended and (verdict := self.verdict(text)) is not None:
 			i18n.heard = language
 			self.answered.emit(verdict)
@@ -200,5 +197,6 @@ def transcribe(whisper: Whisper, audio: Audio, language: str | None) -> tuple[st
 	segments, info = whisper.transcribe(
 		audio, language=language, beam_size=1, condition_on_previous_text=False, initial_prompt=SPELLING,
 	)
-	return " ".join(segment.text.strip() for segment in segments), info.language, info.language_probability
+	text = " ".join(segment.text.strip() for segment in segments)
+	return ("" if text.strip().casefold() == SPELLING.casefold() else text), info.language, info.language_probability
 

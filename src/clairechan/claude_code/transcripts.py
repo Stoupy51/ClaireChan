@@ -51,6 +51,41 @@ def sessions(session_id: str, projects: Path | None = None) -> list[Path]:
 	return list((projects or PROJECTS).glob(f"*/{session_id}.jsonl"))
 
 
+def exchanges(rows: Iterable[JsonDict]) -> list[tuple[str, str]]:
+	""" The prompts the user typed and the reply that ended each turn, leaving out tool results, slash commands and agents.
+
+	>>> rows = [
+	... 	{"type": "user", "message": {"content": "Lance les tests."}},
+	... 	{"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}, {"type": "tool_use"}]}},
+	... 	{"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}},
+	... 	{"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}},
+	... 	{"type": "user", "message": {"content": "<command-name>/clear</command-name>"}},
+	... ]
+	>>> exchanges(rows)
+	[('prompt', 'Lance les tests.'), ('reply', 'Ils passent.')]
+	"""
+	turns: list[tuple[str, str]] = []
+	reply = ""
+	for row in rows:
+		if row.get("isSidechain") or row.get("isMeta"):
+			continue
+		content = row.get("message", {}).get("content", "")
+		texts = [content] if isinstance(content, str) else [block.get("text", "") for block in content if block.get("type") == "text"]
+		texts = [text.strip() for text in texts if text.strip()]
+		if row.get("type") == "user" and texts and not texts[0].startswith("<"):
+			turns += [("reply", reply)] if reply else []
+			turns.append(("prompt", " ".join(texts)))
+			reply = ""
+		elif row.get("type") == "assistant" and texts:
+			reply = texts[-1]
+	return turns + ([("reply", reply)] if reply else [])
+
+
+def folder_of_session(rows: Iterable[JsonDict]) -> str:
+	""" The folder a session worked in, as its entries record it. """
+	return next((str(row["cwd"]) for row in rows if row.get("cwd")), "")
+
+
 def carry(session_id: str, source: Path, target: Path) -> None:
 	""" Copies a session's transcript, and its agents', from the `projects` folder of one account to another's,
 	so that `--resume` finds it there, unless the target holds one written since: a conversation that comes back to an account

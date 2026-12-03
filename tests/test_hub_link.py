@@ -1,0 +1,315 @@
+""" The PC app's core as the hub's runner: the phone's prompts run in her sessions, and her conversations show on the hub. """
+# Imports
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PySide6.QtCore import QObject
+from PySide6.QtWidgets import QApplication
+from stouputils.typing import JsonDict
+
+from clairechan.agents.accounts import Account
+from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
+from clairechan.claude_code import HOME, stream
+from clairechan.hub_link import HubBridge, HubLink
+from clairechan.session import Session
+
+
+# Classes
+class FakeSession(QObject):
+	""" Stands in for a session, keeping the prompts it is sent. """
+
+	def __init__(self, conversation: Conversation) -> None:
+		super().__init__()
+		self.conversation = conversation
+		self.account = Account("test", config=Path("no-config"))
+		self.model = "claude-opus-5-5"
+		self.context = 0
+		self.sent: list[str] = []
+		self.occupied = True
+		self.stopped = 0
+
+	def send(self, prompt: str, images: object = ()) -> None:
+		self.sent.append(prompt)
+
+	def stop(self) -> None:
+		self.stopped += 1
+
+
+class FakeCore:
+	""" Stands in for the app's core: its registry, its sessions and the permission requests they wait on. """
+
+	def __init__(self, registry: Registry) -> None:
+		self.registry = registry
+		self.sessions: dict[str, FakeSession] = {}
+		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
+		self.verdicts: list[tuple[int, bool | None]] = []
+
+	def session_of(self, conversation: Conversation) -> Session:
+		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
+
+	def on_verdict(self, number: int, allowed: bool | None) -> None:
+		self.verdicts.append((number, allowed))
+		self.permissions.pop(number, None)
+
+	def forget(self, conversation_id: str) -> None:
+		self.registry.remove(conversation_id)
+
+	def listen_to(self, conversation: Conversation) -> None:
+		self.registry.focus(conversation)
+
+	def detach(self) -> None:
+		self.registry.detach()
+
+
+# Functions
+@pytest.fixture
+def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[HubBridge, FakeCore, list[JsonDict]]:
+	sent: list[JsonDict] = []
+	link = HubLink("token", "wss://hub.test/ws/runner")
+
+	def send(kind: str, **fields: Any) -> None:
+		sent.append({"kind": kind, **fields})
+
+	monkeypatch.setattr(link, "send", send)
+	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
+	return HubBridge(link, core), core, sent
+
+
+def hook(name: str, **fields: object) -> JsonDict:
+	return {"hook_event_name": name, "cwd": str(HOME), **fields}
+
+
+def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announced_on_the_pc(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	focused = core.registry.focused
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
+	conversation = core.registry.get("phone-1")
+	assert conversation and conversation.title == "Courses"
+	assert core.registry.focused == focused
+	assert core.sessions["phone-1"].sent == ["Ajoute du lait."]
+
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Ajoute du lait.")) is False
+	assert sent == []
+	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="C'est noté.")) is True
+	wait_for_place(sent)
+	assert sent == [
+		{"kind": "event", "conversation": "phone-1", "type": "reply", "text": "C'est noté."},
+		{"kind": "event", "conversation": "phone-1", "type": "place", "cwd": "", "branch": "",
+			"model": "claude-opus-5-5", "effort": ""},
+	]
+
+
+def test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
+) -> None:
+	hub, core, sent = bridge
+	subprocess.run(["git", "init", "-q", "-b", "feat/menu", str(tmp_path)], check=True)
+	hub.on_hook(core.registry.current(), hook("Stop", cwd=str(tmp_path), last_assistant_message="Fait."))
+	assert {"cwd": tmp_path.as_posix(), "branch": "feat/menu"}.items() <= wait_for_place(sent).items()
+
+
+def wait_for_place(sent: list[JsonDict]) -> JsonDict:
+	""" The place the bridge tells from its thread, once told. """
+	deadline = time.monotonic() + 10
+	while not (places := [message for message in sent if message.get("type") == "place"]) and time.monotonic() < deadline:
+		time.sleep(0.01)
+	return places[-1]
+
+
+def test_a_conversation_its_session_resumes_is_not_told_its_history_again(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	history = "User: Range le Bureau.\nClaire: C'est rangé.\n"
+	hub.on_message({"kind": "prompt", "conversation": "held", "session": "s1", "text": "Et la cuisine ?", "history": history})
+	assert core.sessions["held"].sent == ["Et la cuisine ?"]
+	hub.on_message({"kind": "prompt", "conversation": "new", "text": "Et la cuisine ?", "history": history})
+	assert core.sessions["new"].sent == [history + "Et la cuisine ?"]
+
+
+def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	conversation.title = "Le projet"
+	hub.on_focus()
+	sent.clear()
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Lance les tests.")) is False
+	assert sent == [
+		{"kind": "adopt", "conversation": conversation.id, "title": "Le projet"},
+		{"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Lance les tests."},
+	]
+	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="Ils passent.")) is False
+
+
+def test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_face(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	session = core.session_of(core.registry.current())
+	core.permissions[3] = (session, "r1", {"command": "git push"})
+	settled: list[int] = []
+	hub.settled.connect(settled.append)
+	hub.on_message({"kind": "verdict", "conversation": core.registry.focused, "request": "r1", "allowed": True})
+	hub.on_message({"kind": "verdict", "conversation": core.registry.focused, "request": "r1", "allowed": False})
+	assert core.verdicts == [(3, True)]
+	assert settled == [3]
+
+
+
+def test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_the_pc(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, _sent = bridge
+	spoken = core.registry.current()
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
+	hub.on_message({"kind": "rename", "conversation": "phone-1", "title": "Liste de courses"})
+	assert (core.registry.get("phone-1") or Conversation("")).title == "Liste de courses"
+	hub.on_message({"kind": "forget", "conversation": "phone-1"})
+	assert core.registry.get("phone-1") is None
+	assert core.registry.current() is spoken
+
+	hub.on_message({"kind": "forget", "conversation": spoken.id})
+	assert core.registry.current() is not spoken
+
+
+
+def test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, _sent = bridge
+	hub.on_message({"kind": "conversations", "conversations": [{"id": "h1", "title": "Le site", "session": "s1", "cwd": ""}]})
+	hub.on_message({"kind": "focus", "conversation": "h1"})
+	assert core.registry.focused == "h1"
+	hub.on_message({"kind": "focus", "conversation": "unknown"})
+	assert core.registry.focused == "h1"
+
+
+def test_the_hub_is_told_which_conversation_her_voice_talks_to(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, sent = bridge
+	core.registry.current().title = "Le projet"
+	hub.adopt_all()
+	assert sent[-1] == {"kind": "focus", "conversation": core.registry.focused}
+
+
+def test_detached_from_the_phone_her_next_request_starts_a_new_conversation_shown_once_it_runs(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	attached = core.registry.current()
+	attached.title = "Le projet"
+	hub.on_message({"kind": "focus", "conversation": ""})
+	blank = core.registry.current()
+	assert blank is not attached
+	hub.on_focus()
+	assert sent[-1] == {"kind": "focus", "conversation": ""}
+
+	hub.on_message({"kind": "focus", "conversation": ""})
+	assert core.registry.current() is blank
+	hub.on_hook(blank, hook("UserPromptSubmit", prompt="Quelle heure est-il ?"))
+	assert {"kind": "focus", "conversation": blank.id} in sent
+
+
+def test_her_voice_lists_the_hubs_conversations_too_and_picks_one(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, _sent = bridge
+	core.registry.current().title = "Le projet"
+	entries: list[JsonDict] = [
+		{"id": f"h{number}", "title": f"Ancienne {number}", "session": f"s{number}", "cwd": "C:/projects/site", "updated": number}
+		for number in range(20)
+	]
+	hub.on_message({"kind": "conversations", "conversations": entries})
+	others = [str(entry["title"]) for entry in hub.others()]
+	assert others[:2] == ["Ancienne 19", "Ancienne 18"]
+	listing = full_listing(core.registry, others)
+	assert listing.startswith("21 conversations: 1 here, 20 on the hub.")
+	assert "2. Ancienne 19" in listing
+	assert listing.endswith("And 5 more.")
+
+	index = pick("3", others, offset=len(core.registry.conversations))
+	assert index is not None
+	taken = hub.take(hub.others()[index])
+	assert (taken.id, taken.session, taken.cwd) == ("h18", "s18", "C:/projects/site")
+	assert len(hub.others()) == 19
+
+
+def test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_cancel_it(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	hub.hold(conversation, "Oublie.")
+	hub.hold(conversation, "Et la couverture ?")
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "waiting", "text": "Et la couverture ?", "key": 2}
+	hub.on_message({"kind": "unqueue", "conversation": conversation.id, "key": 1})
+	assert core.session_of(conversation).sent == []  # type: ignore[attr-defined]
+
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="Bash", tool_input={}))
+	assert core.sessions[conversation.id].sent == ["Et la couverture ?"]
+	hub.on_hook(conversation, hook("Stop", last_assistant_message="Fait."))
+	assert core.sessions[conversation.id].sent == ["Et la couverture ?"]
+
+
+def test_a_turn_stopped_on_the_phone_stops_her_session_and_drops_what_was_held(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	hub.hold(conversation, "Et ensuite ?")
+	hub.on_message({"kind": "stop", "conversation": conversation.id})
+	assert core.sessions[conversation.id].stopped == 1
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="Bash", tool_input={}))
+	assert core.sessions[conversation.id].sent == []
+
+	hub.on_stopped(conversation)
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "failed", "text": "Stopped."}
+
+
+def test_a_compaction_asked_from_the_phone_ends_its_turn_there_and_sends_what_waited(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "/compact stp"})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	hub.hold(conversation, "Et ensuite ?")
+	hub.on_hook(conversation, hook("PreCompact", trigger="manual", custom_instructions="stp"))
+	assert core.sessions["phone-1"].sent == ["/compact stp"]
+
+	assert hub.on_hook(conversation, hook("PostCompact", trigger="manual", compact_summary="Résumé")) is False
+	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "type": "reply", "text": "Conversation compacted."}
+	assert core.sessions["phone-1"].sent == ["/compact stp", "Et ensuite ?"]
+	assert hub.from_hub["phone-1"] == []
+
+
+def test_a_stop_from_the_phone_on_a_turn_already_over_ends_it_on_the_hub(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	core.sessions[conversation.id] = FakeSession(conversation)
+	core.sessions[conversation.id].occupied = False
+	hub.on_message({"kind": "stop", "conversation": conversation.id})
+	assert core.sessions[conversation.id].stopped == 0
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "failed", "text": "Stopped."}
+
+
+def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_there(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
+	session = core.sessions["phone-1"]
+	session.context = 9503
+	hub.on_spent(session, stream.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
+	assert sent[-1] == {
+		"kind": "event", "conversation": "phone-1", "type": "usage", "input": 3, "output": 40, "cache_read": 9000,
+		"cache_write": 500, "cost": 0.02, "duration_ms": 1500, "steps": 2, "context": 9503, "model": "claude-opus-5-5",
+		"account": "test",
+	}
+
+	hub.hold(session.conversation, "Et du pain.")
+	hub.on_lost(session.conversation)
+	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "type": "died"}
+	hub.on_hook(session.conversation, hook("PreToolUse", tool_name="Bash", tool_input={}))
+	assert session.sent == ["Ajoute du lait."]
+

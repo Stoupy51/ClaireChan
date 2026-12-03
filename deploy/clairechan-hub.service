@@ -1,0 +1,16 @@
+# Claire's hub, on the addresses and port of ~/.local/share/ClaireChan/hub.toml, which clairechan-setup --mode hub writes. Installed in ~/.config/systemd/user/
+[Unit]
+Description=ClaireChan hub
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/clairechan
+# Where its voice finds claude, which translates her replies
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/clairechan/.venv/bin/clairechan-hub serve
+# A VPN address exists only once the VPN is up: the hub tries again until it can listen there
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

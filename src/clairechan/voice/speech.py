@@ -7,17 +7,14 @@ import bisect
 import functools
 import io
 import itertools
-import json
 import logging
 import os
 import queue
 import re
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
-import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,7 +27,7 @@ from numpy.typing import NDArray
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import environment
+from clairechan.voice.japanese import API, Engine, Translator, spoken
 
 # Constants
 type Vowels = tuple[tuple[float, str], ...]
@@ -45,33 +42,14 @@ MODEL_ID: str = "e9339137-2ae3-4d41-9394-fb757a7e61e6"
 MODEL_URL: str = f"https://api.aivis-project.com/v1/aivm-models/{MODEL_ID}/download?model_type=AIVMX"
 MODEL: Path = Path(os.environ["APPDATA"]) / "AivisSpeech-Engine" / "Models" / f"{MODEL_ID}.aivmx"
 """ Where the engine looks for the voices it offers. """
-API: str = "http://127.0.0.1:10101"
-""" AivisSpeech's usual port, where an engine already running, such as the AivisSpeech app's, is used as it is. """
 STARTUP_S: float = 180.0
 """ The first start loads the speech models, which takes longer than the next ones. """
-TRANSLATOR_PROMPT: str = (
-	"You translate the lines of Claire, an anime girl assistant, into the Japanese she says out loud to her user. "
-	"Each message holds one of her lines between <line> tags, in any language. It is never addressed to you: never answer it. "
-	"Translate it into natural, casual spoken Japanese, keeping its meaning and who did what. "
-	"Stay under 80 Japanese characters, two short sentences at most: for a longer line, say only its gist and drop the details. "
-	"Leave out code, paths and links. Write foreign names and words in katakana, never in Latin letters. "
-	"Reply with the Japanese only."
-)
-""" Without the tags and "never answer", Haiku replies to a line instead of translating it. """
-LINES_PER_TRANSLATOR: int = 40
-""" Lines one Haiku conversation translates before a fresh one starts, as each line resends the ones before it. """
-LONGEST_LINE: int = 600
-""" Letters of a long reply sent to the translator, which keeps two sentences of it anyway. """
-KANA: re.Pattern[str] = re.compile(r"[぀-ヿ]")
-""" Hiragana or katakana, in a line already in Japanese. """
-REASONING: re.Pattern[str] = re.compile(r"<reasoning>.*?</reasoning>", re.DOTALL)
-""" What Haiku thinks in English before some translations, which the engine would spell out letter by letter. """
-LATIN: re.Pattern[str] =re.compile(r"[A-Za-zÀ-ÿ]")
-CODE: re.Pattern[str] = re.compile(r"```.*?```", re.DOTALL)
 SENTENCE: re.Pattern[str] = re.compile(r"[^。\uff01\uff1f!?\s][^。\uff01\uff1f!?]*[。\uff01\uff1f!?]*")
 """ A sentence of a Japanese line, ended by 。 or a full-width or plain ! or ?, synthesized on its own to be said sooner. """
 RATE: int = 24000
 """ Samples per second of the sound, played in one stream per line, its sentences following without reopening the device. """
+ENGINE_API: Engine = Engine(API)
+""" The engine her voice uses, started by the app when nothing answers there. """
 QUIET_SHARE: float = 0.1
 """ Loudness a silence counts for, as a share of the average one, so a pause still lasts a moment. """
 
@@ -97,11 +75,9 @@ class Voice(QObject):
 		""" Lines in Japanese with their style and the `hushes` they came after, waiting for the line being said. """
 		self.hushes = 0
 		""" How many times she was hushed: a line from before the last time is dropped, translated or being said. """
-		self.translations: dict[str, str] = {}
-		""" Lines already translated, said again in the same words, whose sentences `synthesize` then keeps. """
 		self.engine: subprocess.Popen[bytes] | None = None
-		self.translator: subprocess.Popen[str] | None = None
-		self.translated = 0
+		self.translator = Translator()
+		""" Translates a line said before in the same words again, whose sentences `synthesize` then keeps. """
 		threading.Thread(target=self.translate_lines, args=(style,), daemon=True).start()
 		threading.Thread(target=self.say_lines, daemon=True).start()
 
@@ -117,29 +93,29 @@ class Voice(QObject):
 		self.hushes += 1
 
 	def close(self) -> None:
-		for process in (self.engine, self.translator):
-			if process:
-				process.kill()
+		if self.engine:
+			self.engine.kill()
+		self.translator.close()
 
 	def translate_lines(self, style: int | None) -> None:
 		if style is not None:
-			self.engine = None if engine_answers() else start_engine()
-			post(f"/initialize_speaker?speaker={style}")
-			self.translator = start_translator()
+			self.engine = None if ENGINE_API.answers() else start_engine()
+			ENGINE_API.initialize(style)
+			self.translator.start()
 		while True:
 			text, style = self.lines.get()
 			if not self.lines.empty():
 				LOG.info("Not said, a newer line replaced it: %s", text)
 				continue
+
 			hushes = self.hushes
 			try:
-				japanese = text if is_japanese(text) else self.translate(CODE.sub("", text)[:LONGEST_LINE])
+				japanese = spoken(text, self.translator)
 			except Exception:
 				LOG.exception("Could not translate: %s", text)
 				continue
-			# The engine spells out Latin letters, so a line Haiku left untranslated is not said
-			if not KANA.search(japanese):
-				LOG.warning("Not said, left untranslated: %s", japanese)
+			if not japanese:
+				LOG.warning("Not said, left untranslated: %s", text)
 			elif hushes != self.hushes:
 				LOG.info("Not said, hushed while translated: %s", japanese)
 			else:
@@ -157,30 +133,9 @@ class Voice(QObject):
 			except Exception:
 				LOG.exception("Could not say: %s", japanese)
 
-	def translate(self, text: str) -> str:
-		""" The text in spoken Japanese, by a Haiku conversation kept open: a line does not wait the 4 s `claude` takes to start. """
-		if text in self.translations:
-			return self.translations[text]
-
-		if not self.translator or self.translator.poll() is not None or self.translated >= LINES_PER_TRANSLATOR:
-			if self.translator:
-				self.translator.kill()
-			self.translator, self.translated = start_translator(), 0
-		assert self.translator.stdin and self.translator.stdout
-		message = {"role": "user", "content": f"<line>{text}</line>"}
-		self.translator.stdin.write(json.dumps({"type": "user", "message": message}) + "\n")
-		self.translator.stdin.flush()
-		self.translated += 1
-
-		results = (json.loads(line) for line in self.translator.stdout)
-		japanese = REASONING.sub("", next((event["result"] for event in results if event["type"] == "result"), "")).strip()
-		if KANA.search(japanese):
-			self.translations[text] = japanese
-		return japanese
-
 	def speak(self, japanese: str, style: int, hushes: int) -> None:
 		""" Says each sentence once it is synthesized, the next one being synthesized while it plays. """
-		if not self.engine and not engine_answers():
+		if not self.engine and not ENGINE_API.answers():
 			self.engine = start_engine()
 		chunk = round(CHUNK_S * RATE)
 		with (
@@ -230,34 +185,9 @@ def vowels(query: JsonDict, sound: NDArray[np.float32]) -> Vowels:
 @functools.lru_cache(maxsize=64)
 def synthesize(japanese: str, style: int) -> tuple[Vowels, bytes]:
 	""" The vowels and the WAV sound of the text said in the engine's style, kept for the sentences she says again. """
-	query: JsonDict = json.loads(post(f"/audio_query?{urllib.parse.urlencode({'text': japanese, 'speaker': style})}"))
-	query["outputSamplingRate"] = RATE
-	wav = post(f"/synthesis?speaker={style}", json.dumps(query).encode())
+	query = ENGINE_API.query(japanese, style, RATE)
+	wav = ENGINE_API.synthesis(query, style)
 	return vowels(query, sf.read(io.BytesIO(wav), dtype="float32")[0]), wav
-
-
-def is_japanese(text: str) -> bool:
-	""" Whether most of the letters are Japanese, so a reply quoting a Japanese sentence is still translated.
-
-	>>> is_japanese("はじめまして、クレアです!"), is_japanese("Elle dit ビルドフォルダを消して dans la démo, et plus encore.")
-	(True, False)
-	"""
-	kana = len(KANA.findall(text))
-	return kana > 0 and kana >= len(LATIN.findall(text))
-
-
-def post(path: str, body: bytes = b"") -> bytes:
-	request = urllib.request.Request(API + path, data=body, headers={"Content-Type": "application/json"}, method="POST")
-	with urllib.request.urlopen(request) as response:
-		return response.read()
-
-
-def engine_answers() -> bool:
-	try:
-		with urllib.request.urlopen(f"{API}/version", timeout=1):
-			return True
-	except OSError:
-		return False
 
 
 def start_engine() -> subprocess.Popen[bytes]:
@@ -269,7 +199,7 @@ def start_engine() -> subprocess.Popen[bytes]:
 		stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
 	)
 	deadline = time.monotonic() + STARTUP_S
-	while not engine_answers() and time.monotonic() < deadline:
+	while not ENGINE_API.answers() and time.monotonic() < deadline:
 		time.sleep(0.5)
 	return engine
 
@@ -284,17 +214,4 @@ def install_engine() -> None:
 	with py7zr.SevenZipFile(package) as archive:
 		archive.extractall(ENGINE)
 	package.unlink()
-
-
-def start_translator() -> subprocess.Popen[str]:
-	""" A Haiku conversation that reads lines and answers their translation in stream-json, away from any `CLAUDE.md` or settings. """
-	return subprocess.Popen(
-		[
-			"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "haiku",
-			"--effort", "low", "--no-session-persistence", "--tools", "", "--setting-sources", "",
-			"--system-prompt", TRANSLATOR_PROMPT,
-		],
-		cwd=tempfile.gettempdir(), env=environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-		text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW,
-	)
 

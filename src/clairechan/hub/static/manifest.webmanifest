@@ -1,0 +1,17 @@
+{
+	"name": "Claire",
+	"short_name": "Claire",
+	"description": "Your conversations with Claire, on your PC or your server.",
+	"lang": "en",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#1b120f",
+	"theme_color": "#2b1812",
+	"icons": [
+		{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+		{"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+		{"src": "/static/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+		{"src": "/static/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+	]
+}

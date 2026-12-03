@@ -13,7 +13,8 @@ from PySide6.QtCore import QStandardPaths
 # Constants
 ROOT: Path = Path(__file__).resolve().parents[2]
 """ The ClaireChan repository, which the app runs from. """
-APP_DATA: Path = Path(os.environ["APPDATA"]) / "ClaireChan"
+APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
+""" Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
 USER_CONFIG: Path = APP_DATA / "config.toml"
 FPS_CHOICES: tuple[str, ...] = ("VSync", "10", "20", "24", "30", "48", "60", "75", "90", "120", "180", "240", "360", "1000")
@@ -65,6 +66,10 @@ class Config:
 	""" Model of the agent the session hands complicated requests to. """
 	commit_changes: bool
 	""" Whether the session commits its changes to the app's code itself, rather than leaving them for the user to review. """
+	update_branch: str
+	""" The git branch she follows to update herself, empty to follow none. """
+	update_verify_signatures: bool
+	""" Whether she applies only commits whose signature git verifies with the keys of this PC. """
 	avatar_zoom: float
 	""" Size of Claire and her pill, 1 for their default size. """
 	text_zoom: float
@@ -85,6 +90,8 @@ class Config:
 	""" Virtual keys held together to speak to her without the wake phrase, empty for none. """
 	wake_phrase: bool
 	""" Whether she listens for the wake phrase, which `push_to_talk` keys alone replace when it is false. """
+	close_key: tuple[int, ...]
+	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 	remote_control: bool
 	""" A single `claude --remote-control` in a hidden terminal, instead of a headless Claude Code per conversation. """
 	rtk: bool
@@ -114,6 +121,8 @@ class Config:
 			model=values["model"],
 			agent_model=values["agent_model"],
 			commit_changes=values["commit_changes"],
+			update_branch=str(values["update_branch"]).strip(),
+			update_verify_signatures=bool(values["update_verify_signatures"]),
 			avatar_zoom=float(values["avatar_zoom"]),
 			text_zoom=float(values["text_zoom"]),
 			typing_speed=float(values["typing_speed"]),
@@ -124,6 +133,7 @@ class Config:
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
 			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
 			wake_phrase=bool(values["wake_phrase"]),
+			close_key=tuple(int(key) for key in values["close_key"]),
 			remote_control=bool(values["remote_control"]),
 			rtk=bool(values["rtk"]),
 		)

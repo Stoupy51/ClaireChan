@@ -5,20 +5,24 @@ from ctypes import windll
 from dataclasses import replace
 
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from clairechan import actions
 from clairechan.assistant import Assistant
 from clairechan.config import Config, save_setting
+from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.services.desktop import full_screen
+from clairechan.voice.push_to_talk import POLL_S, held
 
 # Constants
 GWL_EXSTYLE: int = -20
 WS_EX_TRANSPARENT: int = 0x20
 """ Extended style that lets the clicks on a window go to the one under it. """
 FULL_SCREEN_CHECK_MS: int = 500
+CLOSE_KEY_POLL_MS: int = round(POLL_S * 1000)
 
 
 # Classes
@@ -26,12 +30,16 @@ class Windows:
 	def __init__(self, config: Config) -> None:
 		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk)
+		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk, config.close_key)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
 		self.full_screen_check.timeout.connect(self.pass_clicks_through_in_full_screen)
 		self.full_screen_check.start()
+		self.close_key_down = False
+		self.close_key_check = QTimer(self.avatar)
+		self.close_key_check.setInterval(CLOSE_KEY_POLL_MS)
+		self.close_key_check.timeout.connect(self.close_on_key)
 
 	def wire(self, assistant: Assistant) -> None:
 		""" Connects the windows to her reactions and, through the link, to the session, her ears and her voice. """
@@ -42,6 +50,9 @@ class Windows:
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
+		self.tray.close_key_changed.connect(self.set_close_key)
+		self.close_key_check.start()
+		self.tray.next_screen.connect(self.next_screen)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
@@ -79,12 +90,29 @@ class Windows:
 	def set_push_to_talk(self, keys: tuple[int, ...]) -> None:
 		self.assistant.config = replace(self.assistant.config, push_to_talk=keys)
 
+	def set_close_key(self, keys: tuple[int, ...]) -> None:
+		self.assistant.config = replace(self.assistant.config, close_key=keys)
+
+	def close_on_key(self) -> None:
+		""" Does what the cross of her bubble does once per press of the close key, read from any window. """
+		down = held(self.assistant.config.close_key)
+		if down and not self.close_key_down:
+			self.avatar.closed.emit()
+		self.close_key_down = down
+
+	def next_screen(self) -> None:
+		""" Has her stand on the next screen, and shows her there for a moment. """
+		screen = self.avatar.screen_number() % len(QGuiApplication.screens()) + 1
+		self.avatar.move_to_screen(screen)
+		self.assistant.on_announce(tr(f"I'm on screen {screen}.", f"Je suis sur l'écran {screen}."))
+
 	def save_settings(self) -> None:
 		""" Saves what the tray changed, which her ears read again from the file: the push to talk keys apply as the menu closes. """
 		save_setting("volume", f"{self.assistant.config.volume:.2f}")
 		save_setting("fps", f'"{self.assistant.config.fps}"')
 		save_setting("avatar_zoom", f"{self.assistant.config.avatar_zoom}")
 		save_setting("push_to_talk", f"[{', '.join(map(str, self.assistant.config.push_to_talk))}]")
+		save_setting("close_key", f"[{', '.join(map(str, self.assistant.config.close_key))}]")
 
 	def pass_clicks_through_in_full_screen(self) -> None:
 		""" Lets the clicks reach a full screen game under her, which her translucent windows would catch. """

@@ -251,6 +251,22 @@ class Avatar(QWidget):
 		area = QGuiApplication.primaryScreen().availableGeometry()
 		return QPoint(area.right() - self.width(), area.bottom() - self.height())
 
+	def move_to_screen(self, number: int) -> None:
+		""" Has her stand in the bottom-right corner of the screen `number`, counted from 1, from now on, her pill next to her. """
+		area = QGuiApplication.screens()[number - 1].availableGeometry()
+		self.settings.setValue("pos", QPoint(area.right() - self.width(), area.bottom() - self.height()))
+		self.settings.remove("pill_pos")
+		if self.isVisible():
+			self.slide.stop()
+			self.motion.setEndValue(self.home())
+			self.slide.start()
+
+	def screen_number(self) -> int:
+		""" The screen she stands on, counted from 1. """
+		screens = QGuiApplication.screens()
+		standing = QGuiApplication.screenAt(self.home() + self.rect().center())
+		return screens.index(standing) + 1 if standing in screens else 1
+
 	def schedule_blink(self) -> None:
 		self.blink.start(random.randint(2500, 6000))
 

@@ -1,0 +1,284 @@
+""" The PC app's core as the hub's `pc` runner, while `runner.token` exists: the conversations the phone sends run in her own
+sessions, with her tools, her avatar and her voice, and what every conversation does, spoken ones included, is told to the hub. """
+# Imports
+import asyncio
+import json
+import threading
+from pathlib import Path
+from typing import Protocol, cast
+
+from PySide6.QtCore import QObject, Signal
+from stouputils.typing import JsonDict
+
+from clairechan.agents.conversations import Conversation, Registry
+from clairechan.agents.events import COMPACTED, STOPPED, branch_of, place_of, shortened, usage_of
+from clairechan.claude_code import effort, stream, transcripts
+from clairechan.runner.client import Socket, images_of, serve
+from clairechan.session import Session, StreamSession
+
+# Constants
+MACHINE: str = "pc"
+""" The runner name of the PC, which its token was paired with, and which the hub prefers while it is connected. """
+
+
+# Classes
+class HubLink(QObject):
+	""" The connection to the hub, kept on a thread of its own, its messages relayed to the Qt thread. """
+	received = Signal(dict)
+	opened = Signal()
+	""" The connection opened, again after it was lost: the time to tell the hub which conversations the PC holds. """
+
+	def __init__(self, token: str, url: str) -> None:
+		super().__init__()
+		self.token, self.url = token, url
+		self.machine = MACHINE
+		self.socket: Socket | None = None
+		self.loop: asyncio.AbstractEventLoop | None = None
+
+	def start(self) -> None:
+		threading.Thread(target=lambda: asyncio.run(serve(self, self.url, self.token)), daemon=True, name="hub").start()
+
+	async def connected(self) -> None:
+		self.loop = asyncio.get_running_loop()
+		self.opened.emit()
+
+	async def handle(self, message: dict[str, object]) -> None:
+		self.received.emit(message)
+
+	def send(self, kind: str, **fields: object) -> None:
+		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history. """
+		if self.socket and self.loop:
+			asyncio.run_coroutine_threadsafe(self.socket.send(json.dumps({"kind": kind, **fields})), self.loop)
+
+	def tell(self, conversation: str, kind: str, **fields: object) -> None:
+		self.send("event", conversation=conversation, type=kind, **fields)
+
+
+class Core(Protocol):
+	""" What the bridge needs of the app's core. """
+	registry: Registry
+	permissions: dict[int, tuple[Session, str, JsonDict]]
+
+	def session_of(self, conversation: Conversation) -> Session: ...
+
+	def on_verdict(self, number: int, allowed: bool | None) -> None: ...
+
+	def forget(self, conversation_id: str) -> None: ...
+
+	def listen_to(self, conversation: Conversation) -> None: ...
+
+	def detach(self) -> None: ...
+
+
+class HubBridge(QObject):
+	""" Carries out in her sessions what the hub asks of the PC, and tells the hub what her conversations do. """
+	settled = Signal(int)
+	""" A permission request her face asks was answered on another device: the number her face was given. """
+
+	def __init__(self, link: HubLink, core: Core) -> None:
+		super().__init__()
+		self.link, self.core = link, core
+		self.from_hub: dict[str, list[str]] = {}
+		""" The prompts the hub sent each conversation, whose turns it already knows of. """
+		self.remote: set[str] = set()
+		""" The conversations whose running turn came from the hub. """
+		self.told: set[str] = set()
+		""" The conversations whose session here was told their history. """
+		self.known: dict[str, JsonDict] = {}
+		""" The hub's conversations, by their id, as it tells them: the PC's voice lists and picks them too. """
+		self.held: dict[str, list[tuple[int, str]]] = {}
+		""" The prompts said during each conversation's turn, by their number, kept until the turn's next step. """
+		self.numbers = 0
+		self.voice = ""
+		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
+		link.received.connect(self.on_message)
+		link.opened.connect(self.adopt_all)
+
+	def on_message(self, message: JsonDict) -> None:
+		conversation_id = str(message.get("conversation", ""))
+		match message.get("kind"):
+			case "prompt":
+				title, session, cwd = (str(message.get(key) or "") for key in ("title", "session", "cwd"))
+				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
+				text, history = str(message["text"]), str(message.get("history") or "")
+				session = self.core.session_of(conversation)
+				# A conversation its session does not resume, such as one started on the phone or the server, is told what was said
+				if history and not resumes(session) and conversation_id not in self.told:
+					text = history + text
+				self.told.add(conversation_id)
+				self.from_hub.setdefault(conversation_id, []).append(text)
+				self.headless(conversation).send(text, images_of(message))
+			case "verdict":
+				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
+			case "rename" if conversation := self.core.registry.get(conversation_id):
+				conversation.title = str(message["title"])
+				self.core.registry.save()
+			case "forget":
+				self.told.discard(conversation_id)
+				self.core.forget(conversation_id)
+			case "focus" if not conversation_id:
+				self.core.detach()
+			case "focus" if conversation := self.core.registry.get(conversation_id) or self.taken(conversation_id):
+				self.core.listen_to(conversation)
+			case "conversations":
+				self.known = {str(entry["id"]): entry for entry in message["conversations"]}
+			case "conversation":
+				self.known[str(message["id"])] = {key: value for key, value in message.items() if key != "kind"}
+			case "deleted":
+				self.known.pop(conversation_id, None)
+			case "stop" if conversation := self.core.registry.get(conversation_id):
+				self.held.pop(conversation_id, None)
+				session = self.headless(conversation)
+				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
+				if session.occupied:
+					session.stop()
+				else:
+					self.on_stopped(conversation)
+			case "unqueue":
+				held = self.held.get(conversation_id, [])
+				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
+			case _:
+				pass
+
+	def headless(self, conversation: Conversation) -> StreamSession:
+		""" The conversation's session, which takes pictures and stops: the hub is off in the remote control mode. """
+		return cast(StreamSession, self.core.session_of(conversation))
+
+	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
+		""" Answers a permission request from another device, and has her face stop asking it. """
+		for number, (session, asked, _tool_input) in list(self.core.permissions.items()):
+			if session.conversation.id == conversation_id and asked == request:
+				self.core.on_verdict(number, allowed)
+				self.settled.emit(number)
+
+	def others(self) -> list[JsonDict]:
+		""" The hub's conversations that are not the PC's yet, the last used first. """
+		return sorted(
+			(entry for entry in self.known.values() if not self.core.registry.get(str(entry["id"]))),
+			key=lambda entry: -float(entry.get("updated") or 0),
+		)
+
+	def taken(self, conversation_id: str) -> Conversation | None:
+		""" A conversation of the hub, made the PC's, None when the hub never told it. """
+		return self.take(entry) if (entry := self.known.get(conversation_id)) else None
+
+	def take(self, entry: JsonDict) -> Conversation:
+		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
+		return self.core.registry.adopt(
+			str(entry["id"]), str(entry.get("title") or ""), str(entry.get("session") or ""), str(entry.get("cwd") or ""),
+		)
+
+	def adopt_all(self) -> None:
+		""" Tells the hub the conversations the PC holds, each time the connection opens. """
+		for conversation in self.core.registry.conversations:
+			if conversation.title or conversation.session:
+				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+		self.on_focus()
+
+	def on_focus(self) -> None:
+		""" Tells the hub which conversation the PC's voice talks to, after telling it of that conversation,
+		none while it is blank: the hub learns of it with its first prompt. """
+		conversation = self.core.registry.current()
+		self.voice = "" if conversation.blank else conversation.id
+		if self.voice:
+			self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+		self.link.send("focus", conversation=self.voice)
+
+	def on_renamed(self, conversation: Conversation) -> None:
+		self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+
+	def on_hook(self, conversation: Conversation, event: JsonDict) -> bool:
+		""" Tells the hub a turn's prompt, tool calls and reply, the prompt only when it came another way than the hub.
+		Says whether the turn that ends came from the hub, which her face then does not announce on the PC. """
+		if event["hook_event_name"] in ("PreToolUse", "Stop", "StopFailure") or compacted_by_hand(event):
+			self.release(conversation)
+		match event["hook_event_name"]:
+			case "UserPromptSubmit":
+				sent = self.from_hub.get(conversation.id, [])
+				if event["prompt"] in sent:
+					sent.remove(event["prompt"])
+					self.remote.add(conversation.id)
+					return False
+				self.remote.discard(conversation.id)
+				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+				if conversation.id == self.core.registry.focused != self.voice:
+					self.voice = conversation.id
+					self.link.send("focus", conversation=conversation.id)
+				self.link.tell(conversation.id, "prompt", text=event["prompt"])
+			case "PreToolUse":
+				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]))
+			case "Stop":
+				session = self.core.session_of(conversation)
+				told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
+				threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
+				self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
+				return conversation.id in self.remote
+			case "StopFailure":
+				self.link.tell(conversation.id, "failed", text=event["error"])
+				return conversation.id in self.remote
+			# A /compact asked for is no turn of the model: no hook but this one ends it
+			case "PostCompact" if compacted_by_hand(event):
+				sent = self.from_hub.get(conversation.id, [])
+				self.from_hub[conversation.id] = [text for text in sent if not text.startswith("/compact")]
+				self.link.tell(conversation.id, "reply", text=COMPACTED)
+			case _:
+				pass
+		return False
+
+	def tell_place(self, conversation_id: str, folder: Path, model: str, level: str) -> None:
+		""" Tells the hub where a turn ended, on a thread of its own, as git may take seconds to name the branch. """
+		self.link.tell(conversation_id, "place", **place_of(folder, branch_of(folder), model, level))
+
+	def hold(self, conversation: Conversation, text: str) -> None:
+		""" Keeps a prompt said during a turn until the turn's next step, and shows it on the hub, which may cancel it until then. """
+		self.numbers += 1
+		self.held.setdefault(conversation.id, []).append((self.numbers, text))
+		self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+		self.link.tell(conversation.id, "waiting", text=text, key=self.numbers)
+
+	def release(self, conversation: Conversation) -> None:
+		""" Sends the session the prompts held for it, which Claude Code takes at its next step. """
+		for _number, text in self.held.pop(conversation.id, []):
+			self.core.session_of(conversation).send(text)
+
+	def on_stopped(self, conversation: Conversation) -> None:
+		self.held.pop(conversation.id, None)
+		self.link.tell(conversation.id, "failed", text=STOPPED)
+
+	def on_session(self, conversation: Conversation) -> None:
+		self.link.tell(conversation.id, "session", session=conversation.session, account=conversation.account)
+
+	def on_asked(self, conversation: Conversation, request: str, tool: str, tool_input: JsonDict) -> None:
+		self.link.tell(conversation.id, "asked", request=request, tool=tool, input=shortened(tool_input))
+
+	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
+		self.link.tell(conversation.id, "limits", used=used, allowed=allowed, account=account)
+
+	def on_spent(self, session: Session, spent: stream.Spent) -> None:
+		usage = usage_of(spent, session.context, session.model, session.account.name)
+		self.link.tell(session.conversation.id, "usage", **usage)
+
+	def on_lost(self, conversation: Conversation) -> None:
+		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """
+		self.held.pop(conversation.id, None)
+		self.from_hub.pop(conversation.id, None)
+		self.link.tell(conversation.id, "died")
+
+
+# Functions
+def compacted_by_hand(event: JsonDict) -> bool:
+	""" Whether the hook ends a `/compact` that was asked for, unlike the one Claude Code runs by itself within a turn.
+
+	>>> compacted_by_hand({"hook_event_name": "PostCompact", "trigger": "manual"})
+	True
+	>>> compacted_by_hand({"hook_event_name": "PostCompact", "trigger": "auto"})
+	False
+	"""
+	return event["hook_event_name"] == "PostCompact" and event["trigger"] != "auto"
+
+
+def resumes(session: Session) -> bool:
+	""" Whether the session resumes its conversation, as `Session.resume` decides, so that it needs no history of it. """
+	conversation = session.conversation
+	return bool(conversation.session or transcripts.sessions(conversation.id, session.account.projects))
+

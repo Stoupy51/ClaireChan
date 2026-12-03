@@ -92,6 +92,14 @@ ACTIONS: list[Action] = [
 		child=True,
 	),
 	Action(
+		name="move_to_screen",
+		description="Has her avatar stand on another screen of the PC from now on.",
+		phrases=r"(?:apparais|va|viens|reste|mets-toi|passe|move|go|come|stay)(?: sur| à| dans| to| on)? (?:l' ?écran|screen|monitor)"
+		r" (?P<screen>[1-3]|un|deux|trois|one|two|three)",
+		run=lambda arguments: chosen_screen(SCREENS[(arguments.get("screen") or "1").lower()]),
+		parameters={"screen": Parameter("Screen number from 1.", kind="integer", required=True)},
+	),
+	Action(
 		name="meeting_start",
 		description="Writes what the PC plays and the microphone hears into a file of the Transcriptions folder, until meeting_stop.",
 		phrases=r"(?:lance|démarre|commence) (?:la |une )?(?:re)?transcription(?: de la réunion)?|transcris(?: la réunion)?"
@@ -125,7 +133,7 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="switch_conversation",
-		description="Has the user's voice talk to another of their conversations, picked by its number "
+		description="Has the user's voice talk to another of their conversations, on the PC or on the hub, picked by its number "
 		"in the conversations tool or by words of its title: their next requests go there, and this one ends here for them. "
 		"Only when the user asks to go back to or move to another conversation or subject, in any words. "
 		"Call the conversations tool first when the title is not clear.",
@@ -503,10 +511,8 @@ def route(request: str) -> tuple[Action, dict[str, str | None]] | None:
 	('screenshot', '2')
 	>>> route("Passe en Opus !")[0].name, route("Passe en Opus !")[1]["model"]
 	('model', 'Opus')
-	>>> route("Arrête la transcription.")[0].name, route("Il en est où ?")[0].name
-	('meeting_stop', 'agent_progress')
-	>>> route("Lis mon presse-papier.")[0].name
-	'clipboard_read'
+	>>> route("Arrête la transcription.")[0].name, route("Il en est où ?")[0].name, route("Lis mon presse-papier.")[0].name
+	('meeting_stop', 'agent_progress', 'clipboard_read')
 	>>> route("Nouvelle conversation sur la météo.")[1]["title"], route("Passe sur la conversation des tests !")[1]["name"]
 	('la météo', 'des tests')
 	>>> route("Mets pause, puis ouvre Spotify.") is None
@@ -579,6 +585,15 @@ def read_clipboard() -> Answer:
 def copy_to_clipboard(text: str) -> str:
 	QGuiApplication.clipboard().setText(text)
 	return tr("Copied, ready to paste.", "Copié, prêt à coller.")
+
+
+def chosen_screen(screen: int) -> str:
+	""" What she says of a move to the screen numbered `screen` from 1, which `Assistant.run_action` carries out. """
+	count = len(QGuiApplication.screens())
+	if screen > count:
+		plural = "s" * (count > 1)
+		return tr(f"I only see {count} screen{plural}.", f"Je ne vois que {count} écran{plural}.")
+	return tr(f"I'm moving to screen {screen}.", f"Je passe sur l'écran {screen}.")
 
 
 def press(*keys: int, said: str) -> str:

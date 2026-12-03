@@ -26,6 +26,8 @@ LAUNCHER: Path = Path(sys.prefix) / "Scripts" / "clairechan.exe"
 class Tray(QSystemTrayIcon):
 	action_requested = Signal(str)
 	""" The name of an action picked in the menu. """
+	next_screen = Signal()
+	""" Her avatar is to stand on the next screen. """
 	quit_requested = Signal()
 	volume_changed = Signal(float)
 	""" The volume of her voice the slider was moved to, from 0 to 1. """
@@ -39,7 +41,10 @@ class Tray(QSystemTrayIcon):
 	push_to_talk_changed = Signal(tuple)
 	""" The virtual keys recorded for push to talk, empty when removed. """
 
-	def __init__(self, volume: float, fps: str, zoom: float, push_to_talk: tuple[int, ...]) -> None:
+	close_key_changed = Signal(tuple)
+	""" The virtual keys recorded to close her bubble, empty when removed. """
+
+	def __init__(self, volume: float, fps: str, zoom: float, push_to_talk: tuple[int, ...], close_key: tuple[int, ...]) -> None:
 		super().__init__(QIcon(face(64)))
 		self.setToolTip("Claire")
 		self.menu = Menu([
@@ -53,6 +58,8 @@ class Tray(QSystemTrayIcon):
 				Slider("Frame rate", "\ue916", FPS_CHOICES.index(fps) / (len(FPS_CHOICES) - 1), self.pick_fps, FPS_CHOICES),
 				Slider("Size", "\ue799", nearest(zoom) / (len(ZOOM_CHOICES) - 1), self.pick_zoom, SIZES),
 				KeyPicker("Push to talk", "\ue720", push_to_talk, self.push_to_talk_changed.emit),
+				KeyPicker("Close key", "\ue711", close_key, self.close_key_changed.emit),
+				Entry("Next screen", "\ue7f4", self.next_screen.emit),
 			],
 			[
 				Entry("Open the config", "\ue713", lambda: os.startfile(USER_CONFIG)),

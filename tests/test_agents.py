@@ -46,6 +46,7 @@ class FakeSession(QObject):
 	limited = Signal(object, dict, bool)
 	died = Signal(object)
 	stopped = Signal(object)
+	spent = Signal(object, object)
 	stuck = Signal(object, str)
 	single: bool = False
 	terminal: bool = False
@@ -53,7 +54,7 @@ class FakeSession(QObject):
 	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
 		super().__init__()
 		self.conversation, self.account = conversation, account
-		self.busy = False
+		self.busy = self.taking = False
 		self.sent: list[str] = []
 		self.answers: list[tuple[str, bool | None]] = []
 		self.closed = False
@@ -61,14 +62,19 @@ class FakeSession(QObject):
 		self.started_at = 0.0
 		self.active_at = time.monotonic()
 
+	@property
+	def occupied(self) -> bool:
+		return self.busy or self.taking
+
 	def send(self, prompt: str) -> None:
 		self.sent.append(prompt)
+		self.taking = True
 
 	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
 		self.answers.append((request, allowed))
 
 	def on_hook(self, event: JsonDict) -> None:
-		self.busy = event["hook_event_name"] == "UserPromptSubmit"
+		self.busy, self.taking = event["hook_event_name"] == "UserPromptSubmit", False
 
 	def stop(self) -> None:
 		self.stops += 1
@@ -122,12 +128,15 @@ def test_the_accounts_are_read_from_their_file_or_default_to_the_one_of_claude_c
 	assert Pool.load(tmp_path / "none.toml").accounts == [Account("default")]
 	file = tmp_path / "accounts.toml"
 	file.write_text(
-		'[[account]]\nname = "perso"\n\n[[account]]\nname = "pro"\nconfig = "C:/claude-pro"\n',
+		'[[account]]\nname = "perso"\ntoken_file = "~/perso.token"\n\n[[account]]\nname = "pro"\nconfig = "C:/claude-pro"\n',
 		encoding="utf-8",
 	)
-	assert Pool.load(file).accounts == [Account("perso"), Account("pro", Path("C:/claude-pro"))]
+	assert Pool.load(file).accounts == [Account("perso", token=Path.home() / "perso.token"), Account("pro", Path("C:/claude-pro"))]
 	assert Account("pro", Path("C:/claude-pro")).projects == Path("C:/claude-pro/projects")
 
+	token = tmp_path / "pro.token"
+	token.write_text("sk-ant-oat-test\n", encoding="utf-8")
+	assert claude_code.environment(Path("C:/claude-pro"), token)[claude_code.TOKEN_VAR] == "sk-ant-oat-test"
 	assert claude_code.environment(Path("C:/claude-pro"))[claude_code.CONFIG_VAR] == str(Path("C:/claude-pro"))
 
 
@@ -232,6 +241,8 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	core_.on_conversation("new", "la météo")
 	face = core_.face
 	assert isinstance(face, Stub)
+	core_.on_message("free", {})
+	assert face.applied == 0
 	core_.on_hook(working.id, hook("UserPromptSubmit", "s1", prompt="Lance les tests."))
 	core_.on_message("free", {})
 	assert face.applied == 0
@@ -248,6 +259,24 @@ def test_a_permission_answer_reaches_the_session_that_asked(core: tuple[app_modu
 	assert peer.sent[-1] == ("permission", asked)
 	core_.on_verdict(1, allowed=True)
 	core_.on_verdict(1, allowed=False)
+	assert fake(asking).answers == [("r1", True)]
+
+
+def test_a_permission_her_voice_got_no_answer_to_waits_for_the_phone_on_a_runner_of_the_hub(
+	core: tuple[app_module.Core, Peer], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	core_, _peer = core
+
+	def told(*_arguments: object) -> None:
+		return None
+
+	monkeypatch.setattr(core_, "hub", SimpleNamespace(on_asked=told))
+	asking = core_.focused()
+	core_.on_asked(asking, "r1", "Bash", {"command": "git push"})
+	core_.on_verdict(1, allowed=None)
+	assert fake(asking).answers == []
+	assert 1 in core_.permissions
+	core_.on_verdict(1, allowed=True)
 	assert fake(asking).answers == [("r1", True)]
 
 

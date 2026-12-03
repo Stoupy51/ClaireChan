@@ -13,8 +13,8 @@ Personnage tiré de la vidéo https://www.youtube.com/watch?v=_m38WbRlzv0 (Brigh
 | Réponse | Bulle de texte et voix (TTS). La voix parle japonais, sous-titrée par la bulle, et se coupe dans la config. Voir [Voix japonaise](#voix-japonaise). |
 | Permissions | Session en `--permission-mode auto`. Ce que le classifieur bloque passe par Claire, à la voix : par le hook `PermissionRequest` en mode Remote Control (par défaut), refusé faute de réponse en 60 s, sur les tuyaux de la session (`--permission-prompt-tool stdio`) avec `remote_control = false`, où la réponse ne compte que dans les 10 s qui suivent la fin de la demande dite par sa voix (ou son affichage, voix coupée), et la demande est refusée ensuite. |
 | Conversations | Une seule en mode Remote Control (`remote_control = true`, par défaut) : un `claude --remote-control` dans un terminal caché. Avec `remote_control = false`, plusieurs, nommées, en parallèle : chacune est un `claude --print` en stream-json, repris par son id (`--resume`), listé dans `conversations.json`. La voix parle à une seule, les autres finissent leur tour et Claire l'annonce. Compactée (`/compact`) à l'arrêt de l'app et après 55 min sans activité. |
-| Comptes | `accounts.toml` : un `CLAUDE_CONFIG_DIR` par compte Claude. Au-delà de 90 % d'une fenêtre, la conversation suivante part sur le compte qui a le plus de marge ; un tour qui échoue sur les limites continue sur un autre compte, transcript copié, avec un seul "Continue.". Seule idée reprise de ccdeck (AGPL, donc réécrite). |
-| Modèles | Tâches compliquées confiées à Opus 5.5 par défaut. Session principale sur un modèle rapide, Sonnet 5.5 proposé. Les deux se règlent dans la config, voir [Modèle](#modèle). |
+| Comptes | `accounts.toml` : un `CLAUDE_CONFIG_DIR` par compte Claude. Au-delà de 90 % d'une fenêtre, la conversation suivante part sur le compte qui a le plus de marge ; un tour qui échoue sur les limites continue sur un autre compte, transcript copié, avec un seul "Continue.". La bascule d'un compte à l'autre suit l'idée de ccdeck, réécrite car ccdeck est sous AGPL. |
+| Modèles | Tâches compliquées confiées à Opus 5.5 par défaut. Session principale sur Sonnet 5.5 par défaut (`model = "sonnet"`), plus rapide pour les demandes courtes. Les deux se règlent dans la config, voir [Modèle](#modèle). |
 
 Les 55 min viennent du cache de prompt, qui dure 1 h sur abonnement. `/compact` relit toute la conversation : tant que le cache est chaud, cette lecture coûte le tarif réduit du cache.
 
@@ -53,7 +53,7 @@ Elle lit ce que Discord affiche, par l'arbre d'accessibilité de Windows, et non
 
 ### Depuis le téléphone
 
-Avec `remote_control = false`, l'app Claude iOS n'atteint pas ses sessions cachées. Piste : un hub joignable seulement par un VPN ou le réseau de la maison, qui sert une page web (voir [7. Plus tard](#7-plus-tard)).
+En mode Remote Control (par défaut), l'app Claude iOS suit sa session par claude.ai. Avec `remote_control = false`, un hub, sur le PC ou sur un serveur Linux, joignable seulement par les réseaux de ses réglages (un VPN, le réseau de la maison) avec un certificat pour son nom, tient les conversations et sert une PWA : liste des conversations, fil en direct, push to talk, oui ou non aux permissions. Les conversations tournent sur le PC fixe quand il est allumé, sinon sur le serveur, les transcripts passant par le hub. Voir [Étapes : 8. Multi-appareils](#8-multi-appareils).
 
 ### Voix japonaise
 
@@ -115,7 +115,7 @@ Ce que montre Claire à chaque étape :
 - [x] Mini system prompt passé par `--append-system-prompt-file` : où l'app est installée et comment elle a lancé la session, puis les ajouts de l'utilisateur (clé `prompt` de la config, par exemple où sont ses dossiers).
 - [x] Dialogue "Resume from summary" que Claude Code affiche sur Pro quand une grosse session reprend après une longue pause : Entrée choisit le résumé, l'option par défaut.
 - [x] `/compact` à l'arrêt et après 55 min d'inactivité, seulement au-delà de 100k tokens de contexte (lus dans le `transcript_path` des hooks), car la compaction est elle-même une grosse requête et une session neuve pèse déjà 50k. Le hook `PostCompact` dit quand elle est finie.
-- [x] Clic sur Claire : la liste des conversations (auparavant l'URL du Remote Control).
+- [x] Clic sur Claire : la liste des conversations.
 - [x] Config TOML dans `%APPDATA%\ClaireChan\config.toml`, copiée au premier lancement : langue et regex d'activation. Les modèles y entrent avec la session, la voix avec le TTS.
 - [x] Claire revient où on l'a déposée. Si cet écran est débranché, elle apparaît sur l'écran principal sans oublier sa place, et y retourne quand il est rebranché.
 - [x] Icône de notification, avec le même menu au clic gauche et au clic droit, et démarrage avec Windows.
@@ -150,10 +150,11 @@ Ce que montre Claire à chaque étape :
 ### 5. Voix et contrôle
 
 - [x] Voix japonaise (`voice` dans la config) : Haiku traduit, AivisSpeech dit les réponses et les demandes de permission, bouche sur les voyelles, "Hey Claire" la coupe. "はい" et "いいえ" répondent aussi aux permissions. Voir [Voix japonaise](#voix-japonaise).
-- [x] Dictée : les pauses ne coupent plus la demande, envoyée après 15 s de silence, sur "fin" dit seul ou "c'est tout" en fin de phrase, et annulée par "annule" seul. Les mots courts ne comptent que seuls : "jusqu'à la fin" ne coupe rien.
+- [x] Dictée : les pauses ne coupent pas la demande, envoyée après 15 s de silence, sur "fin" dit seul ou "c'est tout" en fin de phrase, et annulée par "annule" seul. Les mots courts ne comptent que seuls : "jusqu'à la fin" ne coupe rien.
 - [x] Action "stop" : tue le tour en cours, ses agents et la file, puis relance la session sur la même conversation.
 - [x] Action "model" ("passe en Opus", `/model` tapé entre deux tours), aussi outil MCP.
 - [x] Permission à la voix : la demande `can_use_tool` de la session attend un "oui" ou "non" seul, puis l'app répond allow ou deny sur ses tuyaux. Mots dans la config (`allow`, `deny`).
+- [x] Choix de l'écran : "va sur l'écran 2" ou *Next screen* dans le menu, gardé comme sa place.
 
 ### 6. Applications connectées
 
@@ -167,16 +168,25 @@ Ce que montre Claire à chaque étape :
 
 ### 7. Plus tard
 
-- [ ] Page web pour parler à Claire depuis le téléphone, sans Remote Control : un hub joignable par un VPN.
 - [ ] Sur GPU, `wake_gate = true` par défaut une fois que les lignes "Wake phrase spotted" du log suivent les "Woken" de Whisper sur une semaine d'usage.
 
-### 8. Moteur headless
+### 8. Multi-appareils
 
 - [x] Moteur headless, avec `remote_control = false` : `claude --print` en stream-json (`claude_code/stream.py`, avec sa sonde), permissions sur `--permission-prompt-tool stdio`, limites lues dans les `rate_limit_event`.
 - [x] Conversations multiples (`agents/conversations.py`) : nouvelle, reprise, renommée à la voix, sessions en parallèle, celles laissées de côté fermées après 30 min sans rien faire.
 - [x] Pool de comptes (`agents/accounts.py`) et bascule, préventive et sur `rate_limit`, avec copie du transcript.
-- [x] Instructions personnelles : `~/.claude/claire/CLAUDE.md`, lu par ses sessions seulement.
-- [x] Mode Remote Control, `remote_control` dans la config (vrai par défaut) : le moteur de Stoupy51 (`claude --remote-control` dans un pty, une seule session) à côté du moteur stream-json, derrière une même interface de session ; permissions par le hook `PermissionRequest` ou par stdio, commandes retenues pendant une question affichée dans le terminal de ce mode seulement.
+- [x] Hub (`clairechan-hub`, FastAPI, SQLite, TLS, jetons par appareil et par rôle, réseaux de `hub.toml` seulement) et runners (`clairechan-runner`) reliés par WebSocket sortant ; placement sur le PC s'il est connecté, sinon sur le serveur, avec l'historique transmis à celui qui reprend. Services systemd utilisateur dans `deploy/`.
+- [x] L'app est elle-même le runner `pc` (`hub_link.py`) dès que `runner.token` existe : les conversations du téléphone tournent dans ses sessions, avec ses outils, celles de la voix s'affichent en direct sur le téléphone, qui peut les continuer, et une permission se règle à la voix ou sur le téléphone.
+- [x] PWA servie par le hub, sans framework ni build (`hub/static/`) : conversations, fil en direct, saisie et push to talk, oui ou non aux permissions, usage des comptes, lecture des réponses par le navigateur ; appairage par QR code (`pair --qr`, jeton après le `#`, jamais envoyé au serveur). Transcription sur le serveur (`hub/ears.py`, faster-whisper `small` en int8 sur CPU, environ 5 s), décodée par PyAV ici car faster-whisper lui passe une option que PyAV 19 n'a plus.
+- [x] Moteur Codex (`codex/protocol.py`, `runner/codex_process.py`, vérifié sur codex-cli 0.169) : fil repris par son id, permissions, limites ; un compte `engine = "codex"` prend le relais sur un runner, la nouvelle session recevant l'historique (`agents/handoff.py`), que le hub joint à chaque demande.
+- [x] Dossier de travail par conversation (`cwd`), du hub aux sessions.
+- [x] Commande `claire` (PowerShell et WSL) : Claude Code avec ses permissions habituelles (`claire --dangerously-skip-permissions` pour s'en passer), ses tours publiés sur le hub par un hook `curl` (Claude Code refuse les hooks HTTP vers une adresse privée), et reprise depuis le téléphone.
+- [x] `clairechan-import` : les sessions passées du PC (reprises dans leur dossier) et de WSL (reprises par leur historique) importées dans le hub.
+- [x] Réglages du hub hors du code (`hub.toml`, `hub/settings.py`) et `clairechan-setup` en trois modes, `app` (l'app Windows seule), `both` (l'app et un hub, sur cette machine ou ailleurs) et `hub` (le hub seul, comme sur un serveur), interactif dans un terminal et sans question avec `--mode` ou sans terminal, relancé pour changer de mode sans rien perdre. Il demande aussi les machines (WSL, le serveur), le mode Remote Control, Claude Desktop, la voix, le mot de réveil, la branche suivie et les comptes.
+- [x] Mode Remote Control, `remote_control` dans la config (vrai par défaut), proposé par `clairechan-setup` pour l'app Windows seule : le moteur de Stoupy51 (`claude --remote-control` dans un pty, une seule session) à côté du moteur stream-json, derrière une même interface de session ; permissions par le hook `PermissionRequest` ou par stdio, commandes retenues pendant une question affichée dans le terminal de ce mode seulement.
+- [ ] Profil OpenAI-compatible (un `model_provider` de Codex), et Codex pour les conversations du téléphone que le PC tient quand ses comptes Claude sont épuisés.
+- [x] Voix japonaise sur le téléphone (`hub/voice.py`, `voice = true` dans `hub.toml`) : pour la conversation ouverte d'un téléphone qui lit à voix haute, le hub traduit chaque réponse par Haiku et la fait dire par AivisSpeech Engine Linux sur le CPU du serveur (`deploy/aivisspeech.service`, `Nice=10`), servie en WAV ; sans moteur qui répond, le téléphone lit avec sa propre voix. La traduction et la synthèse sans Qt sont dans `voice/japanese.py`, partagées avec le PC.
+- [ ] Relais des actions de bureau du PC vers les conversations du serveur.
 
 ## Sprites
 
@@ -245,7 +255,7 @@ Les quatre acceptent le mode `auto`. Les demandes simples ne consomment rien : l
 - Un `/compact` tapé ne déclenche pas `UserPromptSubmit` : seulement `PreCompact` et `PostCompact` (`trigger: manual`), avec un `SubagentStop` sans `SubagentStart` pour l'agent qui résume. Claude Code compacte aussi seul pendant un tour (`trigger: auto`).
 - Whisper : `large-v3-turbo` (0,5 s) ou `small` (0,2 s) en `int8_float16` sur CUDA, 20 s et 3,7 s en `int8` sur le CPU (`base`, 1,2 s, y prend du français pour de l'hébreu), `beam_size=1`, `condition_on_previous_text=False`, audio passé en numpy (le décodage par PyAV plante). cuDNN vient de la roue de ctranslate2, cuBLAS du CUDA Toolkit 12 sur le PATH.
 - Silero VAD : trames de 512 échantillons à 16 kHz, sortie 1-D.
-- Picovoice n'a plus d'offre gratuite et le modèle openWakeWord "hey claude" n'existe qu'en anglais.
+- Picovoice n'a pas d'offre gratuite et le modèle openWakeWord "hey claude" n'existe qu'en anglais.
 - Mesuré : démarrage de session 5,5 s, réponse simple 2,3 s, tour avec un outil 8,5 s.
 - Ctrl+C dans une app Qt : la boucle d'événements ne rend pas la main à Python, d'où `signal.signal(signal.SIGINT, signal.SIG_DFL)`.
 - Captures hors écran (`QT_QPA_PLATFORM=offscreen`) : sans `QT_QPA_FONTDIR=C:/Windows/Fonts`, le texte s'affiche en carrés.

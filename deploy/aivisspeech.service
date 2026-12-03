@@ -1,0 +1,18 @@
+# AivisSpeech Engine on the server's CPU, her Japanese voice for the phones, which the hub reaches when hub.toml has voice = true.
+# Unpacked in ~/aivisspeech, its voices in ~/.local/share/AivisSpeech-Engine/Models: see "Her voice on the phone" in README.md.
+# Installed in ~/.config/systemd/user/. It answers only this machine: the hub serves the sound, never the engine itself.
+[Unit]
+Description=AivisSpeech Engine (Claire's voice)
+Before=clairechan-hub.service
+
+[Service]
+WorkingDirectory=%h/aivisspeech/Linux-x64
+ExecStart=%h/aivisspeech/Linux-x64/run --host 127.0.0.1 --port 10101 --cpu_num_threads 2
+# Below the hub, the runner and Whisper, on two threads (--cpu_num_threads) whatever the number of cores
+Nice=10
+IOSchedulingClass=idle
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

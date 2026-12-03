@@ -2,18 +2,20 @@
 # Imports
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code.transcripts import context_size
 from clairechan.config import APP_DATA
 
 # Constants
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
-	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt-file", "--resume", "--session-id", "--add-dir",
+	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--append-system-prompt-file",
+	"--resume", "--session-id", "--add-dir", "--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
@@ -39,8 +41,9 @@ RECORDING: threading.Lock = threading.Lock()
 # Classes
 @dataclass(frozen=True)
 class Started:
-	""" The session took its first prompt: `session_id` is the conversation it writes to. """
+	""" The session took its first prompt: `session_id` is the conversation it writes to, `model` the full id of its model. """
 	session_id: str
+	model: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,13 +75,32 @@ class Used:
 
 
 @dataclass(frozen=True)
+class Context:
+	""" The tokens the model read for its last step, the size of the conversation it carries. """
+	tokens: int
+
+
+@dataclass(frozen=True)
+class Spent:
+	""" What a turn used, told just before it ends: its tokens, by kind, what they would cost through the API, how long it took,
+	and the model's steps. """
+	input: int
+	output: int
+	cache_read: int
+	cache_write: int
+	cost: float
+	duration_ms: int
+	steps: int
+
+
+@dataclass(frozen=True)
 class Finished:
 	""" A turn ended, with its reply, or the error that ended it. """
 	failed: bool
 	text: str
 
 
-type Event = Started | Asked | Limits | Said | Used | Finished
+type Event = Started | Asked | Limits | Said | Used | Context | Spent | Finished
 type Image = tuple[str, str]
 """ A picture sent with a prompt: its media type, such as image/jpeg, and its bytes in base64. """
 
@@ -99,6 +121,31 @@ def prompt(text: str, images: Sequence[Image] = ()) -> str:
 	]
 	blocks += [{"type": "text", "text": text}] if text else []
 	return json.dumps({"type": "user", "message": {"role": "user", "content": blocks}}) + "\n"
+
+
+def helper(system_prompt: str, model: str = "haiku") -> list[str]:
+	""" The arguments of a `claude` that only answers the prompts it reads, as `system_prompt` says, without tools, settings,
+	`CLAUDE.md` or a transcript kept: a translator that stays open, so a line does not wait the 4 s `claude` takes to start.
+
+	>>> helper("Translate.")[:6]
+	['claude', '-p', '--input-format', 'stream-json', '--output-format', 'stream-json']
+	"""
+	return [
+		"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", model,
+		"--effort", "low", "--no-session-persistence", "--tools", "", "--setting-sources", "", "--system-prompt", system_prompt,
+	]
+
+
+def result_of(lines: Iterable[str]) -> str:
+	""" The answer of the turn the lines go on with, empty when they end before it.
+
+	>>> result_of(['{"type": "system", "subtype": "init"}', '{"type": "result", "result": "Ok"}', '{"type": "result"}'])
+	'Ok'
+	>>> result_of([])
+	''
+	"""
+	rows: Iterator[JsonDict] = (json.loads(line) for line in lines)
+	return str(next((row.get("result") or "" for row in rows if row.get("type") == "result"), ""))
 
 
 def interrupt(request: str) -> str:
@@ -136,12 +183,12 @@ def read(line: str) -> list[Event]:
 	>>> read(json.dumps({"type": "assistant", "message": {"content": blocks}}))
 	[Said(text='Je regarde.'), Used(tool='Read', input={'file_path': 'a.py'})]
 	>>> read('{"type": "system", "subtype": "init", "session_id": "abc"}'), read('{"type":"result","is_error":false,"result":"Ok"}')
-	([Started(session_id='abc')], [Finished(failed=False, text='Ok')])
+	([Started(session_id='abc', model='')], [Finished(failed=False, text='Ok')])
 	"""
 	row: JsonDict = json.loads(line)
 	match row.get("type"):
 		case "system" if row.get("subtype") == "init":
-			return [Started(row["session_id"])]
+			return [Started(row["session_id"], str(row.get("model") or ""))]
 		case "control_request" if row["request"].get("subtype") == "can_use_tool":
 			return [Asked(row["request_id"], row["request"]["tool_name"], row["request"]["input"])]
 		case "rate_limit_event":
@@ -150,11 +197,31 @@ def read(line: str) -> list[Event]:
 			used = {name: float(window["utilization"]) for name, window in windows.items() if "utilization" in window}
 			return [Limits(used, info.get("status") != "rejected")]
 		case "assistant" if row.get("parent_tool_use_id") is None:
-			return blocks(row["message"].get("content", []))
+			usage: JsonDict | None = row["message"].get("usage")
+			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
 		case "result":
-			return [Finished(bool(row["is_error"]), str(row.get("result") or row.get("subtype") or ""))]
+			ended = Finished(bool(row["is_error"]), str(row.get("result") or row.get("subtype") or ""))
+			return [spent(row), ended] if "usage" in row else [ended]
 		case _:
 			return []
+
+
+def spent(row: JsonDict) -> Spent:
+	""" What the `result` line of a turn tells it used, read along with the size of each step's context.
+
+	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
+	>>> read(json.dumps({"type": "assistant", "message": {"content": [], "usage": usage}}))
+	[Context(tokens=9503)]
+	>>> line = {"type": "result", "is_error": False, "result": "Ok", "usage": usage, "total_cost_usd": 0.02, "duration_ms": 1500}
+	>>> read(json.dumps(line | {"num_turns": 2}))[0]
+	Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.02, duration_ms=1500, steps=2)
+	"""
+	usage: JsonDict = row.get("usage") or {}
+	return Spent(
+		int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0),
+		int(usage.get("cache_read_input_tokens") or 0), int(usage.get("cache_creation_input_tokens") or 0),
+		float(row.get("total_cost_usd") or 0), int(row.get("duration_ms") or 0), int(row.get("num_turns") or 0),
+	)
 
 
 def blocks(content: list[JsonDict]) -> list[Event]:
