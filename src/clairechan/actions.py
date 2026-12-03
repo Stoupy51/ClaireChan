@@ -200,8 +200,14 @@ ACTIONS: list[Action] = [
 		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
 		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
 		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",
-		run=lambda arguments: agents.usage(agents.period_days(arguments.get("period") or arguments.get("days") or "")),
-		parameters={"days": Parameter("How many days back, 1 by default: 3, 7 for a week, 30 for a month.", kind="number")},
+		run=lambda arguments: agents.usage(
+			agents.period_days(arguments.get("period") or arguments.get("days") or ""),
+			by_conversation=arguments.get("by") == "conversation",
+		),
+		parameters={
+			"days": Parameter("How many days back, 1 by default: 3, 7 for a week, 30 for a month.", kind="number"),
+			"by": Parameter("What the usage is split by, model by default.", choices=("model", "conversation")),
+		},
 	),
 	Action(
 		name="dream",

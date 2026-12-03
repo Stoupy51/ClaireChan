@@ -189,6 +189,15 @@ def name(conversation: Conversation) -> str:
 	return conversation.title or tr("New conversation", "Nouvelle conversation")
 
 
+def names_by_session() -> dict[str, str]:
+	""" The names of the conversations of `FILE` by their session, read without changing the file, as the face does. """
+	try:
+		saved = json.loads(FILE.read_text(encoding="utf-8"))["conversations"]
+	except (OSError, ValueError, KeyError):
+		return {}
+	return {entry["session"]: name(Conversation(**entry)) for entry in saved if entry.get("session")}
+
+
 def folder_of(cwd: str) -> Path:
 	""" The folder a conversation works in: the one it was started in when this machine has it, her own otherwise. """
 	return Path(cwd) if cwd and Path(cwd).is_dir() else HOME

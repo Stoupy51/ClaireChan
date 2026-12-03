@@ -31,7 +31,9 @@ class Windows:
 		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
 		bubble_size = (config.bubble_width, config.bubble_height)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key)
+		self.tray = tray_module.Tray(
+			config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key, config.click,
+		)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -55,19 +57,32 @@ class Windows:
 		self.tray.bubble_height_changed.connect(self.set_bubble_height)
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.close_key_changed.connect(self.set_close_key)
+		self.tray.click_changed.connect(self.set_click)
 		self.close_key_check.start()
 		self.tray.next_screen.connect(self.next_screen)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
-		self.avatar.clicked.connect(self.open_session)
-		self.pill.clicked.connect(self.open_session)
+		self.avatar.clicked.connect(self.on_click)
+		self.pill.clicked.connect(self.on_click)
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
 			dismissed.connect(lambda: PEER.send("hush"))
+
+	def on_click(self) -> None:
+		""" Does what the config's `click` asks of a click on her or on her pill. """
+		match self.assistant.config.click:
+			case "agent_usage":
+				self.announce("agent_usage")
+			case "conversation_usage":
+				self.assistant.announce(actions.find("agent_usage"), {"by": "conversation"})
+			case "close":
+				self.avatar.closed.emit()
+			case _:
+				self.open_session()
 
 	def open_session(self) -> None:
 		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
@@ -112,6 +127,9 @@ class Windows:
 	def set_close_key(self, keys: tuple[int, ...]) -> None:
 		self.assistant.config = replace(self.assistant.config, close_key=keys)
 
+	def set_click(self, click: str) -> None:
+		self.assistant.config = replace(self.assistant.config, click=click)
+
 	def close_on_key(self) -> None:
 		""" Does what the cross of her bubble does once per press of the close key, read from any window,
 		but not while her menu records a shortcut, which may be the close key itself. """
@@ -135,6 +153,7 @@ class Windows:
 		save_setting("bubble_height", f"{self.assistant.config.bubble_height}")
 		save_setting("push_to_talk", f"[{', '.join(map(str, self.assistant.config.push_to_talk))}]")
 		save_setting("close_key", f"[{', '.join(map(str, self.assistant.config.close_key))}]")
+		save_setting("click", f'"{self.assistant.config.click}"')
 
 	def pass_clicks_through_in_full_screen(self) -> None:
 		""" Lets the clicks reach a full screen game under her, which her translucent windows would catch. """

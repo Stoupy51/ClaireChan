@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan.overlay import menu as menu_module
 from clairechan.overlay.avatar import Pill
-from clairechan.overlay.menu import SHOW_MS, WATCH_MS, Entry, KeyPicker, Menu, Slider, slider_track
+from clairechan.overlay.menu import SHOW_MS, WATCH_MS, Choice, Entry, KeyPicker, Menu, Slider, option_rects, slider_track
 from clairechan.voice.push_to_talk import KEYS_PER_SLOT
 
 
@@ -89,6 +89,27 @@ def test_dragging_the_slider_sets_it_by_hundredths_and_a_click_on_an_entry_runs_
 	assert ran == []
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=quit_row.center().toPoint())
 	assert ran == ["quit"]
+
+
+def test_a_click_on_a_choice_lists_its_options_and_a_click_on_one_picks_it_while_one_elsewhere_keeps_it(
+	app: QApplication,
+) -> None:
+	picked: list[int] = []
+	choice = Choice("On click", "c", ("Conversations", "Agent usage", "Close"), 0, picked.append)
+	menu = Menu([[choice], [Entry("A", "a", lambda: None), Entry("B", "b", lambda: None), Entry("C", "c", lambda: None)]])
+	menu.toggle_by(QRect(QPoint(500, 500), QSize(20, 20)))
+	row = menu.rows[0][1]
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=row.center().toPoint())
+	assert menu.opened == (choice, row)
+	options = option_rects(row, 3)
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=options[2].center().toPoint())
+	assert (picked, choice.index, menu.opened) == ([2], 2, None)
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=row.center().toPoint())
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=QPoint(round(row.left()) + 4, round(options[1].center().y())))
+	assert (picked, choice.index, menu.opened) == ([2], 2, None)
+	assert menu.isVisible()
 
 
 def test_a_right_click_on_the_pill_asks_for_the_menu_without_dragging_it_or_opening_the_session(app: QApplication) -> None:

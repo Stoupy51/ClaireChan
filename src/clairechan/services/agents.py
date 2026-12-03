@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 
 from stouputils.typing import JsonDict
 
+from clairechan.agents import conversations
 from clairechan.claude_code import SESSION_ID, transcripts
 from clairechan.config import APP_DATA
 from clairechan.i18n import tr
@@ -71,23 +72,24 @@ def log_usage(session_transcript: str, agent_id: str) -> None:
 	transcript = transcripts.agent_of(Path(session_transcript), agent_id)
 	if not transcript.exists():
 		return
-	log_transcript(transcript, agent_id, transcripts.read_meta(transcript)["description"])
+	log_transcript(transcript, agent_id, transcripts.read_meta(transcript)["description"], Path(session_transcript).stem)
 
 
 def log_child_usage(session_id: str, name: str) -> None:
 	""" Appends to `USAGE_LOG` what a child session used so far, then what each of its own agents did. """
 	for transcript in transcripts.sessions(session_id):
-		log_transcript(transcript, session_id, name)
+		log_transcript(transcript, session_id, name, session_id)
 		for agent_id in transcripts.agent_ids(transcript):
 			log_usage(str(transcript), agent_id)
 
 
-def log_transcript(transcript: Path, agent: str, description: str) -> None:
-	""" Appends to `USAGE_LOG` the tokens, turns and largest context of a transcript, under the model of its last reply. """
+def log_transcript(transcript: Path, agent: str, description: str, session: str) -> None:
+	""" Appends to `USAGE_LOG` the tokens, turns and largest context of a transcript, under the model of its last reply
+	and the session it ran for: the conversation's own, or the child session's. """
 	replies = transcripts.replies(transcripts.read_rows(transcript))
 	usages = [reply["usage"] for reply in replies]
 	line = {
-		"time": datetime.now().isoformat(timespec="seconds"), "agent": agent, "description": description,
+		"time": datetime.now().isoformat(timespec="seconds"), "agent": agent, "description": description, "session": session,
 		"model": replies[-1]["model"] if replies else "", "turns": len(usages),
 		"peak_context": max(map(transcripts.context_size, usages), default=0),
 		**{kind: sum(usage.get(kind, 0) for usage in usages) for kind in KINDS},
@@ -109,8 +111,8 @@ def period_days(period: str) -> float:
 	return float(count.group().replace(",", ".")) * days if count else float(days)
 
 
-def usage(days: float = 1) -> Report:
-	""" What the agents used over the last `days`, one slice per model sized by the tokens it wrote. """
+def usage(days: float = 1, *, by_conversation: bool = False) -> Report:
+	""" What the agents used over the last `days`, one slice per model, or per conversation, sized by the tokens it wrote. """
 	since = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
 	period = tr("last day", "dernier jour") if days == 1 else tr(f"last {days:g} days", f"{days:g} derniers jours")
 	totals: dict[str, JsonDict] = {}
@@ -122,19 +124,31 @@ def usage(days: float = 1) -> Report:
 	if not totals:
 		return Report(tr(f"No agent used anything in the {period}.", f"Aucun agent n'a rien consommé sur : {period}."), ())
 
-	by_model: defaultdict[str, list[JsonDict]] = defaultdict(list)
-	for row in totals.values():
-		by_model[row["model"]].append(row)
-	written = sum(row["output_tokens"] for row in totals.values())
+	everything = list(totals.values())
+	groups: defaultdict[str, list[JsonDict]] = defaultdict(list)
+	for row in everything:
+		groups[row.get("session", "") if by_conversation else row["model"]].append(row)
+	labels = session_names(everything) if by_conversation else {}
+	written = sum(row["output_tokens"] for row in everything)
 	slices = tuple(
 		Slice(
-			key=model, label=model, amount=activity(rows), share=token_counts(rows),
+			key=key, label=labels.get(key, key), amount=activity(rows), share=token_counts(rows),
 			fraction=sum(row["output_tokens"] for row in rows) / max(written, 1),
 		)
-		for model, rows in by_model.items()
+		for key, rows in groups.items()
 	)
-	everything = list(totals.values())
-	return Report(f"Agents, {period}\n{activity(everything)}\n{token_counts(everything)}", slices)
+	title = tr("Agents by conversation", "Agents par conversation") if by_conversation else "Agents"
+	return Report(f"{title}, {period}\n{activity(everything)}\n{token_counts(everything)}", slices)
+
+
+def session_names(rows: list[JsonDict]) -> dict[str, str]:
+	""" What the sessions of lines of `USAGE_LOG` are called: the conversation's name, a child session's own,
+	or the start of its id, and for the lines from before the log held sessions, a name of their own. """
+	children = {row["agent"]: row["description"] for row in rows if row["agent"] == row.get("session")}
+	known = conversations.names_by_session() | children
+	earlier = tr("Before conversations were logged", "Avant le suivi par conversation")
+	sessions = {row.get("session", "") for row in rows}
+	return {session: known.get(session, session[:8]) if session else earlier for session in sessions}
 
 
 def activity(rows: list[JsonDict]) -> str:

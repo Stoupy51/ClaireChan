@@ -25,6 +25,8 @@ BUBBLE_WIDTH_CHOICES: tuple[int, ...] = (300, 400, 500, 600, 800, 1000)
 """ Widths of her bubble, in pixels, the tray's slider lists. """
 BUBBLE_HEIGHT_CHOICES: tuple[int, ...] = (120, 210, 300, 450, 600, 800)
 """ Heights of her bubble's text, in pixels, the tray's slider lists. """
+CLICK_CHOICES: tuple[str, ...] = ("conversations", "agent_usage", "conversation_usage", "close")
+""" What a click on her or on her pill does, as the tray lists it: the first when the config holds another. """
 BUBBLE_WIDTHS: tuple[int, int] = (200, 4000)
 """ Bounds of `bubble_width`: narrower, a line would hold a word or two. """
 BUBBLE_HEIGHTS: tuple[int, int] = (60, 3000)
@@ -112,6 +114,8 @@ class Config:
 	""" Parts of the names of the speakers whose sound a meeting transcription records, Windows' default ones when empty. """
 	close_key: tuple[int, ...]
 	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
+	click: str
+	""" What a click on her or on her pill does, one of `CLICK_CHOICES`. """
 
 	@property
 	def speaks(self) -> bool:
@@ -161,6 +165,7 @@ class Config:
 			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
 			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
 			close_key=tuple(int(key) for key in values["close_key"]),
+			click=values["click"] if values["click"] in CLICK_CHOICES else CLICK_CHOICES[0],
 		)
 
 

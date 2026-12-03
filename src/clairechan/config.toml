@@ -108,6 +108,12 @@ meeting_speakers = []
 # Windows virtual key codes, as for push_to_talk. "Close key" in her tray menu records them.
 close_key = []
 
+# What a click on her, or on her pill while a long task runs, does: "On click" in her tray menu sets it.
+# "conversations" opens the session in the remote control mode and lists the conversations in the headless one,
+# "agent_usage" shows what the background agents used today by model, "conversation_usage" the same by conversation,
+# and "close" does what the cross of her bubble and the close key do.
+click = "conversations"
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

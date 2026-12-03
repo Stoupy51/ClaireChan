@@ -1,20 +1,24 @@
 """ Where Claire shows up as screens come and go, how her mouth follows her voice, and how she is closed. """
 # Imports
+import json
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 import clairechan.config
 from clairechan import windows as windows_module
+from clairechan.agents import conversations
 from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
 from clairechan.overlay.avatar import SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
 from clairechan.overlay.bubble import PADDING, TOP_MARGIN
 from clairechan.overlay.menu import KeyPicker
+from clairechan.services import agents
 
 # Constants
 WIDE: QRect = QRect(0, 0, 2560, 1400)
@@ -59,6 +63,61 @@ def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_re
 	windows.tray.menu.recording = KeyPicker("Close key", "x", (), lambda _: None)
 	poll(pressed=True)
 	assert closed == [True]
+	windows.tray.hide()
+
+
+class Sent:
+	""" Stands for the link to the core, keeping the kinds of the messages sent. """
+	def __init__(self) -> None:
+		self.kinds: list[str] = []
+
+	def send(self, kind: str, **_fields: object) -> None:
+		self.kinds.append(kind)
+
+
+def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_told_otherwise(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	user_config = tmp_path / "config.toml"
+	user_config.write_text('click = "unknown"\n', encoding="utf-8")
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", user_config)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	row ={"time": "2999-01-01T00:00:00", "agent": "a1", "description": "Lot", "session": "s1", "model": "m", "turns": 1}
+	agents.USAGE_LOG.write_text(json.dumps(row | {"peak_context": 0} | dict.fromkeys(agents.KINDS, 0)), encoding="utf-8")
+	sent = Sent()
+	monkeypatch.setattr(windows_module, "PEER", sent)
+	config = Config.load()
+	windows = windows_module.Windows(config)
+	windows.wire(Assistant(windows.avatar, windows.pill, config))
+	windows.assistant.terminal = True
+	shown: list[str] = []
+
+	def show(text: object) -> None:
+		shown.append(str(text))
+
+	windows.assistant.announced.connect(show)
+	closed: list[bool] = []
+	windows.avatar.closed.connect(lambda: closed.append(True))
+
+	def click(picked: int) -> None:
+		windows.tray.pick_click(picked)
+		windows.pill.clicked.emit()
+		for _ in range(100):
+			if shown or closed:
+				return
+			QTest.qWait(20)
+
+	assert config.click == "conversations"
+	windows.avatar.clicked.emit()
+	assert sent.kinds == ["open_session"]
+
+	click(1)
+	assert shown.pop().startswith("Agents, last day\n")
+	click(2)
+	assert shown.pop().startswith("Agents by conversation, last day\n")
+	click(3)
+	assert (closed, shown, windows.assistant.config.click) == ([True], [], "close")
 	windows.tray.hide()
 
 
