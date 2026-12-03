@@ -57,7 +57,7 @@ uv run clairechan
 The app starts in the background with a hidden Claude Code session in her folder, prints the session's link and your plan usage once ready, and keeps running until you quit it from her tray icon.
 The session stays in claude.ai's list after you quit, and the app resumes it on its next start.
 Say *"Hey Claire, ..."*: she shows up as soon as she hears it, shows the sentence she understood, then what the session does and its answer.
-Or hold the push to talk keys, which "Push to talk" in her tray menu records, while you speak: she sends what you said when you release them.
+Or hold the push to talk keys, which "Push to talk" in her tray menu records, while you speak: she sends what you said when you release them. The close key, which "Close key" records, does what the cross of her bubble does from any window: she stops speaking, drops what she was listening to and steps aside.
 Her own lines are in French when you speak French, in English otherwise.
 Her Japanese voice says her replies and her permission requests: Claude Haiku translates each line, which takes a little of your plan's usage, and AivisSpeech says it on the CPU, about 4 s after the bubble shows.
 
@@ -66,7 +66,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
 - When she asks your permission, say *"yes"* or *"no"* as a sentence of its own, within 60 s. Otherwise answer in Claude Code or on claude.ai as usual.
 - A click on a link or a path in her bubble opens it. A click on her or on her pill opens Claude Code's Remote Control on claude.ai, and a long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, its context, your plan usage, her voice on or off and its volume, the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, its context, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
 
 ### 🧰 Actions
 

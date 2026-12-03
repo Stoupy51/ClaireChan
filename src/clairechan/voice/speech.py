@@ -105,13 +105,17 @@ class Voice(QObject):
 		self.on = style is not None
 		""" Whether her voice is on, as `switch` last left it. """
 		self.starting = threading.Lock()
-		""" Held while the engine starts, so that her line and `ready_engine` never start two. """
+		""" Held while the engine starts, so that two threads never start two. """
 		threading.Thread(target=self.translate_lines, args=(style,), daemon=True).start()
 		threading.Thread(target=self.say_lines, daemon=True).start()
 
 	def say(self, text: str, style: int) -> None:
-		""" Says the text in the engine's style, once the line before it is said. A line still waiting is dropped for it. """
-		self.lines.put((text, style))
+		""" Says the text in the engine's style, once the line before it is said. A line still waiting is dropped for it.
+
+		Nothing is said while her voice is off.
+		"""
+		if self.on:
+			self.lines.put((text, style))
 
 	def hush(self) -> None:
 		""" Stops the line being said and drops those waiting. """
@@ -135,23 +139,36 @@ class Voice(QObject):
 			threading.Thread(target=self.ready_engine, args=(style,), daemon=True).start()
 			return
 		self.hush()
+		self.stop_processes()
+
+	def stop_processes(self) -> None:
 		self.close()
 		self.engine = self.translator = None
 
 	def ready_engine(self, style: int) -> None:
 		try:
-			with self.starting:
-				if not self.engine and not engine_answers():
-					self.engine = start_engine()
-			post(f"/initialize_speaker?speaker={style}")
+			self.ensure_engine()
+			if self.on:
+				post(f"/initialize_speaker?speaker={style}")
 		except Exception:
 			LOG.exception("Could not ready her voice")
 
+	def ensure_engine(self) -> None:
+		""" Starts the engine unless one answers, and stops it again if she was switched off while it started. """
+		with self.starting:
+			if not self.engine and not engine_answers():
+				self.engine = start_engine()
+			if not self.on and self.engine:
+				self.engine.kill()
+				self.engine = None
+
 	def translate_lines(self, style: int | None) -> None:
 		if style is not None:
-			self.engine = None if engine_answers() else start_engine()
-			post(f"/initialize_speaker?speaker={style}")
+			self.ready_engine(style)
 			self.translator = start_translator()
+			# Switched off while they started
+			if not self.on:
+				self.stop_processes()
 		while True:
 			text, style = self.lines.get()
 			if not self.lines.empty():
@@ -206,9 +223,9 @@ class Voice(QObject):
 
 	def speak(self, japanese: str, style: int, hushes: int) -> None:
 		""" Says each sentence once it is synthesized, the next one being synthesized while it plays. """
-		with self.starting:
-			if not self.engine and not engine_answers():
-				self.engine = start_engine()
+		self.ensure_engine()
+		if self.hushes != hushes:
+			return
 		chunk = round(CHUNK_S * RATE)
 		with (
 			ThreadPoolExecutor(max_workers=1) as synthesizer,
