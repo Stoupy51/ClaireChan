@@ -51,14 +51,14 @@ typing_speed = 80.0
 
 # She says her replies and her permission requests aloud in Japanese, whatever language you speak, the bubble being their subtitles.
 # Claude Haiku translates each line, which takes a little of your plan's usage, and AivisSpeech says it on the CPU (0.5 GB, downloaded by the setup).
-# false keeps her silent.
+# false keeps her silent and stops both, without a restart.
 voice = true
 
 # Her AivisSpeech voice, by its style id. 1431611904 is Mai (MAHOPROGRAM, ACML 1.0, https://hub.aivis-project.com/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6).
 # Another voice of AivisHub goes into %APPDATA%\AivisSpeech-Engine\Models, and http://127.0.0.1:10101/speakers lists the style ids while she speaks.
 voice_style = 1431611904
 
-# How loud her voice is, from 0.0 (silent) to 1.0. The slider of her tray menu sets it.
+# How loud her voice is, from 0.0 to 1.0. The slider of her tray menu sets it, and at 0.0 AivisSpeech and the translator are stopped.
 volume = 1.0
 
 # Frame rate of her windows: "VSync" (the refresh rate of their screen), 10, 20, 24, 30, 48, 60, 75, 90, 120, 180, 240, 360 or 1000. The slider of her tray menu sets it.

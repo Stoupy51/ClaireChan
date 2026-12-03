@@ -88,6 +88,11 @@ class Config:
 	close_key: tuple[int, ...]
 	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 
+	@property
+	def speaks(self) -> bool:
+		""" Whether her voice runs: turned on, and not at a volume of zero. """
+		return self.voice and self.volume > 0
+
 	@classmethod
 	def load(cls) -> Self:
 		""" The settings, after copying the defaults to `USER_CONFIG` on the first run so the user has a file to edit. """
