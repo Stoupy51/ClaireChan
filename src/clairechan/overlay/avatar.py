@@ -1,7 +1,7 @@
 """ Claire on screen: the sprite overlay with her speech bubble, the pill she shrinks to during long tasks, and her chimes.
 
-A click on her or on the pill opens the Remote Control session, a long press on either lets you drag her somewhere else,
-and a right click on the pill opens the menu of her tray icon.
+A click on her or on the pill opens the Remote Control session, or lists the conversations without Remote Control.
+A long press on either lets you drag her somewhere else, and a right click on the pill opens the menu of her tray icon.
 """
 # Imports
 import math
@@ -128,6 +128,9 @@ class Avatar(QWidget):
 		""" The width and height asked for her bubble, which `lay_out` narrows to fit the screen she stands on. """
 		self.bubble = Bubble(bubble_width, bubble_height)
 		self.lay_out(zoom, text_zoom)
+		# Her window had no size to tell the screen she stands on until laid out once
+		if self.misfits():
+			self.lay_out(zoom, text_zoom)
 		self.expression = "idle"
 		self.frame = "idle"
 		self.clock = QElapsedTimer()
@@ -204,6 +207,10 @@ class Avatar(QWidget):
 		width, height = self.bubble_size
 		fitted_width = max(BUBBLE_WIDTHS[0], min(width, math.floor(widest)))
 		return fitted_width, max(BUBBLE_HEIGHTS[0], min(height, math.floor(highest - tallest(0) - TOP_MARGIN)))
+
+	def misfits(self) -> bool:
+		""" Whether the screen she stands on gives her bubble another size than it has. """
+		return self.fitted_bubble(self.zoom, self.text_zoom) != (self.bubble.width, self.bubble.text_height)
 
 	def room(self) -> QRect:
 		""" The available area of the screen holding the bottom-right corner of the place she was dropped, else of the main screen. """
@@ -287,6 +294,25 @@ class Avatar(QWidget):
 			return saved
 		area = QGuiApplication.primaryScreen().availableGeometry()
 		return QPoint(area.right() - self.width(), area.bottom() - self.height())
+
+	def move_to_screen(self, number: int) -> None:
+		""" Has her stand in the bottom-right corner of the screen `number`, counted from 1, from now on, her pill next to her. """
+		area = QGuiApplication.screens()[number - 1].availableGeometry()
+		self.settings.setValue("pos", QPoint(area.right() - self.width(), area.bottom() - self.height()))
+		self.settings.remove("pill_pos")
+		if self.misfits():
+			self.lay_out(self.zoom, self.text_zoom)
+			self.settings.setValue("pos", QPoint(area.right() - self.width(), area.bottom() - self.height()))
+		if self.isVisible():
+			self.slide.stop()
+			self.motion.setEndValue(self.home())
+			self.slide.start()
+
+	def screen_number(self) -> int:
+		""" The screen she stands on, counted from 1. """
+		screens = QGuiApplication.screens()
+		standing = QGuiApplication.screenAt(self.home() + self.rect().center())
+		return screens.index(standing) + 1 if standing in screens else 1
 
 	def schedule_blink(self) -> None:
 		self.blink.start(random.randint(2500, 6000))
@@ -489,7 +515,9 @@ class Avatar(QWidget):
 		elif self.dragging:
 			self.stop_drag()
 			self.settings.setValue("pos", self.pos())
-			self.set_zoom(self.zoom, self.text_zoom)
+			# Laid out again only when the screen she was dropped on calls for it, as that reads all her sprites
+			if self.misfits():
+				self.set_zoom(self.zoom, self.text_zoom)
 		self.press_offset = None
 
 	def start_drag(self) -> None:

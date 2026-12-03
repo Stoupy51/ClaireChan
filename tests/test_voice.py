@@ -451,11 +451,11 @@ class Process:
 def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
 	voice = Voice(None, 1.0)
 	engine, translator = Process(), Process()
-	voice.engine, voice.translator = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
+	voice.engine, voice.translator.process = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
 	voice.on = True
 	voice.switch(on=False, style=1)
 	assert (engine.killed, translator.killed) == (True, True)
-	assert (voice.engine, voice.translator) == (None, None)
+	assert voice.engine is None
 
 
 def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -467,7 +467,7 @@ def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped(monk
 		voice.switch(on=False, style=1)
 		return engine
 
-	monkeypatch.setattr(speech_module, "engine_answers", lambda: False)
+	monkeypatch.setattr(speech_module.ENGINE_API, "answers", lambda: False)
 	monkeypatch.setattr(speech_module, "start_engine", start)
 	voice.ensure_engine()
 	assert engine.killed

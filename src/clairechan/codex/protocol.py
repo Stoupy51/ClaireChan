@@ -1,0 +1,179 @@
+""" The JSON-RPC lines of `codex app-server` (checked on codex-cli 0.169): the requests a runner sends, and what it reads back.
+
+One JSON object per line, without a "jsonrpc" field: a request has an `id` and a `method`, its answer the same `id` and a
+`result` or an `error`, a notification a `method` alone. The server also sends requests, its approvals, which wait for an answer.
+"""
+# Imports
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from stouputils.typing import JsonDict
+
+from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said, Used
+
+# Constants
+CLIENT: JsonDict = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
+APPROVALS: dict[str, str] = {"item/commandExecution/requestApproval": "shell", "item/fileChange/requestApproval": "edit"}
+""" The server's requests that ask the user's permission, and the tool each one is for. """
+LIMIT_ERRORS: frozenset[str] = frozenset({"usageLimitExceeded", "rateLimitExceeded"})
+""" The errors of a turn that mean the account reached its limits. """
+WINDOWS: dict[int, str] = {300: "five_hour", 10080: "seven_day"}
+""" The names Claude Code gives to the windows Codex counts in minutes. """
+
+
+# Classes
+@dataclass(frozen=True)
+class Answered:
+	""" The answer to one of the runner's requests: its `result`, or its `error` message. """
+	id: int
+	result: JsonDict
+	error: str
+
+
+@dataclass(frozen=True)
+class Refused:
+	""" A request of the server the runner does not handle, such as a question to the user: it is declined. """
+	id: int
+
+
+@dataclass(frozen=True)
+class Begun:
+	""" A turn started, which `turn/interrupt` stops by its id. """
+	turn: str
+
+
+type Message = Answered | Refused | Begun | Event
+
+
+# Functions
+def request(number: int, method: str, params: JsonDict) -> str:
+	""" The line of a request.
+
+	>>> request(1, "thread/resume", {"threadId": "t1"})
+	'{"id": 1, "method": "thread/resume", "params": {"threadId": "t1"}}\\n'
+	"""
+	return json.dumps({"id": number, "method": method, "params": params}) + "\n"
+
+
+def notification(method: str) -> str:
+	return json.dumps({"method": method}) + "\n"
+
+
+def answer(number: int, *, allowed: bool) -> str:
+	""" The line that answers an approval of the server.
+
+	>>> answer(7, allowed=False)
+	'{"id": 7, "result": {"decision": "decline"}}\\n'
+	"""
+	return json.dumps({"id": number, "result": {"decision": "accept" if allowed else "decline"}}) + "\n"
+
+
+def turn(thread: str, text: str, images: Sequence[Image] = ()) -> JsonDict:
+	""" The parameters of a turn that sends a prompt, with the pictures pasted along as data URLs.
+
+	>>> turn("t1", "Et ça ?", [("image/png", "iVBO")])["input"][0]
+	{'type': 'image', 'url': 'data:image/png;base64,iVBO'}
+	"""
+	pictures: list[JsonDict] = [{"type": "image", "url": f"data:{media_type};base64,{data}"} for media_type, data in images]
+	return {"threadId": thread, "input": [*pictures, {"type": "text", "text": text, "text_elements": []}]}
+
+
+def thread(cwd: str, instructions: str, resumed: str = "") -> JsonDict:
+	""" The parameters of a thread that works in `cwd`, asking before what its sandbox does not allow, resumed when given. """
+	params: JsonDict = {
+		"cwd": cwd, "approvalPolicy": "on-request", "sandbox": "workspace-write", "developerInstructions": instructions,
+	}
+	return {"threadId": resumed, **params} if resumed else params
+
+
+def interrupt(thread: str, turn: str) -> JsonDict:
+	""" The parameters of `turn/interrupt`, which stops a running turn.
+
+	>>> interrupt("t1", "tu1")
+	{'threadId': 't1', 'turnId': 'tu1'}
+	"""
+	return {"threadId": thread, "turnId": turn}
+
+
+def read(line: str) -> list[Message]:
+	""" What a line of the server tells the runner, nothing for the many it does not read.
+
+	>>> read('{"id": 2, "result": {"thread": {"id": "t1"}}}')
+	[Answered(id=2, result={'thread': {'id': 't1'}}, error='')]
+	>>> read('{"id": 5, "method": "item/commandExecution/requestApproval", "params": {"command": "rm -r build", "reason": "?"}}')
+	[Asked(request='5', tool='shell', input={'command': 'rm -r build', 'reason': '?'})]
+	>>> read('{"method": "turn/started", "params": {"threadId": "t1", "turn": {"id": "tu1", "items": [], "status": "inProgress"}}}')
+	[Begun(turn='tu1')]
+	"""
+	row: JsonDict = json.loads(line)
+	method: str = row.get("method", "")
+	params: JsonDict = row.get("params") or {}
+	if "id" in row and not method:
+		error: JsonDict = row.get("error") or {}
+		return [Answered(row["id"], row.get("result") or {}, str(error.get("message", "")))]
+	if "id" in row:
+		return [Asked(str(row["id"]), APPROVALS[method], approval_input(params))] if method in APPROVALS else [Refused(row["id"])]
+	return notified(method, params)
+
+
+def notified(method: str, params: JsonDict) -> list[Message]:
+	""" What a notification of the server tells: the start of a turn, an item of it, the limits, or the end of a turn.
+
+	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": {"usedPercent": 2, "windowDurationMins": 300}}})
+	[Limits(used={'five_hour': 0.02}, allowed=True)]
+	>>> quota = {"message": "Quota", "codexErrorInfo": "usageLimitExceeded"}
+	>>> notified("turn/completed", {"turn": {"status": "failed", "error": quota}})
+	[Limits(used={}, allowed=False), Finished(failed=True, text='Quota')]
+	"""
+	match method:
+		case "turn/started":
+			return [Begun(str(params["turn"]["id"]))]
+		case "item/completed":
+			return item(params["item"])
+		case "account/rateLimits/updated":
+			return [limits(params["rateLimits"])]
+		case "turn/completed":
+			return finished(params["turn"])
+		case _:
+			return []
+
+
+def item(entry: JsonDict) -> list[Message]:
+	""" A step of a turn: a text of the model, or a tool it used. """
+	match entry.get("type"):
+		case "agentMessage" if entry.get("phase") != "final_answer" and entry.get("text"):
+			return [Said(entry["text"])]
+		case "commandExecution":
+			return [Used("shell", {"command": entry.get("command", "")})]
+		case "fileChange":
+			return [Used("edit", {"files": [change.get("path", "") for change in entry.get("changes", [])]})]
+		case "mcpToolCall":
+			return [Used(f"{entry.get('server', '')}.{entry.get('tool', '')}", {})]
+		case _:
+			return []
+
+
+def limits(snapshot: JsonDict) -> Limits:
+	""" What the account used of each window of its limits, and whether its calls still pass. """
+	used = {
+		WINDOWS.get(window.get("windowDurationMins") or 0, key): float(window["usedPercent"]) / 100
+		for key in ("primary", "secondary") if (window := snapshot.get(key))
+	}
+	return Limits(used, not snapshot.get("rateLimitReachedType") and not snapshot.get("spendControlReached"))
+
+
+def finished(entry: JsonDict) -> list[Message]:
+	""" The end of a turn: its reply, the last text of the model, or its error, which may be the account's limits. """
+	error: JsonDict = entry.get("error") or {}
+	if entry.get("status") != "completed" or error:
+		ended: list[Message] = [Limits({}, allowed=False)] if error.get("codexErrorInfo") in LIMIT_ERRORS else []
+		return [*ended, Finished(failed=True, text=str(error.get("message") or entry.get("status") or "failed"))]
+	texts = [item.get("text", "") for item in entry.get("items", []) if item.get("type") == "agentMessage"]
+	return [Finished(failed=False, text=texts[-1] if texts else "")]
+
+
+def approval_input(params: JsonDict) -> JsonDict:
+	""" What an approval shows the user: the command, or the reason of a change to files. """
+	return {key: params[key] for key in ("command", "reason", "grantRoot") if params.get(key)}
+

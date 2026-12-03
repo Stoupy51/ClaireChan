@@ -2,19 +2,20 @@
 # Imports
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import background, hooks, panels, probes, transcripts, trust
+from clairechan.claude_code import background, hooks, panels, probes, stream, terminal, transcripts, trust
 
 # Constants
 USAGE_PANEL: str = (
 	"Current session: 22% used · resets Oct 14, 1:30am (Europe/Paris)\n"
 	"Current week (all models): 27% used · resets Oct 19, 12am (Europe/Paris)\n"
 )
-HELP: str = " ".join(probes.terminal.FLAGS + background.FLAGS)
+HELP: str = " ".join(stream.FLAGS + terminal.FLAGS + background.FLAGS)
 
 
 # Functions
@@ -54,6 +55,7 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	monkeypatch.setattr(probes, "VERSION_FILE", tmp_path / "claude_version")
 	monkeypatch.setattr(trust, "FILE", tmp_path / "claude.json")
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
+	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	return version
 
 
@@ -81,6 +83,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 1}}}), encoding="utf-8",
 	)
 	hooks.record({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "reason": "auto"})
+	stream.record(json.dumps({"type": "result", "is_error": False, "result": "Done."}))
 
 	update = probes.after_update()
 	assert update
@@ -90,5 +93,15 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		"background": "a background row has no state",
 		"transcripts": "usage has no cache_read_input_tokens",
 		"hooks": "PreCompact has no trigger",
+		"stream": "a result line has no session_id",
 	}
+
+
+def test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
+	lines = [json.dumps({"type": "result", "is_error": False, "session_id": "s", f"extra_{number % 7}": 1}) for number in range(400)]
+	with ThreadPoolExecutor(8) as pool:
+		list(pool.map(stream.record, lines))
+	assert json.loads((tmp_path / "stream_lines.json").read_text(encoding="utf-8"))["result"][:3] == ["type", "is_error", "session_id"]
+	assert stream.broken_lines() is None
 

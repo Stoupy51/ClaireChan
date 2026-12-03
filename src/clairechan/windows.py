@@ -5,11 +5,13 @@ from ctypes import windll
 from dataclasses import replace
 
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
 
 from clairechan import actions
 from clairechan.assistant import Assistant
 from clairechan.config import Config, save_setting
+from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.services.desktop import full_screen
@@ -45,7 +47,7 @@ class Windows:
 		self.assistant = assistant
 		self.tray.quit_requested.connect(self.quit)
 		self.tray.action_requested.connect(self.announce)
-		self.tray.open_session.connect(lambda: PEER.send("open_session"))
+		self.tray.open_session.connect(self.open_session)
 		self.tray.volume_changed.connect(self.set_volume)
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
@@ -54,17 +56,25 @@ class Windows:
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.close_key_changed.connect(self.set_close_key)
 		self.close_key_check.start()
+		self.tray.next_screen.connect(self.next_screen)
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
-		self.avatar.clicked.connect(lambda: PEER.send("open_session"))
-		self.pill.clicked.connect(lambda: PEER.send("open_session"))
+		self.avatar.clicked.connect(self.open_session)
+		self.pill.clicked.connect(self.open_session)
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
 			dismissed.connect(lambda: PEER.send("hush"))
+
+	def open_session(self) -> None:
+		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
+		if self.assistant.terminal:
+			PEER.send("open_session")
+		else:
+			self.announce("conversations")
 
 	def announce(self, action: str) -> None:
 		self.assistant.announce(actions.find(action), {})
@@ -109,6 +119,12 @@ class Windows:
 		if down and not self.close_key_down and not self.tray.menu.recording:
 			self.avatar.closed.emit()
 		self.close_key_down = down
+
+	def next_screen(self) -> None:
+		""" Has her stand on the next screen, and shows her there for a moment. """
+		screen = self.avatar.screen_number() % len(QGuiApplication.screens()) + 1
+		self.avatar.move_to_screen(screen)
+		self.assistant.on_announce(tr(f"I'm on screen {screen}.", f"Je suis sur l'écran {screen}."))
 
 	def save_settings(self) -> None:
 		""" Saves what the tray changed, which her ears read again from the file: the push to talk keys apply as the menu closes. """

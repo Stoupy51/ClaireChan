@@ -1,0 +1,243 @@
+""" A runner: its conversations on a Claude Code played by `fake_claude.py`, and what it tells the hub of them. """
+# Imports
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from websockets.exceptions import ConnectionClosedError
+
+import clairechan.runner.codex_process as codex_module
+import clairechan.runner.engine as engine_module
+import clairechan.runner.process as process_module
+from clairechan.agents.accounts import Account, Pool
+from clairechan.runner.client import Runner, carry_out
+
+# Constants
+FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
+FAKE_CODEX: Path = Path(__file__).with_name("fake_codex.py")
+WAIT_S: float = 20.0
+
+
+# Classes
+class Hub:
+	""" Stands in for the hub's WebSocket, keeping what the runner sends. """
+
+	def __init__(self) -> None:
+		self.sent: list[dict[str, object]] = []
+
+	async def send(self, message: str) -> None:
+		self.sent.append(json.loads(message))
+
+	def types(self) -> list[object]:
+		return [message["type"] for message in self.sent]
+
+
+# Functions
+async def wait_for(hub: Hub, kind: str) -> dict[str, object]:
+	async with asyncio.timeout(WAIT_S):
+		while not (found := [message for message in hub.sent if message["type"] == kind]):
+			await asyncio.sleep(0.01)
+	return found[-1]
+
+
+def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_answer(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"})
+		assert (await wait_for(hub, "reply"))["text"] == "Done: bonjour"
+		assert hub.types()[:5] == ["session", "limits", "said", "place", "reply"]
+		assert hub.sent[0] == {"kind": "event", "conversation": "c1", "type": "session", "session": "fake", "account": "perso"}
+		assert runner.pool.used["perso"] == 0.25
+
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"})
+		assert (await wait_for(hub, "asked"))["input"] == {"file_path": "notes.txt"}
+		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True})
+		await wait_for(hub, "reply")
+		async with asyncio.timeout(WAIT_S):
+			while "control_response" not in seen.read_text(encoding="utf-8"):
+				await asyncio.sleep(0.01)
+		answer = json.loads(seen.read_text(encoding="utf-8").splitlines()[-1])
+		assert answer["response"]["response"] == {"behavior": "allow", "updatedInput": {"file_path": "notes.txt"}}
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_a_turn_stopped_from_the_hub_ends_as_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "work"})
+		await wait_for(hub, "session")
+		await runner.handle({"kind": "stop", "conversation": "c1"})
+		assert (await wait_for(hub, "failed"))["text"] == "Stopped."
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_told_the_history(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen_claude, seen_codex = tmp_path / "claude.jsonl", tmp_path / "codex.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen_claude)))
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(FAKE_CODEX), str(seen_codex)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		pool = Pool([Account("claude", tmp_path / "claude"), Account("codex", tmp_path / "codex", engine="codex")])
+		runner = Runner("server", "", pool)
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "bonjour"})
+		await wait_for(hub, "reply")
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "limit"})
+		async with asyncio.timeout(WAIT_S):
+			while not [message for message in hub.sent if message.get("account") == "codex" and message["type"] == "session"]:
+				await asyncio.sleep(0.01)
+		reply = await wait_for_text(hub, "Codex:")
+		assert reply.endswith("Continue.")
+		assert "User: bonjour\nClaire: Done: bonjour\nUser: limit" in reply
+		assert runner.processes["c1"].account.name == "codex"
+
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "push"})
+		asked = await wait_for(hub, "asked")
+		assert asked["input"] == {"command": "git push"}
+		await runner.handle({"kind": "verdict", "conversation": "c1", "request": asked["request"], "allowed": False})
+		assert await wait_for_text(hub, "Codex: push") == "Codex: push (decline)"
+		assert (await wait_for(hub, "limits"))["account"] == "codex"
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+async def wait_for_text(hub: Hub, start: str) -> str:
+	""" The text of the last reply that starts with `start`. """
+	async with asyncio.timeout(WAIT_S):
+		while not (found := [text for text in replies(hub) if text.startswith(start)]):
+			await asyncio.sleep(0.01)
+	return found[-1]
+
+
+def replies(hub: Hub) -> list[str]:
+	return [str(message["text"]) for message in hub.sent if message["type"] == "reply"]
+
+
+
+class ClosedHub:
+	""" Stands in for a socket whose hub went away. """
+
+	async def send(self, message: str) -> None:
+		raise ConnectionClosedError(None, None)
+
+
+def test_events_told_while_the_hub_is_away_are_kept_and_sent_once_it_is_back(tmp_path: Path) -> None:
+	async def scenario() -> None:
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = ClosedHub()
+		await runner.tell("c1", "said", {"text": "Je regarde."})
+		await runner.tell("c1", "reply", {"text": "C'est fait."})
+		hub = Hub()
+		runner.socket = hub
+		await runner.connected()
+		assert [message["text"] for message in hub.sent] == ["Je regarde.", "C'est fait."]
+
+	asyncio.run(scenario())
+
+
+def test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leaves_the_runner_up(tmp_path: Path) -> None:
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await carry_out(runner, hub, "not json")
+		await carry_out(runner, hub, "[1, 2]")
+		assert hub.sent == []
+		await carry_out(runner, hub, json.dumps({"kind": "prompt", "conversation": "c1"}))
+		assert hub.sent[0]["type"] == "failed"
+		assert hub.sent[0]["conversation"] == "c1"
+
+	asyncio.run(scenario())
+
+
+def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_those_that_wait(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+	monkeypatch.setattr(engine_module, "ANSWER_WAIT_S", 0.1)
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"})
+		await wait_for(hub, "reply")
+		assert sent_answers(seen) == [{"behavior": "deny", "message": "The user gave no answer in time."}]
+
+		monkeypatch.setattr(engine_module, "ANSWER_WAIT_S", WAIT_S)
+		hub.sent.clear()
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write todo.txt"})
+		await wait_for(hub, "asked")
+		await runner.handle({"kind": "stop", "conversation": "c1"})
+		await wait_for(hub, "failed")
+		assert sent_answers(seen)[-1] == {"behavior": "deny", "message": "The user stopped the turn."}
+		assert not runner.processes["c1"].expiries
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def sent_answers(seen: Path) -> list[object]:
+	""" The verdicts the runner sent Claude Code. """
+	rows = [json.loads(line) for line in seen.read_text(encoding="utf-8").splitlines()]
+	return [row["response"]["response"] for row in rows if row["type"] == "control_response"]
+
+
+def test_a_codex_turn_stopped_from_the_hub_is_interrupted_and_ends_as_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	seen = tmp_path / "codex.jsonl"
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(FAKE_CODEX), str(seen)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "", Pool([Account("codex", tmp_path / "codex", engine="codex")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "work"})
+		async with asyncio.timeout(WAIT_S):
+			while not runner.processes["c1"].turn:  # type: ignore[attr-defined]
+				await asyncio.sleep(0.01)
+		await runner.handle({"kind": "stop", "conversation": "c1"})
+		assert (await wait_for(hub, "failed"))["text"] == "Stopped."
+		assert '"method": "turn/interrupt", "params": {"threadId": "th1", "turnId": "tu1"}' in seen.read_text(encoding="utf-8")
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_a_forgotten_conversation_leaves_nothing_behind(tmp_path: Path) -> None:
+	async def scenario() -> None:
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = Hub()
+		await runner.tell("c1", "reply", {"text": "C'est fait."})
+		runner.told.add("c1")
+		await runner.handle({"kind": "forget", "conversation": "c1"})
+		assert (runner.turns, runner.told) == ({}, set())
+
+	asyncio.run(scenario())
+

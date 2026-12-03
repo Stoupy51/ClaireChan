@@ -358,9 +358,10 @@ class Studio:
 		""" Hands the event to her as the hook server does, a prompt being the command she last typed unless the event names one. """
 		if event["hook_event_name"] == "UserPromptSubmit":
 			event = {"prompt": self.sent[-1], **event}
-		self.assistant.on_hook(event)
 		if event["hook_event_name"] == "PermissionRequest":
-			self.assistant.on_permission_asked(Future())
+			self.assistant.on_permission_request(event["tool_name"], event["tool_input"], "", Future())
+			return
+		self.assistant.on_hook(event)
 
 	def later(self, seconds: float, callback: object) -> None:
 		timer = ClockTimer()

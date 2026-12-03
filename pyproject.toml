@@ -16,18 +16,9 @@ classifiers = [
 	"Typing :: Typed",
 ]
 dependencies = [
-	"faster-whisper>=1.2",
-	"numpy",
-	"py7zr>=1.1.4",
 	"pyside6>=6.9",
-	"pyte>=0.8.2",
-	"pywinpty>=2.0",
-	"sherpa-onnx>=1.13",
-	"soundcard>=0.4.6",
-	"sounddevice",
-	"soundfile",
 	"stouputils>=26.10.1",
-	"uiautomation>=2.0.29",
+	"websockets>=15",
 ]
 license = "MIT"
 license-files = ["LICENSE"]
@@ -38,6 +29,9 @@ authors = [
 [project.scripts]
 clairechan = "clairechan.app:main"
 clairechan-setup = "clairechan.setup:main"
+clairechan-hub = "clairechan.hub.cli:main"
+clairechan-runner = "clairechan.runner.client:main"
+clairechan-import = "clairechan.importer:main"
 
 [project.urls]
 Issues = "https://github.com/Stoupy51/ClaireChan/issues"
@@ -45,10 +39,40 @@ Repository = "https://github.com/Stoupy51/ClaireChan"
 
 [dependency-groups]
 dev = [
+	"httpx",
 	"pyright",
 	"pytest",
+	"pytest-timeout>=2.4.0",
 	"ruff",
 ]
+# The voice app of the PC: her ears, her voice, the windows of other applications, the terminal of the remote control mode
+pc = [
+	"faster-whisper>=1.2",
+	"numpy",
+	"py7zr>=1.1.4",
+	"pyte>=0.8.2; sys_platform == 'win32'",
+	"pywinpty>=2.0; sys_platform == 'win32'",
+	"sherpa-onnx>=1.13",
+	"soundcard>=0.4.6",
+	"sounddevice",
+	"soundfile",
+	"uiautomation>=2.0.29; sys_platform == 'win32'",
+]
+# The hub on the server, which installs it alone: uv sync --no-default-groups --group hub
+hub = [
+	"fastapi",
+	"faster-whisper>=1.2",
+	"pywebpush>=2.5.0",
+	"qrcode",
+	"uvicorn",
+]
+
+[tool.uv]
+default-groups = ["dev", "pc", "hub"]
+
+[tool.pytest.ini_options]
+# A test that hangs fails with its stack instead of blocking the whole run
+timeout = 90
 
 [tool.pyright]
 typeCheckingMode = "strict"

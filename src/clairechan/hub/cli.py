@@ -1,0 +1,156 @@
+""" `clairechan-hub`: serves the hub, and pairs or revokes the devices that may reach it. """
+# Imports
+import argparse
+import logging
+import socket
+import subprocess
+import threading
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from clairechan import updater
+from clairechan.config import APP_DATA, ROOT
+from clairechan.hub.settings import SETTINGS, HubSettings
+from clairechan.hub.store import EXPIRING, ROLES, Device, Store
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Speaker
+
+# Constants
+DATABASE: Path = APP_DATA / "hub.db"
+SERVICE: str = "clairechan-hub"
+""" The systemd user unit of `deploy/`, which the hub restarts once its code is updated. """
+RUNNER_SERVICE: str = "clairechan-runner"
+""" The unit of the server's runner, which runs the same folder: restarted too when it runs, so that it runs the new code. """
+DAY_S: int = 86400
+HUB_SYNC: tuple[str, ...] = ("uv", "sync", "--no-default-groups", "--group", "hub")
+""" The dependencies a hub installs: those of the hub group only. """
+
+
+# Functions
+def main() -> None:
+	parser = argparse.ArgumentParser(prog="clairechan-hub", description=__doc__)
+	parser.add_argument("--db", type=Path, default=DATABASE)
+	commands = parser.add_subparsers(dest="command", required=True)
+	serve = commands.add_parser("serve", help="Serves the hub over TLS.")
+	serve.add_argument("--host", action="append", help=f"An address to listen on, those of {SETTINGS} when none is given.")
+	serve.add_argument("--port", type=int, help="The port of the URL of the settings when not given.")
+	serve.add_argument("--tls", type=Path, help="Folder of fullchain.pem and privkey.pem.")
+	pair = commands.add_parser(
+		"pair", help="Prints the token of a new device, shown only this once, revoking the one its name had in that role.",
+	)
+	pair.add_argument(
+		"name", help="For a runner, the machine it runs on: pc or server. For a terminal, that machine followed by -terminal, "
+		"such as pc-terminal, the only machine whose sessions its hooks may post.",
+	)
+	pair.add_argument("--role", choices=ROLES, default="client")
+	pair.add_argument("--qr", action="store_true", help="Shows a QR code that opens the PWA with the token, for a phone.")
+	commands.add_parser("devices", help="Lists the devices.")
+	revoke = commands.add_parser("revoke", help="Revokes a device's token, by its id as devices lists it.")
+	revoke.add_argument("id", type=int)
+	arguments = parser.parse_args()
+
+	arguments.db.parent.mkdir(parents=True, exist_ok=True)
+	settings = HubSettings.load()
+	store = Store(arguments.db, settings.client_token_days * DAY_S)
+	match arguments.command:
+		case "serve":
+			hosts = arguments.host or list(settings.listen)
+			if not hosts or not settings.networks:
+				raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
+			serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
+		case "pair" if arguments.qr:
+			show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
+		case "pair":
+			print(store.pair(arguments.name, arguments.role))
+		case "devices":
+			for device, revoked in store.devices():
+				print(f"{device.id}\t{device.role}\t{device.name}\t{state_of(store, device, revoked=revoked)}")
+		case _:
+			print("Revoked." if store.revoke(arguments.id) else "No such device.")
+
+
+def state_of(store: Store, device: Device, *, revoked: bool) -> str:
+	""" Whether a device's token works, and until when for one that expires. """
+	if revoked:
+		return "(revoked)"
+	if store.expired(device):
+		return "(expired)"
+	if store.lifetime and device.role == EXPIRING:
+		return f"until {time.strftime('%Y-%m-%d %H:%M', time.localtime(device.issued + store.lifetime))}, renewed when used"
+	return ""
+
+
+def show_qr(link: str) -> None:
+	""" Prints a QR code of the link: the phone's camera opens it, and the page keeps the token found after its #. """
+	import qrcode
+
+	code = qrcode.QRCode(border=2)
+	code.add_data(link)
+	code.print_ascii(invert=True)
+	print("Scan it with the phone, on a network the hub answers. The token is shown only this once.")
+
+
+def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, tls: Path) -> None:
+	""" Runs the hub until it is stopped, on each address that exists now, without an access log,
+	which would write the tokens of browsers' WebSockets. """
+	import uvicorn
+
+	from clairechan.hub.push import Pusher
+	from clairechan.hub.server import MESSAGE_BYTES, create_app
+
+	if settings.update_branch:
+		follow = (settings.update_branch, settings.update_verify_signatures)
+		threading.Thread(target=follow_branch, args=follow, daemon=True).start()
+	sockets = [listening for host in hosts if (listening := bound(host, port))]
+	if not sockets:
+		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
+	config = uvicorn.Config(
+		create_app(store, settings.networks, notifier=Pusher(settings.url), speaker=speaker_of(settings)),
+		ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
+		access_log=False, log_level="warning", ws_ping_interval=20, ws_max_size=MESSAGE_BYTES,
+	)
+	uvicorn.Server(config).run(sockets=sockets)
+
+
+def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> None:
+	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
+	and restarts the hub's service when it brought new commits. """
+	while True:
+		time.sleep(interval_s)
+		if updater.update(ROOT, branch, HUB_SYNC, verify=verify):
+			logging.getLogger("clairechan.hub").warning("Updated from %s, restarting %s", branch, SERVICE)
+			subprocess.run(["systemctl", "--user", "try-restart", RUNNER_SERVICE], check=False)
+			subprocess.run(["systemctl", "--user", "restart", SERVICE], check=False)
+
+
+def speaker_of(settings: HubSettings) -> Speaker | None:
+	""" Her voice when `hub.toml` turns it on, translating on the first Claude account of `accounts.toml`. """
+	if not settings.voice:
+		return None
+	from clairechan.agents.accounts import Pool
+	from clairechan.claude_code import environment
+	from clairechan.hub.voice import HubVoice
+	from clairechan.voice.japanese import Engine, Translator
+
+	account = next((account for account in Pool.load().accounts if account.engine == "claude"), None)
+	if account is None:
+		logging.getLogger("clairechan.hub").warning("No voice: no Claude account in accounts.toml to translate with")
+		return None
+	return HubVoice(Engine(settings.voice_engine), settings.voice_style, Translator(environment(account.config, account.token)))
+
+
+def bound(host: str, port: int) -> socket.socket | None:
+	""" A socket bound to the address, of its family.
+	None when the machine does not have it, such as the VPN's while OpenVPN is down. """
+	listening = socket.socket(socket.AF_INET6 if ":" in host else socket.AF_INET, socket.SOCK_STREAM)
+	listening.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+	try:
+		listening.bind((host, port))
+	except OSError as error:
+		logging.getLogger("clairechan.hub").warning("Not listening on %s: %s", host, error)
+		listening.close()
+		return None
+	return listening
+

@@ -30,6 +30,8 @@ class Tray(QSystemTrayIcon):
 	open_session = Signal()
 	action_requested = Signal(str)
 	""" The name of an action picked in the menu. """
+	next_screen = Signal()
+	""" Her avatar is to stand on the next screen. """
 	quit_requested = Signal()
 	volume_changed = Signal(float)
 	""" The volume of her voice the slider was moved to, from 0 to 1. """
@@ -66,6 +68,7 @@ class Tray(QSystemTrayIcon):
 		self.menu = Menu([
 			[
 				Entry("Open the session", "\ue8a7", self.open_session.emit),
+				Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
 				Entry("Session context", "\ue9d2", lambda: self.action_requested.emit("context")),
 				Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
 			],
@@ -77,6 +80,7 @@ class Tray(QSystemTrayIcon):
 				Slider("Bubble height", "\ue9a7", notch(bubble_size[1], BUBBLE_HEIGHT_CHOICES), self.pick_height, HEIGHTS),
 				KeyPicker("Push to talk", "\ue720", push_to_talk, self.push_to_talk_changed.emit),
 				KeyPicker("Close key", "\ue711", close_key, self.close_key_changed.emit),
+				Entry("Next screen", "\ue7f4", self.next_screen.emit),
 			],
 			[
 				Entry("Open the config", "\ue713", lambda: os.startfile(USER_CONFIG)),

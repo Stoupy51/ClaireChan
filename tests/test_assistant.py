@@ -1,7 +1,8 @@
-""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed into a dialog. """
+""" Claire's reactions to the session's hook events, and the queue that keeps commands from being typed during a turn. """
 # Imports
 from concurrent.futures import Future
 from ctypes import windll
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,8 +11,8 @@ from stouputils.typing import JsonDict
 
 import clairechan.app as app
 import clairechan.config
-from clairechan.actions import VK_MUTE
-from clairechan.assistant import FILLERS, Assistant
+from clairechan.actions import VK_MUTE, copy_to_clipboard, read_clipboard
+from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant
 from clairechan.config import DEFAULTS, Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module
@@ -34,12 +35,17 @@ def hook(name: str, **fields: object) -> JsonDict:
 	return {"hook_event_name": name, **fields}
 
 
+def say_it(assistant: Assistant, seconds: float = 0.0) -> None:
+	""" Her voice starts saying a line that lasts `seconds`, as it tells her face. """
+	assistant.on_speaking(((0.0, "e"), (seconds, "")))
+
+
 def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant) -> None:
 	assistant.on_claude_code_broke("2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
 	assert assistant.avatar.bubble.text == "Claude Code updated to 2.1.400 and I can no longer read: usage, hooks. The log says why."
 
 
-def test_a_command_joins_the_running_turn_but_waits_for_a_question_on_screen(assistant: Assistant) -> None:
+def test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks(assistant: Assistant) -> None:
 	sent: list[str] = []
 	assistant.send.connect(sent.append)
 	assistant.on_command("ouvre Spotify")
@@ -47,11 +53,11 @@ def test_a_command_joins_the_running_turn_but_waits_for_a_question_on_screen(ass
 	assistant.on_command("mets de la musique")
 	assert sent == ["ouvre Spotify", "mets de la musique"]
 
-	assistant.on_hook(hook("PreToolUse", tool_name="AskUserQuestion", tool_input={"questions": [{"question": "Quel son ?"}]}))
+	assistant.on_permission_request("Bash", {"command": "rm -r build"}, "", Future())
 	assistant.on_command("monte le son")
 	assert sent == ["ouvre Spotify", "mets de la musique"]
-
-	assistant.on_hook(hook("PostToolUse", tool_name="AskUserQuestion", tool_input={"questions": [{"question": "Quel son ?"}]}))
+	say_it(assistant)
+	assistant.on_verdict(allowed=True)
 	assert sent == ["ouvre Spotify", "mets de la musique", "monte le son"]
 
 
@@ -71,6 +77,11 @@ def test_an_automatic_compaction_keeps_the_turn_running(assistant: Assistant) ->
 	assistant.on_hook(hook("PreCompact", trigger="auto", custom_instructions=None))
 	assistant.on_hook(hook("PostCompact", trigger="auto", compact_summary="Résumé"))
 	assert assistant.busy
+
+
+def test_she_reads_and_fills_the_clipboard(assistant: Assistant) -> None:
+	assert copy_to_clipboard("git push --force-with-lease") == "Copied, ready to paste."
+	assert read_clipboard() == "git push --force-with-lease"
 
 
 def log_nothing(session_transcript: str, agent_id: str) -> None:
@@ -107,7 +118,7 @@ def test_permission_is_asked_then_thanked(assistant: Assistant) -> None:
 	command = {"command": "rm -r build", "description": "Supprime build"}
 	assistant.on_hook(hook("UserPromptSubmit", prompt="supprime le dossier build"))
 	assistant.on_hook(hook("PreToolUse", tool_name="Bash", tool_input=command, tool_use_id="t1"))
-	assistant.on_hook(hook("PermissionRequest", tool_name="Bash", tool_input=command))
+	assistant.on_permission_request("Bash", command, "", Future())
 	assistant.on_hook(hook("PreToolUse", tool_name="ToolSearch", tool_input={}, tool_use_id="t2"))
 	assistant.on_hook(hook("PostToolUse", tool_name="ToolSearch", tool_input={}, tool_response={}, tool_use_id="t2"))
 	assert assistant.avatar.expression == "please"
@@ -131,6 +142,22 @@ def test_local_actions_skip_the_session(assistant: Assistant, monkeypatch: pytes
 	assert assistant.avatar.expression == "present"
 
 
+def test_stopping_a_headless_turn_without_agents_interrupts_it_rather_than_restarting(assistant: Assistant) -> None:
+	interrupts: list[bool] = []
+	restarts: list[bool] = []
+	assistant.interrupt.connect(lambda: interrupts.append(True))
+	assistant.restart.connect(lambda: restarts.append(True))
+	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
+	assistant.on_command("Stop.")
+	assert interrupts == [True]
+	assert restarts == []
+	assert not assistant.busy
+
+	assistant.terminal = True
+	assistant.on_command("Stop.")
+	assert restarts == [True]
+
+
 def test_stopping_everything_restarts_the_session_and_forgets_the_work(assistant: Assistant) -> None:
 	restarts: list[bool] = []
 	assistant.restart.connect(lambda: restarts.append(True))
@@ -141,6 +168,11 @@ def test_stopping_everything_restarts_the_session_and_forgets_the_work(assistant
 	assert not assistant.busy
 	assert not assistant.agents
 	assert assistant.avatar.expression == "present"
+
+
+def test_she_moves_only_to_a_screen_the_pc_has(assistant: Assistant) -> None:
+	assistant.on_command("Va sur l'écran 3.")
+	assert assistant.avatar.bubble.text == "I only see 1 screen."
 
 
 def test_telling_her_to_restart_asks_for_the_whole_app_to_start_again(assistant: Assistant) -> None:
@@ -163,12 +195,120 @@ def test_a_spoken_verdict_answers_the_pending_permission_request(assistant: Assi
 	asking: list[str] = []
 	assistant.listening_for_answer.connect(lambda: asking.append("asking"))
 	assistant.answer_settled.connect(lambda: asking.append("settled"))
-	assistant.on_hook(hook("PermissionRequest", tool_name="Bash", tool_input={"command": "git status"}))
-	assistant.on_permission_asked(answer)
+	assistant.on_permission_request("Bash", {"command": "git status"}, "", answer)
+	say_it(assistant)
 	assistant.on_verdict(allowed=True)
 	assert answer.result() is True
 	assert asking == ["asking", "settled"]
 	assert assistant.avatar.expression == "thanks"
+
+
+def test_a_permission_request_of_another_conversation_waits_for_the_one_she_asks(assistant: Assistant) -> None:
+	first: Future[bool] = Future()
+	second: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
+	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
+	say_it(assistant)
+	assistant.on_verdict(allowed=False)
+	assert first.result() is False
+	assert not second.done()
+	assert assistant.asking
+	assert "in Les notes" in assistant.avatar.bubble.text
+
+	say_it(assistant)
+	assistant.on_verdict(allowed=True)
+	assert second.result() is True
+
+
+def test_a_permission_answered_on_the_phone_is_no_longer_asked(assistant: Assistant) -> None:
+	first: Future[bool] = Future()
+	second: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
+	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
+	assistant.on_answered_elsewhere(second)
+	assert second.cancelled()
+	assert not assistant.waiting
+	assistant.on_answered_elsewhere(first)
+	assert first.cancelled()
+	assert not assistant.asking
+	assert assistant.avatar.bubble.text == "Answered from your phone."
+
+
+def test_a_second_yes_does_not_answer_the_next_request_before_she_has_said_it(assistant: Assistant) -> None:
+	first: Future[bool] = Future()
+	second: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git status"}, "", first)
+	assistant.on_permission_request("Bash", {"command": "git push --force"}, "Les tests", second)
+	assistant.on_verdict(allowed=True)
+	assert not first.done()
+
+	say_it(assistant)
+	assistant.on_verdict(allowed=True)
+	assistant.on_verdict(allowed=True)
+	assert first.result() is True
+	assert not second.done()
+	assert assistant.answer_window.remainingTime() > SPEECH_WAIT_MS
+
+	say_it(assistant, 3.0)
+	assert assistant.answer_window.interval() == 3000 + ANSWER_WINDOW_MS
+	assistant.on_verdict(allowed=True)
+	assert not second.done()
+	assistant.answer_from = 0.0
+	assistant.on_verdict(allowed=True)
+	assert second.result() is True
+
+
+def test_a_permission_request_nobody_answers_in_time_is_refused(assistant: Assistant) -> None:
+	answer: Future[bool] = Future()
+	assistant.config = replace(assistant.config, voice=False)
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assert assistant.answer_window.interval() == ANSWER_WINDOW_MS
+	assistant.answer_window.timeout.emit()
+	assert answer.cancelled()
+	assert not assistant.asking
+	assert assistant.avatar.bubble.text == "No answer, so I refused it."
+
+
+def test_a_permission_request_unanswered_by_voice_waits_for_the_phone_on_a_runner_of_the_hub(assistant: Assistant) -> None:
+	answer: Future[bool] = Future()
+	assistant.phone = True
+	assistant.config = replace(assistant.config, voice=False)
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assistant.answer_window.timeout.emit()
+	assert answer.cancelled()
+	assert not assistant.asking
+	assert assistant.avatar.bubble.text == "No answer here: it waits for your phone."
+
+
+def test_the_remote_control_mode_takes_the_answer_at_once_and_lets_its_hook_time_it(assistant: Assistant) -> None:
+	answer: Future[bool] = Future()
+	assistant.terminal = True
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assert not assistant.answer_window.isActive()
+	assistant.on_verdict(allowed=True)
+	assert answer.result() is True
+
+
+def test_she_tells_when_another_conversation_ends_its_turn_but_not_while_she_asks(assistant: Assistant) -> None:
+	assistant.on_background("Les tests", "Ils passent tous.", failed=False)
+	assert assistant.avatar.bubble.text == "Les tests\nIls passent tous."
+	assert assistant.avatar.expression == "present"
+
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", Future())
+	assistant.on_background("La météo", "Il pleut.", failed=False)
+	assert "Il pleut" not in assistant.avatar.bubble.text
+
+
+def test_switching_conversation_drops_what_waited_for_the_last_one(assistant: Assistant) -> None:
+	sent: list[str] = []
+	assistant.send.connect(sent.append)
+	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
+	assistant.on_permission_request("Bash", {"command": "rm -r build"}, "", Future())
+	assistant.on_command("ouvre Spotify")
+	assistant.on_focus(busy=False)
+	assert not assistant.busy
+	assistant.on_verdict(allowed=True)
+	assert sent == []
 
 
 def test_settings_of_a_new_app_restart_it_once_she_is_free(assistant: Assistant, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -202,7 +342,7 @@ def test_she_stays_until_her_voice_has_said_her_reply_but_never_leaves_for_it(as
 	assert assistant.dismiss.remainingTime() > 30_000
 
 	assistant.on_hook(hook("UserPromptSubmit", prompt="delete the build folder"))
-	assistant.on_hook(hook("PermissionRequest", tool_name="Bash", tool_input={"command": "rm -r build", "description": "Delete it"}))
+	assistant.on_permission_request("Bash", {"command": "rm -r build", "description": "Delete it"}, "", Future())
 	assistant.on_speaking(((0.0, "e"), (5.0, "")))
 	assert not assistant.dismiss.isActive()
 
@@ -223,6 +363,55 @@ def test_previous_crash_is_logged_once_with_its_stack(
 	assert not caplog.text
 
 
+def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(assistant: Assistant) -> None:
+	first: Future[bool] = Future()
+	second: Future[bool] = Future()
+	third: Future[bool] = Future()
+	settled: list[bool] = []
+	assistant.answer_settled.connect(lambda: settled.append(True))
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
+	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
+	assistant.on_permission_request("Read", {"file_path": "a.md"}, "", third)
+	assistant.on_permission_expired(second, left_open=False)
+	assert second.cancelled()
+	assistant.on_permission_expired(first, left_open=False)
+	assert first.cancelled()
+	assert settled == [True]
+	assert assistant.asking
+	say_it(assistant)
+	assistant.on_verdict(allowed=True)
+	assert third.result() is True
+
+
+def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answered(assistant: Assistant) -> None:
+	sent: list[str] = []
+	assistant.send.connect(sent.append)
+	assistant.terminal = True
+	answer: Future[bool] = Future()
+	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
+	assistant.on_permission_expired(answer, left_open=True)
+	assert not assistant.asking
+	assistant.on_command("monte le son")
+	assert sent == []
+	assistant.on_hook(hook("PostToolUse", tool_name="Bash", tool_input={"command": "git push"}, tool_response={}))
+	assert sent == ["monte le son"]
+
+
+def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:
+	sent: list[str] = []
+	assistant.send.connect(sent.append)
+	assistant.on_hook(hook("UserPromptSubmit", prompt="prépare un plan"))
+	question = {"questions": [{"question": "Quel dossier ?"}]}
+	assistant.on_hook(hook("PreToolUse", tool_name="AskUserQuestion", tool_input=question))
+	assistant.on_command("mets de la musique")
+	assert sent == ["mets de la musique"]
+
+	assistant.terminal = True
+	assistant.on_hook(hook("PreToolUse", tool_name="ExitPlanMode", tool_input={}))
+	assistant.on_command("monte le son")
+	assert sent == ["mets de la musique"]
+	assistant.on_hook(hook("PostToolUse", tool_name="ExitPlanMode", tool_input={}, tool_response={}))
+	assert sent == ["mets de la musique", "monte le son"]
 def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts(monkeypatch: pytest.MonkeyPatch) -> None:
 	def broken() -> Config:
 		raise ValueError("Invalid value (at line 3, column 9)")

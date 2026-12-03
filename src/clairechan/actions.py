@@ -8,6 +8,7 @@ from datetime import datetime
 
 from PySide6.QtGui import QGuiApplication
 
+from clairechan.claude_code import REPORTS
 from clairechan.config import CAPTURES, SCREENSHOTS
 from clairechan.i18n import tr
 from clairechan.link import PEER
@@ -92,6 +93,14 @@ ACTIONS: list[Action] = [
 		child=True,
 	),
 	Action(
+		name="move_to_screen",
+		description="Has her avatar stand on another screen of the PC from now on.",
+		phrases=r"(?:apparais|va|viens|reste|mets-toi|passe|move|go|come|stay)(?: sur| à| dans| to| on)? (?:l' ?écran|screen|monitor)"
+		r" (?P<screen>[1-3]|un|deux|trois|one|two|three)",
+		run=lambda arguments: chosen_screen(SCREENS[(arguments.get("screen") or "1").lower()]),
+		parameters={"screen": Parameter("Screen number from 1.", kind="integer", required=True)},
+	),
+	Action(
 		name="meeting_start",
 		description="Writes what the PC plays and the microphone hears into a file of the Transcriptions folder, until meeting_stop.",
 		phrases=r"(?:lance|démarre|commence) (?:la |une )?(?:re)?transcription(?: de la réunion)?|transcris(?: la réunion)?"
@@ -107,8 +116,45 @@ ACTIONS: list[Action] = [
 		threaded=True,
 	),
 	Action(
+		name="conversations",
+		description="Lists the user's conversations, numbered newest first, the one their voice talks to marked.",
+		phrases=r"(?:(?:liste|montre(?:-moi)?|affiche|donne-moi|list|show(?: me)?) )?(?:les |mes |the |my )?conversations",
+		run=lambda _: conversation("list"),
+		threaded=True,
+	),
+	Action(
+		name="new_conversation",
+		description="Starts a new conversation, which the user's voice talks to from then on: this one ends here for them. "
+		"Only when the user asks for a new conversation or another subject apart, in any words.",
+		phrases=r"(?:(?:ouvre|démarre|commence|lance|start|open) )?(?:une |a )?(?:nouvelle conversation|new conversation)"
+		r"(?: (?:sur|à propos de|pour|about|on|for|nommée|called) (?P<title>.+))?",
+		run=lambda arguments: conversation("new", arguments.get("title") or ""),
+		parameters={"title": Parameter("What it is about, in a few words.")},
+		threaded=True,
+	),
+	Action(
+		name="switch_conversation",
+		description="Has the user's voice talk to another of their conversations, on the PC or on the hub, picked by its number "
+		"in the conversations tool or by words of its title: their next requests go there, and this one ends here for them. "
+		"Only when the user asks to go back to or move to another conversation or subject, in any words. "
+		"Call the conversations tool first when the title is not clear.",
+		phrases=r"(?:reprends?|retourne (?:sur|à|dans)|reviens (?:sur|à|dans)|passe (?:sur|à|dans)|bascule (?:sur|dans)"
+		r"|switch to|go back to|resume) (?:la |the )?conversation (?P<name>.+)",
+		run=lambda arguments: conversation("switch", arguments["name"] or ""),
+		parameters={"name": Parameter("Its number in the conversations tool, or words of its title.", required=True)},
+		threaded=True,
+	),
+	Action(
+		name="rename_conversation",
+		description="Renames the conversation the user's voice talks to. Only when the user asks.",
+		phrases=r"(?:renomme|rename) (?:la |cette |the |this )?conversation (?:en |to |as )?(?P<title>.+)",
+		run=lambda arguments: conversation("rename", arguments["title"] or ""),
+		parameters={"title": Parameter("Its new title.", required=True)},
+		threaded=True,
+	),
+	Action(
 		name="stop_all",
-		description="Stops the running request, its agents and the queued ones, and restarts this session. Only if the user asks.",
+		description="Stops the running request, its agents and the queued ones, restarting the session if need be. Only if asked.",
 		phrases=r"(?:stop|arrête|stoppe|annule)(?: (?:tout|ça|everything|it))?(?: (?:maintenant|now))?",
 		run=lambda _: tr("Stopping everything, starting over.", "J'arrête tout, je repars de zéro."),
 	),
@@ -132,7 +178,8 @@ ACTIONS: list[Action] = [
 		description=(
 			"Starts a child Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
-			"the session writes when done, outside any git repository. You are told when it has finished. Never run claude stop on it."
+			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
+			"You are told when it has finished. Never run claude stop on it."
 		),
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
@@ -472,12 +519,10 @@ def route(request: str) -> tuple[Action, dict[str, str | None]] | None:
 	('screenshot', '2')
 	>>> route("Passe en Opus !")[0].name, route("Passe en Opus !")[1]["model"]
 	('model', 'Opus')
-	>>> route("Arrête la transcription.")[0].name
-	'meeting_stop'
-	>>> route("Il en est où ?")[0].name
-	'agent_progress'
-	>>> route("Lis mon presse-papier.")[0].name
-	'clipboard_read'
+	>>> route("Arrête la transcription.")[0].name, route("Il en est où ?")[0].name, route("Lis mon presse-papier.")[0].name
+	('meeting_stop', 'agent_progress', 'clipboard_read')
+	>>> route("Nouvelle conversation sur la météo.")[1]["title"], route("Passe sur la conversation des tests !")[1]["name"]
+	('la météo', 'des tests')
 	>>> route("Mets pause, puis ouvre Spotify.") is None
 	True
 	"""
@@ -493,6 +538,11 @@ def chosen_model(arguments: Mapping[str, str | None]) -> str | None:
 	"""
 	model = (arguments["model"] or "").lower()
 	return model if model in MODELS else None
+
+
+def conversation(op: str, value: str = "") -> str:
+	""" Has the core list, start, pick or rename a conversation, and returns what it says about it. """
+	return PEER.ask("conversation", op=op, value=value).result(CORE_WAIT_S)["text"]
 
 
 def client_number(arguments: Mapping[str, str | None]) -> int:
@@ -543,6 +593,15 @@ def read_clipboard() -> Answer:
 def copy_to_clipboard(text: str) -> str:
 	QGuiApplication.clipboard().setText(text)
 	return tr("Copied, ready to paste.", "Copié, prêt à coller.")
+
+
+def chosen_screen(screen: int) -> str:
+	""" What she says of a move to the screen numbered `screen` from 1, which `Assistant.run_action` carries out. """
+	count = len(QGuiApplication.screens())
+	if screen > count:
+		plural = "s" * (count > 1)
+		return tr(f"I only see {count} screen{plural}.", f"Je ne vois que {count} écran{plural}.")
+	return tr(f"I'm moving to screen {screen}.", f"Je passe sur l'écran {screen}.")
 
 
 def press(*keys: int, said: str) -> str:

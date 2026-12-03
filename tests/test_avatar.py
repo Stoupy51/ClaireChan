@@ -276,6 +276,19 @@ def test_her_bubble_shrinks_to_fit_a_smaller_screen_and_grows_back_once_she_is_d
 	avatar.hide()
 
 
+def test_sending_her_to_another_screen_fits_her_bubble_to_it(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
+	room = [QRect(0, 0, 1280, 720)]
+	stand_in(monkeypatch, room)
+	avatar = Avatar(bubble_width=1000, bubble_height=800)
+	assert avatar.bubble.text_height < 800
+
+	room[0] = WIDE
+	avatar.move_to_screen(1)
+	assert (avatar.bubble.width, avatar.bubble.text_height) == (1000, 800)
+	area = QGuiApplication.screens()[0].availableGeometry()
+	assert avatar.settings.value("pos") == QPoint(area.right() - avatar.width(), area.bottom() - avatar.height())
+
+
 def test_a_bubble_size_out_of_range_in_the_config_is_brought_back_within_bounds(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
