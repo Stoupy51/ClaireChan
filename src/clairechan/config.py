@@ -20,6 +20,14 @@ FPS_CHOICES: tuple[str, ...] = ("VSync", "10", "20", "24", "30", "48", "60", "75
 """ Frame rates of her windows, from the screen's own refresh rate to 1000 per second, as the tray's slider lists them. """
 ZOOM_CHOICES: tuple[float, ...] = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
 """ Sizes of her avatar the tray's slider lists. """
+BUBBLE_WIDTH_CHOICES: tuple[int, ...] = (300, 400, 500, 600, 800, 1000)
+""" Widths of her bubble, in pixels, the tray's slider lists. """
+BUBBLE_HEIGHT_CHOICES: tuple[int, ...] = (120, 210, 300, 450, 600, 800)
+""" Heights of her bubble's text, in pixels, the tray's slider lists. """
+BUBBLE_WIDTHS: tuple[int, int] = (200, 4000)
+""" Bounds of `bubble_width`: narrower, a line would hold a word or two. """
+BUBBLE_HEIGHTS: tuple[int, int] = (60, 3000)
+""" Bounds of `bubble_height`: lower, it would show a line or two. """
 LOG_FILE: Path = APP_DATA / "clairechan.log"
 CRASH_FILE: Path = APP_DATA / "crash.log"
 """ Where a crash in native code writes the stack of each thread, which `LOG_FILE` cannot catch. """
@@ -69,6 +77,10 @@ class Config:
 	""" Size of Claire and her pill, 1 for their default size. """
 	text_zoom: float
 	""" Size of her speech bubble and its text, 1 for their default size. """
+	bubble_width: int
+	""" Pixels her bubble reaches left of her, its tail included, before `text_zoom`. """
+	bubble_height: int
+	""" Pixels of text her bubble shows before scrolling, before `text_zoom`. """
 	typing_speed: float
 	""" Letters per second her bubble types a short text at. """
 	voice: bool
@@ -123,6 +135,8 @@ class Config:
 			commit_changes=values["commit_changes"],
 			avatar_zoom=float(values["avatar_zoom"]),
 			text_zoom=float(values["text_zoom"]),
+			bubble_width=bounded(values["bubble_width"], *BUBBLE_WIDTHS),
+			bubble_height=bounded(values["bubble_height"], *BUBBLE_HEIGHTS),
 			typing_speed=float(values["typing_speed"]),
 			voice=values["voice"],
 			voice_style=int(values["voice_style"]),
@@ -135,6 +149,15 @@ class Config:
 			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
 			close_key=tuple(int(key) for key in values["close_key"]),
 		)
+
+
+def bounded(value: float, low: int, high: int) -> int:
+	""" `value` rounded to a whole number between `low` and `high`, for a config key the user may set out of its range.
+
+	>>> bounded(0, 200, 4000), bounded(450.6, 200, 4000), bounded(100000, 200, 4000)
+	(200, 451, 4000)
+	"""
+	return max(low, min(high, round(value)))
 
 
 def save_setting(key: str, value: str, path: Path = USER_CONFIG) -> None:

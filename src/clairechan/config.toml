@@ -46,6 +46,13 @@ avatar_zoom = 1.0
 # Size of her speech bubble and its text, on the same scale
 text_zoom = 1.0
 
+# Room her speech bubble takes on screen when a message comes, in pixels before text_zoom, without changing the size of its text.
+# bubble_width is how far it reaches left of her, where a longer line wraps. bubble_height is the tallest its text gets
+# before scrolling, a report getting 80 more. A wider bubble needs fewer lines, a taller one shows more of a long reply at once.
+# Width from 200 to 4000, height from 60 to 3000, both narrowed to fit the screen she stands on.
+bubble_width = 400
+bubble_height = 210
+
 # Letters per second her bubble types at. A long text types faster, to show in full within a second.
 typing_speed = 80.0
 

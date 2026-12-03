@@ -139,6 +139,8 @@ class Assistant(QObject):
 		if "avatar_zoom" in changed or "text_zoom" in changed:
 			self.avatar.set_zoom(config.avatar_zoom, config.text_zoom)
 			self.pill.set_zoom(config.avatar_zoom)
+		if "bubble_width" in changed or "bubble_height" in changed:
+			self.avatar.set_bubble_size(config.bubble_width, config.bubble_height)
 
 		if "fps" in changed:
 			self.avatar.set_fps(config.fps)

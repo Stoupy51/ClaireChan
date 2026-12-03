@@ -26,9 +26,10 @@ CLOSE_KEY_POLL_MS: int = round(POLL_S * 1000)
 # Classes
 class Windows:
 	def __init__(self, config: Config) -> None:
-		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom)
+		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
-		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, config.push_to_talk, config.close_key)
+		bubble_size = (config.bubble_width, config.bubble_height)
+		self.tray = tray_module.Tray(config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -48,6 +49,8 @@ class Windows:
 		self.tray.volume_changed.connect(self.set_volume)
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
+		self.tray.bubble_width_changed.connect(self.set_bubble_width)
+		self.tray.bubble_height_changed.connect(self.set_bubble_height)
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.close_key_changed.connect(self.set_close_key)
 		self.close_key_check.start()
@@ -85,6 +88,14 @@ class Windows:
 		self.avatar.set_zoom(zoom, self.assistant.config.text_zoom)
 		self.pill.set_zoom(zoom)
 
+	def set_bubble_width(self, width: int) -> None:
+		self.assistant.config = replace(self.assistant.config, bubble_width=width)
+		self.avatar.set_bubble_size(width, self.assistant.config.bubble_height)
+
+	def set_bubble_height(self, height: int) -> None:
+		self.assistant.config = replace(self.assistant.config, bubble_height=height)
+		self.avatar.set_bubble_size(self.assistant.config.bubble_width, height)
+
 	def set_push_to_talk(self, keys: tuple[int, ...]) -> None:
 		self.assistant.config = replace(self.assistant.config, push_to_talk=keys)
 
@@ -104,6 +115,8 @@ class Windows:
 		save_setting("volume", f"{self.assistant.config.volume:.2f}")
 		save_setting("fps", f'"{self.assistant.config.fps}"')
 		save_setting("avatar_zoom", f"{self.assistant.config.avatar_zoom}")
+		save_setting("bubble_width", f"{self.assistant.config.bubble_width}")
+		save_setting("bubble_height", f"{self.assistant.config.bubble_height}")
 		save_setting("push_to_talk", f"[{', '.join(map(str, self.assistant.config.push_to_talk))}]")
 		save_setting("close_key", f"[{', '.join(map(str, self.assistant.config.close_key))}]")
 

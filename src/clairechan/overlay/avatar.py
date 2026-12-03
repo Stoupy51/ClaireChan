@@ -47,8 +47,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from clairechan.config import ROOT, frame_interval_ms
-from clairechan.overlay.bubble import WIDTH as BUBBLE_WIDTH, Bubble
+from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, ROOT, frame_interval_ms
+from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.report import Report
 from clairechan.voice.speech import Vowels
@@ -60,6 +60,8 @@ SPRITE_HEIGHT: int = 400
 SPRITE_TOP: int = 24
 FACE_Y: float = 0.49
 """ Vertical position of the face center in the sprites, as a fraction of the sprite height. """
+BUBBLE_BOTTOM: float = SPRITE_TOP + FACE_Y * SPRITE_HEIGHT - 26
+""" Where her bubble's bottom edge stands, in her own coordinates: just above her hands, so that it grows upward from there. """
 FACE: QRect = QRect(300, 160, 240, 240)
 """ Square around her face on the sprite canvas, cropped for the pill and the tray icon. """
 PILL_SIZE: int = 64
@@ -112,15 +114,22 @@ class Avatar(QWidget):
 	read = Signal()
 	""" The text was scrolled to its end, left there for `READ_S`, and her voice is done. """
 
-	def __init__(self, zoom: float = 1.0, text_zoom: float = 1.0) -> None:
-		""" The overlay, with her drawn `zoom` times and her bubble `text_zoom` times their default size. """
+	def __init__(
+		self, zoom: float = 1.0, text_zoom: float = 1.0, bubble_width: int = BUBBLE_WIDTH, bubble_height: int = TEXT_HEIGHT,
+	) -> None:
+		""" The overlay, with her drawn `zoom` times and her bubble `text_zoom` times their default size,
+		the bubble taking `bubble_width` pixels left of her and scrolling past `bubble_height` pixels of text, before `text_zoom`.
+		"""
 		super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
 		self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 		self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+		self.settings = QSettings("ClaireChan", "overlay")
+		self.bubble_size = (bubble_width, bubble_height)
+		""" The width and height asked for her bubble, which `lay_out` narrows to fit the screen she stands on. """
+		self.bubble = Bubble(bubble_width, bubble_height)
 		self.lay_out(zoom, text_zoom)
 		self.expression = "idle"
 		self.frame = "idle"
-		self.bubble = Bubble()
 		self.clock = QElapsedTimer()
 		self.clock.start()
 		self.speech: tuple[float, Vowels] | None = None
@@ -140,7 +149,6 @@ class Avatar(QWidget):
 		self.press_offset: QPoint | None = None
 		self.press_origin = QPoint()
 		self.dragging = False
-		self.settings = QSettings("ClaireChan", "overlay")
 
 		self.motion = QPropertyAnimation(self, b"pos")
 		self.fade = QPropertyAnimation(self, b"windowOpacity")
@@ -174,10 +182,34 @@ class Avatar(QWidget):
 			pixmap.setDevicePixelRatio(ratio)
 			self.sprites[path.stem] = pixmap
 		self.sprite_width = round(self.sprites["idle"].width() / ratio)
+		self.bubble.set_size(*self.fitted_bubble(zoom, text_zoom))
 		# In her own coordinates, which `zoom` scales: the bubble, scaled apart, overlaps her by a third of her width
-		self.sprite_left = max(0.0, text_zoom * BUBBLE_WIDTH / zoom - 0.3 * self.sprite_width)
+		self.sprite_left = max(0.0, text_zoom * self.bubble.width / zoom - 0.3 * self.sprite_width)
 		self.halo = glow(round(0.75 * self.sprite_width), round(0.7 * SPRITE_HEIGHT), ratio)
-		self.resize(round(zoom * (self.sprite_left + self.sprite_width)), round(zoom * (SPRITE_TOP + SPRITE_HEIGHT)))
+		height = zoom * (SPRITE_TOP + SPRITE_HEIGHT)
+		self.headroom = max(0, math.ceil(text_zoom * (TOP_MARGIN + self.bubble.tallest) - self.bubble_floor(zoom, text_zoom)))
+		""" Window pixels above her, for a bubble taller than the room above her hands, so that it grows upward. """
+		self.resize(round(zoom * (self.sprite_left + self.sprite_width)), round(height) + self.headroom)
+
+	def bubble_floor(self, zoom: float, text_zoom: float) -> float:
+		""" Window pixels, below the headroom, her bubble may reach down to: as low as a bubble of the default height does. """
+		height = zoom * (SPRITE_TOP + SPRITE_HEIGHT)
+		return min(height, max(zoom * BUBBLE_BOTTOM, text_zoom * (TOP_MARGIN + tallest(TEXT_HEIGHT))))
+
+	def fitted_bubble(self, zoom: float, text_zoom: float) -> tuple[int, int]:
+		""" `bubble_size`, narrowed so that her window fits the available area of the screen she stands on. """
+		area = self.room()
+		widest = (area.width() - 0.7 * zoom * self.sprite_width) / text_zoom
+		highest = (area.height() - zoom * (SPRITE_TOP + SPRITE_HEIGHT) + self.bubble_floor(zoom, text_zoom)) / text_zoom
+		width, height = self.bubble_size
+		fitted_width = max(BUBBLE_WIDTHS[0], min(width, math.floor(widest)))
+		return fitted_width, max(BUBBLE_HEIGHTS[0], min(height, math.floor(highest - tallest(0) - TOP_MARGIN)))
+
+	def room(self) -> QRect:
+		""" The available area of the screen holding the bottom-right corner of the place she was dropped, else of the main screen. """
+		saved = self.settings.value("pos")
+		screen = QGuiApplication.screenAt(saved + QPoint(self.width() - 1, self.height() - 1)) if isinstance(saved, QPoint) else None
+		return (screen or QGuiApplication.primaryScreen()).availableGeometry()
 
 	def set_fps(self, fps: str) -> None:
 		self.fps = fps
@@ -193,6 +225,11 @@ class Avatar(QWidget):
 			self.settings.setValue("pos", saved + QPoint(before.width() - self.width(), before.height() - self.height()))
 		if self.isVisible():
 			self.move(self.home())
+
+	def set_bubble_size(self, width: int, height: int) -> None:
+		""" Gives her bubble `width` and `height`, as the constructor takes them, her bottom-right corner staying put. """
+		self.bubble_size = (width, height)
+		self.set_zoom(self.zoom, self.text_zoom)
 
 	def set_expression(self, expression: str, *, talking: bool = False, bubble: str | Report = "") -> None:
 		now = self.now()
@@ -329,6 +366,7 @@ class Avatar(QWidget):
 		painter = QPainter(self)
 		painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
 		painter.save()
+		painter.translate(0, self.headroom)
 		painter.scale(self.zoom, self.zoom)
 		now = self.now()
 		breath = math.sin(2 * math.pi * now / BREATH_S)
@@ -348,7 +386,8 @@ class Avatar(QWidget):
 		if self.bubble.text and not self.vanishing:
 			painter.scale(self.text_zoom, self.text_zoom)
 			# Growing upward from just above her hands keeps the finger of `thinking` and the wave of `hello` in sight
-			self.bubble.paint(painter, now, bottom=self.zoom * (SPRITE_TOP + FACE_Y * SPRITE_HEIGHT - 26) / self.text_zoom)
+			bottom = self.headroom + self.zoom * BUBBLE_BOTTOM
+			self.bubble.paint(painter, now, bottom=bottom / self.text_zoom)
 
 	def paint_sprite(self, painter: QPainter, now: float, breath: float) -> None:
 		""" The sprite popping up from its bottom edge, breathing, and fading in over the previous frame after a change. """
@@ -450,6 +489,7 @@ class Avatar(QWidget):
 		elif self.dragging:
 			self.stop_drag()
 			self.settings.setValue("pos", self.pos())
+			self.set_zoom(self.zoom, self.text_zoom)
 		self.press_offset = None
 
 	def start_drag(self) -> None:
