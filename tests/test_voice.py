@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -135,21 +136,15 @@ def test_a_stop_said_as_a_sentence_of_its_own_replaces_the_request_being_dictate
 
 
 def test_the_sentence_given_to_whisper_as_context_is_dropped_when_it_writes_it_back_on_silence() -> None:
-	class Info:
-		language = "en"
-		language_probability = 0.5
+	whisper = Mock()
 
-	class Echo:
-		def __init__(self, text: str) -> None:
-			self.text = text
+	def written(text: str) -> str:
+		whisper.transcribe.return_value = [SimpleNamespace(text=f" {text}")], SimpleNamespace(language="en", language_probability=0.5)
+		return transcribe(whisper, np.zeros(RATE, np.float32), None)[0]
 
-		def transcribe(self, *_args: object, **_kwargs: object) -> tuple[list[SimpleNamespace], Info]:
-			return [SimpleNamespace(text=f" {self.text}")], Info()
-
-	silence = np.zeros(16000, dtype=np.float32)
-	assert transcribe(Echo(SPELLING), silence, None)[0] == ""  # type: ignore[arg-type]
-	assert transcribe(Echo("Hey Claire question"), silence, None)[0] == ""  # type: ignore[arg-type]
-	assert transcribe(Echo("Hey Claire, question: il pleut ?"), silence, None)[0] == "Hey Claire, question: il pleut ?"  # type: ignore[arg-type]
+	assert written(SPELLING) == ""
+	assert written("Hey Claire question") == ""
+	assert written("Hey Claire, question: il pleut ?") == "Hey Claire, question: il pleut ?"
 
 
 def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp_path: Path) -> None:
