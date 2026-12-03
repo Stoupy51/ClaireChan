@@ -188,8 +188,8 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="agent_usage",
-		description="What the background agents and the child sessions used over a period, by model: "
-		"tokens written and read, largest context.",
+		description="What the background agents and the child sessions used over a period, in all and by model: "
+		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
 		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
 		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",
 		run=lambda arguments: agents.usage(agents.period_days(arguments.get("period") or arguments.get("days") or "")),

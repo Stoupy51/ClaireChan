@@ -213,14 +213,19 @@ def test_an_agent_that_stops_is_logged_and_summed_by_model(tmp_path: Path, monke
 	folder.mkdir(parents=True)
 	(folder / "agent-a1.meta.json").write_text(json.dumps({"description": "Lot", "model": "sonnet"}), encoding="utf-8")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 2_000_000, "cache_creation_input_tokens": 0, "output_tokens": 5000}
-	rows = [{"type": "assistant", "message": {"usage": usage}}, {"type": "assistant", "message": {"usage": usage}}, {"type": "user"}]
+	# One entry per block of a reply, each repeating its usage: three entries, two replies
+	rows = [
+		{"type": "assistant", "message": {"id": reply, "model": "claude-sonnet-5-5", "usage": usage}} for reply in ("m1", "m1", "m2")
+	]
 	(folder / "agent-a1.jsonl").write_text("\n".join(json.dumps(row) for row in rows) + "\n{cut", encoding="utf-8")
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 
 	agents.log_usage(str(session), "a1")
 	agents.log_usage(str(session), "a1")
 
-	assert str(agents.usage()) == "Agents, last day\n4M read, largest context 2000k\nsonnet: 1 agents, 2 turns (10k written)"
+	activity = "1 agents, 2 turns, largest context 2.0M"
+	tokens = "4.0M read from cache, 0 written to cache, 20 uncached, 10k output"
+	assert str(agents.usage()) == f"Agents, last day\n{activity}\n{tokens}\nclaude-sonnet-5-5: {activity} ({tokens})"
 	assert str(agents.usage(7)).startswith("Agents, last 7 days\n")
 
 
@@ -234,7 +239,7 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0, "output_tokens": 3000}
-	reply = {"type": "assistant", "message": {"model": "claude-fable-5-2", "usage": usage}}
+	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage}}
 	(tmp_path / "project").mkdir()
 	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(json.dumps(reply), encoding="utf-8")
 	done: list[tuple[str, str]] = []
@@ -247,5 +252,5 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	children.CHILDREN.watch("ab12", "Reticle")
 
 	assert done == [("Reticle", "ab12")]
-	assert str(agents.usage()).endswith("claude-fable-5-2: 1 agents, 1 turns (3k written)")
+	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
 

@@ -26,8 +26,11 @@ def read_rows(transcript: Path) -> list[JsonDict]:
 
 
 def replies(rows: Iterable[JsonDict]) -> list[JsonDict]:
-	""" The model's replies that report their usage, as the `message` of each entry. """
-	return [row["message"] for row in rows if row["type"] == "assistant" and "usage" in row["message"]]
+	""" The model's replies that report their usage, as the `message` of their last entry:
+	a reply has one entry per block it holds, each repeating its usage.
+	"""
+	messages = (row["message"] for row in rows if row["type"] == "assistant")
+	return list({message["id"]: message for message in messages if "usage" in message}.values())
 
 
 def context_size(usage: JsonDict) -> int:
