@@ -106,7 +106,8 @@ def relayed_keys(keys: tuple[int, ...], slot: int) -> set[int]:
 	""" The keys the relay saw down, after asking it for these in the slot's places. """
 	memory = requests()
 	start = slot * KEYS_PER_SLOT
-	wanted = bytes(keys).ljust(KEYS_PER_SLOT, b"\0")
+	# A code past a byte, typed in the config, would raise and end the thread that watches the keys
+	wanted = bytes(key & 0xFF for key in keys).ljust(KEYS_PER_SLOT, b"\0")
 	if memory[start:start + KEYS_PER_SLOT] != wanted:
 		memory[start:start + KEYS_PER_SLOT] = wanted
 	if (copy := relay_state().read()) is None:

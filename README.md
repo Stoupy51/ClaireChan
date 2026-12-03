@@ -66,7 +66,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
 - When she asks your permission, say *"yes"* or *"no"* as a sentence of its own, within 60 s. Otherwise answer in Claude Code or on claude.ai as usual.
 - A click on a link or a path in her bubble opens it. A click on her or on her pill opens Claude Code's Remote Control on claude.ai, and a long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, its context, your plan usage, her voice's volume, the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, its context, your plan usage, her voice's volume (zero also stops her voice's processes once the menu closes), the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
 
 ### 🧰 Actions
 
@@ -76,7 +76,7 @@ A request that is exactly one of the phrases below is done by the app itself, at
 |---|---|---|
 | Screenshot | *"take a screenshot of screen 2"*, *"capture l'écran 2"* | Saves the screen (1 to 3, the first by default) in `Pictures\Screenshots` |
 | Clipboard | *"read my clipboard"*, *"lis mon presse-papier"* | Shows what you copied: text, file paths, or a picture saved in `%APPDATA%\ClaireChan\captures`. The session can also put text in it for you to paste |
-| Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence |
+| Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence, from the Windows default devices or those `meeting_microphones` and `meeting_speakers` name in the config |
 | Stop the transcription | *"stop the transcription"*, *"arrête la transcription"* | Closes that file |
 | Stop everything | *"stop everything"*, *"arrête tout"* | Kills the running request, its agents and the queued commands, then starts the session again on the same conversation. The app keeps running |
 | Agents progress | *"il en est où ?"*, *"agent progress"* | Tells what each background agent of the session works on: running or finished, its age, its tool calls and the last one |

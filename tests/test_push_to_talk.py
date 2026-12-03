@@ -75,6 +75,11 @@ def test_the_relay_is_asked_for_her_shortcuts_keys_only_and_each_in_its_own_slot
 	assert 65 not in state[SEEN:SEEN + 2 * KEYS_PER_SLOT]
 
 
+def test_a_key_code_out_of_range_in_the_config_is_never_held_and_never_raises(mappings: None) -> None:
+	assert held((300,), PUSH_TO_TALK_SLOT) is False
+	assert held((-1,), CLOSE_KEY_SLOT) is False
+
+
 def test_a_key_the_relay_has_not_read_yet_or_a_relay_that_stopped_holds_nothing(
 	state: mmap.mmap, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

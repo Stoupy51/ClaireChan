@@ -1,15 +1,54 @@
-""" Where Claire shows up as screens come and go, and how her mouth follows her voice. """
+""" Where Claire shows up as screens come and go, how her mouth follows her voice, and how she is closed. """
 # Imports
+from dataclasses import replace
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication
 
+import clairechan.config
+from clairechan import windows as windows_module
+from clairechan.assistant import Assistant
+from clairechan.config import DEFAULTS, Config
 from clairechan.overlay.avatar import Avatar, Pill
+from clairechan.overlay.menu import KeyPicker
 
 
 # Functions
+def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_recorded(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	down: set[int] = set()
+
+	def held(keys: tuple[int, ...], _slot: int) -> bool:
+		return bool(keys) and down >= set(keys)
+
+	monkeypatch.setattr(windows_module, "held", held)
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	config = replace(Config.load(), close_key=(0x82,))
+	windows = windows_module.Windows(config)
+	windows.assistant = Assistant(windows.avatar, windows.pill, config)
+	closed: list[bool] = []
+	windows.avatar.closed.connect(lambda: closed.append(True))
+
+	def poll(*, pressed: bool) -> None:
+		down.clear()
+		down.update(config.close_key if pressed else ())
+		windows.close_on_key()
+
+	poll(pressed=True)
+	poll(pressed=True)
+	poll(pressed=False)
+	assert closed == [True]
+
+	windows.tray.menu.recording = KeyPicker("Close key", "x", (), lambda _: None)
+	poll(pressed=True)
+	assert closed == [True]
+	windows.tray.hide()
+
+
 def test_a_screen_unplugged_sends_her_to_the_main_one_without_forgetting_her_place(app: QApplication, tmp_path: Path) -> None:
 	avatar = Avatar()
 	avatar.settings = QSettings(str(tmp_path / "overlay.ini"), QSettings.Format.IniFormat)

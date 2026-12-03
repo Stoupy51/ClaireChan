@@ -58,8 +58,9 @@ static class KeyRelay {
 			for (int index = 0; index < KEYS; index++) {
 				int key = Marshal.ReadByte(requests, index);
 				bool down = allowed[key] && (GetAsyncKeyState(key) & 0x8000) != 0;
-				Marshal.WriteByte(state, SEEN + index, (byte)key);
+				// The key's name after its state, so that a copy read halfway never gives a new key the state of the one before
 				Marshal.WriteByte(state, PRESSED + index, (byte)(down ? 1 : 0));
+				Marshal.WriteByte(state, SEEN + index, (byte)key);
 			}
 			Marshal.WriteInt64(state, (long)GetTickCount64());
 			Thread.Sleep(POLL_MS);

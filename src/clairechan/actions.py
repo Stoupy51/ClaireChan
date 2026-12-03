@@ -177,6 +177,13 @@ ACTIONS: list[Action] = [
 		child=True,
 	),
 	Action(
+		name="dream_done",
+		description="For the dream session only, called last: the next dream starts where this one stopped reading the transcripts.",
+		run=lambda _: dream.done(),
+		threaded=True,
+		child=True,
+	),
+	Action(
 		name="dream_propose",
 		description="For the dream session only: records one change to the shared memory, CLAUDE.md, rules or skills, "
 		"as a proposal the user accepts or refuses. A new file outside memory/ is also left in place, uncommitted.",

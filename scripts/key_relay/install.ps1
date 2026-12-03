@@ -37,7 +37,8 @@ if (-not $Keys) {
 	}
 	$config = Get-Content (Join-Path $appData 'ClaireChan\config.toml') -Raw
 	$Keys = [regex]::Matches($config, '(?m)^(?:push_to_talk|close_key)\s*=\s*\[([^\]]*)\]') |
-		ForEach-Object { $_.Groups[1].Value -split ',' } | Where-Object { $_.Trim() } | ForEach-Object { [int]$_.Trim() }
+		ForEach-Object { $_.Groups[1].Value -split ',' | Where-Object { $_.Trim() } | Select-Object -First 4 } |
+		ForEach-Object { [int]$_.Trim() }
 }
 Set-Content (Join-Path $folder 'keys.txt') ($Keys | Sort-Object -Unique)
 
