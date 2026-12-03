@@ -13,7 +13,7 @@ from clairechan.config import APP_DATA
 # Constants
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
-	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt-file", "--resume", "--session-id", "--add-dir",
+	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
