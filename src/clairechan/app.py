@@ -252,7 +252,7 @@ class Core(QObject):
 				PEER.send("welcome", **welcome)
 				self.face.on_hello()
 			case "type":
-				self.type(fields["text"])
+				self.type(fields["text"], fields.get("origin") or "")
 			case "restart_session":
 				self.restart_sessions()
 			case "interrupt":
@@ -318,12 +318,16 @@ class Core(QObject):
 		conversation.account = account.name
 		self.registry.save()
 
-	def type(self, text: str) -> None:
-		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one. """
+	def type(self, text: str, origin: str = "") -> None:
+		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one the user said.
+		`origin` names who wrote it when the app did, which the hub shows apart from the user's prompts. """
 		conversation = self.registry.current()
-		if not conversation.title and not text.startswith("/"):
+		if not conversation.title and not origin and not text.startswith("/"):
 			conversation.title = title_of(text)
 		self.registry.touch(conversation)
+
+		if origin and self.hub:
+			self.hub.expect(conversation, text, origin)
 		session = self.focused()
 		if session.busy and self.hub:
 			self.hub.hold(conversation, text)

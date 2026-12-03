@@ -35,6 +35,17 @@ def hook(name: str, **fields: object) -> JsonDict:
 	return {"hook_event_name": name, **fields}
 
 
+def sent_by(assistant: Assistant) -> list[str]:
+	""" The commands the assistant sends from now on. """
+	sent: list[str] = []
+
+	def keep(text: str, _origin: str) -> None:
+		sent.append(text)
+
+	assistant.send.connect(keep)
+	return sent
+
+
 def say_it(assistant: Assistant, seconds: float = 0.0) -> None:
 	""" Her voice starts saying a line that lasts `seconds`, as it tells her face. """
 	assistant.on_speaking(((0.0, "e"), (seconds, "")))
@@ -46,8 +57,7 @@ def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant)
 
 
 def test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_command("ouvre Spotify")
 	assistant.on_hook(hook("UserPromptSubmit", prompt="ouvre Spotify"))
 	assistant.on_command("mets de la musique")
@@ -61,9 +71,22 @@ def test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks(as
 	assert sent == ["ouvre Spotify", "mets de la musique", "monte le son"]
 
 
+def test_a_child_sessions_report_is_sent_as_written_by_the_app_and_what_the_user_says_as_theirs(assistant: Assistant) -> None:
+	sent: list[tuple[str, str]] = []
+
+	def keep(text: str, origin: str) -> None:
+		sent.append((text, origin))
+
+	assistant.send.connect(keep)
+	assistant.on_child_finished("tests", "c-1")
+	assistant.on_hook(hook("UserPromptSubmit", prompt=sent[0][0]))
+	assistant.on_command("ouvre Spotify")
+	assert [origin for _text, origin in sent] == ["child", ""]
+	assert "tests (c-1)" in sent[0][0]
+
+
 def test_commands_wait_for_a_compaction_between_turns(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_hook(hook("PreCompact", trigger="manual", custom_instructions=None))
 	assistant.on_command("ouvre Spotify")
 	assert sent == []
@@ -134,8 +157,7 @@ def test_local_actions_skip_the_session(assistant: Assistant, monkeypatch: pytes
 		if not flags:
 			keys.append(key)
 	monkeypatch.setattr(windll.user32, "keybd_event", press)
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_command("Coupe le son.")
 	assert keys == [VK_MUTE]
 	assert sent == []
@@ -184,8 +206,7 @@ def test_telling_her_to_restart_asks_for_the_whole_app_to_start_again(assistant:
 
 
 def test_switching_model_by_voice_types_it_into_the_session(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_command("Passe en Opus.")
 	assert sent == ["/model opus"]
 
@@ -300,8 +321,7 @@ def test_she_tells_when_another_conversation_ends_its_turn_but_not_while_she_ask
 
 
 def test_switching_conversation_drops_what_waited_for_the_last_one(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
 	assistant.on_permission_request("Bash", {"command": "rm -r build"}, "", Future())
 	assistant.on_command("ouvre Spotify")
@@ -384,8 +404,7 @@ def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(a
 
 
 def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answered(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.terminal = True
 	answer: Future[bool] = Future()
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
@@ -398,8 +417,7 @@ def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answer
 
 
 def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:
-	sent: list[str] = []
-	assistant.send.connect(sent.append)
+	sent = sent_by(assistant)
 	assistant.on_hook(hook("UserPromptSubmit", prompt="prépare un plan"))
 	question = {"questions": [{"question": "Quel dossier ?"}]}
 	assistant.on_hook(hook("PreToolUse", tool_name="AskUserQuestion", tool_input=question))

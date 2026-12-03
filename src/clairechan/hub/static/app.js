@@ -186,6 +186,8 @@ const TEXT = {
 		fromSession: "From the session {0}",
 		fromAnotherSession: "From another session",
 		fromTask: "Background task",
+		fromApp: "Message from the app",
+		fromChild: "Sister session",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -356,6 +358,8 @@ const TEXT = {
 		fromSession: "De la session {0}",
 		fromAnotherSession: "D'une autre session",
 		fromTask: "Tâche de fond",
+		fromApp: "Message de l'app",
+		fromChild: "Session sœur",
 	},
 };
 
@@ -1629,6 +1633,7 @@ function renderThread() {
 function renderEvent(event, next, last) {
 	switch (event.kind) {
 		case "prompt": {
+			if (event.origin) return written(event);
 			if (FOREIGN.test(event.text || "")) return foreign(event.text);
 			const node = element("div", "msg mine");
 			if (event.images?.length) {
@@ -1656,6 +1661,18 @@ function renderEvent(event, next, last) {
 		default:
 			return null;
 	}
+}
+
+// A prompt the app wrote itself, such as the order to read a child session's report: neither the user's nor hers
+function written(event) {
+	const node = element("div", "msg written");
+	const label = element("div", "from");
+	const face = element("img");
+	face.src = "/static/icon-192.png";
+	face.alt = "";
+	label.append(face, element("span", "", t(event.origin === "child" ? "fromChild" : "fromApp")));
+	node.append(label);
+	return rich(node, event.text || "");
 }
 
 // A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled

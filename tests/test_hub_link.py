@@ -206,6 +206,19 @@ def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_er
 	]
 
 
+def test_a_prompt_the_app_wrote_shows_on_the_hub_as_the_apps_and_the_next_one_as_the_users(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	report = "La session petite sœur tests (c-1) a fini son tour : lis son rapport.md."
+	hub.expect(conversation, report, "child")
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
+	prompts = [message for message in sent if message.get("type") == "prompt"]
+	assert [prompt.get("origin") for prompt in prompts] == ["child", None]
+
+
 def test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_face(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:

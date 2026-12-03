@@ -56,8 +56,9 @@ DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
 # Classes
 class Assistant(QObject):
 	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
-	send = Signal(str)
-	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked. """
+	send = Signal(str, str)
+	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked,
+	and who wrote it when the app did, empty for the user. """
 	idle = Signal()
 	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
 	listening_for_answer = Signal()
@@ -86,6 +87,8 @@ class Assistant(QObject):
 		self.avatar.bubble.typing_speed = config.typing_speed
 		self.pill = pill
 		self.commands: deque[str] = deque()
+		self.written: dict[str, str] = {}
+		""" Who wrote each waiting command the app wrote itself, by its text, which the hub shows apart from the user's. """
 		self.busy = False
 		self.agents: set[str] = set()
 		self.asking = False
@@ -239,12 +242,14 @@ class Assistant(QObject):
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
-		self.commands.append(tr(
+		report = tr(
 			f"The child session {name} ({child_id}) has finished its turn: "
 			f"read its rapport.md and sum it up for me as {REPORTS} says.",
 			f"La session petite sœur {name} ({child_id}) a fini son tour : "
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
-		))
+		)
+		self.written[report] = "child"
+		self.commands.append(report)
 		self.flush()
 
 	def on_alarm(self, label: str) -> None:
@@ -272,6 +277,7 @@ class Assistant(QObject):
 		""" Drops the queued commands and what the session runs: a headless session without agents stops its turn and goes on,
 		another starts again, which ends its agents too. """
 		self.commands.clear()
+		self.written.clear()
 		interrupt = not self.terminal and not self.agents
 		self.agents.clear()
 		self.end_turn()
@@ -423,6 +429,7 @@ class Assistant(QObject):
 	def on_focus(self, *, busy: bool) -> None:
 		""" Her voice talks to another conversation, which runs a turn or not: what was waiting for the last one is dropped. """
 		self.commands.clear()
+		self.written.clear()
 		self.typed.clear()
 		self.agents.clear()
 		self.busy = busy
@@ -590,7 +597,7 @@ class Assistant(QObject):
 			self.typed.append(command)
 			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
 			self.own_turn = self.own_turn or self.busy
-			self.send.emit(command)
+			self.send.emit(command, self.written.pop(command, ""))
 
 	def appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None:
 		self.pill.hide()
