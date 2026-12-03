@@ -222,3 +222,12 @@ def test_previous_crash_is_logged_once_with_its_stack(
 	app.report_previous_crash()
 	assert not caplog.text
 
+
+def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+	def broken() -> Config:
+		raise ValueError("Invalid value (at line 3, column 9)")
+
+	monkeypatch.setattr(app.Config, "load", broken)
+	assert "ValueError" in app.start_meeting()
+	assert not app.MEETING.running.is_set()
+

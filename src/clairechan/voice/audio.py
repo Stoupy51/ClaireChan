@@ -4,6 +4,7 @@ import contextlib
 import functools
 import logging
 import queue
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import override
@@ -131,11 +132,38 @@ def voice_activity(frames: Iterator[Audio]) -> Iterator[tuple[list[Audio], int, 
 		yield window, voiced, silent
 
 
-def pc_sound() -> Iterator[Audio]:
-	""" What the default speakers play, captured by WASAPI loopback at the microphone's rate, silence included. """
-	loopback = sc.get_microphone(sc.default_speaker().name, include_loopback=True)
-	# WASAPI records garbage on a single channel, so both are recorded and averaged
-	with loopback.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
-		while True:
-			yield recorder.record(numframes=FRAME).mean(axis=1)
+def sound_device(name: str, *, speakers: bool) -> sc.Microphone:
+	""" A microphone, or speakers recorded by WASAPI loopback, found by part of its name as Windows shows it.
+	Windows' default when the name is empty, `IndexError` when none matches. """
+	if speakers:
+		return sc.get_microphone((sc.get_speaker(name) if name else sc.default_speaker()).id, include_loopback=True)
+	return sc.get_microphone(name) if name else sc.default_microphone()
+
+
+def device_names(*, speakers: bool) -> list[str]:
+	""" The names Windows gives its speakers, or its microphones, which `sound_device` matches. """
+	return [device.name for device in (sc.all_speakers() if speakers else sc.all_microphones())]
+
+
+def recorded(device: sc.Microphone) -> Iterator[Audio]:
+	""" What a device hears or plays, at the microphone's rate, silence included.
+
+	Its stream is opened again when it fails, as an unplugged device's does.
+	A microphone's is also opened again after `STALL_S` of zeros, which soundcard gives when the stream delivers nothing.
+	"""
+	stall = round(STALL_S * RATE / FRAME)
+	while True:
+		try:
+			# WASAPI records garbage on a single channel, so both are recorded and averaged
+			with device.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
+				LOG.info("Recording %s", device.name)
+				silent = 0
+				while silent < stall or device.isloopback:
+					frame: Audio = recorder.record(numframes=FRAME).mean(axis=1)
+					silent = 0 if frame.any() else silent + 1
+					yield frame
+			LOG.warning("%s silent for %.0f s, reopening", device.name, STALL_S)
+		except RuntimeError as error:
+			LOG.warning("%s failed, reopening in %.0f s: %s", device.name, STALL_S, error)
+			time.sleep(STALL_S)
 
