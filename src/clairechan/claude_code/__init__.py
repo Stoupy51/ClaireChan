@@ -30,9 +30,10 @@ HOME: Path = APP_DATA / "home"
 """ The folder the hidden session works in. """
 NESTED_SESSION_VARS: tuple[str, ...] = (
 	"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION",
-	"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID",
+	"CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_PID", "CLAUDE_CODE_BRIDGE_SESSION_ID",
 )
-""" Set when the app runs inside another Claude Code session; a `claude` started with them refuses to start nested. """
+""" Set when the app runs inside another Claude Code session; a `claude` started with them refuses to start nested,
+or joins that session's Remote Control instead of starting its own. """
 
 NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 """ How a `claude` the app starts on Windows opens no console window, nothing elsewhere. """
