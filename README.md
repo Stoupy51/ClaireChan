@@ -234,6 +234,7 @@ Once the PC is back, it takes back at their next prompt the conversations the se
 It runs on the PC itself, or on a Linux server that keeps the conversations going while the PC is off.
 Reaching it is up to you: a VPN or your home network, a name that points to its machine, and a certificate for that name, such as one `certbot` renews.
 A page that stays empty over an OpenVPN tunnel, from a phone on mobile data, means its large packets get lost: `mssfix 1300` in the server's OpenVPN config makes them smaller.
+Its notifications tell push services who runs it: the hub's URL without its port, or `contact = "mailto:you@example.org"` in `hub.toml`.
 It answers only the networks of its settings, `hub.toml` in her data folder, never the whole Internet, and only devices that show a token.
 Without `--network`, the setup takes the /24 of each private address the hub listens on (10/8, 172.16/12, 192.168/16, the 100.64/10 of CGNAT and Tailscale, IPv6's fc00::/7), never that of a public one, which may hold other customers of its host.
 A public network is accepted only once confirmed, or with `--allow-public-network` without a terminal, and `0.0.0.0/0` or `::/0` never.

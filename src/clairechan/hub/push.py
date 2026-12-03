@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from stouputils.typing import JsonDict
 
@@ -23,7 +24,7 @@ TEXT_CHARS: int = 180
 # Classes
 class Pusher:
 	def __init__(self, contact: str, key: Path = KEY) -> None:
-		""" `contact` is the hub's URL, which push services may use to reach whoever runs it. """
+		""" `contact` is a mailto: address or the hub's URL, which push services may use to reach whoever runs it. """
 		from py_vapid import Vapid02
 
 		if not key.exists():
@@ -33,7 +34,7 @@ class Pusher:
 			with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
 				file.write(made.private_pem())
 		self.vapid = Vapid02.from_file(str(key))
-		self.contact = contact
+		self.contact = subject(contact)
 
 	@property
 	def public_key(self) -> str:
@@ -67,6 +68,22 @@ class Pusher:
 
 
 # Functions
+def subject(contact: str) -> str:
+	""" The `sub` claim of the VAPID signature, in the form py_vapid accepts: a mailto: address, or an https origin
+	with neither port nor path, so the hub's URL loses its port. A bare address becomes a mailto: one.
+
+	>>> subject("https://claire.example.org:8443/")
+	'https://claire.example.org'
+	>>> subject("mailto:admin@example.org"), subject("admin@example.org")
+	('mailto:admin@example.org', 'mailto:admin@example.org')
+	"""
+	if contact.startswith("mailto:"):
+		return contact
+	if "@" in contact and "://" not in contact:
+		return f"mailto:{contact}"
+	return f"https://{urlsplit(contact).hostname or ''}"
+
+
 def notification(title: str, text: str, conversation: str, tool: str = "") -> JsonDict:
 	""" What the service worker shows: the conversation's title, the start of the text, and which thread a tap opens.
 	A permission request carries its `tool` instead of a text, which the service worker words in the device's language.
