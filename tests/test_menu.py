@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan.overlay import menu as menu_module
 from clairechan.overlay.avatar import Pill
-from clairechan.overlay.menu import SHOW_MS, WATCH_MS, Entry, Menu, Slider, slider_track
+from clairechan.overlay.menu import SHOW_MS, WATCH_MS, Entry, KeyPicker, Menu, Slider, slider_track
+from clairechan.voice.push_to_talk import KEYS_PER_SLOT
 
 
 # Functions
@@ -98,4 +99,31 @@ def test_a_right_click_on_the_pill_asks_for_the_menu_without_dragging_it_or_open
 	QTest.mouseClick(pill, Qt.MouseButton.RightButton, pos=QPoint(30, 30))
 	assert events == ["menu"]
 	assert not pill.long_press.isActive()
+
+
+def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_again(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	held: list[int] = []
+	monkeypatch.setattr(menu_module, "keys_down", lambda: tuple(held))
+	shortcuts: list[tuple[int, ...]] = []
+	picker = KeyPicker("Push to talk", "k", (0x82,), shortcuts.append)
+	menu = Menu([[picker]])
+	menu.toggle_by(QRect(QPoint(500, 500), QSize(20, 20)))
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[0][1].center().toPoint())
+	assert menu.recording is picker
+
+	held[:] = range(0x41, 0x41 + KEYS_PER_SLOT + 1)
+	menu.record_keys()
+	held.clear()
+	menu.record_keys()
+	assert menu.recording is picker and menu.too_many
+	assert shortcuts == [] and picker.keys == (0x82,)
+
+	held[:] = range(0x41, 0x41 + KEYS_PER_SLOT)
+	menu.record_keys()
+	held.clear()
+	menu.record_keys()
+	assert menu.recording is None and not menu.too_many
+	assert shortcuts == [tuple(range(0x41, 0x41 + KEYS_PER_SLOT))]
 

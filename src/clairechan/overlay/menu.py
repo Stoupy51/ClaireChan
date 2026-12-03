@@ -38,7 +38,7 @@ from PySide6.QtWidgets import QWidget
 
 from clairechan.overlay.bubble import BUTTON_RADIUS, GOLD, INK, paint_button, paint_paper, paint_shadow, paint_tag, paint_twinkles
 from clairechan.overlay.effects import ACCENT
-from clairechan.voice.push_to_talk import POLL_S, keys_down, shortcut_name
+from clairechan.voice.push_to_talk import KEYS_PER_SLOT, POLL_S, keys_down, shortcut_name
 
 # Constants
 WIDTH: float = 252.0
@@ -117,7 +117,10 @@ class Switch:
 
 @dataclass
 class KeyPicker:
-	""" A row showing a keyboard shortcut, which a click records again from the keys held together next, once they are released. """
+	""" A row showing a keyboard shortcut, which a click records again from the keys held together next, once they are released.
+
+	More than `KEYS_PER_SLOT` keys are refused, as the key relay reads no more, and the row asks for the keys again.
+	"""
 	label: str
 	glyph: str
 	keys: tuple[int, ...]
@@ -171,6 +174,8 @@ class Menu(QWidget):
 		self.recording: KeyPicker | None = None
 		self.recorded: set[int] = set()
 		""" Every key held since the recording started, whatever the window with the focus. """
+		self.too_many = False
+		""" Whether the keys last released were more than a shortcut may hold, which the recording row tells. """
 		self.listen = QTimer(self, interval=round(POLL_S * 1000))
 		self.listen.timeout.connect(self.record_keys)
 
@@ -241,6 +246,11 @@ class Menu(QWidget):
 		if not self.recording or not self.recorded:
 			return
 		keys = tuple(sorted(self.recorded))
+		if len(keys) > KEYS_PER_SLOT:
+			self.recorded = set()
+			self.too_many = True
+			self.update()
+			return
 		if keys != ESCAPE:
 			self.recording.keys = () if keys in ERASERS else keys
 			self.recording.changed(self.recording.keys)
@@ -248,6 +258,7 @@ class Menu(QWidget):
 
 	def stop_recording(self) -> None:
 		self.recording = None
+		self.too_many = False
 		self.listen.stop()
 		self.update()
 
@@ -406,7 +417,8 @@ class Menu(QWidget):
 			case KeyPicker():
 				painter.setPen(ACCENT if row is self.recording else MUTED)
 				painter.setFont(QFont("Segoe UI", 9))
-				shown = "Press the keys..." if row is self.recording else shortcut_name(row.keys) or "None"
+				asked = f"At most {KEYS_PER_SLOT} keys..." if self.too_many else "Press the keys..."
+				shown = asked if row is self.recording else shortcut_name(row.keys) or "None"
 				painter.drawText(rect.adjusted(0, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, shown)
 			case Entry():
 				pass
