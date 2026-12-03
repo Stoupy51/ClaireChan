@@ -13,7 +13,7 @@ from clairechan.config import Config, save_setting
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.services.desktop import full_screen
-from clairechan.voice.push_to_talk import POLL_S, held
+from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held
 
 # Constants
 GWL_EXSTYLE: int = -20
@@ -94,7 +94,7 @@ class Windows:
 	def close_on_key(self) -> None:
 		""" Does what the cross of her bubble does once per press of the close key, read from any window,
 		but not while her menu records a shortcut, which may be the close key itself. """
-		down = held(self.assistant.config.close_key)
+		down = held(self.assistant.config.close_key, CLOSE_KEY_SLOT)
 		if down and not self.close_key_down and not self.tray.menu.recording:
 			self.avatar.closed.emit()
 		self.close_key_down = down

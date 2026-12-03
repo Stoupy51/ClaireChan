@@ -22,7 +22,7 @@ def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_re
 ) -> None:
 	down: set[int] = set()
 
-	def held(keys: tuple[int, ...]) -> bool:
+	def held(keys: tuple[int, ...], _slot: int) -> bool:
 		return bool(keys) and down >= set(keys)
 
 	monkeypatch.setattr(windows_module, "held", held)
