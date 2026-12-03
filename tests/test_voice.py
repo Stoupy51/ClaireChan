@@ -1,6 +1,10 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import hashlib
+import io
 import itertools
+import tarfile
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -13,8 +17,9 @@ from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
-from clairechan.voice import audio, listener as listener_module, meeting
+from clairechan.voice import audio, diarization, listener as listener_module, meeting
 from clairechan.voice.audio import FRAME, RATE, Audio, Speech
+from clairechan.voice.diarization import Turn
 from clairechan.voice.listener import SPELLING, Listener
 from clairechan.voice.meeting import Meeting
 
@@ -301,6 +306,139 @@ def test_a_device_the_config_names_wrong_is_answered_with_the_names_windows_has(
 	assert "Microphone (RODE NT-USB), Microphone (Webcam)" in said
 	assert not transcription.running.is_set()
 	assert not recording
+
+
+class Segment:
+	def __init__(self, text: str) -> None:
+		self.text = text
+
+
+class Whisper:
+	""" Hears in each sentence the number its samples hold. """
+
+	def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
+		return [Segment(f"sentence {int(audio[0])}")], None
+
+
+@pytest.fixture
+def pc_speaking(recording: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Audio]:
+	""" The PC playing three sentences of ten frames each, the first said by one voice, the others by another.
+	Gives the sound its voices were told apart in, the transcriptions going to `tmp_path`. """
+	told_apart: list[Audio] = []
+
+	def played(device: Device) -> Iterator[Audio]:
+		frames = [np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10)]
+		return iter(frames if device.name.startswith("Sonar") else [])
+
+	def sentences(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech]:
+		window: list[Audio] = []
+		for frame in frames:
+			window.append(frame)
+			if len(window) == 10:
+				yield Speech(np.concatenate(window), ended=True)
+				window = []
+
+	def documents(_location: object) -> str:
+		return str(tmp_path)
+
+	def turns(audio: Audio) -> list[Turn]:
+		told_apart.append(audio)
+		return [Turn(0.0, 0.3, 7), Turn(0.33, 1.0, 4)]
+
+	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
+	monkeypatch.setattr(meeting, "recorded", played)
+	monkeypatch.setattr(meeting, "utterances", sentences)
+	monkeypatch.setattr(meeting, "load_whisper", Whisper)
+	monkeypatch.setattr(meeting, "speaker_turns", turns)
+	return told_apart
+
+
+def written(path: Path) -> list[str]:
+	return [line.split("] ")[1] for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_stays_as_it_was(pc_speaking: list[Audio]) -> None:
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	transcription.naming.join()
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
+	assert written(meeting.speakers_path(transcription.path)) == [
+		tr("Person 1: sentence 1", "Personne 1 : sentence 1"),
+		*(tr(f"Person 2: sentence {n}", f"Personne 2 : sentence {n}") for n in (2, 3)),
+	]
+	assert [audio[::FRAME * 10].tolist() for audio in pc_speaking] == [[1.0, 2.0, 3.0]]
+
+
+def test_without_the_option_the_pc_sound_is_neither_kept_nor_told_apart(pc_speaking: list[Audio]) -> None:
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",))
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	assert not transcription.naming.is_alive()
+	assert len(written(transcription.path)) == 3
+	assert not meeting.speakers_path(transcription.path).exists()
+	assert not pc_speaking
+
+
+def test_the_only_sentence_of_the_pc_still_transcribed_when_it_stops_is_named_in_the_copy(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	transcribing, stopped = threading.Event(), threading.Event()
+
+	class Slow(Whisper):
+		def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
+			transcribing.set()
+			stopped.wait(timeout=5)
+			return super().transcribe(audio)
+
+	def one_sentence(device: Device) -> Iterator[Audio]:
+		return iter([np.full(FRAME, 1, dtype=np.float32) for _ in range(10)] if device.name.startswith("Sonar") else [])
+
+	monkeypatch.setattr(meeting, "load_whisper", Slow)
+	monkeypatch.setattr(meeting, "recorded", one_sentence)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	assert transcribing.wait(timeout=5)
+	transcription.stop()
+	stopped.set()
+	transcription.naming.join(timeout=5)
+	assert written(meeting.speakers_path(transcription.path)) == [tr("Person 1: sentence 1", "Personne 1 : sentence 1")]
+
+
+class Response(io.BytesIO):
+	""" What urlopen gives, the bytes of a file. """
+
+
+def test_models_are_written_only_once_checked_whole(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	packed = io.BytesIO()
+	with tarfile.open(fileobj=packed, mode="w:bz2") as archive:
+		member = tarfile.TarInfo("sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
+		member.size = len(b"segmentation")
+		archive.addfile(member, io.BytesIO(b"segmentation"))
+	files = {diarization.SEGMENTATION_URL: packed.getvalue(), diarization.EMBEDDING_URL: b"embed"}
+
+	def urlopen(url: str, timeout: float) -> Response:
+		return Response(files[url])
+
+	monkeypatch.setattr(diarization.urllib.request, "urlopen", urlopen)
+	monkeypatch.setattr(diarization, "MODEL", tmp_path)
+	monkeypatch.setattr(diarization, "SEGMENTATION", tmp_path / "segmentation.onnx")
+	monkeypatch.setattr(diarization, "EMBEDDING", tmp_path / "embedding.onnx")
+	monkeypatch.setattr(diarization, "SEGMENTATION_SHA256", hashlib.sha256(packed.getvalue()).hexdigest())
+	monkeypatch.setattr(diarization, "EMBEDDING_SHA256", hashlib.sha256(b"embedding").hexdigest())
+	with pytest.raises(ValueError, match="SHA-256"):
+		diarization.download_models()
+	assert sorted(path.name for path in tmp_path.iterdir()) == ["segmentation.onnx"]
+
+	files[diarization.EMBEDDING_URL] = b"embedding"
+	diarization.download_models()
+	assert sorted(path.name for path in tmp_path.iterdir()) == ["embedding.onnx", "segmentation.onnx"]
+	assert (tmp_path / "segmentation.onnx").read_bytes() == b"segmentation"
+	assert (tmp_path / "embedding.onnx").read_bytes() == b"embedding"
 
 
 def test_a_meeting_stopped_then_started_again_at_once_ends_the_threads_of_the_first(
