@@ -86,7 +86,8 @@ Steps:
 	dream_propose gave it, with the sessions and a quote that support it, then what no proposal can carry
 	(a hook, settings.json, a script), as suggestions the user applies by hand.
 	End by saying that "applique la proposition N" and "refuse la proposition N" decide each one.
-6. Call dream_done, last: the next dream then starts where this one stopped reading. A dream that stops before it reads them again.
+6. Call dream_done, last: the next dream then starts where this one stopped reading.
+	A dream that stops before this step leaves them to the next one.
 
 Reading a digest:
 - A "## Session" header opens what one session did, a "## Agent of session" header what an agent it started did.
@@ -226,8 +227,6 @@ def propose(summary: str, reason: str, sessions: str, files: str) -> str:
 		if change.get("content") is not None and not change["path"].startswith("memory/") and not target.exists():
 			target.parent.mkdir(parents=True, exist_ok=True)
 			target.write_text(change["content"], encoding="utf-8", newline="\n")
-			with exclude().open("a", encoding="utf-8", newline="\n") as file:
-				file.write(f"/{change['path']}\n")
 	return f"Proposal {len(proposals())} recorded."
 
 
@@ -242,15 +241,24 @@ def with_index_change(content: str) -> str:
 
 
 def changed_index(index: str, before: str, after: str) -> str:
-	""" `index` with the lines `after` adds to `before` and without those it takes out, each added one under the line it follows. """
+	""" `index` with the lines `after` adds to `before` and without those it takes out, each added one under the line it follows,
+	after the lines of the list there that `after` does not hold.
+
+	>>> changed_index("- a\\n- b\\n- t\\n", before="- a\\n- b\\n", after="- A\\n- b\\n")
+	'- A\\n- b\\n- t\\n'
+	>>> changed_index("", before="", after="# Index\\n\\n- a\\n")
+	'# Index\\n\\n- a\\n'
+	"""
+	if index == before:
+		return after
 	old, new = before.splitlines(), after.splitlines()
 	lines = [line for line in index.splitlines() if line in new or line not in old]
 	for position, line in enumerate(new):
 		if line in lines or line in old:
 			continue
 		anchor = next((above for above in reversed(new[:position]) if above.strip() and above in lines), None)
-		at = lines.index(anchor) + 1 if anchor else len(lines)
-		while at < len(lines) and lines[at].startswith("- "):
+		at = lines.index(anchor) + 1 if anchor else 0
+		while at < len(lines) and lines[at].startswith("- ") and lines[at] not in new:
 			at += 1
 		lines.insert(at, line)
 	return "\n".join(lines) + "\n"
@@ -269,6 +277,12 @@ def apply(number: str) -> str:
 	""" Carries a proposal onto the memory every session reads, or sets it aside when the memory changed under it. """
 	if not (commit := pending().get(int(number))):
 		return tr(f"No proposal {number} is waiting.", f"Aucune proposition {number} en attente.")
+	# A change a session staged would be committed with the proposal, or thrown away by `reset --merge` on a conflict
+	if git(REPO, "diff", "--cached", "--quiet").returncode:
+		return tr(
+			"A session is saving the memory right now: ask me again in a moment.",
+			"Une session enregistre la mémoire en ce moment : redemande-moi dans un instant.",
+		)
 	remove_copies(commit)
 	if not picked(commit):
 		# Undoes the proposal's changes alone, keeping what sessions left uncommitted in the memory
@@ -325,14 +339,6 @@ def remove_copies(commit: str) -> None:
 	for name in added:
 		if not name.startswith("memory/") and git(REPO, "ls-files", "--error-unmatch", name).returncode:
 			(REPO / name).unlink(missing_ok=True)
-	excluded = exclude().read_text(encoding="utf-8").splitlines() if exclude().exists() else []
-	kept = [line for line in excluded if line.removeprefix("/") not in added]
-	exclude().write_text("".join(f"{line}\n" for line in kept), encoding="utf-8", newline="\n")
-
-
-def exclude() -> Path:
-	""" The file of `REPO` that keeps the copies `propose` left in place out of the sync hook's commits, until the user decides. """
-	return REPO / git(REPO, "rev-parse", "--git-path", "info/exclude").stdout.strip()
 
 
 def pending() -> dict[int, str]:

@@ -1,8 +1,11 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -12,9 +15,10 @@ from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
-from clairechan.voice import listener as listener_module
+from clairechan.voice import listener as listener_module, speech as speech_module
 from clairechan.voice.audio import RATE, Audio, Speech
-from clairechan.voice.listener import SPELLING, Listener
+from clairechan.voice.listener import SPELLING, Listener, transcribe
+from clairechan.voice.speech import Voice
 
 
 # Functions
@@ -133,11 +137,16 @@ def test_a_stop_said_as_a_sentence_of_its_own_replaces_the_request_being_dictate
 	assert sent == ["Annule tout."]
 
 
-def test_the_sentence_given_to_whisper_as_context_does_not_wake_her_when_it_writes_it_back(monkeypatch: pytest.MonkeyPatch) -> None:
-	sent: list[str] = []
-	voice = listener(sent, monkeypatch)
-	voice.hear(SPELLING, "en", ended=True)
-	assert voice.awake_until == 0.0
+def test_the_sentence_given_to_whisper_as_context_is_dropped_when_it_writes_it_back_on_silence() -> None:
+	whisper = Mock()
+
+	def written(text: str) -> str:
+		whisper.transcribe.return_value = [SimpleNamespace(text=f" {text}")], SimpleNamespace(language="en", language_probability=0.5)
+		return transcribe(whisper, np.zeros(RATE, np.float32), None)[0]
+
+	assert written(SPELLING) == ""
+	assert written("Hey Claire question") == ""
+	assert written("Hey Claire, question: il pleut ?") == "Hey Claire, question: il pleut ?"
 
 
 def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp_path: Path) -> None:
@@ -225,4 +234,66 @@ def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypat
 	monkeypatch.setattr(listener_module, "has_voice", silent)
 	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
 	assert sent == ["<cancelled>"]
+
+
+class Process:
+	""" A process of her voice, the engine or the translator, that only records being killed. """
+
+	def __init__(self) -> None:
+		self.killed = False
+
+	def kill(self) -> None:
+		self.killed = True
+
+
+def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
+	voice = Voice(None, 1.0)
+	engine, translator = Process(), Process()
+	voice.engine, voice.translator = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
+	voice.on = True
+	voice.switch(on=False, style=1)
+	assert (engine.killed, translator.killed) == (True, True)
+	assert (voice.engine, voice.translator) == (None, None)
+
+
+def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice = Voice(None, 1.0)
+	voice.on = True
+	engine = Process()
+
+	def start() -> Process:
+		voice.switch(on=False, style=1)
+		return engine
+
+	monkeypatch.setattr(speech_module, "engine_answers", lambda: False)
+	monkeypatch.setattr(speech_module, "start_engine", start)
+	voice.ensure_engine()
+	assert engine.killed
+	assert voice.engine is None
+
+
+def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice = Voice(None, 1.0)
+	queued: list[object] = []
+	monkeypatch.setattr(voice.lines, "put", queued.append)
+	voice.say("Hello.", 1)
+	voice.on = True
+	voice.say("Hello again.", 1)
+	assert queued == [("Hello again.", 1)]
+
+
+def test_her_voice_switched_on_again_readies_the_engine_with_her_style(monkeypatch: pytest.MonkeyPatch) -> None:
+	readied: list[int] = []
+	done = threading.Event()
+
+	def ready(_voice: Voice, style: int) -> None:
+		readied.append(style)
+		done.set()
+
+	monkeypatch.setattr(Voice, "ready_engine", ready)
+	voice = Voice(None, 1.0)
+	voice.switch(on=True, style=7)
+	voice.switch(on=True, style=7)
+	assert done.wait(timeout=5)
+	assert readied == [7]
 
