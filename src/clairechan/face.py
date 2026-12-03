@@ -74,6 +74,7 @@ def run(core: str) -> None:
 	ALARMS.rang.connect(assistant.on_alarm)
 	ALARMS.resume()
 	CHILDREN.finished.connect(assistant.on_child_finished)
+	CHILDREN.changed.connect(tell_child)
 	CHILDREN.resume()
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
@@ -89,6 +90,11 @@ def run(core: str) -> None:
 
 def type_prompt(text: str, origin: str) -> None:
 	PEER.send("type", text=text, origin=origin)
+
+
+def tell_child(child: JsonDict) -> None:
+	""" Has the core tell the hub what a child session did, which shows it among the conversations. """
+	PEER.send("child", **child)
 
 
 def say(text: str, style: int) -> None:

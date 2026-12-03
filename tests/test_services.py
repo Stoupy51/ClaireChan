@@ -270,18 +270,28 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0, "output_tokens": 3000}
-	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage}}
+	brief = {"type": "user", "cwd": "D:/dev/site", "message": {"content": "Range la mémoire."}}
+	content = [{"type": "text", "text": "Trois notes fusionnées."}]
+	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage, "content": content}}
 	(tmp_path / "project").mkdir()
-	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(json.dumps(reply), encoding="utf-8")
+	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}", encoding="utf-8")
 	done: list[tuple[str, str]] = []
+	shown: list[JsonDict] = []
 
 	def record(name: str, child_id: str) -> None:
 		done.append((name, child_id))
 
 	children.CHILDREN.finished.connect(record)
+	children.CHILDREN.changed.connect(shown.append)
 
 	children.CHILDREN.watch("ab12", "Reticle")
 
 	assert done == [("Reticle", "ab12")]
 	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
+	# The hub is told what the child did each time it changes, not at every poll
+	assert [child["state"] for child in shown] == ["running", "done"]
+	assert shown[-1]["cwd"] == "D:/dev/site"
+	assert [(event["kind"], event["text"]) for event in shown[-1]["events"]] == [
+		("prompt", "Range la mémoire."), ("reply", "Trois notes fusionnées."),
+	]
 

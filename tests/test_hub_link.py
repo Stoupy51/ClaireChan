@@ -422,3 +422,26 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 		"allowed": False, "account": "default",
 	}
 
+
+def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_offered_to_her_voice(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, _core, sent = bridge
+	events = [{"kind": "prompt", "text": "Range la mémoire."}]
+	hub.on_child({"id": "ab12", "name": "Rêve", "state": "running", "session": "s1", "cwd": "D:/home", "events": events})
+	told: JsonDict = {
+		"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running",
+		"session": "s1", "cwd": "D:/home", "events": events,
+	}
+	assert sent[-1] == told
+	sent.clear()
+	hub.adopt_all()
+	assert told in sent
+
+	hub.on_message({"kind": "conversation", "id": "child-ab12", "title": "Rêve", "child": "running", "updated": 1})
+	assert hub.others() == []
+	hub.on_message({"kind": "deleted", "conversation": "child-ab12"})
+	sent.clear()
+	hub.adopt_all()
+	assert all(message["kind"] != "child" for message in sent)
+

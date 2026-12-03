@@ -8,6 +8,7 @@ const ZONE_KEY = "claire.zone";
 const SECONDS_KEY = "claire.seconds";
 const LANG_KEY = "claire.lang";
 const CONTEXT_KEY = "claire.context";
+const CHILDREN_KEY = "claire.children";
 const RETRY_MS = [1000, 2000, 5000, 10000];
 const MIN_RECORDING_MS = 400;
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
@@ -199,6 +200,19 @@ const TEXT = {
 		fromAnotherSession: "From another session",
 		fromTask: "Background task",
 		fromChild: "Child session",
+		childSessions: "Child sessions",
+		childSession: "Child session",
+		childSessionTitle: "A session Claire started in the background for a task: it is read here, and answered from the PC",
+		childRunning: "running",
+		childDone: "done",
+		childFailed: "failed",
+		childCount: "{0} running",
+		childHidden: "{0} more",
+		childBrief: "Brief from Claire",
+		childPrompt: "Told to the child session",
+		childFailedNote: "The child session failed before its end: its report may be missing.",
+		childReadOnly: "Claire started this session in the background: it is read here, and answered from the PC.",
+		childReadOnlyError: "A child session is read only.",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -382,6 +396,19 @@ const TEXT = {
 		fromAnotherSession: "D'une autre session",
 		fromTask: "Tâche de fond",
 		fromChild: "Session petite sœur",
+		childSessions: "Sessions filles",
+		childSession: "Session fille",
+		childSessionTitle: "Une session que Claire a lancée en arrière-plan pour une tâche : on la lit ici, on lui répond depuis le PC",
+		childRunning: "en cours",
+		childDone: "terminée",
+		childFailed: "échouée",
+		childCount: "{0} en cours",
+		childHidden: "{0} de plus",
+		childBrief: "Brief de Claire",
+		childPrompt: "Dit à la session fille",
+		childFailedNote: "La session fille a échoué avant la fin : son rapport peut manquer.",
+		childReadOnly: "Claire a lancé cette session en arrière-plan : on la lit ici, on lui répond depuis le PC.",
+		childReadOnlyError: "Une session fille est en lecture seule.",
 	},
 };
 
@@ -397,6 +424,7 @@ const HUB_TEXTS = {
 	"No runner is connected.": "noRunner",
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
+	"A child session is read only.": "childReadOnlyError",
 };
 const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);
 
@@ -443,7 +471,34 @@ const state = {
 	contextOpen: new Set(JSON.parse(load(CONTEXT_KEY) || "[]")),
 	// What last filled each conversation's context, as the hub told it
 	contexts: {},
+	// Whether the list shows the child sessions that ended, those running, unread or open being always shown
+	childrenOpen: load(CHILDREN_KEY) === "1",
 };
+
+// A child session Claire started in the background: read only, told by the PC as it runs, then ends or fails
+const CHILD_STATES = { running: "childRunning", done: "childDone", failed: "childFailed" };
+const isChild = (id) => Boolean(state.conversations.get(id)?.child);
+
+// A turn runs: one sent through the hub, or a child session still at work
+function isBusy(id) {
+	return state.busy.has(id) || state.conversations.get(id)?.child === "running";
+}
+
+function childState(conversation) {
+	return element("span", `child-state ${conversation.child}`, t(CHILD_STATES[conversation.child] || "childDone"));
+}
+
+// A branch leaving the main line, the mark of a child session in the list and the bar
+function childIcon() {
+	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	icon.setAttribute("viewBox", "0 0 24 24");
+	icon.setAttribute("aria-hidden", "true");
+	icon.classList.add("child-icon");
+	const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+	path.setAttribute("d", "M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9c0 5-12 4-12 6");
+	icon.append(path);
+	return icon;
+}
 
 // The conversation the PC's voice talks to, which its push to talk goes to
 function voiceBadge() {
@@ -930,11 +985,14 @@ function receive(message) {
 			renderAll();
 			if (state.current) open(state.current);
 			break;
-		case "conversation":
-			state.conversations.set(message.id, { ...state.conversations.get(message.id), ...message });
+		case "conversation": {
+			const before = state.conversations.get(message.id);
+			state.conversations.set(message.id, { ...before, ...message });
+			if (message.child) onChild(message, before);
 			renderList();
 			renderBar();
 			break;
+		}
 		case "queue":
 			state.queues[message.conversation] = message.items;
 			if (message.conversation === state.current) renderThread();
@@ -975,6 +1033,17 @@ function receive(message) {
 			renderThread();
 			break;
 	}
+}
+
+// A child's prompts and replies come with its transcript, not as events: its history is read again when it changes
+function onChild(message, before) {
+	if (state.loaded.has(message.id)) {
+		state.loaded.delete(message.id);
+		if (message.id === state.current) history(message.id);
+		else state.events.delete(message.id);
+	}
+	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
+	if (message.id === state.current) renderThread();
 }
 
 function onEvent(event) {
@@ -1572,22 +1641,52 @@ function renderRunners() {
 	$("machines").replaceChildren(...chips());
 }
 
+function conversationItem(conversation) {
+	const child = conversation.child ? ` child ${conversation.child}` : "";
+	const item = element("button", `item${child}${conversation.id === state.current ? " current" : ""}`);
+	item.type = "button";
+	const label = element("span", "label", title(conversation));
+	if (conversation.child) label.prepend(childIcon());
+	item.append(label);
+	const meta = element("span", "meta");
+	meta.append(element("span", "", when(conversation.updated)));
+	if (conversation.runner) meta.append(machineBadge(conversation.runner));
+	if (conversation.id === state.voice) meta.append(voiceBadge());
+	if (conversation.child) meta.append(childState(conversation));
+	else if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
+	if (state.unread.has(conversation.id)) meta.append(element("span", "unread", t("fresh")));
+	item.append(meta);
+	item.onclick = () => open(conversation.id);
+	return item;
+}
+
+// The child sessions come first, in a section of their own: those running, unread or open always, those ended once unfolded
+function childSection(children) {
+	const running = children.filter((child) => child.child === "running").length;
+	const shown = (child) => state.childrenOpen || child.child === "running" || child.id === state.current || state.unread.has(child.id);
+	const hidden = children.length - children.filter(shown).length;
+	const head = element("button", `section-head${state.childrenOpen ? " open" : ""}`);
+	head.type = "button";
+	head.title = t("childSessionTitle");
+	head.setAttribute("aria-expanded", String(state.childrenOpen));
+	head.append(childIcon(), element("span", "", t("childSessions")));
+	if (running) head.append(element("span", "busy", t("childCount", running)));
+	if (hidden) head.append(element("span", "count", t("childHidden", hidden)));
+	head.onclick = () => {
+		state.childrenOpen = !state.childrenOpen;
+		save(CHILDREN_KEY, state.childrenOpen ? "1" : "");
+		renderList();
+	};
+	const section = element("div", "children");
+	section.append(head, ...children.filter(shown).map(conversationItem));
+	return section;
+}
+
 function renderList() {
-	const items = [...state.conversations.values()].sort((a, b) => b.updated - a.updated).map((conversation) => {
-		const item = element("button", `item${conversation.id === state.current ? " current" : ""}`);
-		item.type = "button";
-		item.append(element("span", "label", title(conversation)));
-		const meta = element("span", "meta");
-		meta.append(element("span", "", when(conversation.updated)));
-		if (conversation.runner) meta.append(machineBadge(conversation.runner));
-		if (conversation.id === state.voice) meta.append(voiceBadge());
-		if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
-		if (state.unread.has(conversation.id)) meta.append(element("span", "unread", t("fresh")));
-		item.append(meta);
-		item.onclick = () => open(conversation.id);
-		return item;
-	});
-	$("list").replaceChildren(...items);
+	const sorted = [...state.conversations.values()].sort((a, b) => b.updated - a.updated);
+	const children = sorted.filter((conversation) => conversation.child);
+	const items = sorted.filter((conversation) => !conversation.child).map(conversationItem);
+	$("list").replaceChildren(...(children.length ? [childSection(children)] : []), ...items);
 }
 
 function renderBar() {
@@ -1595,11 +1694,25 @@ function renderBar() {
 	$("title").textContent = title(conversation);
 	$("rename").hidden = $("delete").hidden = $("toggle-context").hidden = !conversation;
 	placeContext();
-	const pc = Boolean(conversation) && state.runners.includes("pc");
+	const child = Boolean(conversation?.child);
+	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	$("listen").hidden = !pc || conversation.id === state.voice;
 	$("unlisten").hidden = !pc || conversation.id !== state.voice;
+	$("composer").hidden = child;
+	$("readonly").hidden = !child;
 	const runner = conversation?.runner;
 	$("where").replaceChildren();
+	if (child) {
+		$("attachments").hidden = true;
+		const tag = element("span", "info child-tag", t("childSession"));
+		tag.title = t("childSessionTitle");
+		tag.prepend(childIcon());
+		$("where").append(tag, childState(conversation), machineBadge(runner || "pc"));
+		renderPlace(conversation);
+		$("stop").hidden = true;
+		return;
+	}
+	renderAttachments();
 	if (!conversation) $("where").append(machinePicker());
 	else $("where").append(machineMover(conversation));
 	if (runner && conversation.account) $("where").append(element("span", "info account", conversation.account));
@@ -1613,7 +1726,7 @@ function renderBar() {
 function renderThread() {
 	const thread = $("thread");
 	const events = state.current ? state.events.get(state.current) || [] : [];
-	if (!events.length && !state.busy.has(state.current)) {
+	if (!events.length && !isBusy(state.current)) {
 		const empty = element("div", "empty");
 		const face = element("img", "face");
 		face.src = "/static/icon-192.png";
@@ -1640,8 +1753,9 @@ function renderThread() {
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) nodes.push(node);
 	});
-	if (tools.length) nodes.push(steps(tools, results, state.busy.has(state.current)));
-	if (state.busy.has(state.current)) {
+	if (tools.length) nodes.push(steps(tools, results, isBusy(state.current)));
+	if (state.conversations.get(state.current)?.child === "failed") nodes.push(element("div", "alert", t("childFailedNote")));
+	if (isBusy(state.current)) {
 		const typing = element("div", "typing");
 		typing.append(element("span"), element("span"), element("span"));
 		nodes.push(typing);
@@ -1657,6 +1771,7 @@ function renderEvent(event, next, last) {
 		case "prompt": {
 			if (event.origin) return written(event);
 			if (FOREIGN.test(event.text || "")) return foreign(event.text);
+			if (isChild(state.current)) return childPrompt(event, last);
 			const node = element("div", "msg mine");
 			if (event.images?.length) {
 				const row = element("div", "pictures");
@@ -1694,6 +1809,15 @@ function written(event) {
 	face.alt = "";
 	label.append(face, element("span", "", t("fromChild")));
 	node.append(label);
+	return rich(node, event.text || "");
+}
+
+// What Claire, or the user from the PC, told a child session: a card as another session's message is, folded once answered
+function childPrompt(event, last) {
+	const first = state.events.get(state.current)?.find((item) => item.kind === "prompt") === event;
+	const node = element("details", "msg agent child-prompt");
+	node.open = last;
+	node.append(element("summary", "", t(first ? "childBrief" : "childPrompt")));
 	return rich(node, event.text || "");
 }
 

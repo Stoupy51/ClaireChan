@@ -6,8 +6,9 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
+from stouputils.typing import JsonDict
 
-from clairechan.claude_code import background, run, trust
+from clairechan.claude_code import background, run, transcripts, trust
 from clairechan.config import APP_DATA, Config
 from clairechan.i18n import tr
 from clairechan.services import agents
@@ -24,6 +25,8 @@ WAITING: Path = APP_DATA / "children.json"
 class Children(QObject):
 	finished = Signal(str, str)
 	""" A child's turn ended, with its name and id. """
+	changed = Signal(dict)
+	""" What a child has done so far, as `describe` tells it, each time it changes: the hub shows it among the conversations. """
 
 	def __init__(self) -> None:
 		super().__init__()
@@ -63,6 +66,7 @@ class Children(QObject):
 	def follow(self, child_id: str, name: str) -> None:
 		self.waiting[child_id] = name
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
+		self.changed.emit(describe(child_id, name, "running"))
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
 
 	def watch(self, child_id: str, name: str) -> None:
@@ -70,6 +74,7 @@ class Children(QObject):
 		began = time.time()
 		worked = False
 		session = ""
+		told: JsonDict = {}
 		while True:
 			time.sleep(POLL_S)
 			row = background.sessions().get(child_id, {})
@@ -78,13 +83,30 @@ class Children(QObject):
 			worked = worked or state == "working"
 			# A child asking for a permission is blocked too, but its process says it waits
 			idle = state == "blocked" and row.get("status") != "waiting"
-			if state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S)):
+			ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+			shown = describe(child_id, name, ("failed" if state == "failed" else "done") if ended else "running", session)
+			if shown != told:
+				told = shown
+				self.changed.emit(shown)
+			if ended:
 				break
 
 		self.waiting.pop(child_id, None)
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
 		agents.log_child_usage(session, name)
 		self.finished.emit(name, child_id)
+
+
+# Functions
+def describe(child_id: str, name: str, state: str, session: str = "") -> JsonDict:
+	""" What the hub is told of a child: its `state` ("running", "done" or "failed"), and once its session is known,
+	its folder and the prompts and replies of its transcript as `events`. """
+	shown: JsonDict = {"id": child_id, "name": name, "state": state, "session": session, "cwd": "", "events": []}
+	if session and (paths := transcripts.sessions(session)):
+		rows = transcripts.read_rows(paths[0])
+		shown["cwd"] = transcripts.folder_of_session(rows)
+		shown["events"] = [{"kind": kind, "text": text} for kind, text in transcripts.exchanges(rows)]
+	return shown
 
 
 # Constants

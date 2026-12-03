@@ -759,3 +759,26 @@ def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: 
 		assert client.post("/api/push", json=good, headers=headers).status_code == 204
 		assert "max-age" in client.get("/").headers["strict-transport-security"]
 
+
+def test_a_child_session_of_the_pc_shows_among_the_conversations_read_only_with_what_it_did(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running", "session": "s1"}
+	brief = {"kind": "prompt", "text": "Range la mémoire."}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "events": [brief]})
+		shown = receive_until(user, "conversation")
+		assert (shown["id"], shown["title"], shown["child"], shown["runner"]) == ("child-ab12", "Rêve", "running", "pc")
+
+		on_pc.send_json({**child, "state": "done", "events": [brief, {"kind": "reply", "text": "Trois notes fusionnées."}]})
+		assert receive_until(user, "conversation")["child"] == "done"
+		events = client.get("/api/conversations/child-ab12/events", headers={"Authorization": f"Bearer {phone}"}).json()
+		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
+
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?"})
+		assert receive_until(user, "error")["text"] == "A child session is read only."
+		# Told again without anything new, it does not move up the list
+		on_pc.send_json({**child, "state": "done", "events": []})
+		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
+		assert receive_until(user, "conversation")["id"] == "voice-1"
+	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
+
