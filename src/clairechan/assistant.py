@@ -17,7 +17,7 @@ from clairechan import actions
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.i18n import tr
-from clairechan.overlay import avatar as avatar_module, bubble as bubble_module
+from clairechan.overlay import avatar as avatar_module, markdown
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.voice.speech import Vowels
@@ -638,5 +638,5 @@ def screen_count() -> int:
 
 def reading_ms(text: str) -> int:
 	""" How long a text stays up: 4 s, plus 50 ms per character, which the bubble scrolls through at that pace, 60 s at most. """
-	return min(4000 + 50 * len(bubble_module.plain(text)), 60_000)
+	return min(4000 + 50 * len(markdown.plain(text)), 60_000)
 
