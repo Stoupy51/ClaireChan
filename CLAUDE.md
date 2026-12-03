@@ -28,7 +28,7 @@ A voice assistant with an anime overlay (PySide6), driving a hidden Claude Code 
 
 ## Adding an action
 
-1. Add one `Action(...)` to `ACTIONS` in `actions.py`, with `name`, `description` (what the session reads to choose the tool), `phrases` (a regex matched against the whole request, its named groups being the arguments), `run` (returns what she says, as `tr(english, french)` from `i18n.py`, or a `Report` or a `Picture` from `report.py`, the picture reaching the session as an image), `parameters` when it takes arguments, and `child=True` to offer it to child sessions too.
+1. Add one `Action(...)` to `ACTIONS` in `actions.py`, with `name`, `description` (what the session reads to choose the tool), `phrases` (a regex matched against the whole request, its named groups being the arguments), `run` (returns what she says, as `tr(english, french)` from `i18n.py`, or a `Report` or a `Picture` from `report.py`, the picture reaching the session as an image), `parameters` when it takes arguments, and `child=True` to offer it to sister sessions too.
 2. The same entry is then a voice phrase and the MCP tool `mcp__clairechan__<name>`. Never list an action anywhere else.
 3. Add a `>>>` example to `route` or a test in `tests/` for the behaviour that could break. Mock only I/O (network, key presses), as `tests/test_services.py` does.
 4. Add a row to the table in `README.md`.

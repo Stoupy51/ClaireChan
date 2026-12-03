@@ -775,7 +775,7 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_read_only_with_
 		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
 
 		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?"})
-		assert receive_until(user, "error")["text"] == "A child session is read only."
+		assert receive_until(user, "error")["text"] == "A sister session is read only."
 		# Told again without anything new, it does not move up the list
 		on_pc.send_json({**child, "state": "done", "events": []})
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})

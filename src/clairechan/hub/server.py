@@ -244,7 +244,7 @@ class Hub:
 			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 		if conversation.child:
-			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "A child session is read only."})
+			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "A sister session is read only."})
 			return
 
 		runner = self.place(conversation)
