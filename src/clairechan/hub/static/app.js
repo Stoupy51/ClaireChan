@@ -183,6 +183,9 @@ const TEXT = {
 		category_mcp_tools_deferred: "MCP tools (deferred)",
 		category_system_tools_deferred: "System tools (deferred)",
 		category_since_last_update: "Since last update",
+		fromSession: "From the session {0}",
+		fromAnotherSession: "From another session",
+		fromTask: "Background task",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -350,6 +353,9 @@ const TEXT = {
 		category_mcp_tools_deferred: "Outils MCP (différés)",
 		category_system_tools_deferred: "Outils système (différés)",
 		category_since_last_update: "Depuis la dernière mesure",
+		fromSession: "De la session {0}",
+		fromAnotherSession: "D'une autre session",
+		fromTask: "Tâche de fond",
 	},
 };
 
@@ -428,8 +434,58 @@ function save(key, value) {
 	try { value ? localStorage.setItem(key, value) : localStorage.removeItem(key); } catch { /* not kept */ }
 }
 
-// What Claude Code hands the session from its subagents and background tasks, which comes as a prompt nobody typed
-const AGENT = /^\s*<(agent-message|task-notification)\b/;
+// What Claude Code hands the session as a prompt nobody typed: another session's message, a subagent's report, a background task's end
+const FOREIGN = /^\s*<(cross-session-message|agent-message|task-notification)\b/;
+const FOREIGN_BLOCK = /<(cross-session-message|agent-message|task-notification)\b([^>]*)>([\s\S]*?)(?:<\/\1>|$)/g;
+const ENTITIES = { lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", amp: "&" };
+
+function unescape(text) {
+	return text.replace(/&(lt|gt|quot|apos|#39|amp);/g, (_, name) => ENTITIES[name]);
+}
+
+// A subagent's report comes with every line indented by the harness
+function dedent(text) {
+	const lines = text.replace(/\r/g, "").split("\n");
+	const margins = lines.filter(line => line.trim()).map(line => line.match(/^ */)[0].length);
+	const margin = margins.length ? Math.min(...margins) : 0;
+	return lines.map(line => line.slice(margin)).join("\n").trim();
+}
+
+// Its title and its text without the tags, the technical attributes (the sender's address, its mode, the task's ids and files) left out
+function foreignPart(tag, attributes, body) {
+	if (tag === "cross-session-message") {
+		const name = unescape(attributes.match(/\bfrom-name="([^"]*)"/)?.[1] || "").trim();
+		return { title: name ? t("fromSession", name) : t("fromAnotherSession"), text: body.trim(), open: true };
+	}
+	if (tag === "agent-message") {
+		return { title: t("fromAgent"), text: dedent(body.replace(/^\s*\[Subagent hand-back\][^\n]*\n/, "")), open: false };
+	}
+	const field = name => unescape(body.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] || "").trim();
+	return { title: t("fromTask"), text: [field("summary"), field("result")].filter(Boolean).join("\n\n"), open: false };
+}
+
+// One card per block, as Claude Code may join several in one prompt, the text around them going in the last card
+function foreign(text) {
+	const cards = [];
+	let rest = "";
+	let last = 0;
+	for (const match of text.matchAll(FOREIGN_BLOCK)) {
+		const [whole, tag, attributes, body] = match;
+		rest += text.slice(last, match.index);
+		last = match.index + whole.length;
+		const part = foreignPart(tag, attributes, body);
+		const node = element("details", "msg agent");
+		node.open = part.open;
+		node.append(element("summary", "", part.title));
+		cards.push(part.text ? rich(node, part.text) : node);
+	}
+	rest = (rest + text.slice(last)).trim();
+	if (rest) rich(cards.at(-1), rest);
+	if (cards.length === 1) return cards[0];
+	const group = element("div", "foreign");
+	group.append(...cards);
+	return group;
+}
 
 function element(tag, className, text) {
 	const node = document.createElement(tag);
@@ -1573,11 +1629,7 @@ function renderThread() {
 function renderEvent(event, next, last) {
 	switch (event.kind) {
 		case "prompt": {
-			if (AGENT.test(event.text || "")) {
-				const node = element("details", "msg agent");
-				node.append(element("summary", "", t("fromAgent")));
-				return rich(node, event.text);
-			}
+			if (FOREIGN.test(event.text || "")) return foreign(event.text);
 			const node = element("div", "msg mine");
 			if (event.images?.length) {
 				const row = element("div", "pictures");
@@ -1904,11 +1956,11 @@ function start() {
 	const fromNotification = new URLSearchParams(location.hash.slice(1)).get("conversation");
 	if (fromNotification) {
 		save(CURRENT_KEY, fromNotification);
-		history.replaceState(null, "", location.pathname);
+		window.history.replaceState(null, "", location.pathname);
 	}
 	if (fromLink) {
 		save(TOKEN_KEY, fromLink);
-		history.replaceState(null, "", location.pathname);
+		window.history.replaceState(null, "", location.pathname);
 	}
 	state.token = fromLink || load(TOKEN_KEY);
 	state.current = load(CURRENT_KEY);
