@@ -1,6 +1,7 @@
 """ The child sessions she starts with `claude --bg`, which the user reads in their Code list, and the end of their work. """
 # Imports
 import json
+import logging
 import threading
 import time
 from pathlib import Path
@@ -15,6 +16,7 @@ from clairechan.i18n import tr
 from clairechan.services import agents
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 POLL_S: int = 3
 SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
@@ -76,18 +78,20 @@ class Children(QObject):
 		began = time.time()
 		worked = False
 		news = News(child_id, name)
-		while True:
+		ended = False
+		while not ended:
 			time.sleep(POLL_S)
-			row = background.sessions().get(child_id, {})
-			state = row.get("state", "done")
-			worked = worked or state == "working"
-			# A child asking for a permission is blocked too, but its process says it waits
-			idle = state == "blocked" and row.get("status") != "waiting"
-			ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
-			if told := news.of(row.get("sessionId", ""), ("failed" if state == "failed" else "done") if ended else "running"):
-				self.changed.emit(told)
-			if ended:
-				break
+			try:
+				row = background.sessions().get(child_id, {})
+				state = row.get("state", "done")
+				worked = worked or state == "working"
+				# A child asking for a permission is blocked too, but its process says it waits
+				idle = state == "blocked" and row.get("status") != "waiting"
+				ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+				if told := news.of(row.get("sessionId", ""), ("failed" if state == "failed" else "done") if ended else "running"):
+					self.changed.emit(told)
+			except Exception:
+				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
 		self.waiting.pop(child_id, None)
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
@@ -112,7 +116,7 @@ class News:
 		before = (self.session, self.cwd, self.state)
 		self.session, self.state = session or self.session, state
 		if self.tail is None and self.session and (paths := transcripts.sessions(self.session)):
-			self.tail = transcripts.Tail(paths[0])
+			self.tail = transcripts.Tail(paths[0], self.session)
 		rows = self.tail.read() if self.tail else []
 		self.cwd = self.cwd or transcripts.folder_of_session(rows)
 		events = self.progress.steps(rows) + (self.progress.end() if state != "running" else [])

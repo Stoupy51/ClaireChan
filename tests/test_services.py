@@ -348,3 +348,51 @@ def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path:
 	assert tail.read() == [second]
 	assert tail.read() == []
 
+
+def test_a_transcript_moved_to_the_project_of_a_worktree_is_followed_past_what_was_read(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	first, second = {"type": "user", "message": {"content": "Un."}}, {"type": "user", "message": {"content": "Deux."}}
+	moved = {"type": "relocated", "sessionId": "ab12-cd34"}
+	transcript = tmp_path / "D--dev-site" / "ab12-cd34.jsonl"
+	transcript.parent.mkdir()
+	transcript.write_text(json.dumps(first) + "\n", encoding="utf-8")
+	tail = transcripts.Tail(transcript, "ab12-cd34")
+	assert tail.read() == [first]
+
+	# Claude Code moves the whole file and goes on writing in the folder of the worktree
+	(tmp_path / "D--dev-site--claude-worktrees-fix").mkdir()
+	transcript.rename(tmp_path / "D--dev-site--claude-worktrees-fix" / transcript.name)
+	with (tmp_path / "D--dev-site--claude-worktrees-fix" / transcript.name).open("a", encoding="utf-8") as file:
+		file.write(json.dumps(moved) + "\n" + json.dumps(second) + "\n")
+
+	assert tail.read() == [moved, second]
+	assert tail.read() == []
+
+
+def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	polls = iter([None, {"state": "working"}, {"state": "done"}])
+
+	def poll() -> dict[str, JsonDict]:
+		if (row := next(polls)) is None:
+			raise OSError("claude --bg list failed")
+		return {"ab12": row}
+
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	done: list[tuple[str, str]] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	children.CHILDREN.finished.connect(record)
+	children.CHILDREN.watch("ab12", "Tests")
+	children.CHILDREN.finished.disconnect(record)
+
+	assert done == [("Tests", "ab12")]
+

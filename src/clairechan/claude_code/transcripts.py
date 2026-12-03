@@ -119,15 +119,29 @@ def texts_of(row: JsonDict) -> list[str]:
 
 
 class Tail:
-	""" A transcript read as it grows: each `read` gives only the entries written since the last one. """
+	""" A transcript read as it grows: each `read` gives only the entries written since the last one.
+	Given its `session`, it follows the transcript Claude Code moves to another project folder when the session enters a worktree. """
 
-	def __init__(self, transcript: Path) -> None:
-		self.transcript = transcript
+	def __init__(self, transcript: Path, session: str = "") -> None:
+		self.transcript, self.session = transcript, session
 		self.offset = 0
 		""" Where the next read starts, in bytes, after the last whole entry read. """
+		self.lines = 0
+		""" How many lines were read, which a moved transcript keeps at its start. """
+
+	def follow(self) -> None:
+		""" Finds the transcript again once it has moved, past the lines already read. """
+		if self.transcript.exists() or not self.session or not (paths := sessions(self.session)):
+			return
+		self.transcript = paths[0]
+		data = self.transcript.read_bytes()
+		self.offset = 0
+		for _ in range(self.lines):
+			self.offset = data.find(b"\n", self.offset) + 1 or len(data)
 
 	def read(self) -> list[JsonDict]:
 		""" The entries written since the last read, leaving a line still being written for the next one. """
+		self.follow()
 		with self.transcript.open("rb") as file:
 			file.seek(self.offset)
 			data = file.read()
@@ -144,6 +158,7 @@ class Tail:
 					break
 			start = len(data) if end < 0 else end + 1
 		self.offset += start
+		self.lines += data.count(b"\n", 0, start)
 		return rows
 
 
