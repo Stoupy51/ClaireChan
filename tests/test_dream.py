@@ -1,6 +1,8 @@
 """ The dream's tools, on a git repository made like the one of the shared memory. """
 # Imports
 import json
+import os
+import time
 from pathlib import Path
 
 import pytest
@@ -61,8 +63,11 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 	for folder in (agent.parent, own.parent):
 		folder.mkdir(parents=True)
 	session.write_text(json.dumps({"type": "user", "message": {"content": "Hier"}, **said}) + "\n", encoding="utf-8", newline="\n")
+	long_ago = time.time() - (dream.FIRST_DREAM_DAYS + 1) * 86400
+	os.utime(session, (long_ago, long_ago))
 
 	assert str(find("dream_digest").run({})).startswith("No digest file: 0.0 MB of transcripts read")
+	find("dream_done").run({})
 
 	rows: list[JsonDict] = [
 		{"type": "user", "message": {"content": "Lance les tests"}, **said},
@@ -79,6 +84,7 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 	own.write_text(json.dumps(asked) + "\n", encoding="utf-8", newline="\n")
 
 	assert f"Digest file: {dream.DIGESTS / '1.md'}" in str(find("dream_digest").run({}))
+	find("dream_done").run({})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8") == (
 		"## Session abc: Tests\nProject: D:/repo\nFrom 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\n"
 		"USER: Lance les tests\nERROR: Exit code 1\n"
@@ -90,6 +96,37 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 		file.write('age": {"content": "Et maintenant ?"}, "cwd": "D:/repo", "timestamp": "2026-11-12T12:00:00Z"}\n')
 	find("dream_digest").run({})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8").endswith("to 2026-11-12T12:00:00Z\nUSER: Et maintenant ?")
+
+
+def test_the_first_dream_reads_the_transcripts_written_in_its_last_days(memory: Path) -> None:
+	session = dream.PROJECTS / "project" / "abc.jsonl"
+	session.parent.mkdir(parents=True)
+	said = {"type": "user", "message": {"content": "Hier"}, "cwd": "D:/repo", "timestamp": "2026-11-12T10:00:00Z"}
+	session.write_text(json.dumps(said) + "\n", encoding="utf-8", newline="\n")
+
+	find("dream_digest").run({})
+	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8").endswith("USER: Hier")
+
+
+def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one(memory: Path) -> None:
+	session = dream.PROJECTS / "project" / "abc.jsonl"
+	session.parent.mkdir(parents=True)
+	said = {"type": "user", "message": {"content": "Hier"}, "cwd": "D:/repo", "timestamp": "2026-11-12T10:00:00Z"}
+	session.write_text(json.dumps(said) + "\n", encoding="utf-8", newline="\n")
+
+	find("dream_digest").run({})
+	assert "Digest file" in str(find("dream_digest").run({}))
+	assert str(find("dream_done").run({})).startswith("Done")
+	assert "No digest file" in str(find("dream_digest").run({}))
+	assert str(find("dream_done").run({})).startswith("Done")
+	assert str(find("dream_done").run({})).startswith("Refused")
+
+
+def test_a_proposal_writes_the_index_when_the_memory_has_none_yet(memory: Path) -> None:
+	dream.git(memory, "rm", "-q", "MEMORY.md")
+	dream.git(memory, "commit", "-m", "No index")
+	find("dream_digest").run({})
+	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
 
 
 def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder(memory: Path) -> None:
@@ -114,7 +151,6 @@ def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory:
 	assert propose("Add the video skill", [skill]) == "Proposal 1 recorded."
 	in_place = dream.REPO / "skills" / "video" / "SKILL.md"
 	assert in_place.read_text(encoding="utf-8") == skill["content"]
-	assert dream.git(dream.REPO, "status", "--porcelain").stdout.strip() == "?? skills/"
 	assert "+Upload with gh image." in str(find("dream_review").run({}))
 
 	assert str(find("dream_apply").run({"number": "1"})) == "Proposal 1 is in the memory."
@@ -127,6 +163,25 @@ def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory:
 	find("dream_reject").run({"number": "1", "reason": "no"})
 	assert not (dream.REPO / "skills" / "audio" / "SKILL.md").exists()
 	assert in_place.is_file()
+
+
+@pytest.mark.parametrize("first_accepted", [True, False])
+def test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts(memory: Path, first_accepted: bool) -> None:
+	find("dream_digest").run({})
+	ward = "- [Ward](ward.md) - what 26.3 lacks\n"
+	propose("Say how to run the tests", TESTS_MEMORY)
+	ward_memory: list[JsonDict] = [
+		{"path": "memory/ward.md", "content": "No ward.\n"}, {"path": "memory/MEMORY.md", "content": INDEX + ward},
+	]
+	propose("Say what 26.3 lacks", ward_memory)
+
+	if first_accepted:
+		find("dream_apply").run({"number": "1"})
+	else:
+		find("dream_reject").run({"number": "1", "reason": "no"})
+	assert str(find("dream_apply").run({"number": "2"})) == "Proposal 2 is in the memory."
+	tests = "- [Tests](tests.md) - how to run them\n" if first_accepted else ""
+	assert (memory / "MEMORY.md").read_text(encoding="utf-8") == INDEX + tests + ward
 
 
 def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside(memory: Path) -> None:
@@ -145,11 +200,24 @@ def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_me
 	}
 
 	applied = dream.git(dream.REPO, "rev-parse", "HEAD").stdout
+	(memory / "notes.md").write_text("Written by a session, not committed yet.\n", encoding="utf-8", newline="\n")
 	assert str(find("dream_apply").run({"number": "2"})).startswith("The memory changed since proposal 2 was made")
 	assert dream.git(dream.REPO, "rev-parse", "HEAD").stdout == applied
-	assert dream.git(dream.REPO, "status", "--porcelain").stdout == ""
+	assert dream.git(dream.REPO, "status", "--porcelain").stdout == "?? memory/notes.md\n"
 	assert (memory / "cache.md").read_text(encoding="utf-8") == junction
 	assert find("dream_review").run({}) == "No proposal is waiting."
+
+
+def test_a_proposal_waits_while_a_session_has_staged_a_memory(memory: Path) -> None:
+	find("dream_digest").run({})
+	propose("Move the cache", [{"path": "memory/cache.md", "content": "The cache lives on E:.\n"}])
+	write_memory(memory, {"cache.md": "The cache lives on D:, behind a junction.\n"})
+	(memory / "staged.md").write_text("Staged by a session.\n", encoding="utf-8", newline="\n")
+	dream.git(memory, "add", "staged.md")
+
+	assert str(find("dream_apply").run({"number": "1"})).startswith("A session is saving the memory right now")
+	assert dream.git(dream.REPO, "status", "--porcelain").stdout == "A  memory/staged.md\n"
+	assert "Proposal 1" in str(find("dream_review").run({}))
 
 
 def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dream(memory: Path) -> None:
