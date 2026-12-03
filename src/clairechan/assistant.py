@@ -1,8 +1,9 @@
-""" Claire reacting to what she hears and to the hidden Claude Code session, through its hook events. """
+""" Claire reacting to what she hears and to her Claude Code conversations, through their hook events. """
 # Imports
 import logging
 import random
 import threading
+import time
 from collections import deque
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
@@ -33,9 +34,12 @@ CONFIG_NOTICE_MS: int = 6000
 """ How long she stays up to say what she applied from the saved config. """
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
-SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes"})
-DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
-""" Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
+ANSWER_WINDOW_MS: int = 10_000
+""" How long the user has to answer a permission request once her voice has said it, or once it shows when her voice is off,
+in the headless mode: then it is refused for them. The remote control mode refuses it 60 s after it came. """
+SPEECH_WAIT_MS: int = 20_000
+""" How long her voice may take to start saying a permission request, translated first, before the user may answer it anyway. """
+SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes", "rtk"})
 """ Settings Claude Code reads only when it starts, applied by restarting the session on the same conversation. """
 FILLERS: tuple[tuple[str, str], ...] = (
 	("I'm on it, I'll tell you when it's done.", "Je m'en occupe, je te préviens."),
@@ -43,13 +47,15 @@ FILLERS: tuple[tuple[str, str], ...] = (
 	("Okay, I'm running it in the background.", "Ok, je lance ça en arrière-plan."),
 )
 """ What she says when she hands work to an agent: always these lines, so that their translation and sound are kept. """
+DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
+""" Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
 
 
 # Classes
 class Assistant(QObject):
 	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
 	send = Signal(str)
-	""" A command to type, which Claude Code reads at the next step of a running turn, held while a dialog would take the keys. """
+	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked. """
 	idle = Signal()
 	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
 	listening_for_answer = Signal()
@@ -60,6 +66,8 @@ class Assistant(QObject):
 	""" Something to tell the user, from a thread that had to wait for it. """
 	restart = Signal()
 	""" The session starts again: `SESSION_KEYS` settings changed while she was free, or she was told to stop everything. """
+	interrupt = Signal()
+	""" She was told to stop everything while only the running turn of a headless session works: that turn alone stops. """
 	restart_app = Signal()
 	""" She was told to start the whole app again. """
 	free = Signal()
@@ -81,16 +89,26 @@ class Assistant(QObject):
 		self.asking = False
 		self.asked_tool: tuple[str, JsonDict] | None = None
 		""" Name and input of the tool waiting for permission: only its completion answers the request, others run alongside. """
-		self.dialog: str | None = None
-		""" The tool showing a question on screen until it completes (`DIALOG_TOOLS`), None when none does. """
 		self.compacting = False
+		""" Whether a compaction the user asked for runs, which a command waits for. """
+		self.terminal = False
+		""" Whether the session types commands into a terminal, as the remote control mode does. """
+		self.dialog: str | None = None
+		""" The tool showing a question on that terminal until it completes (`DIALOG_TOOLS`), None when none does. """
 		self.pending: Future[bool] | None = None
+		self.answer_from = 0.0
+		""" From when, in `time.monotonic` seconds, a spoken answer reaches the pending request: once her voice has said it. """
+		self.answer_window = QTimer(self)
+		self.answer_window.setSingleShot(True)
+		self.answer_window.timeout.connect(self.on_unanswered)
+		self.waiting: deque[tuple[str, JsonDict, str, Future[bool]]] = deque()
+		""" The permission requests that came while she asked another one, asked in turn. """
 		self.worked = False
 		""" Whether the turn used a tool, which makes her present the result rather than smile. """
 		self.own_turn = False
 		""" Whether the running turn started from what the app typed: tool calls of the others stay off the bubble. """
 		self.typed: list[str] = []
-		""" What the app typed and whose turn has not started: other prompts (keyboard, Remote Control) stay off the bubble. """
+		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.restart_pending = False
 		self.activity = ""
 		self.message_id = ""
@@ -176,7 +194,7 @@ class Assistant(QObject):
 			self.dismiss.start(reading_ms(str(said)))
 			return
 
-		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.keys_taken else ""
+		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
 		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
 		self.dismiss.start(HEARD_MS)
 		self.commands.append(text)
@@ -213,7 +231,7 @@ class Assistant(QObject):
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
-		rules = "~/.claude/rules/reports.md"
+		rules = "~/.claude/claire/reports.md"
 		self.commands.append(tr(
 			f"The child session {name} ({child_id}) has finished its turn: read its rapport.md and sum it up for me as {rules} says.",
 			f"La session petite sœur {name} ({child_id}) a fini son tour : lis son rapport.md et résume-le-moi comme le dit {rules}.",
@@ -242,10 +260,15 @@ class Assistant(QObject):
 			answer.set_exception(error)
 
 	def stop_all(self) -> None:
-		""" Drops the queued commands and what the session runs, its agents included, by starting it again. """
+		""" Drops the queued commands and what the session runs: a headless session without agents stops its turn and goes on,
+		another starts again, which ends its agents too. """
 		self.commands.clear()
+		interrupt = not self.terminal and not self.agents
 		self.agents.clear()
 		self.end_turn()
+		if interrupt:
+			self.interrupt.emit()
+			return
 		self.restart_pending = False
 		self.restart.emit()
 
@@ -255,20 +278,15 @@ class Assistant(QObject):
 			case "UserPromptSubmit":
 				self.on_prompt(event["prompt"])
 			case "PreToolUse":
-				if event["tool_name"] in DIALOG_TOOLS:
+				if self.terminal and event["tool_name"] in DIALOG_TOOLS:
 					self.dialog = event["tool_name"]
 				self.on_tool(describe_tool(event["tool_name"], event["tool_input"]))
-			case "PostToolUse" | "PostToolUseFailure" if event["tool_name"] == self.dialog:
+			case "PostToolUse" if event["tool_name"] == self.dialog:
 				self.dialog = None
 				self.flush()
 			case "PostToolUse" if self.asking and (event["tool_name"], event["tool_input"]) == self.asked_tool:
 				self.settle_permission()
 				self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
-			case "PermissionRequest":
-				self.asked_tool = (event["tool_name"], event["tool_input"])
-				self.on_permission(describe_tool(event["tool_name"], event["tool_input"]))
-			case "Notification" if event["notification_type"] == "permission_prompt":
-				self.on_permission(event["message"])
 			case "MessageDisplay":
 				self.on_text(event["message_id"], event["delta"], streaming=not event["final"])
 			case "SubagentStart":
@@ -295,9 +313,8 @@ class Assistant(QObject):
 				pass
 
 	def on_prompt(self, prompt: str) -> None:
-		""" A turn starts, typed by the app, sent from the Remote Control, or started by Claude Code itself. """
+		""" A turn starts, sent by the app, or started by Claude Code itself. """
 		LOG.info("Prompt: %s", prompt)
-		self.settle_permission()
 		self.busy = True
 		self.worked = False
 		self.activity = ""
@@ -324,34 +341,101 @@ class Assistant(QObject):
 		LOG.info("Permission asked: %s", request)
 		self.asking = True
 		self.long_task.stop()
-		asked = tr(
-			f"I need your OK: {request}. Say yes or no, or click on me.",
-			f"J'ai besoin de ton accord : {request}. Dis oui ou non, ou clique sur moi.",
-		)
+		asked = tr(f"I need your OK: {request}. Say yes or no.", f"J'ai besoin de ton accord : {request}. Dis oui ou non.")
 		self.appear("please", bubble=asked)
 		# The same words each time, so their translation and sound are kept rather than made again
 		self.say_aloud(tr("I need your OK: say yes or no.", "J'ai besoin de ton accord : dis oui ou non."))
 
-	def on_permission_asked(self, answer: Future[bool]) -> None:
+	def on_permission_request(self, tool: str, tool_input: JsonDict, title: str, answer: Future[bool]) -> None:
+		""" A tool call waits for the user's yes or no, in the conversation her voice talks to or in `title`. """
+		if self.asking:
+			self.waiting.append((tool, tool_input, title, answer))
+			return
+		self.asked_tool = (tool, tool_input)
+		request = describe_tool(tool, tool_input)
+		self.dismiss.stop()
+		self.on_permission(tr(f"{request}, in {title}", f"{request}, dans {title}") if title else request)
 		self.pending = answer
+		self.wait_for_answer()
 		self.listening_for_answer.emit()
+
+	def wait_for_answer(self) -> None:
+		""" In the headless mode, the answer counts only within `ANSWER_WINDOW_MS` of the end of her voice saying the request,
+		or of its showing when her voice is off, so that a word said before, or long after, never answers it. """
+		if self.terminal:
+			self.answer_from = 0.0
+			return
+		delay_ms = SPEECH_WAIT_MS if self.config.voice else 0
+		self.answer_from = time.monotonic() + delay_ms / 1000
+		self.answer_window.start(delay_ms + ANSWER_WINDOW_MS)
+
+	def on_unanswered(self) -> None:
+		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them, as the remote control mode does. """
+		if not self.pending:
+			return
+		LOG.info("Permission unanswered within %s ms", ANSWER_WINDOW_MS)
+		self.appear("idle", bubble=tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé."))
+		self.dismiss.start(HEARD_MS)
+		self.settle_permission()
+
+	def on_permission_expired(self, answer: Future[bool]) -> None:
+		""" A permission request was refused for the user, who did not answer in time: she no longer asks it. """
+		LOG.info("Permission unanswered")
+		if answer is not self.pending:
+			self.waiting = deque(waiting for waiting in self.waiting if waiting[3] is not answer)
+			answer.cancel()
+			return
+		self.appear("idle", bubble=tr("No answer, so I refused it.", "Pas de réponse, alors j'ai refusé."))
+		self.dismiss.start(HEARD_MS)
+		self.settle_permission()
+
+	def on_background(self, title: str, reply: str, *, failed: bool) -> None:
+		""" Another conversation than the one her voice talks to ended its turn: she tells it, unless she waits for an answer. """
+		LOG.info("Conversation %s ended its turn: %s", title, reply)
+		if self.asking:
+			return
+		avatar_module.chime(*DONE_NOTES)
+		self.appear("sad" if failed else "present", bubble=f"{title}\n{reply}")
+		self.dismiss.start(reading_ms(reply))
+		self.say_aloud(tr(f"{title} is done.", f"{title} : c'est fini."))
+
+	def on_focus(self, *, busy: bool) -> None:
+		""" Her voice talks to another conversation, which runs a turn or not: what was waiting for the last one is dropped. """
+		self.commands.clear()
+		self.typed.clear()
+		self.agents.clear()
+		self.busy = busy
+		if busy:
+			self.long_task.start()
+
+	def on_account_switched(self, account: str) -> None:
+		said = tr(
+			f"This account reached its limits: I'm going on with the account {account}.",
+			f"Ce compte a atteint ses limites : je continue avec le compte {account}.",
+		)
+		self.appear("present", bubble=said)
+		self.dismiss.start(reading_ms(said))
 
 	def on_verdict(self, allowed: bool) -> None:
 		""" The user said yes or no to the pending permission request. """
-		LOG.info("Permission answered: %s", "allowed" if allowed else "refused")
 		if not self.pending:
 			return
+		if time.monotonic() < self.answer_from:
+			LOG.info("Answer ignored, heard before she finished asking: %s", "allowed" if allowed else "refused")
+			return
+		LOG.info("Permission answered: %s", "allowed" if allowed else "refused")
 		self.pending.set_result(allowed)
 		self.pending = None
-		self.settle_permission()
 		if allowed:
 			self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
 		else:
 			self.appear("idle", bubble=tr("Got it, I'll leave it alone.", "Compris, je n'y touche pas."))
 		self.dismiss.start(HEARD_MS)
+		self.settle_permission()
 
 	def settle_permission(self) -> None:
 		""" Closes a pending permission prompt, allowed or not, and restarts the countdown to the pill. """
+		self.answer_window.stop()
 		if self.pending:
 			self.pending.cancel()
 			self.pending = None
@@ -359,7 +443,9 @@ class Assistant(QObject):
 			self.asking = False
 			self.long_task.start()
 			self.answer_settled.emit()
-			self.flush()
+		if self.waiting:
+			self.on_permission_request(*self.waiting.popleft())
+		self.flush()
 
 	def on_text(self, message_id: str, delta: str, *, streaming: bool) -> None:
 		self.message = self.message + delta if message_id == self.message_id else delta
@@ -375,6 +461,13 @@ class Assistant(QObject):
 		self.appear("present" if self.worked else "happy", bubble=reply)
 		self.dismiss.start(reading_ms(reply))
 		self.say_aloud(reply)
+		self.flush()
+
+	def on_stopped(self) -> None:
+		""" The turn was stopped from another device: she shows it ended, and sends what waited. """
+		self.end_turn()
+		self.appear("present", bubble=tr("Stopped.", "Arrêtée."))
+		self.dismiss.start(HEARD_MS)
 		self.flush()
 
 	def on_failure(self, error: str) -> None:
@@ -430,7 +523,12 @@ class Assistant(QObject):
 			self.speak.emit(text, self.config.voice_style)
 
 	def on_speaking(self, vowels: Vowels) -> None:
-		""" Keeps her up until her voice has said the line, if she was going to leave before. """
+		""" Keeps her up until her voice has said the line, if she was going to leave before. While she asks a permission
+		in the headless mode, the time to answer it starts once she has said it. """
+		if self.pending and not self.terminal:
+			spoken_ms = round(1000 * vowels[-1][0])
+			self.answer_from = time.monotonic() + spoken_ms / 1000
+			self.answer_window.start(spoken_ms + ANSWER_WINDOW_MS)
 		if self.dismiss.isActive():
 			self.dismiss.start(max(self.dismiss.remainingTime(), round(1000 * vowels[-1][0]) + SPOKEN_MS))
 
@@ -446,13 +544,13 @@ class Assistant(QObject):
 		self.long_task.stop()
 
 	@property
-	def keys_taken(self) -> bool:
-		""" Whether typed keys would miss the prompt: a question waits on screen, or a compaction the user asked for runs. """
+	def held(self) -> bool:
+		""" Whether a command waits: a permission is asked, a dialog takes the keys, or a compaction the user asked for runs. """
 		return self.asking or self.dialog is not None or self.compacting
 
 	def flush(self) -> None:
-		""" Types the waiting commands, even during a turn: Claude Code then hands them over at its next step, within the turn. """
-		while self.commands and not self.keys_taken:
+		""" Sends the waiting commands, even during a turn: Claude Code takes each at its next step, within the turn. """
+		while self.commands and not self.held:
 			command = self.commands.popleft()
 			self.typed.append(command)
 			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on

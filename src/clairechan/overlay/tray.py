@@ -24,7 +24,6 @@ LAUNCHER: Path = Path(sys.prefix) / "Scripts" / "clairechan.exe"
 
 # Classes
 class Tray(QSystemTrayIcon):
-	open_session = Signal()
 	action_requested = Signal(str)
 	""" The name of an action picked in the menu. """
 	quit_requested = Signal()
@@ -45,7 +44,7 @@ class Tray(QSystemTrayIcon):
 		self.setToolTip("Claire")
 		self.menu = Menu([
 			[
-				Entry("Open the session", "\ue8a7", self.open_session.emit),
+				Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
 				Entry("Session context", "\ue9d2", lambda: self.action_requested.emit("context")),
 				Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
 			],

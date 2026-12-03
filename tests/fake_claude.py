@@ -1,0 +1,57 @@
+""" Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "limit" hits the account's limits,
+"work" runs until it is interrupted, "junk" writes lines that are not events before its answer, other prompts are answered.
+
+Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent.
+"""
+# Imports
+import json
+import sys
+from pathlib import Path
+
+# Constants
+SEEN: Path = Path(sys.argv[1])
+
+
+# Functions
+def write(row: dict[str, object]) -> None:
+	print(json.dumps(row), flush=True)
+
+
+def turn(text: str) -> None:
+	write({"type": "system", "subtype": "init", "session_id": "fake"})
+	if text == "limit":
+		write({"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "unifiedWindows": {}}})
+		write({"type": "result", "is_error": True, "result": "rate_limit", "session_id": "fake"})
+		return
+	if text == "work":
+		return
+	if text == "junk":
+		print("[1, 2]", flush=True)
+		print("not json", flush=True)
+		write({"type": "control_request", "request_id": "r0", "request": None})
+	if text.startswith("write "):
+		request = {"subtype": "can_use_tool", "tool_name": "Write", "input": {"file_path": text.removeprefix("write ")}}
+		write({"type": "control_request", "request_id": "r1", "request": request})
+		return
+	limits = {"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.25}}}
+	write({"type": "rate_limit_event", "rate_limit_info": limits})
+	write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "text", "text": f"Done: {text}"}]}})
+	write({"type": "result", "is_error": False, "result": f"Done: {text}", "session_id": "fake"})
+
+
+def main() -> None:
+	for line in sys.stdin:
+		with SEEN.open("a", encoding="utf-8") as seen:
+			seen.write(line)
+		row = json.loads(line)
+		if row["type"] == "user":
+			turn(row["message"]["content"])
+		elif row["type"] == "control_request" and row["request"]["subtype"] == "interrupt":
+			write({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "fake"})
+		elif row["type"] == "control_response":
+			write({"type": "result", "is_error": False, "result": "written", "session_id": "fake"})
+
+
+if __name__ == "__main__":
+	main()
+

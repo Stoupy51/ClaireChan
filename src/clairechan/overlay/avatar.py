@@ -1,6 +1,6 @@
 """ Claire on screen: the sprite overlay with her speech bubble, the pill she shrinks to during long tasks, and her chimes.
 
-A click on her or on the pill opens the Remote Control session, a long press on either lets you drag her somewhere else,
+A click on her or on the pill lists the conversations, a long press on either lets you drag her somewhere else,
 and a right click on the pill opens the menu of her tray icon.
 """
 # Imports

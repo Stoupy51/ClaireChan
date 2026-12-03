@@ -38,7 +38,6 @@ class Windows:
 		self.assistant = assistant
 		self.tray.quit_requested.connect(self.quit)
 		self.tray.action_requested.connect(self.announce)
-		self.tray.open_session.connect(lambda: PEER.send("open_session"))
 		self.tray.volume_changed.connect(self.set_volume)
 		self.tray.fps_changed.connect(self.set_fps)
 		self.tray.zoom_changed.connect(self.set_zoom)
@@ -46,8 +45,8 @@ class Windows:
 		self.tray.menu.closed.connect(self.save_settings)
 		self.avatar.set_fps(assistant.config.fps)
 		self.pill.set_fps(assistant.config.fps)
-		self.avatar.clicked.connect(lambda: PEER.send("open_session"))
-		self.pill.clicked.connect(lambda: PEER.send("open_session"))
+		self.avatar.clicked.connect(lambda: self.announce("conversations"))
+		self.pill.clicked.connect(lambda: self.announce("conversations"))
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))

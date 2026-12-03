@@ -1,0 +1,349 @@
+""" Her conversations, the accounts they run on, and the core that routes their events and switches their account. """
+# Imports
+import os
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, ClassVar
+
+import pytest
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtWidgets import QApplication
+from stouputils.typing import JsonDict
+
+import clairechan.app as app_module
+import clairechan.config
+from clairechan import claude_code
+from clairechan.agents.accounts import Account, Pool
+from clairechan.agents.conversations import Conversation, Registry
+from clairechan.claude_code import transcripts
+from clairechan.config import DEFAULTS, Config
+
+
+# Classes
+class Peer(QObject):
+	""" Stands in for the link to her face, keeping what the core sends. """
+	received = Signal(str, dict)
+
+	def __init__(self) -> None:
+		super().__init__()
+		self.sent: list[tuple[str, JsonDict]] = []
+
+	def send(self, kind: str, **fields: Any) -> None:
+		self.sent.append((kind, fields))
+
+	def reply(self, number: int, **fields: Any) -> None:
+		self.sent.append(("reply", fields))
+
+	def kinds(self) -> list[str]:
+		return [kind for kind, _fields in self.sent]
+
+
+class FakeSession(QObject):
+	""" Stands in for a session, keeping the prompts and answers it is sent. """
+	asked = Signal(object, str, str, dict)
+	expired = Signal(object, str)
+	limited = Signal(object, dict, bool)
+	died = Signal(object)
+	stopped = Signal(object)
+	stuck = Signal(object, str)
+	single: bool = False
+	terminal: bool = False
+
+	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
+		super().__init__()
+		self.conversation, self.account = conversation, account
+		self.busy = False
+		self.sent: list[str] = []
+		self.answers: list[tuple[str, bool | None]] = []
+		self.closed = False
+		self.stops = 0
+		self.started_at = 0.0
+		self.active_at = time.monotonic()
+
+	def send(self, prompt: str) -> None:
+		self.sent.append(prompt)
+
+	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
+		self.answers.append((request, allowed))
+
+	def on_hook(self, event: JsonDict) -> None:
+		self.busy = event["hook_event_name"] == "UserPromptSubmit"
+
+	def stop(self) -> None:
+		self.stops += 1
+
+	def close(self) -> None:
+		self.closed = True
+
+	def restart(self, _config: Config) -> None:
+		pass
+
+
+class Stub(QObject):
+	""" Stands in for her face, the hook and tool servers, her ears and her voice, which these tests do not use. """
+	posted = Signal(str, dict)
+	urls: ClassVar[dict[str, str]] = {"main": "http://127.0.0.1:2/main", "child": "http://127.0.0.1:2/child"}
+	url: str = "http://127.0.0.1:1"
+
+	def __init__(self) -> None:
+		super().__init__()
+		self.config = Config.load()
+		self.applied = 0
+
+	def apply_changes(self) -> None:
+		self.applied += 1
+
+
+# Functions
+def test_the_conversation_of_an_older_app_is_kept_and_new_ones_are_found_by_number_or_title(tmp_path: Path) -> None:
+	session_id = tmp_path / "session_id"
+	session_id.write_text("old", encoding="utf-8")
+	registry = Registry(tmp_path / "conversations.json", session_id)
+	assert registry.current() == Conversation("old", session="old", updated=registry.current().updated)
+
+	tests = registry.add("les tests de l'appli")
+	assert registry.current() is tests
+	assert not session_id.exists()
+	registry.add("la météo")
+	assert registry.find("2") is tests
+	assert registry.find("Les Tests") is tests
+	assert registry.find("les testes de l'appli") is tests
+	assert registry.find("cuisine") is None
+	assert registry.listing() == "1. la météo (current)\n2. les tests de l'appli\n3. New conversation"
+
+	registry.focus(registry.conversations[2])
+	reloaded = Registry(tmp_path / "conversations.json", session_id)
+	assert reloaded.current().id == "old"
+	assert session_id.read_text(encoding="utf-8") == "old"
+
+
+def test_the_accounts_are_read_from_their_file_or_default_to_the_one_of_claude_code(tmp_path: Path) -> None:
+	assert Pool.load(tmp_path / "none.toml").accounts == [Account("default")]
+	file = tmp_path / "accounts.toml"
+	file.write_text(
+		'[[account]]\nname = "perso"\n\n[[account]]\nname = "pro"\nconfig = "C:/claude-pro"\n',
+		encoding="utf-8",
+	)
+	assert Pool.load(file).accounts == [Account("perso"), Account("pro", Path("C:/claude-pro"))]
+	assert Account("pro", Path("C:/claude-pro")).projects == Path("C:/claude-pro/projects")
+
+	assert claude_code.environment(Path("C:/claude-pro"))[claude_code.CONFIG_VAR] == str(Path("C:/claude-pro"))
+
+
+def test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app(tmp_path: Path) -> None:
+	file = tmp_path / "conversations.json"
+	file.write_text('{"focused": "a", "conversations": [{"id": "a", "colour": "blue"}]}', encoding="utf-8")
+	registry = Registry(file, tmp_path / "session_id")
+	assert len(registry.conversations) == 1
+	assert registry.current().id != "a"
+	assert (tmp_path / "conversations.broken").exists()
+
+	accounts = tmp_path / "accounts.toml"
+	accounts.write_text('[[account]]\nconfig = "C:/claude-pro"\n\n[[account]]\nname = "perso"\n', encoding="utf-8")
+	assert Pool.load(accounts).accounts == [Account("perso")]
+	accounts.write_text("[[account]\n", encoding="utf-8")
+	assert Pool.load(accounts).accounts == [Account("default")]
+
+
+def age(file: Path, seconds: float) -> None:
+	""" Dates the file's last change `seconds` back from now. """
+	when = time.time() - seconds
+	os.utime(file, (when, when))
+
+
+def test_a_transcript_is_carried_to_another_account_unless_it_holds_a_newer_one(tmp_path: Path) -> None:
+	source, target = tmp_path / "a" / "projects", tmp_path / "b" / "projects"
+	(source / "D--home" / "abc" / "subagents").mkdir(parents=True)
+	(source / "D--home" / "abc.jsonl").write_text("first", encoding="utf-8")
+	(source / "D--home" / "abc" / "subagents" / "agent-1.jsonl").write_text("agent", encoding="utf-8")
+	age(source / "D--home" / "abc.jsonl", 60)
+	transcripts.carry("abc", source, target)
+	assert (target / "D--home" / "abc.jsonl").read_text(encoding="utf-8") == "first"
+	assert (target / "D--home" / "abc" / "subagents" / "agent-1.jsonl").exists()
+
+	(target / "D--home" / "abc.jsonl").write_text("newer", encoding="utf-8")
+	transcripts.carry("abc", source, target)
+	transcripts.carry("other", source, target)
+	assert (target / "D--home" / "abc.jsonl").read_text(encoding="utf-8") == "newer"
+	assert not (target / "D--home" / "other.jsonl").exists()
+
+
+def test_a_conversation_back_on_its_first_account_resumes_what_it_wrote_on_the_second(tmp_path: Path) -> None:
+	first, second = tmp_path / "a" / "projects", tmp_path / "b" / "projects"
+	(first / "D--home").mkdir(parents=True)
+	(first / "D--home" / "abc.jsonl").write_text("on A\n", encoding="utf-8")
+	age(first / "D--home" / "abc.jsonl", 120)
+	transcripts.carry("abc", first, second)
+	with (second / "D--home" / "abc.jsonl").open("a", encoding="utf-8") as transcript:
+		transcript.write("on B\n")
+	age(second / "D--home" / "abc.jsonl", 60)
+
+	transcripts.carry("abc", second, first)
+	assert (first / "D--home" / "abc.jsonl").read_text(encoding="utf-8") == "on A\non B\n"
+
+
+@pytest.fixture
+def core(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[app_module.Core, Peer]:
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	peer = Peer()
+	monkeypatch.setattr(app_module, "PEER", peer)
+	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
+	pool = Pool([Account("perso"), Account("pro", tmp_path / "pro")])
+	monkeypatch.setattr(app_module, "Pool", SimpleNamespace(load=lambda: pool))
+	core = app_module.Core(Stub(), Stub(), Stub(), Stub(), Stub(), engine=FakeSession)  # type: ignore[arg-type]
+	return core, peer
+
+
+def fake(session: object) -> FakeSession:
+	assert isinstance(session, FakeSession)
+	return session
+
+
+def hook(name: str, session_id: str, **fields: object) -> JsonDict:
+	return {"hook_event_name": name, "session_id": session_id, "transcript_path": "", **fields}
+
+
+def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_another_ends(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, peer = core
+	first = core_.registry.current()
+	core_.type("Range le projet, puis lance les tests.")
+	assert first.title == "Range le projet, puis lance les tests"
+	assert fake(core_.sessions[first.id]).sent == ["Range le projet, puis lance les tests."]
+
+	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
+	assert peer.sent[-1] == ("focus", {"busy": False})
+	core_.on_hook(first.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
+	assert peer.sent[-1] == ("background", {"title": first.title, "reply": "Les tests passent.", "failed": False})
+	assert first.session == "s1"
+
+	core_.on_hook(core_.registry.focused, hook("UserPromptSubmit", "s2", prompt="Quel temps ?"))
+	assert peer.kinds()[-1] == "hook"
+	assert core_.on_conversation("switch", "le projet") == f"Back to {first.title}."
+	assert core_.registry.current() is first
+
+
+def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	working = core_.registry.current()
+	core_.type("Lance les tests.")
+	core_.on_conversation("new", "la météo")
+	face = core_.face
+	assert isinstance(face, Stub)
+	core_.on_hook(working.id, hook("UserPromptSubmit", "s1", prompt="Lance les tests."))
+	core_.on_message("free", {})
+	assert face.applied == 0
+	core_.on_hook(working.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
+	assert face.applied == 1
+
+
+def test_a_permission_answer_reaches_the_session_that_asked(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	core_.on_conversation("new", "")
+	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	asked = {"request": 1, "tool": "Write", "input": {"file_path": "a.txt"}, "title": "New conversation"}
+	assert peer.sent[-1] == ("permission", asked)
+	core_.on_verdict(1, allowed=True)
+	core_.on_verdict(1, allowed=False)
+	assert fake(asking).answers == [("r1", True)]
+
+
+def test_a_permission_number_is_never_given_twice(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.on_expired(asking, "r1")
+	core_.on_asked(asking, "r2", "Bash", {"command": "rm -r build"})
+	assert peer.sent[-1][1]["request"] == 2
+	core_.on_verdict(1, allowed=True)
+	assert fake(asking).answers == []
+	core_.on_verdict(2, allowed=False)
+	assert fake(asking).answers == [("r2", False)]
+
+
+def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	conversation = core_.registry.current()
+	asking = core_.focused()
+	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	assert ("permission_expired", {"request": 1}) in peer.sent
+	assert not core_.permissions
+
+	living = core_.focused()
+	living.started_at = -app_module.SESSION_RETRY_S
+	core_.on_asked(living, "r2", "Write", {"file_path": "b.txt"})
+	core_.on_session_died(living)
+	assert ("permission_expired", {"request": 2}) in peer.sent
+	assert not core_.permissions
+
+
+def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	core_.on_message("interrupt", {})
+	assert fake(core_.focused()).stops == 1
+
+
+def test_a_conversation_left_aside_closes_after_a_while_without_a_turn(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	left = core_.focused()
+	core_.on_conversation("new", "la météo")
+	core_.close_idle()
+	assert not fake(left).closed
+	left.active_at = time.monotonic() - app_module.IDLE_CLOSE_S - 1
+	core_.close_idle()
+	assert fake(left).closed
+
+
+def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
+	core_, peer = core
+	conversation = core_.registry.current()
+	first = core_.focused()
+	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	second = core_.sessions[conversation.id]
+	assert fake(first).closed
+	assert second is not first
+	assert second.account.name == "pro"
+	assert conversation.account == "pro"
+	assert fake(second).sent == [app_module.CONTINUE]
+	assert ("account_switched", {"account": "pro"}) in peer.sent
+
+
+def test_a_permission_request_refused_for_lack_of_an_answer_leaves_her_face(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.on_expired(asking, "r1")
+	assert peer.sent[-1] == ("permission_expired", {"request": 1})
+	core_.on_verdict(1, allowed=None)
+	assert fake(asking).answers == []
+
+
+class SingleSession(FakeSession):
+	single = True
+
+
+def test_the_remote_control_mode_keeps_its_single_conversation(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	core_.engine = SingleSession  # type: ignore[assignment]
+	first = core_.registry.current()
+	assert core_.on_conversation("new", "la météo") == "The remote control mode has a single conversation."
+	assert core_.on_conversation("switch", "1") == "The remote control mode has a single conversation."
+	assert core_.registry.current() is first
+	assert list(core_.sessions) == [first.id]
+
+
+def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	core_.engine = SingleSession  # type: ignore[assignment]
+	conversation = core_.registry.current()
+	only = core_.focused()
+	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	assert core_.sessions[conversation.id] is only
+	assert not fake(only).closed
+	assert conversation.account == "perso"
+	assert "account_switched" not in peer.kinds()
+

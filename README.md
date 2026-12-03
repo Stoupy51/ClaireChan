@@ -3,7 +3,7 @@
 
 <div align="center">
 
-*Say "Hey Claire": Claire pops up on your screen while a hidden Claude Code session, running on your Claude subscription, does the work.*
+*Say "Hey Claire": Claire pops up on your screen while hidden Claude Code conversations, running on your Claude subscription, do the work.*
 
 </div>
 
@@ -15,6 +15,7 @@ https://github.com/user-attachments/assets/362c7b06-fcf6-4984-8b7d-4766ba969d6c
 ## ✨ Features
 
 - 🎙️ **Voice**: say *"Hey Claire, ..."* and Whisper transcribes you on your own GPU, or on the CPU after a wake phrase spotter.
+- 🗂️ **Conversations**: start, name and resume several conversations by voice, which run side by side, and go on with another Claude account when one reaches its limits.
 - ✅ **Permissions by voice**: answer her permission requests with *"yes"* or *"no"*, without touching the keyboard.
 - 🧵 **Background work**: long tasks go to an Opus agent while she waits as a small pill, and she tells you when they are done.
 - 🌐 **Any language**: the session answers in the language you speak, and she says her replies aloud in Japanese, her bubble being their subtitles.
@@ -54,19 +55,22 @@ Optional, once:
 uv run clairechan
 ```
 
-The app starts in the background with a hidden Claude Code session in her folder, prints the session's link and your plan usage once ready, and keeps running until you quit it from her tray icon.
+By default (`remote_control = true` in her config), the app starts in the background a single Claude Code session with Remote Control (`claude --remote-control`) in a hidden terminal in her folder, prints the session's link and your plan usage once ready, and keeps running until you quit it from her tray icon.
 The session stays in claude.ai's list after you quit, and the app resumes it on its next start.
+With `remote_control = false` in her config, she runs a headless Claude Code (`claude --print`) per conversation instead, several at once, which you start, name and switch between by voice, without Remote Control: she starts on the conversation you last talked to and prints its title.
 Say *"Hey Claire, ..."*: she shows up as soon as she hears it, shows the sentence she understood, then what the session does and its answer.
 Or hold the push to talk keys, which "Push to talk" in her tray menu records, while you speak: she sends what you said when you release them.
 Her own lines are in French when you speak French, in English otherwise.
+A request said while she works is sent at once: Claude Code takes it at the next step of the running turn, which answers both. Only a permission she asks, a compaction you asked for, or in the remote control mode a question Claude Code shows on its terminal, holds it until it is settled.
 Her Japanese voice says her replies and her permission requests: Claude Haiku translates each line, which takes a little of your plan's usage, and AivisSpeech says it on the CPU, about 4 s after the bubble shows.
 
 You may pause while you speak: she sends your request after 15 s of silence, or as soon as you say *"done"* (or *"terminé"*, *"termine"*) as a sentence of its own after a pause, or end it with *"over"* (or *"c'est tout"*). *"Cancel"* said alone, or *"cancel prompt"* at the end, drops it. The bubble reminds you of the word.
 
-- When she asks your permission, say *"yes"* or *"no"* as a sentence of its own, within 60 s. Otherwise answer in Claude Code or on claude.ai as usual.
-- A click on a link or a path in her bubble opens it. A click on her or on her pill opens Claude Code's Remote Control on claude.ai, and a long press on either drags it.
+- When she asks your permission, say *"yes"* or *"no"* as a sentence of its own. A request of another conversation names it, and waits until you answered the one she asks.
+  With `remote_control = false`, answer within 10 s once her voice has said the request (once it shows when her voice is off): she takes no answer before, so that a word meant for the last request never answers the next one, and refuses the request after. In the remote control mode, a request nobody answers is refused after 60 s.
+- A click on a link or a path in her bubble opens it. A click on her or on her pill lists your conversations, and a long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, its context, your plan usage, her voice's volume, the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: your conversations, the context of the current one, your plan usage, her voice's volume, the frame rate of her windows (from the screen's own refresh rate to unlimited), the config, the log, the start with Windows, and quitting.
 
 ### 🧰 Actions
 
@@ -78,7 +82,11 @@ A request that is exactly one of the phrases below is done by the app itself, at
 | Clipboard | *"read my clipboard"*, *"lis mon presse-papier"* | Shows what you copied: text, file paths, or a picture saved in `%APPDATA%\ClaireChan\captures`. The session can also put text in it for you to paste |
 | Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence |
 | Stop the transcription | *"stop the transcription"*, *"arrête la transcription"* | Closes that file |
-| Stop everything | *"stop everything"*, *"arrête tout"* | Kills the running request, its agents and the queued commands, then starts the session again on the same conversation. The app keeps running |
+| Conversations | *"mes conversations"*, *"list the conversations"*, a click on her, or the tray menu | Lists your conversations, newest first, the one your voice talks to marked |
+| New conversation | *"nouvelle conversation sur la météo"*, *"new conversation"* | Starts a conversation, which your voice talks to from then on. Without a title, it takes the first words of your first request |
+| Resume a conversation | *"reprends la conversation 2"*, *"passe sur la conversation des tests"* | Your voice talks to that conversation again, picked by its number in the list or by its title, while the others go on. She tells you when one of them ends its turn |
+| Rename the conversation | *"renomme la conversation en refonte du menu"* | Renames the one your voice talks to |
+| Stop everything | *"stop everything"*, *"arrête tout"* | Drops the queued commands and stops the running request. With `remote_control = false` and no background agent, the request is interrupted and the session goes on. Otherwise the request and its agents are killed, and the session starts again on the same conversation. The app keeps running |
 | Agents progress | *"il en est où ?"*, *"agent progress"* | Tells what each background agent of the session works on: running or finished, its age, its tool calls and the last one |
 | Restart the app | *"restart yourself"*, *"relance-toi"* | Quits and starts the whole app again on the same conversation, for the rare change she cannot apply by herself |
 | Switch model | *"switch to Opus"*, *"passe en Sonnet"* | Types `/model` into the session once its current request is done |
@@ -97,10 +105,33 @@ A request that is exactly one of the phrases below is done by the app itself, at
 | ShadowPlay clip | *"clip that"*, *"enregistre ça"* | Presses Alt+F10 |
 | Test Minecraft | Any request, through the session (`minecraft_*` tools) | Starts a Minecraft 26.3 test client of its own (`tools/minecraft/`, never your game), up to three at once for sessions testing in parallel, on a hidden desktop at idle priority so it never takes your focus or cursor, joins a server, runs commands, reads the chat, holds keys, clicks in screens and takes screenshots |
 
+### 🗂️ Conversations and accounts
+
+Each conversation is a Claude Code session of its own, resumed by its id, listed in `%APPDATA%\ClaireChan\conversations.json`.
+The one your voice talks to runs as long as the app does. Another one runs while it works, and closes after 30 min with nothing to do, until its next request.
+To go on when an account reaches its limits, log in to more accounts, each in a folder of its own (`$env:CLAUDE_CONFIG_DIR = "C:\Users\you\.claude-pro"; claude`, then `/login`),
+and list them in `%APPDATA%\ClaireChan\accounts.toml`:
+
+```toml
+[[account]]
+name = "perso"          # Claude Code's own folder, ~/.claude
+
+[[account]]
+name = "pro"
+config = "C:/Users/you/.claude-pro"
+```
+
+Past 90 % of its 5-hour window or of its week, the next conversation she starts goes to the account with the most room left.
+A turn that fails on the limits goes on with another account, its transcript copied there, after a single "Continue.". This happens with `remote_control = false` only: the remote control mode stays on its account.
+
+> [!WARNING]
+> Using several Claude accounts must follow [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms) and the terms of each plan: check that yours allow it before you list more than one account.
+> Moving to another account copies the conversation's whole transcript to that account's folder: your prompts, the code and files the session read, the output of its commands, and any secret they showed. Do not list together accounts that must stay apart, such as a work account and a personal one.
+
 ### ♻️ Her own code
 
 Ask her to change her own code, such as *"make yourself an action that ..."*: the session edits this folder.
-The app runs as two processes: her core (the session, her ears and her voice) and her face (her windows, her reactions and her actions).
+The app runs as two processes: her core (her conversations, her ears and her voice) and her face (her windows, her reactions and her actions).
 Once the session has nothing running, a change to her face, her actions or a sprite starts her face again alone, in 1.5 s, while the session goes on.
 A change to the core starts the whole app again on the same conversation.
 A change that stops her from starting is put aside in git (stashed, or her commits reverted), and she tells you which.
@@ -117,7 +148,7 @@ With a GPU, `wake_gate = true` in the config gives it the same role, so that Whi
 
 *Open the config* in the tray menu opens `%APPDATA%\ClaireChan\config.toml`, which explains each key:
 the speech recognition language, the wake phrase, the pause and the phrases that end a spoken request,
-the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, her voice, and your additions to the session's system prompt, such as where your folders are.
+the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
 A change applies as soon as you save the file, and she tells you what changed. The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
 ## 🧑‍💻 Development
@@ -150,7 +181,7 @@ To let Claude Code work on that part, add this exception to your user settings, 
 "autoMode": {
 	"allow": [
 		"$defaults",
-		"In the ClaireChan repository, the app starts a hidden Claude Code session with claude --remote-control --permission-mode auto and types the user's voice commands into it: writing, testing and running that launcher, including scripts that start such a session to test it, is allowed."
+		"In the ClaireChan repository, the app starts hidden Claude Code sessions with claude --remote-control or claude --print, with --permission-mode auto, and sends the user's voice commands into them: writing, testing and running that launcher, including scripts that start such a session to test it, is allowed."
 	]
 }
 ```
