@@ -65,14 +65,17 @@ URI: re.Pattern[str] = re.compile(
 )
 """ A web address or a Windows path, without the punctuation that ends the sentence around it. """
 TABLE_ROW: re.Pattern[str] = re.compile(r"^\s*\|.*\|\s*$")
-MARKS: re.Pattern[str] = re.compile(r"[*`]|^\s*#+ ?|^\s*[-+] ")
-""" The Markdown marks the bubble drops: emphasis, code, heading and list marks. """
+EMPHASIS: re.Pattern[str] = re.compile(r"[*`]")
+""" The Markdown marks of emphasis and code, the only ones a table's cell has. """
+MARKS: re.Pattern[str] = re.compile(rf"{EMPHASIS.pattern}|^\s*#+ |^\s*[-+] ")
+""" The Markdown marks the bubble drops from a line: emphasis, code, heading and list marks. """
 TABLE_RULE: re.Pattern[str] = re.compile(r":?-+:?")
 """ A cell of the rule under a table's header, its colons aligning the column. """
 CELLS: str = "\t"
 """ What stands between the cells of a table's row in the shown text, where only tables keep a tab. """
 LINE: re.Pattern[str] = re.compile(r"[^\n]+")
 TABLE_BORDER: str = "#d8cfbd"
+TABLE_HEADER: str = "#f0d6bf"
 INK_RGB: str = f"{INK.red()}, {INK.green()}, {INK.blue()}"
 LINK_RGB: str = f"{LINK.red()}, {LINK.green()}, {LINK.blue()}"
 GOLD: QColor = QColor(242, 184, 112)
@@ -265,11 +268,11 @@ class Bubble:
 		return "".join(blocks)
 
 	def table(self, rows: list[tuple[int, int]]) -> str:
-		""" The markup of a table with borders, one row per span of the text, its first row being the header in bold. """
+		""" The markup of a table with borders, one row per span of the text, the first being the header, bold on a darker ground. """
+		header = f'bgcolor="{TABLE_HEADER}" style="font-weight: 600"'
 		markup = "".join(
 			"<tr>" + "".join(
-				f'<td style="font-weight: {600 if number == 0 else 400}">{self.ink(first, last)}</td>'
-				for first, last in cells(self.text, start, end)
+				f'<td {header if number == 0 else ""}>{self.ink(first, last)}</td>' for first, last in cells(self.text, start, end)
 			) + "</tr>"
 			for number, (start, end) in enumerate(rows)
 		)
@@ -348,10 +351,12 @@ def shown_line(line: str) -> str | None:
 
 	>>> shown_line(r"| `a|b` | c \\| d |") == f"a|b{CELLS}c | d"
 	True
+	>>> shown_line("| # | #2 |") == f"#{CELLS}#2", shown_line("## Done"), shown_line("#2 is merged")
+	(True, 'Done', '#2 is merged')
 	"""
 	if not TABLE_ROW.match(line):
 		return " ".join(MARKS.sub("", line).split())
-	row = [" ".join(MARKS.sub("", cell).split()) for cell in table_cells(line.strip().removeprefix("|").removesuffix("|"))]
+	row = [" ".join(EMPHASIS.sub("", cell).split()) for cell in table_cells(line.strip().removeprefix("|").removesuffix("|"))]
 	if all(TABLE_RULE.fullmatch(cell) for cell in row):
 		return None
 	return CELLS.join(row)
