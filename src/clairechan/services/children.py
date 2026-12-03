@@ -8,13 +8,14 @@ from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.agents.events import shortened
 from clairechan.claude_code import background, run, transcripts, trust
 from clairechan.config import APP_DATA, Config
 from clairechan.i18n import tr
 from clairechan.services import agents
 
 # Constants
-POLL_S: int = 15
+POLL_S: int = 3
 SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
 WAITING: Path = APP_DATA / "children.json"
@@ -26,7 +27,7 @@ class Children(QObject):
 	finished = Signal(str, str)
 	""" A child's turn ended, with its name and id. """
 	changed = Signal(dict)
-	""" What a child has done so far, as `describe` tells it, each time it changes: the hub shows it among the conversations. """
+	""" What a child did since it was last told, as `News` tells it: the hub shows it among the conversations. """
 
 	def __init__(self) -> None:
 		super().__init__()
@@ -66,47 +67,64 @@ class Children(QObject):
 	def follow(self, child_id: str, name: str) -> None:
 		self.waiting[child_id] = name
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
-		self.changed.emit(describe(child_id, name, "running"))
+		self.changed.emit(News(child_id, name).of("", "running") or {})
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
 
 	def watch(self, child_id: str, name: str) -> None:
-		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended. """
+		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended,
+		telling the hub the steps its transcript gained since the last poll. """
 		began = time.time()
 		worked = False
-		session = ""
-		told: JsonDict = {}
+		news = News(child_id, name)
 		while True:
 			time.sleep(POLL_S)
 			row = background.sessions().get(child_id, {})
 			state = row.get("state", "done")
-			session = row.get("sessionId", session)
 			worked = worked or state == "working"
 			# A child asking for a permission is blocked too, but its process says it waits
 			idle = state == "blocked" and row.get("status") != "waiting"
 			ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
-			shown = describe(child_id, name, ("failed" if state == "failed" else "done") if ended else "running", session)
-			if shown != told:
-				told = shown
-				self.changed.emit(shown)
+			if told := news.of(row.get("sessionId", ""), ("failed" if state == "failed" else "done") if ended else "running"):
+				self.changed.emit(told)
 			if ended:
 				break
 
 		self.waiting.pop(child_id, None)
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
-		agents.log_child_usage(session, name)
+		agents.log_child_usage(news.session, name)
 		self.finished.emit(name, child_id)
 
 
-# Functions
-def describe(child_id: str, name: str, state: str, session: str = "") -> JsonDict:
-	""" What the hub is told of a child: its `state` ("running", "done" or "failed"), and once its session is known,
-	its folder and the prompts and replies of its transcript as `events`. """
-	shown: JsonDict = {"id": child_id, "name": name, "state": state, "session": session, "cwd": "", "events": []}
-	if session and (paths := transcripts.sessions(session)):
-		rows = transcripts.read_rows(paths[0])
-		shown["cwd"] = transcripts.folder_of_session(rows)
-		shown["events"] = [{"kind": kind, "text": text} for kind, text in transcripts.exchanges(rows)]
-	return shown
+class News:
+	""" What the hub is told of a child, each time something changed: its `state` ("running", "done" or "failed"),
+	and once its session is known, its folder and the `events` its transcript gained, `start` being how many came before. """
+
+	def __init__(self, child_id: str, name: str) -> None:
+		self.child_id, self.name = child_id, name
+		self.session = self.cwd = self.state = ""
+		self.tail: transcripts.Tail | None = None
+		self.progress = transcripts.Progress()
+		self.sent = 0
+		""" How many events the hub was told. """
+
+	def of(self, session: str, state: str) -> JsonDict | None:
+		""" What changed since the last poll, None when nothing did. """
+		before = (self.session, self.cwd, self.state)
+		self.session, self.state = session or self.session, state
+		if self.tail is None and self.session and (paths := transcripts.sessions(self.session)):
+			self.tail = transcripts.Tail(paths[0])
+		rows = self.tail.read() if self.tail else []
+		self.cwd = self.cwd or transcripts.folder_of_session(rows)
+		events = self.progress.steps(rows) + (self.progress.end() if state != "running" else [])
+		if not events and before == (self.session, self.cwd, self.state):
+			return None
+		shown = [{**event, "input": shortened(event["input"])} if event["kind"] == "tool" else event for event in events]
+		told: JsonDict = {
+			"id": self.child_id, "name": self.name, "state": state, "session": self.session, "cwd": self.cwd,
+			"start": self.sent, "events": shown,
+		}
+		self.sent += len(events)
+		return told
 
 
 # Constants

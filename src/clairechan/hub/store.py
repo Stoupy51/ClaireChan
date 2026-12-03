@@ -266,10 +266,11 @@ class Store:
 		row = self.db.execute("SELECT id, conversation, kind, data, at FROM events WHERE id = ?", (event_id,)).fetchone()
 		return {"id": row[0], "conversation": row[1], "kind": row[2], "at": row[4], **json.loads(row[3])} if row else None
 
-	def events(self, conversation_id: str, after: int = 0) -> list[JsonDict]:
-		""" What happened in a conversation after the event numbered `after`, oldest first. """
+	def events(self, conversation_id: str, after: int = 0, skip: int = 0) -> list[JsonDict]:
+		""" What happened in a conversation after the event numbered `after`, oldest first, leaving out the `skip` first ones. """
 		rows = self.db.execute(
-			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? ORDER BY id", (conversation_id, after),
+			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? ORDER BY id LIMIT -1 OFFSET ?",
+			(conversation_id, after, skip),
 		).fetchall()
 		return [{"id": row[0], "kind": row[1], "at": row[3], **json.loads(row[2])} for row in rows]
 

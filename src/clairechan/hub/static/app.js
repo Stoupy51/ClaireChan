@@ -1035,13 +1035,14 @@ function receive(message) {
 	}
 }
 
-// A child's prompts and replies come with its transcript, not as events: its history is read again when it changes
+// A child's steps come as events as it works: its history is read again only when the hub rewrote it
 function onChild(message, before) {
-	if (state.loaded.has(message.id)) {
+	if (message.rewritten && state.loaded.has(message.id)) {
 		state.loaded.delete(message.id);
 		if (message.id === state.current) history(message.id);
 		else state.events.delete(message.id);
 	}
+	if (message.child !== "running") state.busy.delete(message.id);
 	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
 	if (message.id === state.current) renderThread();
 }
@@ -1073,7 +1074,7 @@ function onEvent(event) {
 	else state.loading.get(id)?.push(item);
 	if (id === state.current) {
 		renderThread();
-		if (event.type === "reply") say(event);
+		if (event.type === "reply" && !isChild(id)) say(event);
 	} else if (["reply", "asked", "failed"].includes(event.type)) {
 		state.unread.add(id);
 	}

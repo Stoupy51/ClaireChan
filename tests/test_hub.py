@@ -782,3 +782,30 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_read_only_with_
 		assert receive_until(user, "conversation")["id"] == "voice-1"
 	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
 
+
+def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_once(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	brief, said = {"kind": "prompt", "text": "Lance les tests."}, {"kind": "said", "text": "Je lance."}
+	tool = {"kind": "tool", "tool": "Bash", "input": {"command": "pytest"}}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [brief, said]})
+		assert receive_until(user, "event", "said")["text"] == "Je lance."
+		on_pc.send_json({**child, "start": 2, "events": [tool]})
+		shown = receive_until(user, "event", "tool")
+		assert (shown["conversation"], shown["tool"], shown["input"]) == ("child-ab12", "Bash", {"command": "pytest"})
+		assert receive_until(user, "conversation")["rewritten"] is False
+
+		# Told everything again, as after a reconnection, the hub keeps nothing twice
+		on_pc.send_json({**child, "start": 0, "events": [brief, said, tool]})
+		# A step that differs from the hub's replaces it and what followed, and the clients read the history again
+		on_pc.send_json({**child, "state": "done", "start": 1, "events": [{"kind": "reply", "text": "Rien à lancer."}]})
+		assert receive_until(user, "conversation")["rewritten"] is True
+		# Steps that follow some the hub never had wait until the runner tells them all
+		on_pc.send_json({**child, "state": "done", "start": 9, "events": [said]})
+		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
+		assert receive_until(user, "conversation")["id"] == "voice-1"
+	assert [(event["kind"], event.get("text")) for event in store.events("child-ab12")] == [
+		("prompt", "Lance les tests."), ("reply", "Rien à lancer."),
+	]
+

@@ -291,7 +291,60 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	# The hub is told what the child did each time it changes, not at every poll
 	assert [child["state"] for child in shown] == ["running", "done"]
 	assert shown[-1]["cwd"] == "D:/dev/site"
-	assert [(event["kind"], event["text"]) for event in shown[-1]["events"]] == [
-		("prompt", "Range la mémoire."), ("reply", "Trois notes fusionnées."),
+	assert [(event["kind"], event["text"]) for child in shown for event in child["events"]] == [
+		("prompt", "Range la mémoire."), ("said", "Trois notes fusionnées."), ("reply", "Trois notes fusionnées."),
 	]
+
+
+def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_last_poll(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	transcript = tmp_path / "project" / "ab12-cd34.jsonl"
+	brief = {"type": "user", "cwd": "D:/dev/site", "message": {"content": "Lance les tests."}}
+	said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}]}}
+	command = {"command": "pytest " + "x" * 400}
+	tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": command}]}}
+	result = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}
+	done = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}}
+	growth = iter([[brief, said], [tool], [], [result, done]])
+
+	def poll() -> dict[str, JsonDict]:
+		rows = next(growth, None)
+		if rows is not None:
+			with transcript.open("a", encoding="utf-8") as file:
+				file.write("".join(json.dumps(row) + "\n" for row in rows))
+		return {"ab12": {"state": "working" if rows is not None else "done", "sessionId": "ab12-cd34"}}
+
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	transcript.parent.mkdir()
+	transcript.touch()
+	shown: list[JsonDict] = []
+	children.CHILDREN.changed.connect(shown.append)
+
+	children.CHILDREN.watch("ab12", "Tests")
+
+	children.CHILDREN.changed.disconnect(shown.append)
+	told = [(child["start"], [event["kind"] for event in child["events"]]) for child in shown]
+	assert told == [(0, ["prompt", "said"]), (2, ["tool"]), (3, ["said"]), (4, ["reply"])]
+	tool_step = shown[1]["events"][0]
+	assert tool_step["tool"] == "Bash" and str(tool_step["input"]["command"]).endswith("...")
+	assert [child["state"] for child in shown] == ["running", "running", "running", "done"]
+
+
+def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path: Path) -> None:
+	transcript = tmp_path / "session.jsonl"
+	first, second = {"type": "user", "message": {"content": "Un."}}, {"type": "user", "message": {"content": "Deux."}}
+	transcript.write_text(json.dumps(first) + "\n" + json.dumps(second)[:10], encoding="utf-8")
+	tail = transcripts.Tail(transcript)
+
+	assert tail.read() == [first]
+	# The line still being written is read once whole, and nothing is read twice
+	with transcript.open("a", encoding="utf-8") as file:
+		file.write(json.dumps(second)[10:] + "\n")
+	assert tail.read() == [second]
+	assert tail.read() == []
 

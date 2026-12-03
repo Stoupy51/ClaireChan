@@ -431,12 +431,16 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	hub.on_child({"id": "ab12", "name": "Rêve", "state": "running", "session": "s1", "cwd": "D:/home", "events": events})
 	told: JsonDict = {
 		"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running",
-		"session": "s1", "cwd": "D:/home", "events": events,
+		"session": "s1", "cwd": "D:/home", "start": 0, "events": events,
 	}
 	assert sent[-1] == told
+	# Only the steps it gained go to the hub, all of them once reconnected
+	said = [{"kind": "said", "text": "Je range."}]
+	hub.on_child({"id": "ab12", "name": "Rêve", "state": "running", "session": "s1", "cwd": "D:/home", "start": 1, "events": said})
+	assert sent[-1] == {**told, "start": 1, "events": said}
 	sent.clear()
 	hub.adopt_all()
-	assert told in sent
+	assert {**told, "events": events + said} in sent
 
 	hub.on_message({"kind": "conversation", "id": "child-ab12", "title": "Rêve", "child": "running", "updated": 1})
 	assert hub.others() == []

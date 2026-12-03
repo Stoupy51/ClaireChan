@@ -207,12 +207,16 @@ class HubBridge(QObject):
 		self.link.send("focus", conversation=self.voice)
 
 	def on_child(self, child: JsonDict) -> None:
-		""" Tells the hub what a child session her face follows has done: its `id`, `name`, `state`, `session`, `cwd` and `events`. """
+		""" Tells the hub what a child session her face follows has done since the last time: its `id`, `name`, `state`,
+		`session`, `cwd` and the `events` that follow the `start` first ones. All of them are kept, told again once reconnected. """
+		conversation_id = CHILD_PREFIX + str(child["id"])
+		start, events = int(child.get("start") or 0), list(child.get("events") or [])
 		message: JsonDict = {
-			"conversation": CHILD_PREFIX + str(child["id"]), "title": child["name"], "state": child["state"],
-			"session": child.get("session") or "", "cwd": child.get("cwd") or "", "events": child.get("events") or [],
+			"conversation": conversation_id, "title": child["name"], "state": child["state"],
+			"session": child.get("session") or "", "cwd": child.get("cwd") or "", "start": start, "events": events,
 		}
-		self.child_sessions[str(message["conversation"])] = message
+		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
+		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:start] + events}
 		self.link.send("child", **message)
 
 	def on_renamed(self, conversation: Conversation) -> None:
