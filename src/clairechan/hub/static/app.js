@@ -471,7 +471,7 @@ const state = {
 	contextOpen: new Set(JSON.parse(load(CONTEXT_KEY) || "[]")),
 	// What last filled each conversation's context, as the hub told it
 	contexts: {},
-	// Whether the list shows the child sessions that ended, those running, unread or open being always shown
+	// Whether the list shows the child sessions that ended, those running or open being always shown
 	childrenOpen: load(CHILDREN_KEY) === "1",
 };
 
@@ -1661,11 +1661,17 @@ function conversationItem(conversation) {
 	return item;
 }
 
-// The child sessions come first, in a section of their own: those running, unread or open always, those ended once unfolded
+// The child sessions that stay unfolded: those running or open, those ended (even unread) only once the section is unfolded
+function childShown(child, open, current) {
+	return open || child.child === "running" || child.id === current;
+}
+
+// The child sessions come first, in a section of their own: those running or open always, those ended once unfolded
 function childSection(children) {
 	const running = children.filter((child) => child.child === "running").length;
-	const shown = (child) => state.childrenOpen || child.child === "running" || child.id === state.current || state.unread.has(child.id);
-	const hidden = children.length - children.filter(shown).length;
+	const shown = (child) => childShown(child, state.childrenOpen, state.current);
+	const folded = children.filter((child) => !shown(child));
+	const hidden = folded.length;
 	const head = element("button", `section-head${state.childrenOpen ? " open" : ""}`);
 	head.type = "button";
 	head.title = t("childSessionTitle");
@@ -1673,6 +1679,7 @@ function childSection(children) {
 	head.append(childIcon(), element("span", "", t("childSessions")));
 	if (running) head.append(element("span", "busy", t("childCount", running)));
 	if (hidden) head.append(element("span", "count", t("childHidden", hidden)));
+	if (folded.some((child) => state.unread.has(child.id))) head.append(element("span", "unread", t("fresh")));
 	head.onclick = () => {
 		state.childrenOpen = !state.childrenOpen;
 		save(CHILDREN_KEY, state.childrenOpen ? "1" : "");

@@ -129,3 +129,27 @@ console.log(JSON.stringify([shown(30), shown(80), shown(-20)]));
 		[["messages", 50], ["system_tools", 40], ["free_space", 910]],
 	]
 
+
+def test_finished_sister_sessions_are_folded_even_when_unread() -> None:
+	""" Only a running (or the open) sister session stays in the list while its section is folded, an unread one included. """
+	node = shutil.which("node")
+	if node is None:
+		pytest.skip("node is not installed")
+	source = (STATIC / "app.js").read_text(encoding="utf-8")
+	match = re.search(r"^function childShown\(.*?^}$", source, re.MULTILINE | re.DOTALL)
+	assert match is not None
+	script = match.group(0) + """
+const shown = (child, open, current) => childShown(child, open, current);
+console.log(JSON.stringify([
+	shown({ id: "a", child: "running" }, false, ""),
+	shown({ id: "b", child: "done" }, false, ""),
+	shown({ id: "c", child: "failed" }, false, ""),
+	shown({ id: "b", child: "done" }, false, "b"),
+	shown({ id: "b", child: "done" }, true, ""),
+]));
+"""
+	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+	assert json.loads(result.stdout) == [True, False, False, True, True]
+	head = source.split("function childSection")[1].split("function renderList")[0]
+	assert "state.unread.has(child.id)" in head and "folded.some" in head
+
