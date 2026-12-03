@@ -191,8 +191,9 @@ class HubBridge(QObject):
 		match event["hook_event_name"]:
 			case "UserPromptSubmit":
 				sent = self.from_hub.get(conversation.id, [])
-				if event["prompt"] in sent:
-					sent.remove(event["prompt"])
+				# The remote control mode types a prompt's pictures after it, as the paths of the files it saved them in
+				if hub_prompt := next((text for text in sent if event["prompt"].startswith(text)), None):
+					sent.remove(hub_prompt)
 					self.remote.add(conversation.id)
 					return False
 				self.remote.discard(conversation.id)

@@ -104,6 +104,18 @@ def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announc
 	]
 
 
+def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	picture = {"type": "image/png", "data": "iVBO"}
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "Et ça ?", "images": [picture]})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Et ça ? (pictures: C:/captures/pasted-1.png)")) is False
+	assert sent == []
+
+
 def test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
 ) -> None:
