@@ -13,6 +13,8 @@ from clairechan.claude_code import PROJECTS
 # Constants
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """ The usage fields adding up to what the model read on a turn. """
+TAIL_BYTES: int = 1_000_000
+""" How much of the end of a transcript is read first to find its last turn, four times more until it holds the turn's prompt. """
 
 
 # Functions
@@ -31,6 +33,26 @@ def replies(rows: Iterable[JsonDict]) -> list[JsonDict]:
 	"""
 	messages = (row["message"] for row in rows if row["type"] == "assistant")
 	return list({message["id"]: message for message in messages if "usage" in message}.values())
+
+
+def last_turn(transcript: Path) -> list[JsonDict]:
+	""" The entries of a transcript from the last prompt the user typed on.
+
+	It is read from its end, as a long conversation's transcript holds hundreds of megabytes.
+	"""
+	size, tail = transcript.stat().st_size, TAIL_BYTES
+	while True:
+		with transcript.open("rb") as file:
+			file.seek(max(size - tail, 0))
+			lines = file.read().decode("utf-8", errors="replace").splitlines()
+		rows: list[JsonDict] = []
+		# The first line read from within the file may start in the middle of an entry, and the last one be still written
+		for line in lines[1 if tail < size else 0:]:
+			with suppress(json.JSONDecodeError):
+				rows.append(json.loads(line))
+		if (prompts := [index for index, row in enumerate(rows) if is_prompt(row)]) or tail >= size:
+			return rows[prompts[-1] if prompts else 0:]
+		tail *= 4
 
 
 def context_size(usage: JsonDict) -> int:

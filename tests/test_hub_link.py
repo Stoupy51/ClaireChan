@@ -1,5 +1,6 @@
 """ The PC app's core as the hub's runner: the phone's prompts run in her sessions, and her conversations show on the hub. """
 # Imports
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -10,9 +11,11 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
+from clairechan import hub_link
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
-from clairechan.claude_code import HOME, stream
+from clairechan.claude_code import HOME, stream, transcripts
+from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.session import Session
 
@@ -30,6 +33,7 @@ class FakeSession(QObject):
 		self.sent: list[str] = []
 		self.occupied = True
 		self.stopped = 0
+		self.terminal = False
 
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
@@ -324,4 +328,40 @@ def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_t
 	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "type": "died"}
 	hub.on_hook(session.conversation, hook("PreToolUse", tool_name="Bash", tool_input={}))
 	assert session.sent == ["Ajoute du lait."]
+
+
+def full_week(_flags: int) -> PlanUsage:
+	return PlanUsage(Limit(40, ""), Limit(100, ""))
+
+
+def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_transcript_and_the_limits(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, core, sent = bridge
+	monkeypatch.setattr(transcripts, "TAIL_BYTES", 50)
+	monkeypatch.setattr(hub_link.panels, "plan_usage", full_week)
+	conversation = core.registry.current()
+	session = core.sessions.setdefault(conversation.id, FakeSession(conversation))
+	session.terminal, session.account = True, Account("default")
+	usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
+	rows: list[JsonDict] = [
+		{"type": "user", "message": {"content": "Avant"}},
+		{"type": "assistant", "message": {"id": "m0", "model": "claude-opus-5-5", "usage": usage, "content": []}},
+		{"type": "user", "message": {"content": "Bonjour"}},
+		{"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": usage, "content": []}},
+		{"type": "system", "subtype": "turn_duration", "durationMs": 1500},
+	]
+	transcript = tmp_path / "c1.jsonl"
+	transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	hub.on_hook(conversation, hook("Stop", last_assistant_message="Salut", transcript_path=str(transcript)))
+
+	deadline = time.monotonic() + 10
+	while not any(message.get("type") == "limits" for message in sent) and time.monotonic() < deadline:
+		time.sleep(0.01)
+	used = next(message for message in sent if message.get("type") == "usage")
+	assert (used["cache_read"], used["steps"], used["context"], used["model"]) == (9000, 1, 9503, "claude-haiku-5-5")
+	assert sent[-1] == {
+		"kind": "event", "conversation": conversation.id, "type": "limits", "used": {"five_hour": 0.4, "seven_day": 1.0},
+		"allowed": False, "account": "default",
+	}
 

@@ -22,8 +22,7 @@ import clairechan.remote_control as remote_module
 import clairechan.session as session_module
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import hooks, stream, trust
-from clairechan.claude_code.panels import Limit, PlanUsage
+from clairechan.claude_code import hooks, trust
 from clairechan.config import DEFAULTS, Config
 from clairechan.remote_control import RemoteSession
 from clairechan.session import HookServer, Session
@@ -240,18 +239,13 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
 
 
-def full_week(_flags: int) -> PlanUsage:
-	return PlanUsage(Limit(40, ""), Limit(100, ""))
-
-
-def test_a_prompt_waits_for_the_session_and_a_turn_tells_what_it_used_and_the_limits(
+def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	""" What the hub shows of a remote control conversation: its prompts, even sent while it starts, and its stats. """
+	""" As a phone's prompt to a conversation whose Claude Code the hub just had start. """
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(remote_module, "READY_POLL_MS", 10)
-	monkeypatch.setattr(remote_module.panels, "plan_usage", full_week)
 	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
@@ -259,40 +253,13 @@ def test_a_prompt_waits_for_the_session_and_a_turn_tells_what_it_used_and_the_li
 	monkeypatch.setattr(trust, "trust", trust_nothing)
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	session = RemoteSession(Conversation("c1"), Account("default"), server.url, "http://127.0.0.1:2", Config.load())
-	spent: list[stream.Spent] = []
-	limits: list[tuple[dict[str, float], bool]] = []
-
-	def on_spent(_session: Session, used: stream.Spent) -> None:
-		spent.append(used)
-
-	def on_limited(_session: Session, used: dict[str, float], allowed: bool) -> None:
-		limits.append((used, allowed))
-
-	session.spent.connect(on_spent)
-	session.limited.connect(on_limited)
 	try:
 		session.send("Bonjour")
 		assert session.occupied
 		assert FakePty.spawned[-1].typed == []
 		FakePty.spawned[-1].output.put(READY)
 		wait_until(app, lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"])
-
-		usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
-		rows: list[JsonDict] = [
-			{"type": "user", "message": {"content": "Bonjour"}},
-			{"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": usage, "content": []}},
-			{"type": "system", "subtype": "turn_duration", "durationMs": 1500},
-		]
-		transcript = tmp_path / "c1.jsonl"
-		transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
-		session.on_hook(hook("UserPromptSubmit", prompt="Bonjour") | {"transcript_path": str(transcript)})
-		session.on_hook(hook("Stop", last_assistant_message="Salut") | {"transcript_path": str(transcript)})
-		wait_until(app, lambda: bool(spent and limits))
-		assert spent[0].cache_read == 9000
-		assert (session.context, session.model) == (9503, "claude-haiku-5-5")
-		assert limits == [({"five_hour": 0.4, "seven_day": 1.0}, False)]
 	finally:
 		session.close()
 		FakePty.spawned[-1].output.put(None)
-		remote_module.LIMITS_READ.clear()
 

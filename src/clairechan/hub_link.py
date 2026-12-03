@@ -3,7 +3,9 @@ sessions, with her tools, her avatar and her voice, and what every conversation 
 # Imports
 import asyncio
 import json
+import math
 import threading
+import time
 from pathlib import Path
 from typing import Protocol
 
@@ -12,12 +14,17 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.events import COMPACTED, STOPPED, branch_of, place_of, shortened, usage_of
-from clairechan.claude_code import effort, stream, transcripts
+from clairechan.claude_code import PROBE_FLAGS, effort, panels, stream, transcripts
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
 # Constants
 MACHINE: str = "pc"
+TRANSCRIPT_WAIT_S: float = 10.0
+""" How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
+TRANSCRIPT_POLL_S: float = 0.5
+LIMITS_EVERY_S: float = 300.0
+""" How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
 """ The runner name of the PC, which its token was paired with, and which the hub prefers while it is connected. """
 
 
@@ -89,6 +96,8 @@ class HubBridge(QObject):
 		self.held: dict[str, list[tuple[int, str]]] = {}
 		""" The prompts said during each conversation's turn, by their number, kept until the turn's next step. """
 		self.numbers = 0
+		self.limits_read: dict[str, float] = {}
+		""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name. """
 		self.voice = ""
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
 		link.received.connect(self.on_message)
@@ -206,8 +215,12 @@ class HubBridge(QObject):
 				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]))
 			case "Stop":
 				session = self.core.session_of(conversation)
-				told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
-				threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
+				if session.terminal:
+					ended = (session, Path(event["cwd"]), Path(event["transcript_path"]))
+					threading.Thread(target=self.tell_terminal_turn, args=ended, daemon=True, name="turn").start()
+				else:
+					told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
+					threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
 				self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
 				return conversation.id in self.remote
 			case "StopFailure":
@@ -225,6 +238,29 @@ class HubBridge(QObject):
 	def tell_place(self, conversation_id: str, folder: Path, model: str, level: str) -> None:
 		""" Tells the hub where a turn ended, on a thread of its own, as git may take seconds to name the branch. """
 		self.link.tell(conversation_id, "place", **place_of(folder, branch_of(folder), model, level))
+
+	def tell_terminal_turn(self, session: Session, folder: Path, transcript: Path) -> None:
+		""" Tells the hub what a turn of the remote control mode used, read from its transcript once Claude Code wrote its end
+		there, where it ended, and every `LIMITS_EVERY_S` the plan's limits from `/usage`: what a headless session tells
+		on its own lines. """
+		deadline = time.monotonic() + TRANSCRIPT_WAIT_S
+		while True:
+			spent, session.context, model = stream.spent_in_transcript(transcripts.last_turn(transcript))
+			if spent.duration_ms or time.monotonic() > deadline:
+				break
+			time.sleep(TRANSCRIPT_POLL_S)
+		session.model = model or session.model
+		self.on_spent(session, spent)
+		self.tell_place(session.conversation.id, folder, session.model, effort(session.account.config))
+
+		# `/usage` reads the account Claude Code signs in with by default
+		account = session.account
+		if account.config or time.monotonic() - self.limits_read.get(account.name, -math.inf) < LIMITS_EVERY_S:
+			return
+		self.limits_read[account.name] = time.monotonic()
+		if usage := panels.plan_usage(PROBE_FLAGS):
+			used = {"five_hour": usage.window.percent / 100, "seven_day": usage.week.percent / 100}
+			self.on_limited(session.conversation, account.name, used, max(used.values()) < 1)
 
 	def hold(self, conversation: Conversation, text: str) -> None:
 		""" Keeps a prompt said during a turn until the turn's next step, and shows it on the hub, which may cancel it until then. """
