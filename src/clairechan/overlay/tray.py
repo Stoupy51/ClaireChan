@@ -49,6 +49,7 @@ class Tray(QSystemTrayIcon):
 		self.menu = Menu([
 			[
 				Entry("Open the session", "\ue8a7", self.open_session.emit),
+				Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
 				Entry("Session context", "\ue9d2", lambda: self.action_requested.emit("context")),
 				Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
 			],

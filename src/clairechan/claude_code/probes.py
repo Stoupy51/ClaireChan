@@ -4,7 +4,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.claude_code import PROBE_FLAGS, PROJECTS, SESSION_ID, background, hooks, panels, run, terminal, transcripts, trust
+from clairechan.claude_code import PROBE_FLAGS, PROJECTS, SESSION_ID, background, hooks, panels, run, stream, transcripts, trust
+from clairechan.claude_code.terminal import FLAGS as TERMINAL_FLAGS
 from clairechan.config import APP_DATA
 
 # Constants
@@ -49,14 +50,21 @@ def probe_context() -> str | None:
 	return None if shown else "the /context panel does not show the model, the size and the table"
 
 
+def probe_stream() -> str | None:
+	help_text = run("--help", creationflags=PROBE_FLAGS).stdout
+	if missing := stream.missing_flags(help_text):
+		return f"--help does not list {', '.join(missing)}"
+	return stream.broken_lines()
+
+
 def probe_terminal() -> str | None:
 	help_text = run("--help", creationflags=PROBE_FLAGS).stdout
-	return f"--help does not list {', '.join(missing)}" if (missing := terminal.missing_flags(help_text)) else None
+	return f"--help does not list {', '.join(missing)}" if (missing := stream.missing_flags(help_text, TERMINAL_FLAGS)) else None
 
 
 def probe_background() -> str | None:
 	help_text = run("--help", creationflags=PROBE_FLAGS).stdout
-	if missing := terminal.missing_flags(help_text, background.FLAGS):
+	if missing := stream.missing_flags(help_text, background.FLAGS):
 		return f"--help does not list {', '.join(missing)}"
 	return background.broken_rows(background.rows(PROBE_FLAGS))
 
@@ -75,8 +83,8 @@ def probe_hooks() -> str | None:
 
 
 PROBES: dict[str, Callable[[], str | None]] = {
-	"usage": probe_usage, "context": probe_context, "terminal": probe_terminal, "background": probe_background,
-	"transcripts": probe_transcripts, "config": probe_config, "hooks": probe_hooks,
+	"usage": probe_usage, "context": probe_context, "stream": probe_stream, "terminal": probe_terminal,
+	"background": probe_background, "transcripts": probe_transcripts, "config": probe_config, "hooks": probe_hooks,
 }
 """ What each surface's probe returns: why it is broken, None when it works. """
 

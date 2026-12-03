@@ -11,21 +11,23 @@ from clairechan.config import APP_DATA
 SEEN: Path = APP_DATA / "hook_payloads.json"
 """ The field names of the last payload of each kind of event, which no `claude` command can produce without a model call. """
 EVENTS: tuple[str, ...] = (
-	"UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "MessageDisplay",
+	"UserPromptSubmit", "PreToolUse", "PostToolUse", "MessageDisplay",
 	"SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact",
 )
+PERMISSION_REQUEST: str = "PermissionRequest"
+""" A tool call waits for the user's permission: posted only by the remote control mode, whose dialogs nobody sees,
+its reply being the user's spoken answer. """
 COMMON: tuple[str, ...] = ("hook_event_name", "session_id", "transcript_path")
 FIELDS: dict[str, tuple[str, ...]] = {
 	"UserPromptSubmit": ("prompt",),
 	"PreToolUse": ("tool_name", "tool_input"),
 	"PostToolUse": ("tool_name", "tool_input"),
-	"PermissionRequest": ("tool_name", "tool_input"),
-	"Notification": ("notification_type", "message"),
 	"MessageDisplay": ("message_id", "delta", "final"),
 	"SubagentStart": ("agent_id",),
 	"SubagentStop": ("agent_id",),
 	"Stop": ("last_assistant_message",),
 	"StopFailure": ("error",),
+	"PermissionRequest": ("tool_name", "tool_input"),
 	"PreCompact": ("trigger",),
 	"PostCompact": ("trigger",),
 }
@@ -57,4 +59,18 @@ def missing_fields(event: JsonDict) -> list[str]:
 	['trigger']
 	"""
 	return [field for field in COMMON + FIELDS.get(event.get("hook_event_name", ""), ()) if field not in event]
+
+
+def permission_decision(allowed: bool | None, reason: str) -> bytes:
+	""" The reply to a `PermissionRequest` hook: the user's decision, or nothing so that Claude Code's own dialog stays as it is.
+
+	>>> permission_decision(None, "")
+	b'{}'
+	>>> json.loads(permission_decision(False, "No."))["hookSpecificOutput"]["decision"]
+	{'behavior': 'deny', 'message': 'No.'}
+	"""
+	if allowed is None:
+		return b"{}"
+	decision = {"behavior": "allow"} if allowed else {"behavior": "deny", "message": reason}
+	return json.dumps({"hookSpecificOutput": {"hookEventName": PERMISSION_REQUEST, "decision": decision}}).encode()
 

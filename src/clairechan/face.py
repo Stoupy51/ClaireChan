@@ -35,6 +35,8 @@ CONNECT_MS: int = 5000
 """ How long the core may take to answer on its socket. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
+ASKED: dict[int, Future[bool]] = {}
+""" The permission requests the core holds that wait for the user's answer, by their number. """
 
 
 # Functions
@@ -63,7 +65,7 @@ def run(core: str) -> None:
 	assistant.answer_settled.connect(lambda: PEER.send("asking", on=False))
 	for signal, kind in (
 		(assistant.hush, "hush"), (assistant.idle, "compact"), (assistant.restart, "restart_session"),
-		(assistant.restart_app, "restart_app"), (assistant.free, "free"),
+		(assistant.interrupt, "interrupt"), (assistant.restart_app, "restart_app"), (assistant.free, "free"),
 	):
 		signal.connect(partial(PEER.send, kind))
 	PEER.received.connect(partial(on_message, assistant, windows))
@@ -98,10 +100,19 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 	match kind:
 		case "welcome":
 			CHILDREN.tools_url = fields["tools_url"]
+			assistant.terminal = fields["terminal"]
 		case "hook":
 			assistant.on_hook(fields["event"])
 		case "permission":
-			assistant.on_permission_asked(verdict(fields["request"]))
+			assistant.on_permission_request(fields["tool"], fields["input"], fields["title"], verdict(fields["request"]))
+		case "permission_expired" if answer := ASKED.get(fields["request"]):
+			assistant.on_permission_expired(answer, left_open=fields.get("open", False))
+		case "background":
+			assistant.on_background(fields["title"], fields["reply"], failed=fields["failed"])
+		case "focus":
+			assistant.on_focus(busy=fields["busy"])
+		case "account_switched":
+			assistant.on_account_switched(fields["account"])
 		case "woke":
 			assistant.on_wake()
 		case "held":
@@ -124,6 +135,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			PEER.reply(fields["ask"], reason=desktop.permission(fields["tool"], fields["input"]))
 		case "set_aside":
 			assistant.on_set_aside(fields["reason"])
+		case "stopped":
+			assistant.on_stopped()
 		case "session_lost":
 			assistant.on_session_lost()
 		case "session_stuck":
@@ -139,8 +152,14 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 def verdict(request: int) -> Future[bool]:
 	""" The answer to a permission request the core holds: what it is set to, or its cancellation, goes back to the core. """
 	answer: Future[bool] = Future()
-	answer.add_done_callback(lambda done: PEER.send("verdict", request=request, allowed=None if done.cancelled() else done.result()))
+	ASKED[request] = answer
+	answer.add_done_callback(partial(send_verdict, request))
 	return answer
+
+
+def send_verdict(request: int, answer: Future[bool]) -> None:
+	ASKED.pop(request, None)
+	PEER.send("verdict", request=request, allowed=None if answer.cancelled() else answer.result())
 
 
 def call_tool(assistant: Assistant, call: JsonDict) -> None:

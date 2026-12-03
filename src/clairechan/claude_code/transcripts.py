@@ -1,6 +1,7 @@
 """ The transcripts Claude Code keeps of every session and of each agent it runs, as JSON lines under `PROJECTS`. """
 # Imports
 import json
+import shutil
 from collections.abc import Iterable
 from contextlib import suppress
 from pathlib import Path
@@ -48,9 +49,25 @@ def context_tokens(transcript: Path) -> int:
 	return 0
 
 
-def sessions(session_id: str) -> list[Path]:
-	""" The transcripts of a session, one per project it ran in. """
-	return list(PROJECTS.glob(f"*/{session_id}.jsonl"))
+def sessions(session_id: str, projects: Path | None = None) -> list[Path]:
+	""" The transcripts of a session, one per project it ran in, under the `projects` folder of an account, `PROJECTS` by default. """
+	return list((projects or PROJECTS).glob(f"*/{session_id}.jsonl"))
+
+
+def carry(session_id: str, source: Path, target: Path) -> None:
+	""" Copies a session's transcript, and its agents', from the `projects` folder of one account to another's,
+	so that `--resume` finds it there, unless the target holds one written since: a conversation that comes back to an account
+	it left takes there what it wrote on the other one.
+	"""
+	for transcript in source.glob(f"*/{session_id}.jsonl"):
+		folder = target / transcript.parent.name
+		copy = folder / transcript.name
+		if copy.exists() and copy.stat().st_mtime >= transcript.stat().st_mtime:
+			continue
+		folder.mkdir(parents=True, exist_ok=True)
+		shutil.copy2(transcript, copy)
+		if (agents := transcript.with_suffix("")).is_dir():
+			shutil.copytree(agents, folder / agents.name, dirs_exist_ok=True)
 
 
 def agents_of(session_id: str) -> list[Path]:

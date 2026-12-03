@@ -1,4 +1,4 @@
-""" ClaireChan's core: the hidden Claude Code session, her ears and her voice, in the process that lasts as long as the app runs.
+""" ClaireChan's core: her Claude Code conversations, her ears and her voice, in the process that lasts as long as the app runs.
 
 Her face (`clairechan.face`: her windows, her reactions and her actions) is a process of its own, which the core starts,
 talks to over a local socket, and starts again alone to apply a change to its code.
@@ -14,7 +14,7 @@ import subprocess
 import sys
 import threading
 import time
-from concurrent.futures import Future
+import webbrowser
 from datetime import datetime
 from functools import partial
 from logging.handlers import RotatingFileHandler
@@ -26,15 +26,18 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
 from clairechan import i18n, launcher
+from clairechan.agents.accounts import Account, Pool
+from clairechan.agents.conversations import Conversation, Registry, name, title_of
 from clairechan.changes import Changes, reach_this_process
-from clairechan.claude_code import probes, terminal
+from clairechan.claude_code import probes, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, USER_CONFIG, Config
 from clairechan.console import enable_colors
+from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
 from clairechan.mcp import ActionServer
 from clairechan.services import claude
-from clairechan.session import HookServer, Session
+from clairechan.session import HookServer, Session, StreamSession, forget_files
 from clairechan.voice import push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.listener import Listener
@@ -59,6 +62,12 @@ ASK_FIRST_S: float = 4.0
 """ How long a tool call waits for her face to say whether the user must be asked first, within the 5 s its hook has. """
 SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
+TIDY_MS: int = 5 * 60_000
+""" How often the sessions of conversations left aside are checked, to close the idle ones. """
+IDLE_CLOSE_S: float = 30 * 60.0
+""" How long the session of a conversation her voice no longer talks to may run nothing before it is closed. """
+CONTINUE: str = "Continue."
+""" What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 COMPACT_TIMEOUT_MS: int = 180_000
 """ How long quitting waits for the session's compaction. """
 RESTART_DELAY_MS: int = 2500
@@ -71,6 +80,8 @@ PIPES: str = "\\\\.\\pipe\\"
 """ Where Windows lists the named pipes, the local server among them, without connecting to them. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
+CLAUDE_CODE_WEB: str = "https://claude.ai/code"
+""" Where a click on her goes while her session has no Remote Control link yet. """
 
 
 # Classes
@@ -171,31 +182,63 @@ class Face(QObject):
 
 
 class Core(QObject):
-	""" Carries out what her face asks of the session, her ears and her voice. """
+	""" Carries out what her face asks of her conversations, her ears and her voice. """
 
-	def __init__(self, face: Face, session: Session, tools: ActionServer, listener: Listener, voice: Voice) -> None:
+	def __init__(
+		self, face: Face, hooks: HookServer, tools: ActionServer, listener: Listener, voice: Voice,
+		engine: type[Session] = StreamSession,
+	) -> None:
 		super().__init__()
-		self.face, self.session, self.tools, self.listener, self.voice = face, session, tools, listener, voice
-		self.permissions: dict[int, Future[bool]] = {}
+		self.face, self.hooks, self.tools, self.listener, self.voice = face, hooks, tools, listener, voice
+		self.engine = engine
+		""" What runs her conversations: headless sessions, or the single one of the remote control mode. """
+		self.registry = Registry()
+		self.pool = Pool.load()
+		self.sessions: dict[str, Session] = {}
+		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
+		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
 		""" The permission requests waiting for the user's answer, by the number her face was given. """
+		self.asked_count = 0
+		""" How many permission requests her face was given, the number of the last one: a number is never given twice,
+		so that a late answer never reaches a newer request. """
+		self.changes_waiting = False
+		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		PEER.received.connect(self.on_message)
+		hooks.posted.connect(self.on_hook)
+		self.tidy = QTimer(self, interval=TIDY_MS)
+		self.tidy.timeout.connect(self.close_idle)
+		self.tidy.start()
+		self.focused()
+
+	def apply_when_free(self) -> None:
+		""" Reloads the code changed once no conversation runs a turn, as restarting the core would cut the turn of another
+		conversation than the one her face shows. """
+		self.changes_waiting = any(session.busy for session in self.sessions.values())
+		if not self.changes_waiting:
+			self.face.apply_changes()
 
 	def on_message(self, kind: str, fields: JsonDict) -> None:
 		match kind:
 			case "hello":
 				self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
 				if "main" in self.tools.offer(fields["tools"]):
-					self.session.restart(self.listener.config)
-				PEER.send("welcome", tools_url=self.tools.urls["child"])
+					self.restart_sessions()
+				PEER.send("welcome", tools_url=self.tools.urls["child"], terminal=self.engine.terminal)
 				self.face.on_hello()
 			case "type":
-				self.session.send(fields["text"])
+				self.type(fields["text"])
 			case "restart_session":
-				self.session.restart(self.listener.config)
-			case "compact":
-				self.session.compact()
+				self.restart_sessions()
+			case "interrupt":
+				if session := self.sessions.get(self.registry.focused):
+					session.stop()
 			case "open_session":
-				self.session.open()
+				webbrowser.open(self.focused().link or CLAUDE_CODE_WEB)
+			case "compact":
+				if session := self.sessions.get(self.registry.focused):
+					session.compact()
+			case "conversation":
+				PEER.reply(fields["ask"], text=self.on_conversation(fields["op"], fields.get("value") or ""))
 			case "say":
 				self.voice.say(fields["text"], fields["style"])
 			case "hush":
@@ -211,34 +254,197 @@ class Core(QObject):
 			case "meeting":
 				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
 			case "free":
-				self.face.apply_changes()
+				self.apply_when_free()
 			case "quit":
-				shut_down(self.session)
+				shut_down(self)
 			case "restart_app":
 				QTimer.singleShot(RESTART_DELAY_MS, partial(restart, FULL_RESTART))
 			case _:
 				LOG.warning("Unknown message from her face: %s", kind)
 
-	def on_permission_asked(self, answer: Future[bool]) -> None:
-		number = max(self.permissions, default=0) + 1
-		self.permissions[number] = answer
-		PEER.send("permission", request=number)
+	def session_of(self, conversation: Conversation) -> Session:
+		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
+		if live := self.sessions.get(conversation.id):
+			return live
+		account = self.pool.choose(conversation.account)
+		if account.name != conversation.account:
+			self.move(conversation, account)
+		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
+		session.asked.connect(self.on_asked)
+		session.expired.connect(self.on_expired)
+		session.limited.connect(self.on_limited)
+		session.died.connect(self.on_session_died)
+		session.stopped.connect(self.on_stopped)
+		session.stuck.connect(self.on_stuck)
+		self.sessions[conversation.id] = session
+		return session
+
+	def focused(self) -> Session:
+		return self.session_of(self.registry.current())
+
+	def move(self, conversation: Conversation, account: Account) -> None:
+		""" Has the conversation go on with another account, its transcript copied to that account's folder. """
+		LOG.info("Conversation %s moves from the account %s to %s", conversation.id[:8], conversation.account, account.name)
+		if conversation.session:
+			transcripts.carry(conversation.session, self.pool.find(conversation.account).projects, account.projects)
+		conversation.account = account.name
+		self.registry.save()
+
+	def type(self, text: str) -> None:
+		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one. """
+		conversation = self.registry.current()
+		if not conversation.title and not text.startswith("/"):
+			conversation.title = title_of(text)
+		self.registry.touch(conversation)
+		self.focused().send(text)
+
+	def on_conversation(self, op: str, value: str) -> str:
+		""" Lists, starts, picks or renames a conversation, and returns what she says about it. """
+		match op:
+			case "new":
+				conversation = self.registry.add(value)
+				self.refocus()
+				return tr(f"New conversation: {name(conversation)}.", f"Nouvelle conversation : {name(conversation)}.")
+			case "switch":
+				return self.switch(value)
+			case "rename":
+				self.registry.current().title = value.strip(" .!?")
+				self.registry.save()
+				return tr(f"Renamed: {value}.", f"Renommée : {value}.")
+			case _:
+				return self.registry.listing()
+
+	def switch(self, spoken_name: str) -> str:
+		if not (conversation := self.registry.find(spoken_name)):
+			return tr(
+				f"I don't find the conversation {spoken_name}. Here they are:\n{self.registry.listing()}",
+				f"Je ne trouve pas la conversation {spoken_name}. Les voici :\n{self.registry.listing()}",
+			)
+		self.registry.focus(conversation)
+		self.refocus()
+		return tr(f"Back to {name(conversation)}.", f"On reprend {name(conversation)}.")
+
+	def refocus(self) -> None:
+		""" Tells her face whether the conversation her voice now talks to runs a turn, starting its Claude Code if need be. """
+		PEER.send("focus", busy=self.focused().busy)
+
+	def on_hook(self, conversation_id: str, event: JsonDict) -> None:
+		""" Follows a session's hook event, which her face reacts to for the conversation her voice talks to. """
+		if not (session := self.sessions.get(conversation_id)):
+			return
+		session.on_hook(event)
+		conversation = session.conversation
+		if event["session_id"] != conversation.session:
+			conversation.session = event["session_id"]
+			self.registry.save()
+
+		hook = event["hook_event_name"]
+		if conversation_id == self.registry.focused:
+			PEER.send("hook", event=event)
+		elif hook in ("Stop", "StopFailure"):
+			reply = event["last_assistant_message"] if hook == "Stop" else event["error"]
+			PEER.send("background", title=name(conversation), reply=reply or "", failed=hook == "StopFailure")
+
+		if hook == "StopFailure" and event["error"] == "rate_limit":
+			self.on_rate_limit(session)
+		elif hook in ("Stop", "StopFailure") and self.changes_waiting and conversation_id != self.registry.focused:
+			self.apply_when_free()
+
+	def on_asked(self, session: Session, request: str, tool: str, tool_input: JsonDict) -> None:
+		self.asked_count += 1
+		number = self.asked_count
+		self.permissions[number] = (session, request, tool_input)
+		title = "" if session.conversation.id == self.registry.focused else name(session.conversation)
+		PEER.send("permission", request=number, tool=tool, input=tool_input, title=title)
 
 	def on_verdict(self, number: int, allowed: bool | None) -> None:
-		""" Gives the hook that waits the user's answer, or None to leave the dialog to them. """
-		answer = self.permissions.pop(number)
-		if allowed is None:
-			answer.cancel()
-		else:
-			answer.set_result(allowed)
+		""" Gives the session that waits the user's answer: True, False, or None when they gave none. """
+		if pending := self.permissions.pop(number, None):
+			session, request, tool_input = pending
+			session.answer(request, tool_input, allowed)
 
-	def on_session_died(self) -> None:
-		if time.monotonic() - self.session.started_at < SESSION_RETRY_S:
-			LOG.error("Claude Code stopped right after it started: it is not started again")
+	def on_expired(self, session: Session, request: str) -> None:
+		""" Has her face stop asking a permission request that its session left to Claude Code's dialog, unanswered by voice. """
+		for number, (asking, asked, _tool_input) in list(self.permissions.items()):
+			if asking is session and asked == request:
+				del self.permissions[number]
+				PEER.send("permission_expired", request=number, open=True)
+
+	def on_limited(self, session: Session, used: dict[str, float], allowed: bool) -> None:
+		self.pool.update(session.account.name, used, allowed=allowed)
+
+	def on_rate_limit(self, session: Session) -> None:
+		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
+		The remote control mode keeps each session on its account. """
+		if self.engine.terminal:
+			return
+		self.pool.exhaust(session.account.name)
+		account = self.pool.choose(session.account.name)
+		if account == session.account:
+			return
+		conversation = session.conversation
+		self.drop(session)
+		self.session_of(conversation).send(CONTINUE)
+		PEER.send("account_switched", account=account.name)
+
+	def on_stopped(self, session: Session) -> None:
+		""" Ends the stopped turn on her face, for the conversation her voice talks to. """
+		if session.conversation.id == self.registry.focused:
+			PEER.send("stopped")
+
+	def on_stuck(self, session: Session, screen: str) -> None:
+		""" Shows on her face what holds the hidden screen of the conversation her voice talks to. """
+		if session.conversation.id == self.registry.focused:
+			PEER.send("session_stuck", screen=screen)
+
+	def on_session_died(self, session: Session) -> None:
+		conversation = session.conversation
+		if self.sessions.get(conversation.id) is not session:
+			return
+		del self.sessions[conversation.id]
+		self.forget_permissions(session)
+		if conversation.id != self.registry.focused:
+			LOG.warning("Claude Code of the conversation %s stopped by itself", conversation.id[:8])
+			return
+		if time.monotonic() - session.started_at < SESSION_RETRY_S:
+			LOG.error("Claude Code stopped right after it started: it is not started again before the next prompt")
 			return
 		LOG.warning("Claude Code stopped by itself: starting it again on the same conversation")
-		self.session.start(self.listener.config)
+		self.focused()
 		PEER.send("session_lost")
+
+	def drop(self, session: Session) -> None:
+		""" Closes a session, whose conversation starts again on its next prompt. """
+		session.close()
+		del self.sessions[session.conversation.id]
+		self.forget_permissions(session)
+
+	def forget_permissions(self, session: Session) -> None:
+		""" Has her face stop asking the permission requests of a session that no longer runs, whose answer reaches nobody. """
+		for number, (asking, _request, _tool_input) in list(self.permissions.items()):
+			if asking is session:
+				del self.permissions[number]
+				PEER.send("permission_expired", request=number)
+
+	def restart_sessions(self) -> None:
+		""" Starts again the session her voice talks to, and closes the others that run nothing. """
+		for conversation_id, session in list(self.sessions.items()):
+			if conversation_id == self.registry.focused:
+				self.forget_permissions(session)
+				session.restart(self.listener.config)
+			elif not session.busy:
+				self.drop(session)
+
+	def close_idle(self) -> None:
+		""" Closes the sessions of the other conversations that ran nothing for `IDLE_CLOSE_S`, as each holds memory. """
+		for conversation_id, session in list(self.sessions.items()):
+			idle = time.monotonic() - session.active_at > IDLE_CLOSE_S
+			if conversation_id != self.registry.focused and not session.busy and idle:
+				self.drop(session)
+
+	def close(self) -> None:
+		for session in self.sessions.values():
+			session.close()
 
 	def reload_config(self, watcher: QFileSystemWatcher) -> None:
 		""" Gives her ears and her voice the saved config. Her face tells the user about it, or that it cannot be read. """
@@ -280,14 +486,6 @@ def tell_face(kind: str, value: object = None) -> None:
 	PEER.send(kind, value=value, language=i18n.heard)
 
 
-def tell_hook(event: JsonDict) -> None:
-	PEER.send("hook", event=event)
-
-
-def tell_stuck(screen: str) -> None:
-	PEER.send("session_stuck", screen=screen)
-
-
 def tell_speaking(vowels: Vowels) -> None:
 	PEER.send("speaking", vowels=vowels)
 
@@ -315,15 +513,26 @@ def ask_first(tool: str, tool_input: JsonDict) -> str | None:
 		return None
 
 
+def engine(*, remote_control: bool) -> type[Session]:
+	""" The engine of her sessions: the remote control mode loads its terminal only when the config chooses it. """
+	if not remote_control:
+		return StreamSession
+	from clairechan.remote_control import RemoteSession
+
+	return RemoteSession
+
+
 def report_ready(session: Session, listener: Listener, face: Face) -> None:
 	""" Tells `main`, through stdout, how the session and Whisper started, once her face is there. """
 	if not face.ready.wait(STARTUP_S):
 		return
 	if session.started.wait(STARTUP_S):
-		stp.info(f"Claude Code session {'resumed' if session.id else 'started'}: {stp.CYAN}{session.url}")
+		stp.info(f"Claude Code runs the conversation: {stp.CYAN}{name(session.conversation)}")
+		if session.link:
+			stp.info(f"Remote Control: {stp.CYAN}{session.link}")
 		stp.info(f"Plan usage: {claude.plan_usage()}")
 	else:
-		stp.warning("Claude Code did not start Remote Control: run uv run clairechan-setup, then start the app again", file=sys.stdout)
+		stp.warning("Claude Code did not start: run uv run clairechan-setup, then start the app again", file=sys.stdout)
 	if listener.loaded.wait(STARTUP_S):
 		stp.info("Whisper runs on the GPU" if GPU else "Whisper runs on the CPU, after the wake phrase only")
 	else:
@@ -332,12 +541,9 @@ def report_ready(session: Session, listener: Listener, face: Face) -> None:
 	print(READY, end="", flush=True)
 
 
-def report_update(session: Session, face: Face) -> None:
-	""" Tells her face what the session waits for if it does not start, or what broke on a version the probes did not check yet. """
+def report_update(face: Face) -> None:
+	""" Tells her face what broke on a version of Claude Code the probes did not check yet. """
 	if not face.ready.wait(STARTUP_S):
-		return
-	if not session.started.wait(STARTUP_S):
-		tell_stuck(terminal.bottom(session.text()))
 		return
 	if (update := probes.after_update()) and update.broken:
 		PEER.send("claude_code_broke", version=update.version, broken=update.broken)
@@ -349,10 +555,11 @@ def restart(change: str) -> None:
 	QCoreApplication.exit(RESTART)
 
 
-def shut_down(session: Session) -> None:
-	""" Quits, after compacting a large session so that the next start does not reread it all once the prompt cache has expired. """
+def shut_down(core: Core) -> None:
+	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
 	PEER.send("quitting")
-	if session.busy or not session.compact():
+	session = core.sessions.get(core.registry.focused)
+	if not session or session.busy or not session.compact():
 		QCoreApplication.quit()
 		return
 	session.compacted.connect(QCoreApplication.quit)
@@ -400,27 +607,23 @@ def run() -> None:
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
 	config = Config.load()
+	forget_files()
 	face = Face()
-	hooks = HookServer(ask_first)
+	sessions = engine(remote_control=config.remote_control)
+	hooks = HookServer(ask_first, sessions)
 	tools = ActionServer(PEER)
-	session = Session(hooks.url, tools.urls["main"], config)
 	voice = Voice(config.voice_style if config.speaks else None, config.volume)
 	listener = Listener(config)
-	core = Core(face, session, tools, listener, voice)
-	instance.newConnection.connect(partial(shut_down, session))
+	core = Core(face, hooks, tools, listener, voice, sessions)
+	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))
-	hooks.posted.connect(session.on_hook)
-	hooks.posted.connect(tell_hook)
-	hooks.asked.connect(core.on_permission_asked)
-	session.died.connect(core.on_session_died)
-	session.stuck.connect(tell_stuck)
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
 		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
 	):
 		heard.connect(partial(tell_face, kind))
-	for close in (session.close, voice.close, face.close):
+	for close in (core.close, voice.close, face.close):
 		app.aboutToQuit.connect(close)
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
@@ -432,8 +635,8 @@ def run() -> None:
 		target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding, listener.held.emit), daemon=True,
 	).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
-	threading.Thread(target=report_ready, args=(session, listener, face), daemon=True).start()
-	threading.Thread(target=report_update, args=(session, face), daemon=True).start()
+	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
+	threading.Thread(target=report_update, args=(face,), daemon=True).start()
 	code = app.exec()
 	LOG.info("Exiting with code %s, threads alive: %s", code, ", ".join(thread.name for thread in threading.enumerate()))
 	logging.shutdown()
