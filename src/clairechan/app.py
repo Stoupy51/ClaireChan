@@ -711,7 +711,7 @@ def run() -> None:
 	voice = Voice(config.voice_style if config.speaks else None, config.volume)
 	listener = Listener(config)
 	settings = HubSettings.load()
-	hub = HubLink(token, settings.runners) if settings.url and (token := read_token()) and not config.remote_control else None
+	hub = HubLink(token, settings.runners) if settings.url and (token := read_token()) else None
 	core = Core(face, hooks, tools, listener, voice, hub, sessions)
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))

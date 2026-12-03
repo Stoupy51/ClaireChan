@@ -59,7 +59,7 @@ The setup first asks for a mode, and you can run it again to switch:
 Then it asks, as the mode needs:
 
 - **The machines**: with a hub, whether WSL runs conversations too, beside the PC, and whether the hub's own machine does.
-- **The remote control mode**, for the Windows app alone, on by default: a single interactive `claude --remote-control` in a hidden terminal, which claude.ai and the Claude app follow and drive. Off, she runs a headless Claude Code per conversation, which the hub needs. It is `remote_control` in her config, read when she starts.
+- **The remote control mode**, on by default: each conversation is an interactive `claude --remote-control` in a hidden terminal, which claude.ai and the Claude app follow and drive, the hub too when there is one. Off, for a plan without Remote Control such as some business plans, each is a headless Claude Code. It is `remote_control` in her config, read when she starts.
 - **The Claude Desktop app**: whether she may write in its conversations. Desktop has neither an API nor a sync, so she fills and sends its prompt through its window, as the user would, asking before each send.
 - **Her voice**: her replies said aloud in Japanese on the PC, and on the phone when the hub runs here and an AivisSpeech Engine with it.
 - **How you speak to her**: the wake phrase and the push to talk keys, or the keys alone (`wake_phrase = false`), which "Push to talk" in her tray menu records.
@@ -75,12 +75,12 @@ flowchart LR
 	app -- avatar, bubble, Japanese voice --> you
 ```
 
-In the remote control mode, a single Claude Code runs in a hidden terminal, and Claude's own apps follow it.
+In the remote control mode, each conversation's Claude Code runs in a hidden terminal, and Claude's own apps follow it.
 
 ```mermaid
 flowchart LR
 	you((You)) -- voice, push to talk --> app[ClaireChan on the PC]
-	app -- types into --> cc[claude --remote-control]
+	app -- types into, one per conversation --> cc[claude --remote-control]
 	phone((claude.ai or the Claude app)) <-- Remote Control --> cc
 ```
 

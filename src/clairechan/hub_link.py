@@ -5,7 +5,7 @@ import asyncio
 import json
 import threading
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
@@ -14,7 +14,7 @@ from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.events import COMPACTED, STOPPED, branch_of, place_of, shortened, usage_of
 from clairechan.claude_code import effort, stream, transcripts
 from clairechan.runner.client import Socket, images_of, serve
-from clairechan.session import Session, StreamSession
+from clairechan.session import Session
 
 # Constants
 MACHINE: str = "pc"
@@ -107,7 +107,7 @@ class HubBridge(QObject):
 					text = history + text
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
-				self.headless(conversation).send(text, images_of(message))
+				session.send(text, images_of(message))
 			case "verdict":
 				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
 			case "rename" if conversation := self.core.registry.get(conversation_id):
@@ -128,7 +128,7 @@ class HubBridge(QObject):
 				self.known.pop(conversation_id, None)
 			case "stop" if conversation := self.core.registry.get(conversation_id):
 				self.held.pop(conversation_id, None)
-				session = self.headless(conversation)
+				session = self.core.session_of(conversation)
 				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
 				if session.occupied:
 					session.stop()
@@ -139,10 +139,6 @@ class HubBridge(QObject):
 				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
 			case _:
 				pass
-
-	def headless(self, conversation: Conversation) -> StreamSession:
-		""" The conversation's session, which takes pictures and stops: the hub is off in the remote control mode. """
-		return cast(StreamSession, self.core.session_of(conversation))
 
 	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """

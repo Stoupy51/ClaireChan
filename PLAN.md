@@ -53,7 +53,7 @@ Elle lit ce que Discord affiche, par l'arbre d'accessibilité de Windows, et non
 
 ### Depuis le téléphone
 
-En mode Remote Control (par défaut), l'app Claude iOS suit sa session par claude.ai. Avec `remote_control = false`, un hub, sur le PC ou sur un serveur Linux, joignable seulement par les réseaux de ses réglages (un VPN, le réseau de la maison) avec un certificat pour son nom, tient les conversations et sert une PWA : liste des conversations, fil en direct, push to talk, oui ou non aux permissions. Les conversations tournent sur le PC fixe quand il est allumé, sinon sur le serveur, les transcripts passant par le hub. Voir [Étapes : 8. Multi-appareils](#8-multi-appareils).
+En mode Remote Control (par défaut), l'app Claude iOS suit ses sessions par claude.ai. Un hub, dans l'un ou l'autre mode, sur le PC ou sur un serveur Linux, joignable seulement par les réseaux de ses réglages (un VPN, le réseau de la maison) avec un certificat pour son nom, tient les conversations et sert une PWA : liste des conversations, fil en direct, push to talk, oui ou non aux permissions. Les conversations tournent sur le PC fixe quand il est allumé, sinon sur le serveur, les transcripts passant par le hub. Voir [Étapes : 8. Multi-appareils](#8-multi-appareils).
 
 ### Voix japonaise
 
@@ -178,6 +178,7 @@ Ce que montre Claire à chaque étape :
 - [x] Instructions personnelles : `~/.claude/claire/CLAUDE.md`, lu par ses sessions seulement.
 - [x] Hub (`clairechan-hub`, FastAPI, SQLite, TLS, jetons par appareil et par rôle, réseaux de `hub.toml` seulement) et runners (`clairechan-runner`) reliés par WebSocket sortant ; placement sur le PC s'il est connecté, sinon sur le serveur, avec l'historique transmis à celui qui reprend. Services systemd utilisateur dans `deploy/`.
 - [x] L'app est elle-même le runner `pc` (`hub_link.py`) dès que `runner.token` existe : les conversations du téléphone tournent dans ses sessions, avec ses outils, celles de la voix s'affichent en direct sur le téléphone, qui peut les continuer, et une permission se règle à la voix ou sur le téléphone.
+- [x] Le même runner `pc` en mode Remote Control : chaque conversation reste une session `claude --remote-control` que l'app Claude suit, le hub l'affiche, y envoie des messages (images en fichiers), répond aux permissions dans leurs 60 s et arrête un tour (Échap) ; ce que chaque tour a consommé est lu dans son transcript, les limites par `/usage` toutes les 5 min au plus.
 - [x] PWA servie par le hub, sans framework ni build (`hub/static/`) : conversations, fil en direct, saisie et push to talk, oui ou non aux permissions, usage des comptes, lecture des réponses par le navigateur ; appairage par QR code (`pair --qr`, jeton après le `#`, jamais envoyé au serveur). Transcription sur le serveur (`hub/ears.py`, faster-whisper `small` en int8 sur CPU, environ 5 s), décodée par PyAV ici car faster-whisper lui passe une option que PyAV 19 n'a plus.
 - [x] Moteur Codex (`codex/protocol.py`, `runner/codex_process.py`, vérifié sur codex-cli 0.169) : fil repris par son id, permissions, limites ; un compte `engine = "codex"` prend le relais sur un runner, la nouvelle session recevant l'historique (`agents/handoff.py`), que le hub joint à chaque demande.
 - [x] Dossier de travail par conversation (`cwd`), du hub aux sessions.

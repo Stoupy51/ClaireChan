@@ -8,7 +8,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code.transcripts import context_size
+from clairechan.claude_code.transcripts import context_size, is_prompt, replies
 from clairechan.config import APP_DATA
 
 # Constants
@@ -35,6 +35,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
 RECORDED: dict[Path, dict[str, list[str]]] = {}
 """ What each `SEEN` file holds, kept in memory so that a line reads it once, by the file. """
 RECORDING: threading.Lock = threading.Lock()
+USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """ Held while a line is recorded: each session records from its own thread. """
 
 
@@ -222,6 +223,32 @@ def spent(row: JsonDict) -> Spent:
 		int(usage.get("cache_read_input_tokens") or 0), int(usage.get("cache_creation_input_tokens") or 0),
 		float(row.get("total_cost_usd") or 0), int(row.get("duration_ms") or 0), int(row.get("num_turns") or 0),
 	)
+
+
+def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
+	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on
+	and the full id of its model. A transcript keeps no price, so the cost is 0.
+
+	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
+	>>> reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": usage, "content": []}}
+	>>> again = reply | {"message": reply["message"] | {"id": "m2"}}
+	>>> ended = {"type": "system", "subtype": "turn_duration", "durationMs": 1500}
+	>>> before, prompt = ({"type": "user", "message": {"content": text}} for text in ("Avant", "Et là ?"))
+	>>> spent_in_transcript([before, reply, prompt, again, again, ended])
+	(Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.0, duration_ms=1500, steps=1), 9503, 'claude-haiku-5-5')
+	"""
+	start = max((index for index, row in enumerate(rows) if is_prompt(row)), default=0)
+	turn = [row for row in rows[start:] if not row.get("isSidechain")]
+	# An interrupted turn ends on a reply Claude Code writes itself, which no model gave
+	messages = [message for message in replies(turn) if message.get("model") != "<synthetic>"]
+	usages: list[JsonDict] = [message["usage"] for message in messages]
+	totals = {kind: sum(int(usage.get(kind) or 0) for usage in usages) for kind in USAGE_KINDS}
+	duration = next((int(row["durationMs"]) for row in reversed(turn) if row.get("subtype") == "turn_duration"), 0)
+	spent = Spent(
+		totals["input_tokens"], totals["output_tokens"], totals["cache_read_input_tokens"], totals["cache_creation_input_tokens"],
+		0.0, duration, len(messages),
+	)
+	return spent, context_size(usages[-1]) if usages else 0, str(messages[-1].get("model") or "") if messages else ""
 
 
 def blocks(content: list[JsonDict]) -> list[Event]:

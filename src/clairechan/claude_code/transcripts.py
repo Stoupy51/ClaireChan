@@ -72,16 +72,28 @@ def exchanges(rows: Iterable[JsonDict]) -> list[tuple[str, str]]:
 	for row in rows:
 		if row.get("isSidechain") or row.get("isMeta"):
 			continue
-		content = row.get("message", {}).get("content", "")
-		texts = [content] if isinstance(content, str) else [block.get("text", "") for block in content if block.get("type") == "text"]
-		texts = [text.strip() for text in texts if text.strip()]
-		if row.get("type") == "user" and texts and not texts[0].startswith("<"):
+		if is_prompt(row):
 			turns += [("reply", reply)] if reply else []
-			turns.append(("prompt", " ".join(texts)))
+			turns.append(("prompt", " ".join(texts_of(row))))
 			reply = ""
-		elif row.get("type") == "assistant" and texts:
+		elif row.get("type") == "assistant" and (texts := texts_of(row)):
 			reply = texts[-1]
 	return turns + ([("reply", reply)] if reply else [])
+
+
+def is_prompt(row: JsonDict) -> bool:
+	""" Whether the entry is a prompt the user typed, not a tool result, a slash command or an agent's. """
+	if row.get("type") != "user" or row.get("isSidechain") or row.get("isMeta"):
+		return False
+	texts = texts_of(row)
+	return bool(texts) and not texts[0].startswith("<")
+
+
+def texts_of(row: JsonDict) -> list[str]:
+	""" The texts of an entry's message, its tool calls, results and thinking left out. """
+	content = row.get("message", {}).get("content", "")
+	texts = [content] if isinstance(content, str) else [block.get("text", "") for block in content if block.get("type") == "text"]
+	return [text.strip() for text in texts if text.strip()]
 
 
 def folder_of_session(rows: Iterable[JsonDict]) -> str:

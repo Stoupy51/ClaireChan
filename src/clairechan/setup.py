@@ -88,7 +88,7 @@ def main() -> None:
 		set_up_hub(choices, server=False)
 	else:
 		pause_hub()
-	set_up_app(choices, both=mode == "both")
+	set_up_app(choices)
 
 
 def parse() -> Choices:
@@ -113,7 +113,7 @@ def parse() -> Choices:
 		"--runner": "With --mode hub, runs conversations on this machine too, with its own accounts.",
 		"--wsl": "With --mode both, has the app start a runner in WSL beside itself.",
 		"--phone-voice": "With a hub here, says her replies in Japanese on the phone, through an AivisSpeech Engine on this machine.",
-		"--remote-control": "With --mode app, runs one claude --remote-control instead of a headless Claude Code per conversation.",
+		"--remote-control": "Runs each conversation as a claude --remote-control, which claude.ai lists, not a headless one.",
 		"--claude-desktop": "Lets her write in Claude Desktop's conversations through its window.",
 		"--voice": "Says her replies aloud on this PC, in Japanese.",
 		"--wake-phrase": "Listens for the wake phrase besides the push to talk keys.",
@@ -359,13 +359,12 @@ def write_secret(path: Path, secret: str) -> None:
 		file.write(secret)
 
 
-def set_up_app(choices: Choices, *, both: bool) -> None:
-	""" The Windows app's choices, then what it downloads and Claude Code's sign-in. The hub needs a headless Claude Code,
-	so only the Windows app alone offers the remote control mode. """
+def set_up_app(choices: Choices) -> None:
+	""" The Windows app's choices, then what it downloads and Claude Code's sign-in. """
 	current = Config.load()
-	remote = False if both else choices.decide(
-		"remote_control", "Run a single claude --remote-control session, which claude.ai lists, instead of a headless "
-		"Claude Code per conversation", current=current.remote_control,
+	remote = choices.decide(
+		"remote_control", "Run each conversation as a claude --remote-control session, which claude.ai and the Claude app list "
+		"(n for a plan without Remote Control)", current=current.remote_control,
 	)
 	set_switch("remote_control", remote, current.remote_control, "Remote control mode")
 	allow_claude_desktop(choices)

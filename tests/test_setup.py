@@ -122,7 +122,7 @@ def test_hub_on_another_machine_writes_its_url_and_keeps_the_wsl_runner(data: Pa
 	assert HubSettings.load(data / "hub.toml").wsl
 
 
-def test_remote_control_is_offered_alone_and_turned_off_with_a_hub(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_remote_control_is_offered_with_or_without_a_hub(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	(data / "config.toml").write_text(config.DEFAULTS.read_text(encoding="utf-8"), encoding="utf-8")
 	assert config.Config.load().remote_control
 
@@ -130,7 +130,7 @@ def test_remote_control_is_offered_alone_and_turned_off_with_a_hub(data: Path, m
 	assert not config.Config.load().remote_control
 	run(monkeypatch, "--mode", "app", "--remote-control")
 	assert config.Config.load().remote_control
-	run(monkeypatch, "--mode", "both", "--url", "https://hub.test:8443", "--remote-control")
+	run(monkeypatch, "--mode", "both", "--url", "https://hub.test:8443", "--no-remote-control")
 	assert not config.Config.load().remote_control
 
 

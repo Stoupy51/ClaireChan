@@ -4,6 +4,7 @@ pseudo-terminal, which Claude's own apps follow and drive. Its permission dialog
 # Imports
 import base64
 import contextlib
+import math
 import re
 import secrets
 import threading
@@ -20,7 +21,7 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan import session
-from clairechan.claude_code import hooks, stream, terminal
+from clairechan.claude_code import PROBE_FLAGS, hooks, panels, stream, terminal, transcripts
 from clairechan.config import CAPTURES
 from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session
 
@@ -37,6 +38,12 @@ ANSWER_WAIT_S: float = 60.0
 """ How long a permission request posted by a hook waits for the spoken answer. Then Claude Code's own dialog asks it,
 which the user answers on claude.ai or on their phone. """
 ESCAPE: str = "\x1b"
+READY_POLL_MS: int = 500
+""" How often a prompt sent before Claude Code is ready checks again whether it is. """
+LIMITS_EVERY_S: float = 300.0
+""" How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
+LIMITS_READ: dict[str, float] = {}
+""" When each account's limits were last read, in `time.monotonic` seconds, by its name. """
 WAITING: dict[str, Future[bool | None]] = {}
 """ The permission requests whose hook waits for the user's answer, by the id `settle` takes. """
 INTRO: str = CLAIRE + (
@@ -125,6 +132,8 @@ class RemoteSession(Session):
 			case hooks.PERMISSION_REQUEST:
 				self.requests.add(event["request"])
 				self.asked.emit(self, event["request"], event["tool_name"], event["tool_input"])
+			case "Stop":
+				threading.Thread(target=self.report_turn, args=(Path(event["transcript_path"]),), daemon=True).start()
 			case _:
 				pass
 
@@ -133,11 +142,30 @@ class RemoteSession(Session):
 		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
 		if pictures := [save_picture(media_type, data) for media_type, data in images]:
 			prompt = f"{prompt} (pictures: {', '.join(str(path) for path in pictures)})".lstrip()
+		self.taking = True
+		# Typed before Claude Code draws its prompt, the keys would be lost
+		if not self.started.is_set():
+			QTimer.singleShot(READY_POLL_MS, partial(self.send, prompt))
+			return
 		self.pty.write(prompt)
 		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
 		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
+
+	def report_turn(self, transcript: Path) -> None:
+		""" Tells what the turn that ended used, read from its transcript, and the plan's limits from `/usage` once they are
+		older than `LIMITS_EVERY_S`: what a headless session tells on its own lines. """
+		spent, self.context, model = stream.spent_in_transcript(transcripts.read_rows(transcript))
+		self.model = model or self.model
+		self.spent.emit(self, spent)
+		# `/usage` reads the account Claude Code signs in with by default
+		if self.account.config or time.monotonic() - LIMITS_READ.get(self.account.name, -math.inf) < LIMITS_EVERY_S:
+			return
+		LIMITS_READ[self.account.name] = time.monotonic()
+		if usage := panels.plan_usage(PROBE_FLAGS):
+			used = {"five_hour": usage.window.percent / 100, "seven_day": usage.week.percent / 100}
+			self.limited.emit(self, used, max(used.values()) < 1)
 
 	def check_submitted(self, submitted_before: int) -> None:
 		if self.submitted == submitted_before:
@@ -149,7 +177,7 @@ class RemoteSession(Session):
 		with self.lock:
 			if not self.busy:
 				return
-			self.busy = False
+			self.busy = self.taking = False
 		self.pty.write(ESCAPE)
 		self.active_at = time.monotonic()
 		self.stopped.emit(self)
