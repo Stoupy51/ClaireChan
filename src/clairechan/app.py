@@ -247,7 +247,7 @@ class Core(QObject):
 			case "verdict":
 				self.on_verdict(fields["request"], fields["allowed"])
 			case "meeting":
-				PEER.reply(fields["ask"], text=MEETING.start() if fields["on"] else MEETING.stop())
+				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
 			case "free":
 				self.apply_when_free()
 			case "quit":
@@ -456,6 +456,7 @@ class Core(QObject):
 			return
 		self.listener.config = config
 		self.voice.volume = config.volume
+		self.voice.switch(on=config.speaks, style=config.voice_style)
 
 
 # Functions
@@ -487,6 +488,19 @@ def tell_face(kind: str, value: object = None) -> None:
 
 def tell_speaking(vowels: Vowels) -> None:
 	PEER.send("speaking", vowels=vowels)
+
+
+def start_meeting() -> str:
+	""" Starts transcribing the devices the config names, read again so that an edit applies without a restart. """
+	try:
+		config = Config.load()
+	# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a list goes
+	except Exception as error:
+		return i18n.tr(
+			f"I can't read the config to know what to record: {type(error).__name__}: {error}",
+			f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",
+		)
+	return MEETING.start(microphones=config.meeting_microphones, speakers=config.meeting_speakers)
 
 
 def ask_first(tool: str, tool_input: JsonDict) -> str | None:
@@ -598,7 +612,7 @@ def run() -> None:
 	sessions = engine(remote_control=config.remote_control)
 	hooks = HookServer(ask_first, sessions)
 	tools = ActionServer(PEER)
-	voice = Voice(config.voice_style if config.voice else None, config.volume)
+	voice = Voice(config.voice_style if config.speaks else None, config.volume)
 	listener = Listener(config)
 	core = Core(face, hooks, tools, listener, voice, sessions)
 	instance.newConnection.connect(partial(shut_down, core))

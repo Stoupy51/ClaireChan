@@ -89,6 +89,17 @@ class Config:
 	""" A single `claude --remote-control` in a hidden terminal, instead of a headless Claude Code per conversation. """
 	rtk: bool
 	""" Whether the session's shell commands go through RTK when it is installed, read when a session starts. """
+	meeting_microphones: tuple[str, ...]
+	""" Parts of the names of the microphones a meeting transcription records, Windows' default one when empty. """
+	meeting_speakers: tuple[str, ...]
+	""" Parts of the names of the speakers whose sound a meeting transcription records, Windows' default ones when empty. """
+	close_key: tuple[int, ...]
+	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
+
+	@property
+	def speaks(self) -> bool:
+		""" Whether her voice runs: turned on, and not at a volume of zero. """
+		return self.voice and self.volume > 0
 
 	@classmethod
 	def load(cls) -> Self:
@@ -126,6 +137,9 @@ class Config:
 			wake_phrase=bool(values["wake_phrase"]),
 			remote_control=bool(values["remote_control"]),
 			rtk=bool(values["rtk"]),
+			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
+			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
+			close_key=tuple(int(key) for key in values["close_key"]),
 		)
 
 

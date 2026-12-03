@@ -368,4 +368,17 @@ def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant
 	assert sent == ["mets de la musique"]
 	assistant.on_hook(hook("PostToolUse", tool_name="ExitPlanMode", tool_input={}, tool_response={}))
 	assert sent == ["mets de la musique", "monte le son"]
+def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+	def broken() -> Config:
+		raise ValueError("Invalid value (at line 3, column 9)")
+
+	monkeypatch.setattr(app.Config, "load", broken)
+	assert "ValueError" in app.start_meeting()
+	assert not app.MEETING.running.is_set()
+
+
+def test_a_table_stays_a_table_once_her_voice_starts_saying_it(assistant: Assistant) -> None:
+	assistant.on_stop("| Chiffre | Lettre |\n|---|---|\n| 1 | A |")
+	assistant.avatar.speak(((0.0, "a"), (0.5, "")))
+	assert assistant.avatar.bubble.text == "Chiffre\tLettre\n1\tA"
 
