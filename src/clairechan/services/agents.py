@@ -28,6 +28,8 @@ PERIOD_UNITS: dict[str, float] = {"mois": 30, "month": 30, "semaine": 7, "week":
 """ Days in each unit a period is spoken in, which `period_days` looks for in its text. """
 USAGE_LOG: Path = APP_DATA / "usage.jsonl"
 """ One line per time an agent stopped, holding what it used since it started: the last line of an agent is its total. """
+KINDS: tuple[str, ...] = (*transcripts.CONTEXT_KINDS, "output_tokens")
+""" The token counts of a line of `USAGE_LOG`. """
 
 
 # Functions
@@ -69,31 +71,26 @@ def log_usage(session_transcript: str, agent_id: str) -> None:
 	transcript = transcripts.agent_of(Path(session_transcript), agent_id)
 	if not transcript.exists():
 		return
-	meta = transcripts.read_meta(transcript)
-	log_transcript(transcript, agent_id, meta["description"], meta.get("model", ""))
+	log_transcript(transcript, agent_id, transcripts.read_meta(transcript)["description"])
 
 
 def log_child_usage(session_id: str, name: str) -> None:
 	""" Appends to `USAGE_LOG` what a child session used so far, then what each of its own agents did. """
 	for transcript in transcripts.sessions(session_id):
-		log_transcript(transcript, session_id, name, model="")
+		log_transcript(transcript, session_id, name)
 		for agent_id in transcripts.agent_ids(transcript):
 			log_usage(str(transcript), agent_id)
 
 
-def log_transcript(transcript: Path, agent: str, description: str, model: str) -> None:
-	""" Appends to `USAGE_LOG` the tokens, turns and largest context of a transcript.
-
-	Args:
-		model: Empty to take the one that wrote the transcript's last reply.
-	"""
+def log_transcript(transcript: Path, agent: str, description: str) -> None:
+	""" Appends to `USAGE_LOG` the tokens, turns and largest context of a transcript, under the model of its last reply. """
 	replies = transcripts.replies(transcripts.read_rows(transcript))
 	usages = [reply["usage"] for reply in replies]
 	line = {
 		"time": datetime.now().isoformat(timespec="seconds"), "agent": agent, "description": description,
-		"model": model or next((reply["model"] for reply in reversed(replies) if "model" in reply), ""), "turns": len(usages),
+		"model": replies[-1]["model"] if replies else "", "turns": len(usages),
 		"peak_context": max(map(transcripts.context_size, usages), default=0),
-		**{kind: sum(usage.get(kind, 0) for usage in usages) for kind in (*transcripts.CONTEXT_KINDS, "output_tokens")},
+		**{kind: sum(usage.get(kind, 0) for usage in usages) for kind in KINDS},
 	}
 	with USAGE_LOG.open("a", encoding="utf-8") as log:
 		log.write(json.dumps(line) + "\n")
@@ -128,24 +125,48 @@ def usage(days: float = 1) -> Report:
 	by_model: defaultdict[str, list[JsonDict]] = defaultdict(list)
 	for row in totals.values():
 		by_model[row["model"]].append(row)
-	written = {model: sum(row["output_tokens"] for row in rows) for model, rows in by_model.items()}
-	turns = {model: sum(row["turns"] for row in rows) for model, rows in by_model.items()}
+	written = sum(row["output_tokens"] for row in totals.values())
 	slices = tuple(
 		Slice(
-			key=model, label=model,
-			amount=tr(f"{len(rows)} agents, {turns[model]} turns", f"{len(rows)} agents, {turns[model]} tours"),
-			share=tr(f"{written[model] // 1000}k written", f"{written[model] // 1000}k écrits"),
-			fraction=written[model] / max(sum(written.values()), 1),
+			key=model, label=model, amount=activity(rows), share=token_counts(rows),
+			fraction=sum(row["output_tokens"] for row in rows) / max(written, 1),
 		)
 		for model, rows in by_model.items()
 	)
-	read = sum(row["cache_read_input_tokens"] for row in totals.values()) // 1_000_000
-	peak = max(row["peak_context"] for row in totals.values()) // 1000
-	title = tr(
-		f"Agents, {period}\n{read}M read, largest context {peak}k",
-		f"Agents, {period}\n{read}M relus, plus grand contexte {peak}k",
+	everything = list(totals.values())
+	return Report(f"Agents, {period}\n{activity(everything)}\n{token_counts(everything)}", slices)
+
+
+def activity(rows: list[JsonDict]) -> str:
+	""" How many agents lines of `USAGE_LOG` stand for, their turns and the largest context one of them reached. """
+	turns = sum(row["turns"] for row in rows)
+	peak = short_count(max(row["peak_context"] for row in rows))
+	return tr(
+		f"{len(rows)} agents, {turns} turns, largest context {peak}",
+		f"{len(rows)} agents, {turns} tours, plus grand contexte {peak}",
 	)
-	return Report(title, slices)
+
+
+def token_counts(rows: list[JsonDict]) -> str:
+	""" The tokens of lines of `USAGE_LOG`, by kind: what each turn reads, from the cache or not, and what the model writes. """
+	new, cached, stored, written = (short_count(sum(row[kind] for row in rows)) for kind in KINDS)
+	return tr(
+		f"{cached} read from cache, {stored} written to cache, {new} uncached, {written} output",
+		f"{cached} relus du cache, {stored} mis en cache, {new} hors cache, {written} écrits",
+	)
+
+
+def short_count(count: int) -> str:
+	""" A token count in a few characters.
+
+	>>> short_count(950), short_count(22_862), short_count(3_665_771), short_count(959_854_863)
+	('950', '23k', '3.7M', '960M')
+	"""
+	if count >= 10_000_000:
+		return f"{count / 1_000_000:.0f}M"
+	if count >= 1_000_000:
+		return f"{count / 1_000_000:.1f}M"
+	return f"{count / 1000:.0f}k" if count >= 1000 else str(count)
 
 
 def describe_tool(name: str, tool_input: JsonDict) -> str:

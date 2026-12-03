@@ -42,7 +42,7 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	def rows(_creationflags: int) -> list[JsonDict]:
 		return [{"kind": "background", "state": "blocked", "id": "c63df584", "sessionId": "abc"}]
 
-	reply = {"type": "assistant", "message": {"usage": dict.fromkeys(transcripts.CONTEXT_KINDS, 1)}}
+	reply = {"type": "assistant", "message": {"id": "m1", "usage": dict.fromkeys(transcripts.CONTEXT_KINDS, 1)}}
 	project = tmp_path / "projects" / "D--repo"
 	project.mkdir(parents=True)
 	(project / "abc.jsonl").write_text(json.dumps(reply), encoding="utf-8")
@@ -80,7 +80,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	monkeypatch.setattr(panels, "panel", usage_moved)
 	monkeypatch.setattr(background, "rows", rows_without_state)
 	(tmp_path / "projects" / "D--repo" / "abc.jsonl").write_text(
-		json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 1}}}), encoding="utf-8",
+		json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 1}}}), encoding="utf-8",
 	)
 	hooks.record({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "reason": "auto"})
 	stream.record(json.dumps({"type": "result", "is_error": False, "result": "Done."}))
