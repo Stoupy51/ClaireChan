@@ -3,6 +3,8 @@
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -14,7 +16,7 @@ from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
 from clairechan.voice import listener as listener_module
 from clairechan.voice.audio import RATE, Audio, Speech
-from clairechan.voice.listener import SPELLING, Listener
+from clairechan.voice.listener import SPELLING, Listener, transcribe
 
 
 # Functions
@@ -133,11 +135,16 @@ def test_a_stop_said_as_a_sentence_of_its_own_replaces_the_request_being_dictate
 	assert sent == ["Annule tout."]
 
 
-def test_the_sentence_given_to_whisper_as_context_does_not_wake_her_when_it_writes_it_back(monkeypatch: pytest.MonkeyPatch) -> None:
-	sent: list[str] = []
-	voice = listener(sent, monkeypatch)
-	voice.hear(SPELLING, "en", ended=True)
-	assert voice.awake_until == 0.0
+def test_the_sentence_given_to_whisper_as_context_is_dropped_when_it_writes_it_back_on_silence() -> None:
+	whisper = Mock()
+
+	def written(text: str) -> str:
+		whisper.transcribe.return_value = [SimpleNamespace(text=f" {text}")], SimpleNamespace(language="en", language_probability=0.5)
+		return transcribe(whisper, np.zeros(RATE, np.float32), None)[0]
+
+	assert written(SPELLING) == ""
+	assert written("Hey Claire question") == ""
+	assert written("Hey Claire, question: il pleut ?") == "Hey Claire, question: il pleut ?"
 
 
 def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp_path: Path) -> None:
