@@ -8,6 +8,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from clairechan import i18n
+from clairechan.agents import conversations
 from clairechan.overlay import avatar
 
 
@@ -31,4 +32,12 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
 
 	monkeypatch.setattr(avatar, "QSettings", settings)
+
+
+@pytest.fixture(autouse=True)
+def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" Her own folder, where a conversation started nowhere works, in the test's `home`, the one the tests' sessions create:
+	the user's `%APPDATA%\\ClaireChan\\home` does not exist on a fresh machine, and a test's agents have no business there.
+	"""
+	monkeypatch.setattr(conversations, "HOME", tmp_path / "home")
 

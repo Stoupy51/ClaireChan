@@ -45,7 +45,12 @@ def author(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def local(remote: Path, tmp_path: Path) -> Path:
-	return clone(remote, tmp_path / "local")
+	""" The app's clone, with an identity of its own for the commits it makes, such as a revert: a CI runner has none. """
+	local = clone(remote, tmp_path / "local")
+	git(local, "config", "user.name", "T")
+	git(local, "config", "user.email", "t@t")
+	git(local, "config", "commit.gpgsign", "false")
+	return local
 
 
 def publish(author: Path, name: str, text: str = "x") -> None:

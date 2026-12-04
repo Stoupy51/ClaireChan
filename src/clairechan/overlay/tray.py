@@ -150,16 +150,17 @@ def picked[T: float](value: float, choices: tuple[T, ...]) -> T:
 
 
 def starts_with_windows() -> bool:
-	with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-		try:
+	""" Whether Windows starts her at sign-in, the `Run` key being absent from a profile where nothing ever asked for it. """
+	try:
+		with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
 			winreg.QueryValueEx(key, "ClaireChan")
-		except FileNotFoundError:
-			return False
-		return True
+	except FileNotFoundError:
+		return False
+	return True
 
 
 def start_with_windows(enabled: bool) -> None:
-	with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_SET_VALUE) as key:
+	with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_SET_VALUE) as key:
 		if enabled:
 			winreg.SetValueEx(key, "ClaireChan", 0, winreg.REG_SZ, f'"{LAUNCHER}"')
 		else:
