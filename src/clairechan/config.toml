@@ -88,6 +88,15 @@ typing_speed = 80.0
 # false keeps her silent and stops both, without a restart.
 voice = true
 
+# The engine she speaks with: "aivisspeech" (the default when empty, installed by the app), "voicevox" (the VOICEVOX app, started by you,
+# its style ids at http://127.0.0.1:50021/speakers), "windows" (the voice of Windows' speech settings, nothing to install), or the name
+# of a package's engine (`clairechan.voices` entry points). The Voice menu of her tray sets it.
+voice_engine = ""
+
+# "ja" to say her lines in Japanese, translated by Claude Haiku for a Japanese engine, or "same" to say them as they are written:
+# a Japanese engine then says only the lines already in Japanese.
+voice_language = "ja"
+
 # Her AivisSpeech voice, by its style id. 1431611904 is Mai (MAHOPROGRAM, ACML 1.0, https://hub.aivis-project.com/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6).
 # Another voice of AivisHub goes into %APPDATA%\AivisSpeech-Engine\Models, and http://127.0.0.1:10101/speakers lists the style ids while she speaks.
 voice_style = 1431611904

@@ -514,7 +514,7 @@ def prepare_voice() -> None:
 	import numpy as np
 
 	from clairechan.voice.audio import GPU, RATE, load_whisper
-	from clairechan.voice.speech import MODEL, RUN, install_engine
+	from clairechan.voice.engines.aivisspeech import MODEL, RUN, install_engine
 	from clairechan.voice.wake import load_spotter
 
 	device = "GPU" if GPU else "CPU, as no NVIDIA GPU was found"
@@ -524,7 +524,8 @@ def prepare_voice() -> None:
 	stp.progress("Downloading the wake phrase spotter (18 MB the first time)...")
 	load_spotter()
 	stp.info(f"Whisper runs on the {device}")
-	if Config.load().voice and not (RUN.exists() and MODEL.exists()):
+	config = Config.load()
+	if config.voice and config.voice_engine in ("", "aivisspeech") and not (RUN.exists() and MODEL.exists()):
 		stp.progress("Downloading AivisSpeech, her Japanese voice (0.5 GB), which voice = false in the config turns off...")
 		install_engine()
 

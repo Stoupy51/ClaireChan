@@ -13,7 +13,7 @@ from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
 from clairechan.overlay import skin as skins
 from clairechan.overlay.avatar import Avatar
-from clairechan.voice.speech import Vowels
+from clairechan.voice.engines.base import Vowels
 
 # Constants
 MANIFEST: str = 'format = 1\nname = "Plain"\nauthor = "Tests"\nlicense = "CC0-1.0"\ncanvas = [850, 608]\n'

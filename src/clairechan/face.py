@@ -199,7 +199,7 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_session_stuck(fields["screen"])
 		case "claude_code_broke":
 			assistant.on_claude_code_broke(fields["version"], fields["broken"])
-		case "ears_broken":
+		case "ears_broken" | "module_problems":
 			assistant.on_module_problems(fields["value"])
 		case "restart_wanted":
 			assistant.restart_pending = True

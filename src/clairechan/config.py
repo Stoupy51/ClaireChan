@@ -99,6 +99,10 @@ class Config:
 	voice: bool
 	""" Whether she says her replies aloud, in Japanese. """
 	voice_style: int
+	voice_engine: str
+	""" The engine she speaks with, by its name in `voice.engines`, empty for the default one. """
+	voice_language: str
+	""" "ja" to say her lines in Japanese, "same" to say them as they are written. """
 	""" The AivisSpeech voice she says them in, by its style id. """
 	volume: float
 	""" How loud her voice is, from 0 to 1. """
@@ -171,6 +175,8 @@ class Config:
 			typing_speed=float(values["typing_speed"]),
 			voice=values["voice"],
 			voice_style=int(values["voice_style"]),
+			voice_engine=str(values["voice_engine"]).strip(),
+			voice_language=str(values["voice_language"]).strip(),
 			volume=float(values["volume"]),
 			fps=str(values["fps"]),
 			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),

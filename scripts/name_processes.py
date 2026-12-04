@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from clairechan.voice.speech import RUN
+from clairechan.voice.engines.aivisspeech import RUN
 
 # Constants
 ROLES: tuple[str, ...] = ("Launcher", "Core", "Face")
