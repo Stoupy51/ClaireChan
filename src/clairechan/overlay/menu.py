@@ -50,6 +50,10 @@ ROW: float = 34.0
 OPTION: float = 26.0
 """ Height of an option in the list of an open `Choice`. """
 OPTIONS_WIDTH: float = 160.0
+MAX_OPTIONS: int = 6
+""" Options an open list shows at once, the mouse wheel scrolling through the others. """
+SHOWN_WIDTH: float = 100.0
+""" Widest the value at the right end of a row gets, cut with an ellipsis beyond, so that it never covers the label. """
 GAP: float = 11.0
 """ Height between two sections, a thin line running across it. """
 SHOW_MS: int = 170
@@ -70,6 +74,10 @@ ESCAPE: tuple[int, ...] = (0x1B,)
 """ Pressed alone while a shortcut is recorded, it keeps the shortcut it had. """
 ERASERS: tuple[tuple[int, ...], ...] = ((0x08,), (0x2E,))
 """ Backspace or Delete pressed alone while a shortcut is recorded, which removes it. """
+CHEVRON_DOWN: str = "\ue70d"
+CHEVRON_RIGHT: str = "\ue76c"
+BACK: str = "\ue72b"
+CHECKED: str = "\ue73e"
 
 
 # Classes
@@ -140,7 +148,54 @@ class Choice:
 	picked: Callable[[int], None]
 
 
-type Row = Entry | Slider | Switch | KeyPicker | Choice
+@dataclass
+class Checklist:
+	""" A row showing which of its `options` are `chosen`, which a click lists under it, each further click on one
+	checking or unchecking it, until a click anywhere else closes the list. """
+	label: str
+	glyph: str
+	options: tuple[str, ...]
+	chosen: set[int]
+	changed: Callable[[tuple[int, ...]], None]
+	none: str = "Default"
+	""" What the row shows while nothing is chosen. """
+
+	@property
+	def shown(self) -> str:
+		""" The option chosen, or how many are.
+
+		>>> Checklist("Speakers", "", ("Headset", "Screen"), set(), print).shown
+		'Default'
+		>>> Checklist("Speakers", "", ("Headset", "Screen"), {1}, print).shown
+		'Screen'
+		>>> Checklist("Speakers", "", ("Headset", "Screen"), {0, 1}, print).shown
+		'2 chosen'
+		"""
+		if len(self.chosen) == 1:
+			return self.options[next(iter(self.chosen))]
+		return f"{len(self.chosen)} chosen" if self.chosen else self.none
+
+
+@dataclass
+class Submenu:
+	""" A row that shows its own `sections` in the menu's place, under a row leading back. """
+	label: str
+	glyph: str
+	sections: list[list[Row]]
+	opening: Callable[[], None] | None = None
+	""" Called before its rows show, to bring what they show up to date. """
+
+
+@dataclass(frozen=True)
+class Back:
+	""" The first row of a submenu, naming it, which leads back to the rows it was opened from. """
+	label: str
+	glyph: str = BACK
+
+
+type Row = Entry | Slider | Switch | KeyPicker | Choice | Checklist | Submenu | Back
+type Listed = Choice | Checklist
+""" A row whose click lists options under it. """
 
 
 class Menu(QWidget):
@@ -156,21 +211,19 @@ class Menu(QWidget):
 		super().__init__(None, flags | Qt.WindowType.NoDropShadowWindowHint)
 		self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 		self.setMouseTracking(True)
+		self.sections = sections
+		self.path: list[Submenu] = []
+		""" The submenus opened from the first rows down to the ones shown, empty while those first rows show. """
 		self.rows: list[tuple[Row, QRectF]] = []
 		self.lines: list[float] = []
 		""" Heights of the lines between sections. """
-		y = MARGIN + TOP
-		for index, section in enumerate(sections):
-			if index:
-				self.lines.append(y + GAP / 2)
-				y += GAP
-			for row in section:
-				self.rows.append((row, QRectF(MARGIN + 6, y, WIDTH - 12, ROW)))
-				y += ROW
-		self.box = QRectF(MARGIN, MARGIN, WIDTH, y + 8 - MARGIN)
-		self.resize(round(WIDTH + 2 * MARGIN), round(self.box.bottom() + MARGIN))
-		self.cross = QPointF(self.box.right() - 6, self.box.top() + 2)
+		self.box = QRectF()
+		self.cross = QPointF()
 		""" The center of its close button, straddling the top edge as her bubble's does. """
+		self.anchor = QRect()
+		self.area = QRect()
+		""" The icon the menu opened by, and the free part of its screen, where the menu goes again as a submenu resizes it. """
+		self.lay_out()
 		self.rise = 1.0
 		""" Which way the menu slides in: 1 up out of an icon below it, -1 down out of one above it. """
 		self.hovered: int | None = None
@@ -179,8 +232,10 @@ class Menu(QWidget):
 		self.highlight = QRectF()
 		""" Where the hover's tint is drawn, gliding from row to row, empty while no row is hovered. """
 		self.flipped: Switch | None = None
-		self.opened: tuple[Choice, QRectF] | None = None
-		""" The choice whose options are listed, with its row. """
+		self.opened: tuple[Listed, QRectF] | None = None
+		""" The choice or checklist whose options are listed, with its row. """
+		self.first = 0
+		""" The first option the open list shows, past those the mouse wheel scrolled away. """
 		self.pressed = False
 		""" Whether the button went down on the menu, so that the release of the right click that opened it picks nothing. """
 		self.mouse_was_down = False
@@ -206,6 +261,51 @@ class Menu(QWidget):
 		self.flip.setEasingCurve(QEasingCurve.Type.OutCubic)
 		self.flip.valueChanged.connect(self.update)
 
+	def lay_out(self) -> None:
+		""" Places the rows of the submenu shown, or the first rows, in sections, and sizes the paper and the window to them.
+
+		The paper also grows to hold the options of a row that has room for them neither under it nor above it.
+		"""
+		sections = [[Back(self.path[-1].label)], *self.path[-1].sections] if self.path else self.sections
+		self.rows = []
+		self.lines = []
+		y = MARGIN + TOP
+		for index, section in enumerate(sections):
+			if index:
+				self.lines.append(y + GAP / 2)
+				y += GAP
+			for row in section:
+				self.rows.append((row, QRectF(MARGIN + 6, y, WIDTH - 12, ROW)))
+				y += ROW
+		bottom = y + 8
+		for row, rect in self.rows:
+			if isinstance(row, Choice | Checklist):
+				height = min(len(row.options), MAX_OPTIONS) * OPTION
+				if rect.top() - height < MARGIN + TOP:
+					bottom = max(bottom, rect.bottom() + height + 6)
+		self.box = QRectF(MARGIN, MARGIN, WIDTH, bottom - MARGIN)
+		self.cross = QPointF(self.box.right() - 6, self.box.top() + 2)
+		self.resize(round(WIDTH + 2 * MARGIN), round(self.box.bottom() + MARGIN))
+
+	def enter(self, submenu: Submenu | None) -> None:
+		""" Shows the rows of `submenu`, or for None goes back to the rows the one shown was opened from.
+		The menu stays by its icon, growing or shrinking from the side away from it. """
+		if submenu:
+			if submenu.opening:
+				submenu.opening()
+			self.path.append(submenu)
+		elif self.path:
+			self.path.pop()
+		self.stop_recording()
+		self.opened = None
+		self.hovered = None
+		self.glide.stop()
+		self.highlight = QRectF()
+		self.lay_out()
+		if self.isVisible():
+			self.move(self.place(self.anchor, self.area))
+		self.update()
+
 	def toggle_by(self, anchor: QRect) -> None:
 		""" Slides the menu out of `anchor`, the icon's place on the screen, above it or below it when the top is too close.
 
@@ -214,8 +314,9 @@ class Menu(QWidget):
 		if self.isVisible():
 			self.close()
 			return
-		area = (QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()).availableGeometry()
-		self.move(self.place(anchor, area))
+		self.anchor = anchor
+		self.area = (QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()).availableGeometry()
+		self.move(self.place(anchor, self.area))
 		self.show()
 		self.raise_()
 		self.activateWindow()
@@ -280,7 +381,13 @@ class Menu(QWidget):
 	@override
 	def keyPressEvent(self, event: QKeyEvent) -> None:
 		if event.key() == Qt.Key.Key_Escape and not self.recording:
-			self.close()
+			if self.opened:
+				self.opened = None
+				self.update()
+			elif self.path:
+				self.enter(None)
+			else:
+				self.close()
 
 	@override
 	def changeEvent(self, event: QEvent) -> None:
@@ -295,6 +402,9 @@ class Menu(QWidget):
 		self.sliding = None
 		self.opened = None
 		self.pressed = False
+		if self.path:
+			self.path.clear()
+			self.lay_out()
 		self.closed.emit()
 
 	@override
@@ -350,9 +460,12 @@ class Menu(QWidget):
 				switch.toggled(switch.on)
 				self.flipped = switch
 				self.flip.start()
-			case Choice() as choice:
-				self.opened = (choice, next(rect for row, rect in self.rows if row is choice))
-				self.update()
+			case Choice() | Checklist() as listed:
+				self.open_list(listed)
+			case Submenu() as submenu:
+				self.enter(submenu)
+			case Back():
+				self.enter(None)
 			case KeyPicker() as picker:
 				self.recording = picker
 				self.recorded = set()
@@ -363,17 +476,43 @@ class Menu(QWidget):
 
 	@override
 	def wheelEvent(self, event: QWheelEvent) -> None:
+		if self.opened:
+			self.scroll_list(-round(event.angleDelta().y() / 120))
+			return
 		index = self.row_at(event.position())
 		if index is not None and isinstance(row := self.rows[index][0], Slider):
 			self.set_value(row, row.value + row.step * event.angleDelta().y() / 120)
 
-	def pick(self, choice: Choice, row: QRectF, point: QPointF) -> None:
-		""" Picks the option of the open `choice` under `point`, and closes its list, which a click anywhere else only closes. """
-		boxes = option_rects(row, len(choice.options))
-		index = next((index for index, box in enumerate(boxes) if box.contains(point)), None)
-		if index is not None and index != choice.index:
-			choice.index = index
-			choice.picked(index)
+	def open_list(self, listed: Listed) -> None:
+		""" Lists the options of `listed` under its row, scrolled to show the one picked. """
+		self.opened = (listed, next(rect for row, rect in self.rows if row is listed))
+		picked = listed.index if isinstance(listed, Choice) else min(listed.chosen, default=0)
+		self.first = 0
+		self.scroll_list(picked - MAX_OPTIONS + 1)
+		self.update()
+
+	def scroll_list(self, by: int) -> None:
+		""" Moves the open list `by` options, within its first and last. """
+		if self.opened:
+			self.first = max(0, min(self.first + by, len(self.opened[0].options) - MAX_OPTIONS))
+			self.update()
+
+	def pick(self, listed: Listed, row: QRectF, point: QPointF) -> None:
+		""" Picks the option of the open `listed` under `point` and closes its list, which a click anywhere else only closes.
+		The option of a checklist is checked or unchecked instead, its list staying open. """
+		boxes = option_rects(row, len(listed.options), self.box, self.first)
+		index = next((self.first + index for index, box in enumerate(boxes) if box.contains(point)), None)
+		match listed:
+			case Checklist() if index is not None:
+				listed.chosen ^= {index}
+				listed.changed(tuple(sorted(listed.chosen)))
+				self.update()
+				return
+			case Choice() if index is not None and index != listed.index:
+				listed.index = index
+				listed.picked(index)
+			case _:
+				pass
 		self.opened = None
 		self.update()
 
@@ -432,14 +571,14 @@ class Menu(QWidget):
 		for index, (row, rect) in enumerate(self.rows):
 			self.paint_row(painter, row, rect, hovered=index == self.hovered)
 		if self.opened:
-			paint_options(painter, *self.opened, self.mapFromGlobal(QCursor.pos().toPointF()))
+			paint_options(painter, *self.opened, self.box, self.first, self.mapFromGlobal(QCursor.pos().toPointF()))
 
 	def paint_row(self, painter: QPainter, row: Row, rect: QRectF, *, hovered: bool) -> None:
 		painter.setPen(ACCENT if hovered else MUTED)
 		painter.setFont(QFont(ICONS, 11))
 		painter.drawText(QRectF(rect.left() + 6, rect.top(), 24, rect.height()), Qt.AlignmentFlag.AlignCenter, row.glyph)
 		painter.setPen(INK)
-		painter.setFont(QFont("Segoe UI", 10))
+		painter.setFont(QFont("Segoe UI", 10, QFont.Weight.DemiBold if isinstance(row, Back) else QFont.Weight.Normal))
 		painter.drawText(rect.adjusted(38, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, row.label)
 		match row:
 			case Slider():
@@ -459,8 +598,12 @@ class Menu(QWidget):
 				shown = asked if row is self.recording else shortcut_name(row.keys) or "None"
 				painter.drawText(rect.adjusted(0, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, shown)
 			case Choice():
-				paint_choice(painter, row, rect, hovered=hovered)
-			case Entry():
+				paint_value(painter, row.options[row.index], rect, CHEVRON_DOWN, hovered=hovered)
+			case Checklist():
+				paint_value(painter, row.shown, rect, CHEVRON_DOWN, hovered=hovered)
+			case Submenu():
+				paint_value(painter, "", rect, CHEVRON_RIGHT, hovered=hovered)
+			case Entry() | Back():
 				pass
 
 
@@ -470,33 +613,65 @@ def mouse_down() -> bool:
 	return any(ctypes.windll.user32.GetAsyncKeyState(button) & 0x8000 for button in MOUSE_BUTTONS)
 
 
-def paint_choice(painter: QPainter, choice: Choice, row: QRectF, *, hovered: bool) -> None:
-	""" The option a `choice` holds at the right end of its row, before a chevron that tells a click lists the others. """
+def paint_value(painter: QPainter, value: str, row: QRectF, chevron: str, *, hovered: bool) -> None:
+	""" `value` at the right end of a row, cut to `SHOWN_WIDTH`, before a `chevron` that tells a click shows more. """
 	painter.setPen(ACCENT if hovered else MUTED)
 	painter.setFont(QFont("Segoe UI", 9))
 	right = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
-	painter.drawText(row.adjusted(0, 0, -26, 0), right, choice.options[choice.index])
+	value = painter.fontMetrics().elidedText(value, Qt.TextElideMode.ElideRight, round(SHOWN_WIDTH))
+	painter.drawText(row.adjusted(0, 0, -26, 0), right, value)
 	painter.setFont(QFont(ICONS, 8))
-	painter.drawText(row.adjusted(0, 0, -8, 0), right, "")
+	painter.drawText(row.adjusted(0, 0, -8, 0), right, chevron)
 
 
-def option_rects(row: QRectF, count: int) -> list[QRectF]:
-	""" Where the options of a `Choice` are listed when it opens, under the right end of its row. """
-	return [QRectF(row.right() - OPTIONS_WIDTH, row.bottom() + index * OPTION, OPTIONS_WIDTH, OPTION) for index in range(count)]
+def option_rects(row: QRectF, count: int, page: QRectF | None = None, first: int = 0) -> list[QRectF]:
+	""" Where the options of a `Choice` or a `Checklist` are listed when it opens, at most `MAX_OPTIONS` from the one at `first`:
+	under the right end of its row, or above it when the bottom of the `page` they are drawn on leaves no room under it.
+
+	>>> [box.top() for box in option_rects(QRectF(0, 100, 200, 34), 3)]
+	[134.0, 160.0, 186.0]
+	>>> [box.top() for box in option_rects(QRectF(0, 150, 200, 34), 9, QRectF(0, 0, 200, 220), first=5)]
+	[46.0, 72.0, 98.0, 124.0]
+	"""
+	shown = min(count - first, MAX_OPTIONS)
+	top = row.bottom()
+	if page is not None and top + shown * OPTION > page.bottom() and row.top() - shown * OPTION >= page.top():
+		top = row.top() - shown * OPTION
+	width = min(row.width() - 38, max(OPTIONS_WIDTH, row.width() * 0.75))
+	return [QRectF(row.right() - width, top + index * OPTION, width, OPTION) for index in range(shown)]
 
 
-def paint_options(painter: QPainter, choice: Choice, row: QRectF, pointer: QPointF) -> None:
-	""" The options of an open `choice`, over the rows under it: the one picked in the accent, the one under `pointer` tinted. """
-	boxes = option_rects(row, len(choice.options))
+def paint_options(painter: QPainter, listed: Listed, row: QRectF, page: QRectF, first: int, pointer: QPointF) -> None:
+	""" The options of an open `listed` from `first`, over the rows around it.
+	Those picked are in the accent, a checked one with a check mark, and the one under `pointer` is tinted. """
+	boxes = option_rects(row, len(listed.options), page, first)
+	whole = boxes[0].united(boxes[-1])
 	painter.setPen(QPen(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 90), 1))
 	painter.setBrush(QColor(255, 253, 249))
-	painter.drawRoundedRect(boxes[0].united(boxes[-1]), 8, 8)
+	painter.drawRoundedRect(whole, 8, 8)
 	if pointed := next((box for box in boxes if box.contains(pointer)), None):
 		paint_hover(painter, pointed.adjusted(3, 2, -3, -2))
-	painter.setFont(QFont("Segoe UI", 9))
-	for index, (option, box) in enumerate(zip(choice.options, boxes, strict=True)):
-		painter.setPen(ACCENT if index == choice.index else INK)
-		painter.drawText(box.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter, option)
+
+	picked = {listed.index} if isinstance(listed, Choice) else listed.chosen
+	for index, box in enumerate(boxes, start=first):
+		painter.setPen(ACCENT if index in picked else INK)
+		painter.setFont(QFont("Segoe UI", 9))
+		text = painter.fontMetrics().elidedText(listed.options[index], Qt.TextElideMode.ElideRight, round(box.width() - 34))
+		painter.drawText(box.adjusted(10, 0, -24, 0), Qt.AlignmentFlag.AlignVCenter, text)
+		if isinstance(listed, Checklist) and index in picked:
+			painter.setFont(QFont(ICONS, 8))
+			painter.drawText(box.adjusted(0, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, CHECKED)
+
+	if len(listed.options) > len(boxes):
+		paint_scroll_bar(painter, whole, first / len(listed.options), len(boxes) / len(listed.options))
+
+
+def paint_scroll_bar(painter: QPainter, list_box: QRectF, start: float, share: float) -> None:
+	""" A thin bar at the right of a list longer than it shows, from `start` down a `share` of its height. """
+	painter.setPen(Qt.PenStyle.NoPen)
+	painter.setBrush(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 110))
+	height = list_box.height()
+	painter.drawRoundedRect(QRectF(list_box.right() - 4, list_box.top() + start * height, 2, share * height), 1, 1)
 
 
 def paint_hover(painter: QPainter, rect: QRectF) -> None:

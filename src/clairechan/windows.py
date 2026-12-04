@@ -30,10 +30,7 @@ class Windows:
 	def __init__(self, config: Config) -> None:
 		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
 		self.pill = avatar_module.Pill(config.avatar_zoom)
-		bubble_size = (config.bubble_width, config.bubble_height)
-		self.tray = tray_module.Tray(
-			config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key, config.click,
-		)
+		self.tray = tray_module.Tray(config)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -58,6 +55,7 @@ class Windows:
 		self.tray.push_to_talk_changed.connect(self.set_push_to_talk)
 		self.tray.close_key_changed.connect(self.set_close_key)
 		self.tray.click_changed.connect(self.set_click)
+		self.tray.setting_changed.connect(self.save_now)
 		self.close_key_check.start()
 		self.tray.next_screen.connect(self.next_screen)
 		self.tray.menu.closed.connect(self.save_settings)
@@ -129,6 +127,12 @@ class Windows:
 
 	def set_click(self, click: str) -> None:
 		self.assistant.config = replace(self.assistant.config, click=click)
+
+	def save_now(self, key: str, value: str) -> None:
+		""" Saves a setting picked in the menu, which the config's reload applies to her face, her ears and her voice,
+		without her telling the change she was just shown. """
+		self.assistant.quiet.add(key)
+		save_setting(key, value)
 
 	def close_on_key(self) -> None:
 		""" Does what the cross of her bubble does once per press of the close key, read from any window,

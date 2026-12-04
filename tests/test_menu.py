@@ -6,9 +6,27 @@ from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from clairechan.overlay import menu as menu_module
+import clairechan.config
+from clairechan.config import DEFAULTS, Config
+from clairechan.overlay import menu as menu_module, tray as tray_module
 from clairechan.overlay.avatar import Pill
-from clairechan.overlay.menu import SHOW_MS, WATCH_MS, Choice, Entry, KeyPicker, Menu, Slider, option_rects, slider_track
+from clairechan.overlay.menu import (
+	MAX_OPTIONS,
+	SHOW_MS,
+	WATCH_MS,
+	Back,
+	Checklist,
+	Choice,
+	Entry,
+	KeyPicker,
+	Menu,
+	Row,
+	Slider,
+	Submenu,
+	Switch,
+	option_rects,
+	slider_track,
+)
 from clairechan.voice.push_to_talk import KEYS_PER_SLOT
 
 
@@ -149,4 +167,102 @@ def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_a
 	menu.record_keys()
 	assert menu.recording is None and not menu.too_many
 	assert shortcuts == [tuple(range(0x41, 0x41 + KEYS_PER_SLOT))]
+
+
+def test_a_submenu_shows_its_rows_under_a_row_leading_back_and_the_menu_opens_again_on_its_first_rows(
+	app: QApplication,
+) -> None:
+	opened: list[bool] = []
+	sections: list[list[Row]] = [[Entry("Inner", "i", lambda: None)], [Entry("Other", "o", lambda: None)]]
+	inner = Submenu("Voice", "v", sections, lambda: opened.append(True))
+	menu = Menu([[Entry("Top", "t", lambda: None), inner], [Entry("Quit", "q", lambda: None)]])
+	area = QGuiApplication.primaryScreen().availableGeometry()
+	menu.toggle_by(QRect(area.bottomRight() - QPoint(40, -4), QSize(20, 20)))
+	bottom = menu.geometry().bottom()
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
+	assert (menu.path, opened) == ([inner], [True])
+	assert [type(row) for row, _ in menu.rows] == [Back, Entry, Entry]
+	assert menu.rows[0][0] == Back("Voice")
+	assert menu.geometry().bottom() == bottom
+	QTest.keyClick(menu, Qt.Key.Key_Escape)
+	assert menu.path == [] and menu.isVisible()
+	assert menu.rows[1][0] is inner
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[0][1].center().toPoint())
+	assert menu.path == []
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
+	menu.close()
+	QTest.qWait(2 * SHOW_MS)
+	assert menu.path == [] and menu.rows[1][0] is inner
+
+
+def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls_and_the_paper_holds(app: QApplication) -> None:
+	changes: list[tuple[int, ...]] = []
+	checklist = Checklist("Speakers", "s", tuple(f"Device {index}" for index in range(9)), {8}, changes.append)
+	menu = Menu([[checklist]])
+	menu.toggle_by(QRect(QPoint(500, 500), QSize(20, 20)))
+	row = menu.rows[0][1]
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=row.center().toPoint())
+	assert menu.opened == (checklist, row) and menu.first == 9 - MAX_OPTIONS
+	boxes = option_rects(row, 9, menu.box, menu.first)
+	assert len(boxes) == MAX_OPTIONS and menu.box.contains(boxes[0].united(boxes[-1]))
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=boxes[0].center().toPoint())
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=boxes[-1].center().toPoint())
+	assert changes == [(3, 8), (3,)]
+	assert menu.opened and checklist.shown == "Device 3"
+
+	menu.scroll_list(-10)
+	assert menu.first == 0
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=option_rects(row, 9, menu.box)[1].center().toPoint())
+	assert changes[-1] == (1, 3) and checklist.shown == "2 chosen"
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=QPoint(round(row.left()) + 4, round(menu.box.bottom()) - 4))
+	assert menu.opened is None and menu.isVisible()
+
+
+def test_the_tray_menu_holds_the_settings_in_submenus_none_taller_than_its_first_rows(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	monkeypatch.setattr(tray_module, "starts_with_windows", lambda: False)
+	def device_names(*, speakers: bool) -> list[str]:
+		return ["Dock"] if speakers else ["Microphone (RODE)", "Headset"]
+
+	monkeypatch.setattr(tray_module, "device_names", device_names)
+	monkeypatch.setattr(tray_module, "voice_styles", lambda: [(1, "Mai (Normal)"), (1431611904, "Mai (Calm)")])
+	tray = tray_module.Tray(Config.load())
+	saved: list[tuple[str, str]] = []
+
+	def save(key: str, value: str) -> None:
+		saved.append((key, value))
+
+	tray.setting_changed.connect(save)
+	menu = tray.menu
+	first = menu.box.height()
+	pages = {row.label: row for row, _ in menu.rows if isinstance(row, Submenu)}
+	assert list(pages) == ["Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "System"]
+	rows: dict[str, Row] = {}
+	for page in pages.values():
+		menu.enter(page)
+		assert menu.box.height() <= first, page.label
+		rows |= {row.label: row for row, _ in menu.rows}
+		menu.enter(None)
+
+	match rows["Microphones"], rows["Session model"], rows["Wake gate"], rows["Pause"]:
+		case Checklist() as microphones, Choice() as model, Switch() as gate, Slider() as pause:
+			assert microphones.options == ("Microphone (RODE)", "Headset")
+			microphones.changed((1,))
+			model.picked(1)
+			gate.toggled(not gate.on)
+			pause.changed(0.0)
+		case _:
+			raise AssertionError(rows)
+	assert saved == [("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("wake_gate", "true"), ("pause_s", "3.0")]
+	for _ in range(100):
+		if len(tray.voice_style.options) > 1:
+			break
+		QTest.qWait(20)
+	assert tray.voice_style.options[tray.voice_style.index] == "Mai (Calm)"
 

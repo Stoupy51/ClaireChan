@@ -117,6 +117,8 @@ class Assistant(QObject):
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.restart_pending = False
+		self.quiet: set[str] = set()
+		""" Settings changed from her menu and not reread yet, whose change she does not tell, the menu showing it already. """
 		self.activity = ""
 		self.message_id = ""
 		self.message = ""
@@ -173,13 +175,21 @@ class Assistant(QObject):
 
 		if "model" in changed:
 			self.switch_model(config.model)
-		self.restart_pending = self.restart_pending or not SESSION_KEYS.isdisjoint(changed)
+		restarting = not SESSION_KEYS.isdisjoint(changed)
+		self.restart_pending = self.restart_pending or restarting
+		told = [name for name in changed if name not in self.quiet]
+		self.quiet.difference_update(changed)
 		later = tr(
 			" I'll restart the Claude session to apply it once I have nothing running.",
 			" Je relance la session Claude pour l'appliquer dès que je n'ai plus rien en cours.",
 		) if self.restart_pending else ""
-		names = ", ".join(changed)
-		self.appear("happy", bubble=tr(f"I reread your config: {names}.", f"J'ai relu ta config : {names}.") + later)
+		if told:
+			names = ", ".join(told)
+			self.appear("happy", bubble=tr(f"I reread your config: {names}.", f"J'ai relu ta config : {names}.") + later)
+		elif restarting:
+			self.appear("happy", bubble=later.strip())
+		else:
+			return
 		self.dismiss.start(CONFIG_NOTICE_MS)
 
 	def on_config_error(self, error: str) -> None:

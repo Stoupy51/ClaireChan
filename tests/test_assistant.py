@@ -349,6 +349,20 @@ def test_settings_of_a_new_app_restart_it_once_she_is_free(assistant: Assistant,
 	assert restarts == [True]
 
 
+def test_a_setting_changed_from_her_menu_is_applied_without_her_telling_it_unless_the_session_restarts(
+	assistant: Assistant,
+) -> None:
+	config = Config.load()
+	assistant.quiet |= {"wake_gate", "agent_model"}
+	assistant.on_config(config, ["wake_gate"])
+	assert assistant.avatar.bubble.text == "" and assistant.quiet == {"agent_model"}
+
+	assistant.on_config(config, ["agent_model"])
+	assert assistant.avatar.bubble.text.startswith("I'll restart the Claude session")
+	assistant.on_config(config, ["wake"])
+	assert assistant.avatar.bubble.text.startswith("I reread your config: wake.")
+
+
 def test_she_stays_until_her_voice_has_said_her_reply_but_never_leaves_for_it(assistant: Assistant) -> None:
 	said: list[str] = []
 
