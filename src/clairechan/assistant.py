@@ -350,7 +350,8 @@ class Assistant(QObject):
 		LOG.info("Permission asked: %s", request)
 		self.asking = True
 		self.long_task.stop()
-		click = tr(", or click on me", ", ou clique sur moi") if self.terminal else ""
+		opens = self.terminal and self.config.click == "conversations"
+		click = tr(", or click on me", ", ou clique sur moi") if opens else ""
 		asked = tr(
 			f"I need your OK: {request}. Say yes or no{click}.", f"J'ai besoin de ton accord : {request}. Dis oui ou non{click}.",
 		)

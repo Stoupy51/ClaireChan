@@ -14,6 +14,7 @@ from stouputils.typing import JsonDict
 
 from clairechan import i18n
 from clairechan.actions import find, route
+from clairechan.agents import conversations
 from clairechan.claude_code import background, panels, transcripts
 from clairechan.services import agents, alarms, children, claude, hidden_desktop, minecraft, programs, weather
 from clairechan.services.alarms import ALARMS
@@ -227,6 +228,36 @@ def test_an_agent_that_stops_is_logged_and_summed_by_model(tmp_path: Path, monke
 	tokens = "4.0M read from cache, 0 written to cache, 20 uncached, 10k output"
 	assert str(agents.usage()) == f"Agents, last day\n{activity}\n{tokens}\nclaude-sonnet-5-5: {activity} ({tokens})"
 	assert str(agents.usage(7)).startswith("Agents, last 7 days\n")
+
+
+def test_the_agents_usage_by_conversation_names_each_by_its_conversation_its_child_session_or_its_id(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	saved = {"focused": "c1", "conversations": [{"id": "c1", "title": "Refonte", "session": "s1"}]}
+	(tmp_path / "conversations.json").write_text(json.dumps(saved), encoding="utf-8")
+	usage = {"input_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 1000}
+	reply = json.dumps({"type": "assistant", "message": {"id": "m1", "model": "claude-sonnet-5-5", "usage": usage}})
+	for session, agent in (("s1", "a1"), ("s2-unknown", "a2"), ("child-9", "a3")):
+		folder = tmp_path / "project" / session / "subagents"
+		folder.mkdir(parents=True)
+		(folder / f"agent-{agent}.meta.json").write_text(json.dumps({"description": "Lot"}), encoding="utf-8")
+		(folder / f"agent-{agent}.jsonl").write_text(reply, encoding="utf-8")
+		(tmp_path / "project" / f"{session}.jsonl").write_text(reply, encoding="utf-8")
+	agents.log_usage(str(tmp_path / "project" / "s1.jsonl"), "a1")
+	agents.log_usage(str(tmp_path / "project" / "s2-unknown.jsonl"), "a2")
+	agents.log_child_usage("child-9", "Reticle")
+	old = {"time": "2999-01-01T00:00:00", "agent": "a0", "description": "Old", "model": "m", "turns": 1, "peak_context": 0}
+	with agents.USAGE_LOG.open("a", encoding="utf-8") as log:
+		log.write(json.dumps(old | dict.fromkeys(agents.KINDS, 0)) + "\n")
+
+	report = agents.usage(by_conversation=True)
+
+	assert str(report).startswith("Agents by conversation, last day\n5 agents, 5 turns")
+	assert sorted(part.label for part in report.slices) == ["Before tracking by conversation", "Refonte", "Reticle", "s2-unkno"]
+	assert agents.usage().slices[0].label == "claude-sonnet-5-5"
 
 
 def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_usage_logged(

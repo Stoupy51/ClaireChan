@@ -9,9 +9,18 @@ from PySide6.QtCore import QRect, QSize, Signal
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 
-from clairechan.config import APP_DATA, BUBBLE_HEIGHT_CHOICES, BUBBLE_WIDTH_CHOICES, FPS_CHOICES, LOG_FILE, USER_CONFIG, ZOOM_CHOICES
+from clairechan.config import (
+	APP_DATA,
+	BUBBLE_HEIGHT_CHOICES,
+	BUBBLE_WIDTH_CHOICES,
+	CLICK_CHOICES,
+	FPS_CHOICES,
+	LOG_FILE,
+	USER_CONFIG,
+	ZOOM_CHOICES,
+)
 from clairechan.overlay.avatar import face
-from clairechan.overlay.menu import Entry, KeyPicker, Menu, Slider, Switch
+from clairechan.overlay.menu import Choice, Entry, KeyPicker, Menu, Slider, Switch
 
 # Constants
 SIZES: tuple[str, ...] = tuple(f"{choice:.0%}" for choice in ZOOM_CHOICES)
@@ -19,6 +28,8 @@ SIZES: tuple[str, ...] = tuple(f"{choice:.0%}" for choice in ZOOM_CHOICES)
 WIDTHS: tuple[str, ...] = tuple(map(str, BUBBLE_WIDTH_CHOICES))
 HEIGHTS: tuple[str, ...] = tuple(map(str, BUBBLE_HEIGHT_CHOICES))
 """ The texts of the sliders of her bubble's width and height, in pixels. """
+CLICKS: tuple[str, ...] = ("Conversations", "Agent usage", "Usage by conversation", "Close")
+""" The texts of `CLICK_CHOICES` in the menu. """
 RUN_KEY: str = r"Software\Microsoft\Windows\CurrentVersion\Run"
 """ Registry key, under HKEY_CURRENT_USER, of the programs Windows starts at logon. """
 LAUNCHER: Path = Path(sys.prefix) / "Scripts" / "clairechan.exe"
@@ -54,6 +65,9 @@ class Tray(QSystemTrayIcon):
 	close_key_changed = Signal(tuple)
 	""" The virtual keys recorded to close her bubble, empty when removed. """
 
+	click_changed = Signal(str)
+	""" What a click on her does, one of `CLICK_CHOICES`, picked in the menu. """
+
 	def __init__(
 		self,
 		volume: float,
@@ -62,6 +76,7 @@ class Tray(QSystemTrayIcon):
 		bubble_size: tuple[int, int],
 		push_to_talk: tuple[int, ...],
 		close_key: tuple[int, ...],
+		click: str,
 	) -> None:
 		super().__init__(QIcon(face(64)))
 		self.setToolTip("Claire")
@@ -80,6 +95,7 @@ class Tray(QSystemTrayIcon):
 				Slider("Bubble height", "\ue9a7", notch(bubble_size[1], BUBBLE_HEIGHT_CHOICES), self.pick_height, HEIGHTS),
 				KeyPicker("Push to talk", "\ue720", push_to_talk, self.push_to_talk_changed.emit),
 				KeyPicker("Close key", "\ue711", close_key, self.close_key_changed.emit),
+				Choice("On click", "\ue962", CLICKS, CLICK_CHOICES.index(click), self.pick_click),
 				Entry("Next screen", "\ue7f4", self.next_screen.emit),
 			],
 			[
@@ -103,6 +119,9 @@ class Tray(QSystemTrayIcon):
 
 	def pick_height(self, value: float) -> None:
 		self.bubble_height_changed.emit(picked(value, BUBBLE_HEIGHT_CHOICES))
+
+	def pick_click(self, index: int) -> None:
+		self.click_changed.emit(CLICK_CHOICES[index])
 
 	def on_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
 		""" Opens the menu by the icon on a left or a right click, or by the cursor where the system tells no place for the icon. """

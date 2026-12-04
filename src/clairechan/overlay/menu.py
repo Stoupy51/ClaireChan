@@ -47,6 +47,9 @@ MARGIN: float = 22.0
 TOP: float = 18.0
 """ Room under the name tag straddling the top edge. """
 ROW: float = 34.0
+OPTION: float = 26.0
+""" Height of an option in the list of an open `Choice`. """
+OPTIONS_WIDTH: float = 160.0
 GAP: float = 11.0
 """ Height between two sections, a thin line running across it. """
 SHOW_MS: int = 170
@@ -127,7 +130,17 @@ class KeyPicker:
 	changed: Callable[[tuple[int, ...]], None]
 
 
-type Row = Entry | Slider | Switch | KeyPicker
+@dataclass
+class Choice:
+	""" A row showing the one of its `options` at `index`, which a click lists under it for another click to pick one. """
+	label: str
+	glyph: str
+	options: tuple[str, ...]
+	index: int
+	picked: Callable[[int], None]
+
+
+type Row = Entry | Slider | Switch | KeyPicker | Choice
 
 
 class Menu(QWidget):
@@ -166,6 +179,8 @@ class Menu(QWidget):
 		self.highlight = QRectF()
 		""" Where the hover's tint is drawn, gliding from row to row, empty while no row is hovered. """
 		self.flipped: Switch | None = None
+		self.opened: tuple[Choice, QRectF] | None = None
+		""" The choice whose options are listed, with its row. """
 		self.pressed = False
 		""" Whether the button went down on the menu, so that the release of the right click that opened it picks nothing. """
 		self.mouse_was_down = False
@@ -278,6 +293,7 @@ class Menu(QWidget):
 		self.stop_recording()
 		self.hover(None)
 		self.sliding = None
+		self.opened = None
 		self.pressed = False
 		self.closed.emit()
 
@@ -285,6 +301,11 @@ class Menu(QWidget):
 	def mouseMoveEvent(self, event: QMouseEvent) -> None:
 		if self.sliding:
 			self.slide(*self.sliding, event.position().x())
+			return
+		if self.opened:
+			# The list tints the option under the cursor, never the rows it covers
+			self.hover(None)
+			self.update()
 			return
 		self.hover(self.row_at(event.position()))
 
@@ -301,6 +322,9 @@ class Menu(QWidget):
 			self.close()
 			return
 		self.pressed = True
+		if self.opened:
+			return
+
 		index = self.row_at(event.position())
 		if index is not None and isinstance(row := self.rows[index][0], Slider):
 			self.sliding = (row, self.rows[index][1])
@@ -312,6 +336,10 @@ class Menu(QWidget):
 		if self.sliding or not pressed:
 			self.sliding = None
 			return
+		if self.opened:
+			self.pick(*self.opened, event.position())
+			return
+
 		index = self.row_at(event.position())
 		match self.rows[index][0] if index is not None else None:
 			case Entry() as entry:
@@ -322,6 +350,9 @@ class Menu(QWidget):
 				switch.toggled(switch.on)
 				self.flipped = switch
 				self.flip.start()
+			case Choice() as choice:
+				self.opened = (choice, next(rect for row, rect in self.rows if row is choice))
+				self.update()
 			case KeyPicker() as picker:
 				self.recording = picker
 				self.recorded = set()
@@ -335,6 +366,16 @@ class Menu(QWidget):
 		index = self.row_at(event.position())
 		if index is not None and isinstance(row := self.rows[index][0], Slider):
 			self.set_value(row, row.value + row.step * event.angleDelta().y() / 120)
+
+	def pick(self, choice: Choice, row: QRectF, point: QPointF) -> None:
+		""" Picks the option of the open `choice` under `point`, and closes its list, which a click anywhere else only closes. """
+		boxes = option_rects(row, len(choice.options))
+		index = next((index for index, box in enumerate(boxes) if box.contains(point)), None)
+		if index is not None and index != choice.index:
+			choice.index = index
+			choice.picked(index)
+		self.opened = None
+		self.update()
 
 	def row_at(self, point: QPointF) -> int | None:
 		return next((index for index, (_, rect) in enumerate(self.rows) if rect.contains(point)), None)
@@ -387,14 +428,11 @@ class Menu(QWidget):
 		for y in self.lines:
 			painter.drawLine(QPointF(self.box.left() + 18, y), QPointF(self.box.right() - 18, y))
 		if not self.highlight.isEmpty():
-			tint = QLinearGradient(self.highlight.topLeft(), self.highlight.topRight())
-			tint.setColorAt(0, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 46))
-			tint.setColorAt(1, QColor(GOLD.red(), GOLD.green(), GOLD.blue(), 30))
-			painter.setPen(Qt.PenStyle.NoPen)
-			painter.setBrush(tint)
-			painter.drawRoundedRect(self.highlight, 10, 10)
+			paint_hover(painter, self.highlight)
 		for index, (row, rect) in enumerate(self.rows):
 			self.paint_row(painter, row, rect, hovered=index == self.hovered)
+		if self.opened:
+			paint_options(painter, *self.opened, self.mapFromGlobal(QCursor.pos().toPointF()))
 
 	def paint_row(self, painter: QPainter, row: Row, rect: QRectF, *, hovered: bool) -> None:
 		painter.setPen(ACCENT if hovered else MUTED)
@@ -420,6 +458,8 @@ class Menu(QWidget):
 				asked = f"At most {KEYS_PER_SLOT} keys..." if self.too_many else "Press the keys..."
 				shown = asked if row is self.recording else shortcut_name(row.keys) or "None"
 				painter.drawText(rect.adjusted(0, 0, -8, 0), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, shown)
+			case Choice():
+				paint_choice(painter, row, rect, hovered=hovered)
 			case Entry():
 				pass
 
@@ -428,6 +468,44 @@ class Menu(QWidget):
 def mouse_down() -> bool:
 	""" Whether a mouse button is down, wherever the cursor is, which Qt only tells of its own windows. """
 	return any(ctypes.windll.user32.GetAsyncKeyState(button) & 0x8000 for button in MOUSE_BUTTONS)
+
+
+def paint_choice(painter: QPainter, choice: Choice, row: QRectF, *, hovered: bool) -> None:
+	""" The option a `choice` holds at the right end of its row, before a chevron that tells a click lists the others. """
+	painter.setPen(ACCENT if hovered else MUTED)
+	painter.setFont(QFont("Segoe UI", 9))
+	right = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
+	painter.drawText(row.adjusted(0, 0, -26, 0), right, choice.options[choice.index])
+	painter.setFont(QFont(ICONS, 8))
+	painter.drawText(row.adjusted(0, 0, -8, 0), right, "")
+
+
+def option_rects(row: QRectF, count: int) -> list[QRectF]:
+	""" Where the options of a `Choice` are listed when it opens, under the right end of its row. """
+	return [QRectF(row.right() - OPTIONS_WIDTH, row.bottom() + index * OPTION, OPTIONS_WIDTH, OPTION) for index in range(count)]
+
+
+def paint_options(painter: QPainter, choice: Choice, row: QRectF, pointer: QPointF) -> None:
+	""" The options of an open `choice`, over the rows under it: the one picked in the accent, the one under `pointer` tinted. """
+	boxes = option_rects(row, len(choice.options))
+	painter.setPen(QPen(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 90), 1))
+	painter.setBrush(QColor(255, 253, 249))
+	painter.drawRoundedRect(boxes[0].united(boxes[-1]), 8, 8)
+	if pointed := next((box for box in boxes if box.contains(pointer)), None):
+		paint_hover(painter, pointed.adjusted(3, 2, -3, -2))
+	painter.setFont(QFont("Segoe UI", 9))
+	for index, (option, box) in enumerate(zip(choice.options, boxes, strict=True)):
+		painter.setPen(ACCENT if index == choice.index else INK)
+		painter.drawText(box.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter, option)
+
+
+def paint_hover(painter: QPainter, rect: QRectF) -> None:
+	tint = QLinearGradient(rect.topLeft(), rect.topRight())
+	tint.setColorAt(0, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 46))
+	tint.setColorAt(1, QColor(GOLD.red(), GOLD.green(), GOLD.blue(), 30))
+	painter.setPen(Qt.PenStyle.NoPen)
+	painter.setBrush(tint)
+	painter.drawRoundedRect(rect, 10, 10)
 
 
 def slider_track(row: QRectF) -> QRectF:
