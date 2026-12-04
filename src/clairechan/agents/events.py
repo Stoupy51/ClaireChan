@@ -28,6 +28,16 @@ def shortened(tool_input: dict[str, object]) -> dict[str, object]:
 	}
 
 
+def outcome_of(result: stream.Result) -> dict[str, object]:
+	""" A tool call's result as the hub keeps it, next to the call whose `use` it shares.
+
+	>>> outcome_of(stream.Result("t1", False, "", [("image/png", "iVBO")]))
+	{'use': 't1', 'failed': False, 'text': '', 'images': [{'type': 'image/png', 'data': 'iVBO'}]}
+	"""
+	images = [{"type": media_type, "data": data} for media_type, data in result.images]
+	return {"use": result.id, "failed": result.failed, "text": result.text, "images": images}
+
+
 def branch_of(folder: Path) -> str:
 	""" The git branch checked out in the folder, empty outside a repository or on a detached head. """
 	try:

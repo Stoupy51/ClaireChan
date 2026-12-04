@@ -410,6 +410,35 @@ def test_a_pasted_picture_reaches_the_runner_and_shows_in_the_thread_for_paired_
 	assert store.events(prompt["conversation"])[0]["images"] == [name]
 
 
+def test_a_tools_pictures_and_failure_are_kept_with_the_call_they_answer_from_a_runner_or_a_terminal(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc, terminal = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("pc-terminal", "terminal")
+	png = base64.b64encode(b"\x89PNG screenshot").decode()
+	headers = {"Authorization": f"Bearer {phone}"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Montre-moi l'écran."})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "tool", "tool": "Bash", "input": {}, "use": "t1"})
+		failed = {"use": "t1", "failed": True, "text": "Exit code 1", "images": [{"type": "image/tiff", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **failed})
+		shot = {"use": "t2", "failed": False, "text": "", "images": [{"type": "image/png", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **shot})
+		assert receive_until(user, "event", "result")["images"] == []
+		(name,) = receive_until(user, "event", "result")["images"]
+		assert client.get(f"/api/images/{name}", headers=headers).content == b"\x89PNG screenshot"
+		results = [event for event in store.events(conversation) if event["kind"] == "result"]
+		assert [(event["use"], event["failed"], event["images"]) for event in results] == [("t1", True, []), ("t2", False, [name])]
+
+		hook: JsonDict = {"session_id": "s9", "cwd": "D:\\dev\\site", "hook_event_name": "UserPromptSubmit", "prompt": "Capture."}
+		client.post("/api/hook/pc", json=hook, headers={"Authorization": f"Bearer {terminal}"})
+		response = [{"type": "image", "data": png, "mimeType": "image/png"}]
+		posted = {**hook, "hook_event_name": "PostToolUse", "tool_name": "mcp__x__shot", "tool_use_id": "t3"}
+		posted["tool_response"] = response
+		client.post("/api/hook/pc", json=posted, headers={"Authorization": f"Bearer {terminal}"})
+		assert receive_until(user, "event", "result")["use"] == "t3"
+
+
 def test_a_prompt_sent_during_a_turn_waits_until_its_next_step_and_may_be_cancelled(store: Store, client: TestClient) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:

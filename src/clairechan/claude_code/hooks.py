@@ -5,13 +5,14 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
 from clairechan.config import APP_DATA
 
 # Constants
 SEEN: Path = APP_DATA / "hook_payloads.json"
 """ The field names of the last payload of each kind of event, which no `claude` command can produce without a model call. """
 EVENTS: tuple[str, ...] = (
-	"UserPromptSubmit", "PreToolUse", "PostToolUse", "MessageDisplay",
+	"UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "MessageDisplay",
 	"SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact",
 )
 PERMISSION_REQUEST: str = "PermissionRequest"
@@ -20,8 +21,9 @@ its reply being the user's spoken answer. """
 COMMON: tuple[str, ...] = ("hook_event_name", "session_id", "transcript_path")
 FIELDS: dict[str, tuple[str, ...]] = {
 	"UserPromptSubmit": ("prompt",),
-	"PreToolUse": ("tool_name", "tool_input"),
-	"PostToolUse": ("tool_name", "tool_input"),
+	"PreToolUse": ("tool_name", "tool_input", "tool_use_id"),
+	"PostToolUse": ("tool_name", "tool_input", "tool_use_id", "tool_response"),
+	"PostToolUseFailure": ("tool_use_id", "error"),
 	"MessageDisplay": ("message_id", "delta", "final"),
 	"SubagentStart": ("agent_id",),
 	"SubagentStop": ("agent_id",),
@@ -59,6 +61,22 @@ def missing_fields(event: JsonDict) -> list[str]:
 	['trigger']
 	"""
 	return [field for field in COMMON + FIELDS.get(event.get("hook_event_name", ""), ()) if field not in event]
+
+
+def result_of(event: JsonDict) -> Result | None:
+	""" What a tool call's hook tells the hub of its result, as a session in stream-json does: its error when it failed,
+	the pictures it returned, None for neither.
+
+	>>> result_of({"hook_event_name": "PostToolUseFailure", "tool_use_id": "t1", "error": "Exit code 1"})
+	Result(id='t1', failed=True, text='Exit code 1', images=[])
+	>>> result_of({"hook_event_name": "PostToolUse", "tool_use_id": "t2", "tool_response": {"stdout": "ok"}}) is None
+	True
+	"""
+	use = str(event.get("tool_use_id") or "")
+	if event["hook_event_name"] == "PostToolUseFailure":
+		return Result(use, failed=True, text=str(event.get("error") or "")[:ERROR_CHARS], images=[])
+	images = pictures(event.get("tool_response")) if event["hook_event_name"] == "PostToolUse" else []
+	return Result(use, failed=False, text="", images=images) if images else None
 
 
 def permission_decision(allowed: bool | None, reason: str) -> bytes:

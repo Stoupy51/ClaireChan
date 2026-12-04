@@ -349,18 +349,27 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .msg.hers { align-self: flex-start; background: var(--raised); border-bottom-left-radius: 6px; }
 .msg.agent { align-self: center; color: var(--muted); background: transparent; border: 1px dashed var(--line); font-size: 0.85rem; }
 .msg.agent summary { cursor: pointer; font-weight: 600; }
-.msg.interim { align-self: flex-start; color: var(--muted); background: transparent; padding: 0 4px; font-style: italic; }
+.msg.interim { align-self: flex-start; color: var(--text); background: transparent; padding: 0 4px; }
 .msg pre { margin: 8px 0; padding: 10px; border-radius: 10px; background: rgba(0, 0, 0, 0.25); overflow-x: auto; white-space: pre; font-size: 0.85rem; }
 .steps { align-self: flex-start; max-width: min(1100px, 90%); min-width: 0; font-size: 0.85rem; color: var(--muted); }
-.steps summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; padding: 2px 4px; }
+.steps summary, .steps .step-line { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.steps summary { cursor: pointer; list-style: none; padding: 2px 4px; border-radius: 8px; }
+.steps summary:hover { color: var(--text); }
 .steps summary::-webkit-details-marker { display: none; }
 .steps summary::before { content: "\203A"; display: inline-block; transition: transform 0.15s; }
 .steps[open] summary::before { transform: rotate(90deg); }
-.steps .step-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.steps .step-count { flex: none; font-size: 0.75rem; padding: 0 6px; border-radius: 999px; background: var(--raised); }
-.steps ol { margin: 4px 0 0; padding-left: 26px; }
-.steps li { margin: 4px 0; }
+.steps.live summary::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
+.steps.live .step-text { color: var(--text); }
+.steps .step-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steps .step-failed { flex: none; color: var(--danger); }
+.steps .thumbs { flex: none; display: inline-flex; gap: 4px; align-items: center; }
+.steps .thumbs:empty { display: none; }
+.steps .thumbs img { width: 48px; height: 30px; object-fit: cover; border-radius: 5px; border: 1px solid var(--line); background: var(--raised); cursor: zoom-in; }
+.steps .thumbs .more { font-size: 0.72rem; }
+.steps ol { margin: 4px 0 0; padding: 4px 0 4px 26px; border-left: 1px solid var(--line); margin-left: 7px; }
+.steps li { margin: 6px 0; }
 .steps li code { display: block; font-size: 0.72rem; opacity: 0.7; overflow-wrap: anywhere; }
+.steps .step-error { margin: 4px 0 0; padding: 6px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.2); color: var(--danger); font-size: 0.72rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
 .alert { align-self: center; font-size: 0.85rem; color: var(--danger); text-align: center; }
 
 .ask {
@@ -457,6 +466,10 @@ dialog::backdrop { background: rgba(10, 6, 5, 0.75); }
 #viewer::backdrop { background: rgba(10, 6, 5, 0.92); }
 #viewer img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 #viewer button { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; padding: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.55); font-size: 1.6rem; line-height: 1; }
+#viewer #viewer-previous, #viewer #viewer-next { top: 50%; transform: translateY(-50%); font-size: 2rem; }
+#viewer #viewer-previous { left: 12px; right: auto; }
+#viewer #viewer-count { position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#viewer #viewer-count[hidden], #viewer button[hidden] { display: none; }
 dialog h1 { margin: 4px 0; font-size: 1.4rem; }
 dialog p { color: var(--muted); font-size: 0.92rem; }
 dialog input { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); margin-bottom: 12px; }

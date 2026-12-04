@@ -103,6 +103,30 @@ def test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_co
 	asyncio.run(scenario())
 
 
+def test_a_runner_tells_the_hub_which_tool_call_failed_and_the_pictures_one_returned(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "screenshot"})
+		await wait_for(hub, "reply")
+		tools = [(message["tool"], message["use"]) for message in hub.sent if message["type"] == "tool"]
+		assert tools == [("mcp__clairechan__screenshot", "t1"), ("Bash", "t2")]
+		results = [message for message in hub.sent if message["type"] == "result"]
+		assert [{key: message[key] for key in ("use", "failed", "text", "images")} for message in results] == [
+			{"use": "t1", "failed": False, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]},
+			{"use": "t2", "failed": True, "text": "Exit code 1", "images": []},
+		]
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
 def test_a_turn_stopped_from_the_hub_ends_as_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")

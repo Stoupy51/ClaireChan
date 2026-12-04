@@ -73,7 +73,25 @@ const TEXT = {
 		loadTools: "Loads tools",
 		claireAction: "Claire action: {0}",
 		tool: "Tool {0}: {1}",
-		steps: "{0} steps",
+		ranCommand: "ran a command",
+		ranCommands: "ran {0} commands",
+		readFile: "read {0}",
+		readFiles: "read {0} files",
+		editedFile: "edited {0}",
+		editedFiles: "edited {0} files",
+		searchedOnce: "searched the code",
+		searched: "searched the code {0} times",
+		webOnce: "browsed the web",
+		web: "browsed the web {0} times",
+		ranAgent: "ran an agent",
+		ranAgents: "ran {0} agents",
+		used: "used {0}",
+		usedTimes: "used {0} {1} times",
+		failedCount: "{0} failed",
+		toolFailed: "Failed",
+		toolImage: "Picture from a tool",
+		previousImage: "Previous picture",
+		nextImage: "Next picture",
 		noConnection: "No connection to the hub: try again in a moment.",
 		whichMachine: "On which machine?",
 		noMachineHint: "No machine connected: turn on the PC or the server.",
@@ -221,7 +239,25 @@ const TEXT = {
 		loadTools: "Charge des outils",
 		claireAction: "Action de Claire : {0}",
 		tool: "Outil {0} : {1}",
-		steps: "{0} étapes",
+		ranCommand: "1 commande lancée",
+		ranCommands: "{0} commandes lancées",
+		readFile: "{0} lu",
+		readFiles: "{0} fichiers lus",
+		editedFile: "{0} modifié",
+		editedFiles: "{0} fichiers modifiés",
+		searchedOnce: "1 recherche dans le code",
+		searched: "{0} recherches dans le code",
+		webOnce: "1 accès au web",
+		web: "{0} accès au web",
+		ranAgent: "1 agent lancé",
+		ranAgents: "{0} agents lancés",
+		used: "{0} utilisé",
+		usedTimes: "{0} utilisé {1} fois",
+		failedCount: "{0} en échec",
+		toolFailed: "Échec",
+		toolImage: "Image d'un outil",
+		previousImage: "Image précédente",
+		nextImage: "Image suivante",
 		noConnection: "Pas de connexion au hub : réessaie dans un instant.",
 		whichMachine: "Sur quelle machine ?",
 		noMachineHint: "Aucune machine connectée : allume le PC ou le serveur.",
@@ -631,25 +667,96 @@ function zonePicker() {
 	};
 }
 
-function steps(tools) {
-	const group = element("details", "steps");
+// What a tool call does, so that a run of calls reads as one line: its kind, and the file or tool it names
+function kindOf(tool, input = {}) {
+	switch (tool) {
+		case "Bash":
+		case "PowerShell":
+			return ["commands"];
+		case "Read":
+			return ["read", fileName(input.file_path)];
+		case "Write":
+		case "Edit":
+		case "MultiEdit":
+		case "NotebookEdit":
+			return ["edited", fileName(input.file_path || input.notebook_path)];
+		case "Grep":
+		case "Glob":
+			return ["searched"];
+		case "WebFetch":
+		case "WebSearch":
+			return ["web"];
+		case "Agent":
+		case "Task":
+			return ["agents"];
+		default:
+			return ["used", (tool.match(/^mcp__(.+?)__/) || [])[1] || tool];
+	}
+}
+
+const RECAP = {
+	commands: (count) => (count > 1 ? t("ranCommands", count) : t("ranCommand")),
+	read: (count, names) => (names.size > 1 ? t("readFiles", names.size) : t("readFile", [...names][0])),
+	edited: (count, names) => (names.size > 1 ? t("editedFiles", names.size) : t("editedFile", [...names][0])),
+	searched: (count) => (count > 1 ? t("searched", count) : t("searchedOnce")),
+	web: (count) => (count > 1 ? t("web", count) : t("webOnce")),
+	agents: (count) => (count > 1 ? t("ranAgents", count) : t("ranAgent")),
+	used: (count, names) => (count > 1 ? t("usedTimes", [...names][0], count) : t("used", [...names][0])),
+};
+
+// A run of tool calls in one line, by kind in the order they came: "Ran 4 commands, read server.py, used clairechan 2 times"
+function recap(tools) {
+	const kinds = new Map();
+	for (const tool of tools) {
+		const [kind, name] = kindOf(tool.tool, tool.input);
+		const key = kind === "used" ? `used:${name}` : kind;
+		const entry = kinds.get(key) || { kind, count: 0, names: new Set() };
+		entry.count += 1;
+		entry.names.add(name);
+		kinds.set(key, entry);
+	}
+	const line = [...kinds.values()].map(({ kind, count, names }) => RECAP[kind](count, names)).join(", ");
+	return LANG === "en" ? `${line.charAt(0).toUpperCase()}${line.slice(1)}` : line;
+}
+
+// A run of tool calls, in one line of what it did with the pictures they returned, unfolded on a tap into each call.
+// The run of a turn still going shows the call it is on
+function steps(tools, results, live) {
+	const group = element("details", live ? "steps live" : "steps");
 	const key = `${state.current}:${tools[0].id}`;
 	group.open = unfolded.has(key);
 	group.ontoggle = () => (group.open ? unfolded.add(key) : unfolded.delete(key));
+	const outcomes = tools.map((tool) => (tool.use ? results.get(tool.use) : undefined));
+	const failed = outcomes.filter((result) => result?.failed).length;
 	const last = tools.at(-1);
 	const head = element("summary");
-	head.append(element("span", "step-text", describe(last.tool, last.input)), stamp(last.at));
-	if (tools.length > 1) head.append(element("span", "step-count", t("steps", tools.length)));
+	head.append(element("span", "step-text", live ? describe(last.tool, last.input) : recap(tools)));
+	if (failed) head.append(element("span", "step-failed", t("failedCount", failed)));
+	head.append(thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
 	group.append(head);
 	const list = element("ol");
-	for (const tool of tools) {
-		const item = element("li");
-		item.append(element("span", "", describe(tool.tool, tool.input)), stamp(tool.at));
-		item.append(element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
-		list.append(item);
-	}
+	tools.forEach((tool, index) => list.append(step(tool, outcomes[index])));
 	group.append(list);
 	return group;
+}
+
+function step(tool, result) {
+	const item = element("li");
+	const line = element("div", "step-line");
+	line.append(element("span", "step-text", describe(tool.tool, tool.input)));
+	if (result?.failed) line.append(element("span", "step-failed", t("toolFailed")));
+	line.append(thumbnails(result?.images || []), stamp(tool.at));
+	item.append(line, element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
+	if (result?.text) item.append(element("pre", "step-error", result.text));
+	return item;
+}
+
+const THUMBNAILS = 3;
+function thumbnails(names) {
+	const row = element("span", "thumbs");
+	row.append(...names.slice(0, THUMBNAILS).map((name) => picture(name, t("toolImage"))));
+	if (names.length > THUMBNAILS) row.append(element("span", "more", `+${names.length - THUMBNAILS}`));
+	return row;
 }
 
 // Connection
@@ -1135,30 +1242,82 @@ function renderAttachments() {
 }
 
 // A picture of the thread, fetched with the token since an <img> cannot send it, then kept for the page's life
-function view(url) {
-	$("viewer-image").src = url;
+function source(name) {
+	if (!pictures.has(name)) {
+		const loading = api(`/api/images/${encodeURIComponent(name)}`)
+			.then((response) => response.blob())
+			.then((blob) => URL.createObjectURL(blob));
+		loading.catch(() => pictures.delete(name));
+		pictures.set(name, loading);
+	}
+	return pictures.get(name);
+}
+
+function picture(name, alt = t("sentImage")) {
+	const image = element("img");
+	image.alt = alt;
+	image.onclick = (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		view(name);
+	};
+	source(name).then((url) => { image.src = url; }, () => {});
+	return image;
+}
+
+// The viewer goes through every picture of the conversation, sent or returned by a tool, in the thread's order
+const viewer = { names: [], index: 0 };
+
+function view(name) {
+	const events = state.events.get(state.current) || [];
+	viewer.names = events.flatMap((event) => (["prompt", "result"].includes(event.kind) ? event.images || [] : []));
+	viewer.index = Math.max(0, viewer.names.indexOf(name));
+	if (!viewer.names.length) viewer.names = [name];
+	showPicture();
 	$("viewer").showModal();
 }
 
-function picture(name) {
-	const image = element("img");
-	image.alt = t("sentImage");
-	const show = (url) => {
-		image.src = url;
-		image.onclick = () => view(url);
-	};
-	if (pictures.has(name)) {
-		show(pictures.get(name));
-	} else {
-		api(`/api/images/${encodeURIComponent(name)}`)
-			.then((response) => response.blob())
-			.then((blob) => {
-				pictures.set(name, URL.createObjectURL(blob));
-				show(pictures.get(name));
-			})
-			.catch(() => {});
+function showPicture() {
+	const name = viewer.names[viewer.index];
+	const many = viewer.names.length > 1;
+	$("viewer-count").textContent = `${viewer.index + 1}/${viewer.names.length}`;
+	$("viewer-count").hidden = $("viewer-previous").hidden = $("viewer-next").hidden = !many;
+	$("viewer-image").removeAttribute("src");
+	source(name).then((url) => {
+		if (viewer.names[viewer.index] === name) $("viewer-image").src = url;
+	}, () => {});
+}
+
+function turnPicture(step) {
+	if (viewer.names.length < 2) return;
+	viewer.index = (viewer.index + step + viewer.names.length) % viewer.names.length;
+	showPicture();
+}
+
+function wireViewer() {
+	const dialog = $("viewer");
+	dialog.onclick = () => dialog.close();
+	for (const [id, step] of [["viewer-previous", -1], ["viewer-next", 1]]) {
+		$(id).onclick = (event) => {
+			event.stopPropagation();
+			turnPicture(step);
+		};
 	}
-	return image;
+	dialog.onkeydown = (event) => {
+		if (event.key === "ArrowLeft") turnPicture(-1);
+		if (event.key === "ArrowRight") turnPicture(1);
+	};
+	let start = null;
+	dialog.ontouchstart = (event) => { start = event.touches.length === 1 ? event.touches[0] : null; };
+	dialog.ontouchend = (event) => {
+		const end = event.changedTouches[0];
+		if (!start || !end) return;
+		const [dx, dy] = [end.clientX - start.clientX, end.clientY - start.clientY];
+		start = null;
+		if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
+		event.preventDefault();
+		turnPicture(dx < 0 ? 1 : -1);
+	};
 }
 
 function copyButton(text) {
@@ -1378,19 +1537,21 @@ function renderThread() {
 		return;
 	}
 	const nodes = [];
+	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
 	let tools = [];
 	events.forEach((event, index) => {
 		if (event.kind === "tool") {
 			tools.push(event);
 			return;
 		}
-		if (tools.length) nodes.push(steps(tools));
+		if (event.kind === "result") return;
+		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
 		const node = renderEvent(event, events[index + 1], index === events.length - 1);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) nodes.push(node);
 	});
-	if (tools.length) nodes.push(steps(tools));
+	if (tools.length) nodes.push(steps(tools, results, state.busy.has(state.current)));
 	if (state.busy.has(state.current)) {
 		const typing = element("div", "typing");
 		typing.append(element("span"), element("span"), element("span"));
@@ -1640,7 +1801,7 @@ function wire() {
 	thread.addEventListener("load", () => state.stick && toBottom(), true);
 	new ResizeObserver(() => state.stick && toBottom()).observe(thread);
 	$("stop").onclick = () => send({ kind: "stop", conversation: state.current });
-	$("viewer").onclick = () => $("viewer").close();
+	wireViewer();
 	$("menu").onclick = () => {
 		$("drawer").classList.add("open");
 		$("scrim").classList.add("open");

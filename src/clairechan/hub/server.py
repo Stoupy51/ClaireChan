@@ -34,7 +34,8 @@ from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
-from clairechan.agents.events import STOPPED, shortened
+from clairechan.agents.events import STOPPED, outcome_of, shortened
+from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import notification
@@ -46,12 +47,13 @@ PREFERENCE: tuple[str, ...] = ("pc", "server")
 """ The runners a new conversation goes to, the first connected one: the PC when it is on, otherwise the server. """
 UNAUTHORIZED: int = 4401
 """ The WebSocket close code of an unknown token, a device of the wrong role, or an address outside the networks of `hub.toml`. """
-KEPT: tuple[str, ...] = ("prompt", "said", "tool", "asked", "reply", "failed", "died")
-""" The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way. """
+KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "reply", "failed", "died")
+""" The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way,
+its results those of the tool calls that failed or returned pictures. """
 STATIC: Path = Path(__file__).with_name("static")
 """ The PWA: a page, its script and style, its manifest, its service worker and icons, without a build step. """
 IMAGES: int = 4
-""" The most pictures a prompt carries. """
+""" The most pictures a prompt or a tool's result carries. """
 MACHINES: Path = APP_DATA / "machines.toml"
 """ The name the PWA shows for each machine, by its id (`pc`, `server`, `wsl`): `server = "Home server"`, one per line. """
 IMAGE_CHARS: int = 8_000_000
@@ -255,8 +257,7 @@ class Hub:
 		conversation.updated = time.time()
 		self.store.save(conversation)
 
-		pictures = [image for image in (images or [])[:IMAGES] if image.get("type") in IMAGE_TYPES]
-		pictures = [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
+		pictures = readable(images or [])
 		try:
 			names = [self.store.keep_image(str(image["type"]), str(image["data"])) for image in pictures]
 		except ValueError:
@@ -272,6 +273,26 @@ class Hub:
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
+
+	def keep_event(self, conversation_id: str, kind: str, fields: JsonDict) -> int:
+		""" Keeps an event of a runner in the conversation's history when it is of the `KEPT` kinds, and gives its number,
+		0 otherwise. The pictures of a tool's result are kept apart, the event holding their names. """
+		if kind == "result":
+			names: list[str] = []
+			for image in readable(fields.get("images") or []):
+				try:
+					names.append(self.store.keep_image(str(image["type"]), str(image["data"])))
+				except ValueError:
+					LOG.warning("A tool's picture could not be read")
+			fields["images"] = names
+		return self.store.add_event(conversation_id, kind, fields) if kind in KEPT else 0
+
+	async def told_result(self, machine: str, session: str, event: JsonDict) -> bool:
+		""" Passes on what a terminal session's tool call gave, as a runner tells it, and says whether the hook told one. """
+		result = hooks.result_of(event) if session else None
+		if result:
+			await self.on_runner_event(machine, {"conversation": session, "type": "result", **outcome_of(result)})
+		return result is not None
 
 	async def on_terminal_hook(self, machine: str, event: JsonDict) -> JsonDict:
 		""" Follows a session started in a terminal of `machine` by `claire`: listed as held there, its turns shown live.
@@ -289,6 +310,8 @@ class Hub:
 			await self.on_runner_event(machine, {"conversation": session, "type": "failed", "text": STOPPED})
 			return {"continue": False, "stopReason": "Stopped from the phone."}
 
+		if await self.told_result(machine, session, event):
+			return {}
 		if not session or hook not in ("UserPromptSubmit", "PreToolUse", "Stop"):
 			return {}
 		if hook in ("UserPromptSubmit", "Stop"):
@@ -308,6 +331,7 @@ class Hub:
 				fields: JsonDict = {"type": "prompt", "text": event.get("prompt", "")}
 			case "PreToolUse":
 				fields = {"type": "tool", "tool": event.get("tool_name", ""), "input": shortened(event.get("tool_input") or {})}
+				fields["use"] = str(event.get("tool_use_id", ""))
 			case _:
 				fields = {"type": "reply", "text": event.get("last_assistant_message") or ""}
 		await self.on_runner_event(machine, {"conversation": session, **fields})
@@ -378,7 +402,7 @@ class Hub:
 			await self.hold(conversation.id, str(fields.get("text", "")), fields.get("key"))
 			return
 
-		number = self.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
+		number = self.keep_event(conversation.id, kind, fields)
 		event = {"kind": "event", "conversation": conversation.id, "id": number, "type": kind, "at": time.time()}
 		await self.broadcast(event | fields)
 
@@ -778,6 +802,16 @@ def push_service(endpoint: str) -> bool:
 	parts = urlsplit(endpoint)
 	host = (parts.hostname or "").lower()
 	return parts.scheme == "https" and any(host == service or host.endswith(f".{service}") for service in PUSH_SERVICES)
+
+
+def readable(images: list[JsonDict]) -> list[JsonDict]:
+	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
+
+	>>> [image["type"] for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
+	['image/png']
+	"""
+	pictures = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
+	return [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
 
 
 def machine_of(device: Device) -> str:

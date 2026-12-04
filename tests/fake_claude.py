@@ -38,6 +38,18 @@ def turn(text: str) -> None:
 		print("[1, 2]", flush=True)
 		print("not json", flush=True)
 		write({"type": "control_request", "request_id": "r0", "request": None})
+	if text == "screenshot":
+		calls: list[dict[str, object]] = [
+			{"type": "tool_use", "id": "t1", "name": "mcp__clairechan__screenshot", "input": {}},
+			{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "pytest"}},
+		]
+		shot = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}
+		results = [
+			{"type": "tool_result", "tool_use_id": "t1", "content": [shot]},
+			{"type": "tool_result", "tool_use_id": "t2", "is_error": True, "content": "Exit code 1"},
+		]
+		write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": calls}})
+		write({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": results}})
 	if text.startswith("write "):
 		request = {"subtype": "can_use_tool", "tool_name": "Write", "input": {"file_path": text.removeprefix("write ")}}
 		write({"type": "control_request", "request_id": "r1", "request": request})

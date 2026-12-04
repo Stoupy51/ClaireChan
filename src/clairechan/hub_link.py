@@ -13,8 +13,8 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import Conversation, Registry
-from clairechan.agents.events import COMPACTED, STOPPED, branch_of, place_of, shortened, usage_of
-from clairechan.claude_code import PROBE_FLAGS, effort, panels, stream, transcripts
+from clairechan.agents.events import COMPACTED, STOPPED, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
@@ -220,7 +220,10 @@ class HubBridge(QObject):
 					self.link.send("focus", conversation=conversation.id)
 				self.link.tell(conversation.id, "prompt", text=event["prompt"])
 			case "PreToolUse":
-				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]))
+				use = str(event.get("tool_use_id") or "")
+				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)
+			case "PostToolUse" | "PostToolUseFailure" if result := hooks.result_of(event):
+				self.link.tell(conversation.id, "result", **outcome_of(result))
 			case "Stop":
 				session = self.core.session_of(conversation)
 				if session.terminal:
