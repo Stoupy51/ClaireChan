@@ -76,6 +76,7 @@ def run(core: str) -> None:
 	CHILDREN.finished.connect(assistant.on_child_finished)
 	CHILDREN.changed.connect(tell_child)
 	CHILDREN.resume()
+	CHILDREN.keep_rescanning()
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
 	saved = QTimer(singleShot=True, interval=SAVED_MS)

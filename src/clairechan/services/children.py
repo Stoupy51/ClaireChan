@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.agents.events import shortened
-from clairechan.claude_code import background, run, transcripts, trust
+from clairechan.claude_code import PROBE_FLAGS, background, run, transcripts, trust
 from clairechan.config import APP_DATA, Config
 from clairechan.i18n import tr
 from clairechan.services import agents
@@ -20,8 +20,11 @@ LOG: logging.Logger = logging.getLogger("clairechan")
 POLL_S: int = 3
 SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
+RESCAN_S: int = 30
+""" How often every background session is read again, to follow those that work while nobody watches them. """
 WAITING: Path = APP_DATA / "children.json"
-""" The name of each child not done yet, by its id, for the face that starts again to keep watching them. """
+""" Each child not done yet, by its id, with its `name` and whether it is `quiet`, for the face that starts again
+to keep watching them. An older file gives the name alone. """
 
 
 # Classes
@@ -35,6 +38,10 @@ class Children(QObject):
 		super().__init__()
 		self.waiting: dict[str, str] = {}
 		""" The children not done yet, by id, with their name. """
+		self.quiet: set[str] = set()
+		""" The children followed again because they work while nobody watched them, such as one she woke with a message:
+		the hub shows their turn, and she is not told its end, the child answering her message itself. """
+		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
 
@@ -62,15 +69,57 @@ class Children(QObject):
 
 	def resume(self) -> None:
 		""" Watches again the children a previous run was waiting for. """
-		waiting: dict[str, str] = json.loads(WAITING.read_text(encoding="utf-8")) if WAITING.exists() else {}
-		for child_id, name in waiting.items():
-			self.follow(child_id, name)
+		saved: JsonDict = json.loads(WAITING.read_text(encoding="utf-8")) if WAITING.exists() else {}
+		for child_id, entry in saved.items():
+			if isinstance(entry, str):
+				self.follow(child_id, entry)
+			else:
+				self.follow(child_id, str(entry["name"]), quiet=bool(entry.get("quiet")))
 
-	def follow(self, child_id: str, name: str) -> None:
-		self.waiting[child_id] = name
-		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
-		self.changed.emit(News(child_id, name).of("", "running") or {})
+	def keep_rescanning(self) -> None:
+		""" Rescans now, then every `RESCAN_S`, on a thread of its own. """
+		threading.Thread(target=self.rescan_forever, daemon=True).start()
+
+	def rescan_forever(self) -> None:
+		while True:
+			try:
+				self.rescan()
+			except Exception:
+				LOG.exception("Reading the background sessions failed, reading them again in %d s", RESCAN_S)
+			time.sleep(RESCAN_S)
+
+	def rescan(self) -> list[str]:
+		""" Follows every background session `claude agents` lists that works while nobody watches it, quietly,
+		and gives their ids: one she woke with a message after its turn had ended, or that worked across a restart. """
+		listed = background.sessions(PROBE_FLAGS)
+		with self.lock:
+			found = [child_id for child_id, row in listed.items() if child_id not in self.waiting and background.awake(row)]
+		for child_id in found:
+			LOG.info("Following again the sister session %s (%s)", listed[child_id].get("name"), child_id)
+			self.follow(child_id, str(listed[child_id].get("name") or child_id), quiet=True)
+		return found
+
+	def follow(self, child_id: str, name: str, *, quiet: bool = False) -> None:
+		""" Has the child watched, once: a child she starts herself is never quiet, even when a rescan found it first. """
+		with self.lock:
+			watched = child_id in self.waiting
+			if not quiet:
+				self.quiet.discard(child_id)
+			elif not watched:
+				self.quiet.add(child_id)
+			self.waiting.setdefault(child_id, name)
+			self.save()
+		if not watched:
+			self.changed.emit(News(child_id, name).of("", "running") or {})
+			self.start_watching(child_id, name)
+
+	def start_watching(self, child_id: str, name: str) -> None:
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
+
+	def save(self) -> None:
+		""" Writes `WAITING`, the lock held. """
+		saved = {child_id: {"name": name, "quiet": child_id in self.quiet} for child_id, name in self.waiting.items()}
+		WAITING.write_text(json.dumps(saved), encoding="utf-8")
 
 	def watch(self, child_id: str, name: str) -> None:
 		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended,
@@ -93,10 +142,18 @@ class Children(QObject):
 			except Exception:
 				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
-		self.waiting.pop(child_id, None)
-		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
-		agents.log_child_usage(news.session, name)
-		self.finished.emit(name, child_id)
+		self.watched(child_id, name, news.session)
+
+	def watched(self, child_id: str, name: str, session: str) -> None:
+		""" Stops waiting for the child, logs what it used, and tells her it ended unless it is quiet. """
+		with self.lock:
+			self.waiting.pop(child_id, None)
+			quiet = child_id in self.quiet
+			self.quiet.discard(child_id)
+			self.save()
+		agents.log_child_usage(session, name)
+		if not quiet:
+			self.finished.emit(name, child_id)
 
 
 class News:
