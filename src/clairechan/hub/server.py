@@ -11,7 +11,9 @@ It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the h
 and `context` (`conversation`, the fields of `stream.breakdown` and `added`, the tokens gained since the measure before).
 A runner, named after its device (`pc`, `server`), is sent `prompt` (`conversation`, `session`, `account`, `text`, `history`),
 `verdict`, `rename`, `forget`, `context` and `focus` (the PC only).
-It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`).
+It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
+`adopt`, `focus` and `child` (`conversation`, `title`, `state`, `session`, `cwd`, `start`, `events`):
+a child session it started in the background, which clients see among the conversations, read only, with the steps it gained.
 """
 # Imports
 import asyncio
@@ -39,7 +41,7 @@ from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import notification
-from clairechan.hub.store import IMAGE_TYPES, Conversation, Device, Store
+from clairechan.hub.store import CHILD_STATES, IMAGE_TYPES, Conversation, Device, Store
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
@@ -90,6 +92,8 @@ VOICE_URL: str = "/api/conversations/{conversation_id}/events/{number}/voice"
 """ Where a client fetches the WAV sound of a reply, said in Japanese in her voice. """
 USAGE_DAYS: int = 30
 """ How many days of usage the PWA shows unless it asks for another span. """
+LIVE_STEPS: int = 20
+""" The most steps of a child session sent to the clients one by one: past that, they read its history again. """
 HEAVY_CONTEXT: int = 150_000
 """ The context, in tokens, above which the PWA suggests going on in a new conversation: each step reads it all again. """
 VOICES_KEPT: int = 32
@@ -239,6 +243,9 @@ class Hub:
 			# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
+		if conversation.child:
+			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "A sister session is read only."})
+			return
 
 		runner = self.place(conversation)
 		if runner is None:
@@ -364,6 +371,32 @@ class Hub:
 		conversation.title = title or conversation.title
 		self.store.save(conversation)
 		await self.broadcast({"kind": "conversation", **conversation.public()})
+
+	async def on_child(self, runner: str, message: JsonDict) -> None:
+		""" Shows a child session a runner started in the background, read only: its name, whether it still works,
+		and its steps (`prompt`, `said`, `tool`, `reply`), the `events` that follow its `start` first ones.
+		The clients are sent the new steps as they come, or told to read its history again when it was rewritten. """
+		state, conversation_id = str(message.get("state") or ""), str(message.get("conversation") or "")
+		existing = self.store.conversation(conversation_id)
+		if state not in CHILD_STATES or not conversation_id or (existing and not existing.child):
+			return
+		conversation = existing or Conversation(conversation_id, title=str(message.get("title") or "").strip())
+		before = (conversation.child, conversation.session)
+		conversation.runner, conversation.child = runner, state
+		conversation.session = str(message.get("session") or conversation.session)
+		conversation.cwd = str(message.get("cwd") or conversation.cwd)
+		self.store.save(conversation)
+
+		added, rewritten = follow_child(self.store, conversation_id, int(message.get("start") or 0), message.get("events") or [])
+		if existing and not added and before == (conversation.child, conversation.session):
+			return
+		conversation.updated = time.time()
+		self.store.save(conversation)
+
+		for event in [] if rewritten else added:
+			fields = {key: value for key, value in event.items() if key != "kind"}
+			await self.broadcast({"kind": "event", "conversation": conversation_id, "type": event["kind"], **fields})
+		await self.broadcast({"kind": "conversation", **conversation.public(), "rewritten": rewritten})
 
 	async def on_runner_event(self, runner: str, message: JsonDict) -> None:
 		""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
@@ -556,7 +589,7 @@ class Hub:
 				if known := self.contexts.get(conversation.id):
 					await self.broadcast({"kind": "context", "conversation": conversation.id, **known})
 				await self.tell_runner(conversation, {"kind": "context", "conversation": conversation.id})
-			case "voice" if "pc" in self.runners and (not message["conversation"] or self.store.conversation(message["conversation"])):
+			case "voice" if "pc" in self.runners and (not message["conversation"] or self.speakable(message["conversation"])):
 				await self.send_runner("pc", {"kind": "focus", "conversation": message["conversation"]})
 			case _:
 				LOG.warning("Unknown message from a client: %s", message.get("kind"))
@@ -570,6 +603,11 @@ class Hub:
 		self.contexts.pop(conversation_id, None)
 		if wait := self.waits.pop(conversation_id, None):
 			wait.cancel()
+
+	def speakable(self, conversation_id: str) -> bool:
+		""" Whether the PC's voice may talk to a conversation: one the hub has, a child session being read only. """
+		conversation = self.store.conversation(conversation_id)
+		return conversation is not None and not conversation.child
 
 	async def serve_client(self, socket: WebSocket, device: Device | None = None) -> None:
 		""" Talks with a client until it goes away, telling it in its `hello` to renew a token that is a day old. """
@@ -654,6 +692,8 @@ class Hub:
 			await self.on_runner_event(name, message)
 		elif message.get("kind") == "adopt":
 			await self.adopt(name, message)
+		elif message.get("kind") == "child":
+			await self.on_child(name, message)
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})
@@ -756,6 +796,41 @@ def extend(store: Store, conversation: Conversation, entry: JsonDict) -> bool:
 	conversation.updated = max(conversation.updated, float(entry.get("updated") or 0))
 	store.save(conversation)
 	return True
+
+
+def follow_child(store: Store, conversation_id: str, start: int, events: list[JsonDict]) -> tuple[list[JsonDict], bool]:
+	""" Keeps the steps of a child session that follow its `start` first ones, and gives those it added and whether it rewrote any.
+	The steps the hub has are left, and from the first that differs, its own are replaced.
+	A runner that tells steps after some the hub never had is ignored until it tells them all. """
+	kept = store.events(conversation_id, skip=max(start - 1, 0))
+	if start and not kept:
+		return [], False
+	kept = kept[1:] if start else kept
+	same = 0
+	while same < min(len(kept), len(events)) and step_of(kept[same]) == events[same]:
+		same += 1
+
+	replaced = kept[same:] if same < len(events) else []
+	for event in replaced:
+		store.delete_event(int(event["id"]))
+	fresh = [event for event in events[same:] if event.get("kind") in KEPT]
+	if replaced or len(fresh) > LIVE_STEPS:
+		store.add_events(conversation_id, [(str(event["kind"]), fields_of(event)) for event in fresh])
+		return fresh, True
+
+	# Few steps go to the clients one by one, with the number the hub gave each
+	numbers = [store.add_event(conversation_id, str(event["kind"]), fields_of(event)) for event in fresh]
+	return [{**event, "id": number, "at": time.time()} for event, number in zip(fresh, numbers, strict=True)], False
+
+
+def step_of(event: JsonDict) -> JsonDict:
+	""" A step of a child session as its runner tells it, from one the hub keeps: without its number and time. """
+	return {key: value for key, value in event.items() if key not in ("id", "at")}
+
+
+def fields_of(event: JsonDict) -> JsonDict:
+	""" What the hub keeps of a step besides its kind. """
+	return {key: value for key, value in event.items() if key not in ("id", "at", "kind")}
 
 
 def message_of(text: str) -> JsonDict | None:

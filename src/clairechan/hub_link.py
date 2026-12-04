@@ -26,6 +26,8 @@ TRANSCRIPT_POLL_S: float = 0.5
 LIMITS_EVERY_S: float = 300.0
 """ How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
 """ The runner name of the PC, which its token was paired with, and which the hub prefers while it is connected. """
+CHILD_PREFIX: str = "child-"
+""" Put before the id `claude --bg` gives a child session to make its conversation's id on the hub. """
 
 
 # Classes
@@ -103,6 +105,8 @@ class HubBridge(QObject):
 		""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name. """
 		self.voice = ""
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
+		self.child_sessions: dict[str, JsonDict] = {}
+		""" What the hub was last told of each child session, by its conversation's id, told again when the connection opens. """
 		link.received.connect(self.on_message)
 		link.opened.connect(self.adopt_all)
 
@@ -138,6 +142,7 @@ class HubBridge(QObject):
 				self.known[str(message["id"])] = {key: value for key, value in message.items() if key != "kind"}
 			case "deleted":
 				self.known.pop(conversation_id, None)
+				self.child_sessions.pop(conversation_id, None)
 			case "stop" if conversation := self.core.registry.get(conversation_id):
 				self.held.pop(conversation_id, None)
 				session = self.core.session_of(conversation)
@@ -169,7 +174,7 @@ class HubBridge(QObject):
 	def others(self) -> list[JsonDict]:
 		""" The hub's conversations that are not the PC's yet, the last used first. """
 		return sorted(
-			(entry for entry in self.known.values() if not self.core.registry.get(str(entry["id"]))),
+			(entry for entry in self.known.values() if not entry.get("child") and not self.core.registry.get(str(entry["id"]))),
 			key=lambda entry: -float(entry.get("updated") or 0),
 		)
 
@@ -188,6 +193,8 @@ class HubBridge(QObject):
 		for conversation in self.core.registry.conversations:
 			if conversation.title or conversation.session:
 				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+		for child in self.child_sessions.values():
+			self.link.send("child", **child)
 		self.on_focus()
 
 	def on_focus(self) -> None:
@@ -198,6 +205,19 @@ class HubBridge(QObject):
 		if self.voice:
 			self.link.send("adopt", conversation=conversation.id, title=conversation.title)
 		self.link.send("focus", conversation=self.voice)
+
+	def on_child(self, child: JsonDict) -> None:
+		""" Tells the hub what a child session her face follows has done since the last time: its `id`, `name`, `state`,
+		`session`, `cwd` and the `events` that follow the `start` first ones. All of them are kept, told again once reconnected. """
+		conversation_id = CHILD_PREFIX + str(child["id"])
+		start, events = int(child.get("start") or 0), list(child.get("events") or [])
+		message: JsonDict = {
+			"conversation": conversation_id, "title": child["name"], "state": child["state"],
+			"session": child.get("session") or "", "cwd": child.get("cwd") or "", "start": start, "events": events,
+		}
+		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
+		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:start] + events}
+		self.link.send("child", **message)
 
 	def on_renamed(self, conversation: Conversation) -> None:
 		self.link.send("adopt", conversation=conversation.id, title=conversation.title)

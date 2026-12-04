@@ -1,19 +1,23 @@
 """ The child sessions she starts with `claude --bg`, which the user reads in their Code list, and the end of their work. """
 # Imports
 import json
+import logging
 import threading
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
+from stouputils.typing import JsonDict
 
-from clairechan.claude_code import background, run, trust
+from clairechan.agents.events import shortened
+from clairechan.claude_code import background, run, transcripts, trust
 from clairechan.config import APP_DATA, Config
 from clairechan.i18n import tr
 from clairechan.services import agents
 
 # Constants
-POLL_S: int = 15
+LOG: logging.Logger = logging.getLogger("clairechan")
+POLL_S: int = 3
 SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
 WAITING: Path = APP_DATA / "children.json"
@@ -24,6 +28,8 @@ WAITING: Path = APP_DATA / "children.json"
 class Children(QObject):
 	finished = Signal(str, str)
 	""" A child's turn ended, with its name and id. """
+	changed = Signal(dict)
+	""" What a child did since it was last told, as `News` tells it: the hub shows it among the conversations. """
 
 	def __init__(self) -> None:
 		super().__init__()
@@ -47,11 +53,11 @@ class Children(QObject):
 		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", "mcp__clairechan", "--", brief, cwd=folder)
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
-			return tr(f"The child session did not start: {failure}", f"La session petite sœur n'a pas démarré : {failure}")
+			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")
 		self.follow(child_id, name)
 		return tr(
-			f"Child session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
-			f"Session petite sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
+			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
+			f"Session sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
 		)
 
 	def resume(self) -> None:
@@ -63,28 +69,66 @@ class Children(QObject):
 	def follow(self, child_id: str, name: str) -> None:
 		self.waiting[child_id] = name
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
+		self.changed.emit(News(child_id, name).of("", "running") or {})
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
 
 	def watch(self, child_id: str, name: str) -> None:
-		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended. """
+		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended,
+		telling the hub the steps its transcript gained since the last poll. """
 		began = time.time()
 		worked = False
-		session = ""
-		while True:
+		news = News(child_id, name)
+		ended = False
+		while not ended:
 			time.sleep(POLL_S)
-			row = background.sessions().get(child_id, {})
-			state = row.get("state", "done")
-			session = row.get("sessionId", session)
-			worked = worked or state == "working"
-			# A child asking for a permission is blocked too, but its process says it waits
-			idle = state == "blocked" and row.get("status") != "waiting"
-			if state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S)):
-				break
+			try:
+				row = background.sessions().get(child_id, {})
+				state = row.get("state", "done")
+				worked = worked or state == "working"
+				# A child asking for a permission is blocked too, but its process says it waits
+				idle = state == "blocked" and row.get("status") != "waiting"
+				ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+				if told := news.of(row.get("sessionId", ""), ("failed" if state == "failed" else "done") if ended else "running"):
+					self.changed.emit(told)
+			except Exception:
+				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
 		self.waiting.pop(child_id, None)
 		WAITING.write_text(json.dumps(self.waiting), encoding="utf-8")
-		agents.log_child_usage(session, name)
+		agents.log_child_usage(news.session, name)
 		self.finished.emit(name, child_id)
+
+
+class News:
+	""" What the hub is told of a child, each time something changed: its `state` ("running", "done" or "failed"),
+	and once its session is known, its folder and the `events` its transcript gained, `start` being how many came before. """
+
+	def __init__(self, child_id: str, name: str) -> None:
+		self.child_id, self.name = child_id, name
+		self.session = self.cwd = self.state = ""
+		self.tail: transcripts.Tail | None = None
+		self.progress = transcripts.Progress()
+		self.sent = 0
+		""" How many events the hub was told. """
+
+	def of(self, session: str, state: str) -> JsonDict | None:
+		""" What changed since the last poll, None when nothing did. """
+		before = (self.session, self.cwd, self.state)
+		self.session, self.state = session or self.session, state
+		if self.tail is None and self.session and (paths := transcripts.sessions(self.session)):
+			self.tail = transcripts.Tail(paths[0], self.session)
+		rows = self.tail.read() if self.tail else []
+		self.cwd = self.cwd or transcripts.folder_of_session(rows)
+		events = self.progress.steps(rows) + (self.progress.end() if state != "running" else [])
+		if not events and before == (self.session, self.cwd, self.state):
+			return None
+		shown = [{**event, "input": shortened(event["input"])} if event["kind"] == "tool" else event for event in events]
+		told: JsonDict = {
+			"id": self.child_id, "name": self.name, "state": state, "session": self.session, "cwd": self.cwd,
+			"start": self.sent, "events": shown,
+		}
+		self.sent += len(events)
+		return told
 
 
 # Constants

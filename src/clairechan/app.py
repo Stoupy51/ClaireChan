@@ -279,6 +279,9 @@ class Core(QObject):
 				self.on_verdict(fields["request"], fields["allowed"])
 			case "meeting":
 				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
+			case "child":
+				if self.hub:
+					self.hub.on_child(fields)
 			case "free":
 				self.apply_when_free()
 			case "quit":

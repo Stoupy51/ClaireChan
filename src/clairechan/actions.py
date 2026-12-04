@@ -176,7 +176,7 @@ ACTIONS: list[Action] = [
 	Action(
 		name="child_session",
 		description=(
-			"Starts a child Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
+			"Starts a sister Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
 			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
 			"You are told when it has finished. Never run claude stop on it."
@@ -196,7 +196,7 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="agent_usage",
-		description="What the background agents and the child sessions used over a period, in all and by model or by conversation: "
+		description="What the background agents and the sister sessions used over a period, in all and by model or by conversation: "
 		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
 		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
 		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",
@@ -211,7 +211,7 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="dream",
-		description="Starts the dream: a child session that reads what every session did since the last dream and proposes changes "
+		description="Starts the dream: a sister session that reads what every session did since the last dream and proposes changes "
 		r"to the shared memory, numbered in the rapport.md of %APPDATA%\ClaireChan\dream. Only if the user asks.",
 		phrases=r"(?:lance|démarre|commence|start|run) (?:le |un |the |a )?(?:rêve|dream)",
 		run=lambda arguments: dream.launch(arguments.get("model") or "", arguments.get("effort") or ""),

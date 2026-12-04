@@ -118,6 +118,98 @@ def texts_of(row: JsonDict) -> list[str]:
 	return [text.strip() for text in texts if text.strip()]
 
 
+class Tail:
+	""" A transcript read as it grows: each `read` gives only the entries written since the last one.
+	Given its `session`, it follows the transcript Claude Code moves to another project folder when the session enters a worktree. """
+
+	def __init__(self, transcript: Path, session: str = "") -> None:
+		self.transcript, self.session = transcript, session
+		self.offset = 0
+		""" Where the next read starts, in bytes, after the last whole entry read. """
+		self.lines = 0
+		""" How many lines were read, which a moved transcript keeps at its start. """
+
+	def follow(self) -> None:
+		""" Finds the transcript again once it has moved, past the lines already read. """
+		if self.transcript.exists() or not self.session or not (paths := sessions(self.session)):
+			return
+		self.transcript = paths[0]
+		data = self.transcript.read_bytes()
+		self.offset = 0
+		for _ in range(self.lines):
+			self.offset = data.find(b"\n", self.offset) + 1 or len(data)
+
+	def read(self) -> list[JsonDict]:
+		""" The entries written since the last read, leaving a line still being written for the next one. """
+		self.follow()
+		with self.transcript.open("rb") as file:
+			file.seek(self.offset)
+			data = file.read()
+		rows: list[JsonDict] = []
+		start = 0
+		while start < len(data):
+			end = data.find(b"\n", start)
+			line = data[start:] if end < 0 else data[start:end]
+			try:
+				rows += [json.loads(line)] if line.strip() else []
+			except json.JSONDecodeError:
+				# A last line without its end is still being written, a broken one in the middle is skipped
+				if end < 0:
+					break
+			start = len(data) if end < 0 else end + 1
+		self.offset += start
+		self.lines += data.count(b"\n", 0, start)
+		return rows
+
+
+class Progress:
+	""" A session's work as it goes, turned from its transcript's entries into steps: the prompts the user typed,
+	every text of the model (`said`), every tool it called (`tool`, with its `input`), and once a turn is over its last text (`reply`).
+	Tool results, slash commands and agents are left out, as `exchanges` does.
+
+	>>> progress = Progress()
+	>>> user = {"type": "user", "message": {"content": "Lance les tests."}}
+	>>> said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}, {"type": "tool_use"}]}}
+	>>> [step["kind"] for step in progress.steps([user, said])]
+	['prompt', 'said', 'tool']
+	>>> progress.end(), progress.end()
+	([{'kind': 'reply', 'text': 'Je lance.'}], [])
+	"""
+
+	def __init__(self) -> None:
+		self.last = ""
+		""" The last text of the turn running, which becomes its reply once the turn is over. """
+
+	def steps(self, rows: Iterable[JsonDict]) -> list[JsonDict]:
+		""" The steps of new entries of the transcript, a prompt ending the turn before it. """
+		found: list[JsonDict] = []
+		for row in rows:
+			if row.get("isSidechain") or row.get("isMeta"):
+				continue
+			content = row.get("message", {}).get("content", "")
+			blocks: list[JsonDict] = [{"type": "text", "text": content}] if isinstance(content, str) else content
+			if row.get("type") == "user":
+				texts = [text for block in blocks if block.get("type") == "text" and (text := str(block.get("text", "")).strip())]
+				if texts and not texts[0].startswith("<"):
+					found += [*self.end(), {"kind": "prompt", "text": " ".join(texts)}]
+			elif row.get("type") == "assistant":
+				found += [step for block in blocks if (step := self.step(block))]
+		return found
+
+	def step(self, block: JsonDict) -> JsonDict | None:
+		if block.get("type") == "tool_use":
+			return {"kind": "tool", "tool": str(block.get("name", "")), "input": block.get("input") or {}}
+		if block.get("type") == "text" and (text := str(block.get("text", "")).strip()):
+			self.last = text
+			return {"kind": "said", "text": text}
+		return None
+
+	def end(self) -> list[JsonDict]:
+		""" The reply of the turn running, once it is over, nothing when it said nothing. """
+		reply, self.last = self.last, ""
+		return [{"kind": "reply", "text": reply}] if reply else []
+
+
 def folder_of_session(rows: Iterable[JsonDict]) -> str:
 	""" The folder a session worked in, as its entries record it. """
 	return next((str(row["cwd"]) for row in rows if row.get("cwd")), "")

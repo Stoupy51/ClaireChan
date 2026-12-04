@@ -270,18 +270,129 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0, "output_tokens": 3000}
-	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage}}
+	brief = {"type": "user", "cwd": "D:/dev/site", "message": {"content": "Range la mémoire."}}
+	content = [{"type": "text", "text": "Trois notes fusionnées."}]
+	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage, "content": content}}
 	(tmp_path / "project").mkdir()
-	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(json.dumps(reply), encoding="utf-8")
+	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}", encoding="utf-8")
+	done: list[tuple[str, str]] = []
+	shown: list[JsonDict] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	children.CHILDREN.finished.connect(record)
+	children.CHILDREN.changed.connect(shown.append)
+
+	children.CHILDREN.watch("ab12", "Reticle")
+
+	assert done == [("Reticle", "ab12")]
+	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
+	# The hub is told what the child did each time it changes, not at every poll
+	assert [child["state"] for child in shown] == ["running", "done"]
+	assert shown[-1]["cwd"] == "D:/dev/site"
+	assert [(event["kind"], event["text"]) for child in shown for event in child["events"]] == [
+		("prompt", "Range la mémoire."), ("said", "Trois notes fusionnées."), ("reply", "Trois notes fusionnées."),
+	]
+
+
+def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_last_poll(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	transcript = tmp_path / "project" / "ab12-cd34.jsonl"
+	brief = {"type": "user", "cwd": "D:/dev/site", "message": {"content": "Lance les tests."}}
+	said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}]}}
+	command = {"command": "pytest " + "x" * 400}
+	tool = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash", "input": command}]}}
+	result = {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}
+	done = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}}
+	growth = iter([[brief, said], [tool], [], [result, done]])
+
+	def poll() -> dict[str, JsonDict]:
+		rows = next(growth, None)
+		if rows is not None:
+			with transcript.open("a", encoding="utf-8") as file:
+				file.write("".join(json.dumps(row) + "\n" for row in rows))
+		return {"ab12": {"state": "working" if rows is not None else "done", "sessionId": "ab12-cd34"}}
+
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	transcript.parent.mkdir()
+	transcript.touch()
+	shown: list[JsonDict] = []
+	children.CHILDREN.changed.connect(shown.append)
+
+	children.CHILDREN.watch("ab12", "Tests")
+
+	children.CHILDREN.changed.disconnect(shown.append)
+	told = [(child["start"], [event["kind"] for event in child["events"]]) for child in shown]
+	assert told == [(0, ["prompt", "said"]), (2, ["tool"]), (3, ["said"]), (4, ["reply"])]
+	tool_step = shown[1]["events"][0]
+	assert tool_step["tool"] == "Bash" and str(tool_step["input"]["command"]).endswith("...")
+	assert [child["state"] for child in shown] == ["running", "running", "running", "done"]
+
+
+def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path: Path) -> None:
+	transcript = tmp_path / "session.jsonl"
+	first, second = {"type": "user", "message": {"content": "Un."}}, {"type": "user", "message": {"content": "Deux."}}
+	transcript.write_text(json.dumps(first) + "\n" + json.dumps(second)[:10], encoding="utf-8")
+	tail = transcripts.Tail(transcript)
+
+	assert tail.read() == [first]
+	# The line still being written is read once whole, and nothing is read twice
+	with transcript.open("a", encoding="utf-8") as file:
+		file.write(json.dumps(second)[10:] + "\n")
+	assert tail.read() == [second]
+	assert tail.read() == []
+
+
+def test_a_transcript_moved_to_the_project_of_a_worktree_is_followed_past_what_was_read(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	first, second = {"type": "user", "message": {"content": "Un."}}, {"type": "user", "message": {"content": "Deux."}}
+	moved = {"type": "relocated", "sessionId": "ab12-cd34"}
+	transcript = tmp_path / "D--dev-site" / "ab12-cd34.jsonl"
+	transcript.parent.mkdir()
+	transcript.write_text(json.dumps(first) + "\n", encoding="utf-8")
+	tail = transcripts.Tail(transcript, "ab12-cd34")
+	assert tail.read() == [first]
+
+	# Claude Code moves the whole file and goes on writing in the folder of the worktree
+	(tmp_path / "D--dev-site--claude-worktrees-fix").mkdir()
+	transcript.rename(tmp_path / "D--dev-site--claude-worktrees-fix" / transcript.name)
+	with (tmp_path / "D--dev-site--claude-worktrees-fix" / transcript.name).open("a", encoding="utf-8") as file:
+		file.write(json.dumps(moved) + "\n" + json.dumps(second) + "\n")
+
+	assert tail.read() == [moved, second]
+	assert tail.read() == []
+
+
+def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	polls = iter([None, {"state": "working"}, {"state": "done"}])
+
+	def poll() -> dict[str, JsonDict]:
+		if (row := next(polls)) is None:
+			raise OSError("claude --bg list failed")
+		return {"ab12": row}
+
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	done: list[tuple[str, str]] = []
 
 	def record(name: str, child_id: str) -> None:
 		done.append((name, child_id))
 
 	children.CHILDREN.finished.connect(record)
+	children.CHILDREN.watch("ab12", "Tests")
+	children.CHILDREN.finished.disconnect(record)
 
-	children.CHILDREN.watch("ab12", "Reticle")
-
-	assert done == [("Reticle", "ab12")]
-	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
+	assert done == [("Tests", "ab12")]
 

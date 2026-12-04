@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 CREATE TABLE IF NOT EXISTS conversations (
 	id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL,
-	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0
+	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
+	child TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL
@@ -46,7 +47,7 @@ TOTALS: str = (
 TOTAL_NAMES: tuple[str, ...] = (
 	"turns", "input", "output", "cache_read", "cache_write", "cost", "duration_ms", "steps", "peak_context",
 )
-COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned"
+COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned, child"
 """ The columns of a conversation, in the order of `Conversation`'s fields. """
 ROLES: tuple[str, ...] = ("client", "runner", "terminal")
 """ What a device may do: talk to the conversations, run them, or, for a terminal's `claire`, post its hooks and past sessions. """
@@ -58,6 +59,8 @@ EXPIRING: str = "client"
 """ The role whose tokens expire: a phone's or a browser's, kept in a page's storage, unlike the files of runners and terminals. """
 BUSY_TIMEOUT_MS: int = 5000
 """ How long a connection waits for another's write, such as an import's, before it fails. """
+CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
+""" What a child session of the PC is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
 
 
 # Classes
@@ -84,12 +87,14 @@ class Conversation:
 	""" The folder its sessions work in on the machine that started it, empty for her own folder. """
 	pinned: bool = False
 	""" Whether the user put it on the server, which then keeps it while the PC is connected. """
+	child: str = ""
+	""" One of `CHILD_STATES` for a child session started in the background, which is read only, empty for a conversation. """
 
 	def public(self) -> JsonDict:
 		""" What a client is told of it. """
 		return {
 			"id": self.id, "title": self.title, "runner": self.runner, "account": self.account,
-			"updated": self.updated, "cwd": self.cwd, "session": self.session,
+			"updated": self.updated, "cwd": self.cwd, "session": self.session, "child": self.child,
 		}
 
 
@@ -105,6 +110,8 @@ class Store:
 		self.db = sqlite3.connect(path, check_same_thread=False, timeout=BUSY_TIMEOUT_MS / 1000)
 		self.db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 		self.db.execute("PRAGMA journal_mode = WAL")
+
+		# A database from before a column gets it, with the value the code gave before
 		columns = {row[1] for row in self.db.execute("PRAGMA table_info(devices)")}
 		held = {row[1] for row in self.db.execute("PRAGMA table_info(conversations)")}
 		self.db.executescript(SCHEMA)
@@ -112,9 +119,13 @@ class Store:
 			with self.db:
 				self.db.execute("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0")
 				self.db.execute("UPDATE devices SET issued = created")
+
 		if held and "pinned" not in held:
 			with self.db:
 				self.db.execute("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+		if held and "child" not in held:
+			with self.db:
+				self.db.execute("ALTER TABLE conversations ADD COLUMN child TEXT NOT NULL DEFAULT ''")
 
 	def pair(self, name: str, role: str) -> str:
 		""" A new device's token, shown once: only its digest is kept.
@@ -168,12 +179,13 @@ class Store:
 	def save(self, conversation: Conversation) -> None:
 		fields = (
 			conversation.title, conversation.runner, conversation.session,
-			conversation.account, conversation.updated, conversation.cwd, conversation.pinned,
+			conversation.account, conversation.updated, conversation.cwd, conversation.pinned, conversation.child,
 		)
 		with self.db:
 			self.db.execute(
-				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
-				"ON CONFLICT (id) DO UPDATE SET title = ?, runner = ?, session = ?, account = ?, updated = ?, cwd = ?, pinned = ?",
+				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+				"ON CONFLICT (id) DO UPDATE SET title = ?, runner = ?, session = ?, account = ?, updated = ?, cwd = ?, pinned = ?, "
+				"child = ?",
 				(conversation.id, *fields, *fields),
 			)
 
@@ -254,10 +266,11 @@ class Store:
 		row = self.db.execute("SELECT id, conversation, kind, data, at FROM events WHERE id = ?", (event_id,)).fetchone()
 		return {"id": row[0], "conversation": row[1], "kind": row[2], "at": row[4], **json.loads(row[3])} if row else None
 
-	def events(self, conversation_id: str, after: int = 0) -> list[JsonDict]:
-		""" What happened in a conversation after the event numbered `after`, oldest first. """
+	def events(self, conversation_id: str, after: int = 0, skip: int = 0) -> list[JsonDict]:
+		""" What happened in a conversation after the event numbered `after`, oldest first, leaving out the `skip` first ones. """
 		rows = self.db.execute(
-			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? ORDER BY id", (conversation_id, after),
+			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? ORDER BY id LIMIT -1 OFFSET ?",
+			(conversation_id, after, skip),
 		).fetchall()
 		return [{"id": row[0], "kind": row[1], "at": row[3], **json.loads(row[2])} for row in rows]
 

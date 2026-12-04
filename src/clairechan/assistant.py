@@ -243,9 +243,9 @@ class Assistant(QObject):
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
 		report = tr(
-			f"The child session {name} ({child_id}) has finished its turn: "
+			f"The sister session {name} ({child_id}) has finished its turn: "
 			f"read its rapport.md and sum it up for me as {REPORTS} says.",
-			f"La session petite sœur {name} ({child_id}) a fini son tour : "
+			f"La session sœur {name} ({child_id}) a fini son tour : "
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
 		)
 		self.commands.append((report, "child"))
