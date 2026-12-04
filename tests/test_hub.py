@@ -169,21 +169,21 @@ def test_what_each_turn_used_is_kept_and_summed_up_for_paired_clients_with_a_war
 	store.save(conversation)
 	used = {"input": 3, "output": 40, "cache_read": 9000, "cache_write": 500, "cost": 0.02, "duration_ms": 60000, "steps": 2}
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
-		for context in (9503, 160_000):
+		for context in (9503, 360_000):
 			fields = used | {"context": context, "model": "claude-opus-5-5", "account": "pro"}
 			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "usage", **fields})
 			told = receive_until(user, "usage")
-		assert (told["context"], told["heavy"]) == (160_000, True)
+		assert (told["context"], told["heavy"]) == (360_000, True)
 
 	assert client.get("/api/usage").status_code == 401
 	summary = client.get("/api/usage?days=7", headers={"Authorization": f"Bearer {phone}"}).json()
 	assert summary["total"]["turns"] == 2
 	assert summary["total"]["cache_read"] == 18000
-	assert summary["total"]["peak_context"] == 160_000
+	assert summary["total"]["peak_context"] == 360_000
 	assert [row["turns"] for row in summary["days"]] == [2]
 	assert summary["conversations"] == [{
 		"id": conversation.id, "title": "Le site", "turns": 2, "input": 6, "output": 80, "cache_read": 18000, "cache_write": 1000,
-		"cost": 0.04, "duration_ms": 120000, "steps": 4, "peak_context": 160_000, "context": 160_000,
+		"cost": 0.04, "duration_ms": 120000, "steps": 4, "peak_context": 360_000, "context": 360_000,
 	}]
 	assert (summary["models"][0]["model"], summary["models"][0]["runner"]) == ("claude-opus-5-5", "pc")
 	assert store.events(conversation.id) == []
