@@ -396,3 +396,123 @@ def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
 
 	assert done == [("Tests", "ab12")]
 
+
+
+def test_after_a_restart_every_background_session_still_working_is_followed_again_quietly(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	listed: dict[str, JsonDict] = {
+		"915e": {"state": "working", "status": "busy", "name": "ComfyUI : skins"},
+		"a1b2": {"state": "blocked", "status": "waiting", "name": "Asks a permission"},
+		"c3d4": {"state": "blocked", "status": "idle", "name": "Ended its turn"},
+		"e5f6": {"state": "done", "name": "Done"},
+	}
+	watched: list[str] = []
+
+	def poll(*_: int) -> dict[str, JsonDict]:
+		return listed
+
+	def start_watching(child_id: str, _name: str) -> None:
+		watched.append(child_id)
+
+	monkeypatch.setattr(background, "sessions", poll)
+	sisters = children.Children()
+	shown: list[JsonDict] = []
+	monkeypatch.setattr(sisters, "start_watching", start_watching)
+	sisters.changed.connect(shown.append)
+
+	# The list of children waited for was lost, as the app started again without the one woken by a message
+	assert sisters.rescan() == ["915e", "a1b2"]
+
+	assert watched == ["915e", "a1b2"]
+	assert [(child["id"], child["name"], child["state"]) for child in shown] == [
+		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
+	]
+	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
+	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True}
+	# Once followed, a later rescan leaves them to their watcher
+	assert sisters.rescan() == []
+
+
+def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_without_telling_her_its_end(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	states = iter(["working", "blocked", "working", "working", "blocked"])
+	row: JsonDict = {"state": "blocked", "name": "ComfyUI"}
+
+	def poll(*_: int) -> dict[str, JsonDict]:
+		return {"915e": row}
+
+	def next_state(*_: int) -> dict[str, JsonDict]:
+		row["state"] = next(states)
+		return poll()
+
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	sisters = children.Children()
+	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
+	done: list[tuple[str, str]] = []
+	shown: list[JsonDict] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	sisters.finished.connect(record)
+	sisters.changed.connect(shown.append)
+	monkeypatch.setattr(background, "sessions", next_state)
+	sisters.follow("915e", "ComfyUI")
+	assert done == [("ComfyUI", "915e")] and not sisters.waiting
+
+	# Her message wakes it: the next rescan follows its new turn to its end, which it answers her itself
+	sisters.rescan()
+
+	assert done == [("ComfyUI", "915e")]
+	# Each turn shows running, as the hub is told on following it and on its first poll, then done
+	assert [child["state"] for child in shown] == ["running", "running", "done"] * 2
+	assert not sisters.waiting and not sisters.quiet
+	assert json.loads((tmp_path / "children.json").read_text(encoding="utf-8")) == {}
+
+
+def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_its_reply(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	waiting = tmp_path / "children.json"
+	waiting.write_text(json.dumps({"915e": {"name": "ComfyUI", "quiet": True}, "ab12": "Reticle"}), encoding="utf-8")
+	brief = {"type": "user", "cwd": "D:/ComfyUI", "message": {"content": "Fais le point."}}
+	reply = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Rapport écrit."}]}}
+	(tmp_path / "project").mkdir()
+	(tmp_path / "project" / "915e-0000.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}\n", encoding="utf-8")
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "WAITING", waiting)
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	ended: dict[str, JsonDict] = {
+		"915e": {"state": "done", "sessionId": "915e-0000"}, "ab12": {"state": "failed", "sessionId": "ab12-0000"},
+	}
+
+	def poll(*_: int) -> dict[str, JsonDict]:
+		return ended
+
+	monkeypatch.setattr(background, "sessions", poll)
+	sisters = children.Children()
+	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
+	done: list[tuple[str, str]] = []
+	shown: list[JsonDict] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	sisters.finished.connect(record)
+	sisters.changed.connect(shown.append)
+
+	sisters.resume()
+
+	# The one she started is still announced to her, as an older file names it, the quiet one is not
+	assert done == [("Reticle", "ab12")]
+	told = {child["id"]: child for child in shown if child["state"] != "running"}
+	assert told["915e"]["state"] == "done" and told["ab12"]["state"] == "failed"
+	assert [event["kind"] for event in told["915e"]["events"]] == ["prompt", "said", "reply"]
+	assert json.loads(waiting.read_text(encoding="utf-8")) == {}
+

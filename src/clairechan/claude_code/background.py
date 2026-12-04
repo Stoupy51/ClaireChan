@@ -37,9 +37,20 @@ def rows(creationflags: int = subprocess.CREATE_NO_WINDOW) -> list[JsonDict]:
 	return json.loads(run("agents", "--json", creationflags=creationflags).stdout)
 
 
-def sessions() -> dict[str, JsonDict]:
+def sessions(creationflags: int = subprocess.CREATE_NO_WINDOW) -> dict[str, JsonDict]:
 	""" What `claude agents` tells about each background session, its `state` and `sessionId` among it, by id. """
-	return {row["id"]: row for row in rows() if row["kind"] == "background"}
+	return {row["id"]: row for row in rows(creationflags) if row["kind"] == "background"}
+
+
+def awake(row: JsonDict) -> bool:
+	""" Whether a background session works now, or waits for a permission in the middle of its turn.
+
+	>>> awake({"state": "working", "status": "busy"}), awake({"state": "blocked", "status": "waiting"})
+	(True, True)
+	>>> awake({"state": "blocked", "status": "idle"}), awake({"state": "blocked"}), awake({"state": "done"})
+	(False, False, False)
+	"""
+	return row.get("state") == "working" or (row.get("state") == "blocked" and row.get("status") == "waiting")
 
 
 def broken_rows(listed: list[JsonDict]) -> str | None:
