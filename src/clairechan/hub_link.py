@@ -265,10 +265,7 @@ class HubBridge(QObject):
 			self.release(conversation)
 		match event["hook_event_name"]:
 			case "UserPromptSubmit":
-				sent = self.from_hub.get(conversation.id, [])
-				# The remote control mode types a prompt's pictures after it, as the paths of the files it saved them in
-				if hub_prompt := next((text for text in sent if event["prompt"].startswith(text)), None):
-					sent.remove(hub_prompt)
+				if took_sent(self.from_hub.get(conversation.id, []), event["prompt"]):
 					self.remote.add(conversation.id)
 					return False
 				self.remote.discard(conversation.id)
@@ -395,6 +392,24 @@ class HubBridge(QObject):
 
 
 # Functions
+def took_sent(sent: list[str], prompt: str) -> bool:
+	""" Whether the prompt that starts a turn is one of those the hub sent, then forgotten: the longest of them it starts with,
+	as the remote control mode types a prompt's pictures after it. A picture sent alone has an empty text, which still counts.
+
+	>>> sent = ["", "Et ça ?"]
+	>>> took_sent(sent, "Et ça ? (pictures: C:/captures/pasted-1.png)"), sent
+	(True, [''])
+	>>> took_sent(sent, ""), sent
+	(True, [])
+	>>> took_sent(sent, "Lance les tests.")
+	False
+	"""
+	if (found := max((text for text in sent if prompt.startswith(text)), key=len, default=None)) is None:
+		return False
+	sent.remove(found)
+	return True
+
+
 def compacted_by_hand(event: JsonDict) -> bool:
 	""" Whether the hook ends a `/compact` that was asked for, unlike the one Claude Code runs by itself within a turn.
 
