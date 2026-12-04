@@ -47,7 +47,12 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	project.mkdir(parents=True)
 	(project / "abc.jsonl").write_text(json.dumps(reply), encoding="utf-8")
 	(tmp_path / "claude.json").write_text(json.dumps({"projects": {"d:/repo": {trust.KEY: True}}}), encoding="utf-8")
+	def measure_copy(session: str) -> str:
+		measured: JsonDict = {"categories": [], "totalTokens": 1, "maxTokens": 9}
+		copied = list((tmp_path / "projects").glob(f"*/{session}.jsonl"))
+		return json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}) if copied else ""
 	monkeypatch.setattr(probes, "run", run)
+	monkeypatch.setattr(probes, "measure_copy", measure_copy)
 	monkeypatch.setattr(panels, "panel", panel)
 	monkeypatch.setattr(background, "rows", rows)
 	monkeypatch.setattr(probes, "PROJECTS", tmp_path / "projects")
@@ -85,6 +90,10 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	hooks.record({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "reason": "auto"})
 	stream.record(json.dumps({"type": "result", "is_error": False, "result": "Done."}))
 
+	def copy_not_found(_session: str) -> str:
+		return "No conversation found"
+	monkeypatch.setattr(probes, "measure_copy", copy_not_found)
+
 	update = probes.after_update()
 	assert update
 	assert update.version == "2.1.400"
@@ -94,7 +103,9 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		"transcripts": "usage has no cache_read_input_tokens",
 		"hooks": "PreCompact has no trigger",
 		"stream": "a result line has no session_id",
+		"resume_elsewhere": "a transcript copied into another project does not resume by its id",
 	}
+	assert sorted(path.name for path in (tmp_path / "projects").iterdir()) == ["D--repo"]
 
 
 def test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -105,3 +116,22 @@ def test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole(monkey
 	assert json.loads((tmp_path / "stream_lines.json").read_text(encoding="utf-8"))["result"][:3] == ["type", "is_error", "session_id"]
 	assert stream.broken_lines() is None
 
+
+
+def test_a_sessions_copy_is_put_where_resume_finds_it_once_over_any_other_of_its_transcripts(tmp_path: Path) -> None:
+	copy = tmp_path / "copy"
+	(copy / "s1" / "subagents").mkdir(parents=True)
+	(copy / "s1.jsonl").write_text('{"type":"user"}\n', encoding="utf-8")
+	(copy / "s1" / "subagents" / "agent-a.jsonl").write_text("{}\n", encoding="utf-8")
+	projects = tmp_path / "projects"
+
+	placed = transcripts.place("s1", copy, projects, Path("/home/me/site"))
+	assert placed == projects / "-home-me-site" / "s1.jsonl"
+	assert [name for name, _path in transcripts.session_files(placed)] == ["s1.jsonl", "s1/subagents/agent-a.jsonl"]
+
+	# Back on a machine that kept the session twice, as two make `--resume` find none
+	(projects / "D--old").mkdir()
+	(projects / "D--old" / "s1.jsonl").write_text("old\n", encoding="utf-8")
+	again = transcripts.place("s1", copy, projects, Path("/elsewhere"))
+	assert transcripts.sessions("s1", projects) == [again]
+	assert again.read_text(encoding="utf-8") == '{"type":"user"}\n'

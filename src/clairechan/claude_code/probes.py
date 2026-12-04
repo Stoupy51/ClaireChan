@@ -1,16 +1,34 @@
 """ One probe per surface of Claude Code the app reads, run when `claude --version` changes, naming what broke. """
 # Imports
+import shutil
+import subprocess
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.claude_code import PROBE_FLAGS, PROJECTS, SESSION_ID, background, hooks, panels, run, stream, transcripts, trust
+from clairechan.claude_code import (
+	HOME,
+	PROBE_FLAGS,
+	PROJECTS,
+	SESSION_ID,
+	background,
+	environment,
+	hooks,
+	panels,
+	run,
+	stream,
+	transcripts,
+	trust,
+)
 from clairechan.claude_code.terminal import FLAGS as TERMINAL_FLAGS
 from clairechan.config import APP_DATA
 
 # Constants
 VERSION_FILE: Path = APP_DATA / "claude_version"
 """ The version of Claude Code the probes last ran on. """
+RESUME_WAIT_S: int = 120
+""" How long a copied session may take to resume and tell its context, which a long one reads whole first. """
 
 
 # Classes
@@ -76,6 +94,35 @@ def probe_transcripts() -> str | None:
 	return transcripts.broken_rows(transcripts.read_rows(newest)) if newest else None
 
 
+def probe_resume_elsewhere() -> str | None:
+	""" Whether a session copied from another machine resumes here: the newest transcript, copied under another id into the project
+	of another folder, is resumed by its id from her own folder and asked what fills its context, which takes no model call. """
+	newest = max(PROJECTS.glob("*/*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
+	if newest is None:
+		return None
+	session = str(uuid.uuid4())
+	project = PROJECTS / transcripts.project_name(f"/elsewhere/{session}")
+	project.mkdir(parents=True)
+	try:
+		shutil.copyfile(newest, project / f"{session}.jsonl")
+		told = measure_copy(session)
+	finally:
+		shutil.rmtree(project, ignore_errors=True)
+	lines = [line for line in told.splitlines() if line.startswith("{")]
+	measured = [event for line in lines for event in stream.read(line) if isinstance(event, stream.Measured)]
+	return None if measured else "a transcript copied into another project does not resume by its id"
+
+
+def measure_copy(session: str) -> str:
+	""" What a session resumed from her folder, by its id, without keeping anything, writes once asked what fills its context. """
+	done = subprocess.run(
+		["claude", *stream.OPTIONS, "--resume", session, "--fork-session", "--no-session-persistence"],
+		input=stream.measure("probe"), cwd=HOME, env=environment(), capture_output=True, text=True, encoding="utf-8",
+		errors="replace", timeout=RESUME_WAIT_S, creationflags=PROBE_FLAGS,
+	)
+	return done.stdout
+
+
 def probe_config() -> str | None:
 	return trust.broken_file(trust.read())
 
@@ -86,7 +133,8 @@ def probe_hooks() -> str | None:
 
 PROBES: dict[str, Callable[[], str | None]] = {
 	"usage": probe_usage, "context": probe_context, "stream": probe_stream, "terminal": probe_terminal,
-	"background": probe_background, "transcripts": probe_transcripts, "config": probe_config, "hooks": probe_hooks,
+	"background": probe_background, "transcripts": probe_transcripts,
+	"resume_elsewhere": probe_resume_elsewhere, "config": probe_config, "hooks": probe_hooks,
 }
 """ What each surface's probe returns: why it is broken, None when it works. """
 

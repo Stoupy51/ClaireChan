@@ -1,6 +1,7 @@
 """ The transcripts Claude Code keeps of every session and of each agent it runs, as JSON lines under `PROJECTS`. """
 # Imports
 import json
+import re
 import shutil
 from collections.abc import Iterable
 from contextlib import suppress
@@ -15,6 +16,12 @@ CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "ca
 """ The usage fields adding up to what the model read on a turn. """
 TAIL_BYTES: int = 1_000_000
 """ How much of the end of a transcript is read first to find its last turn, four times more until it holds the turn's prompt. """
+PROJECT_CHARS: int = 200
+""" The longest name Claude Code gives a project folder whole: it cuts a longer one and adds a hash to it. """
+FOLDER: re.Pattern[bytes] = re.compile(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"')
+""" The working folder an entry records, found in a transcript's raw lines without reading them as JSON. """
+MCP_SERVER: re.Pattern[bytes] = re.compile(rb'"name":\s*"mcp__([A-Za-z0-9_-]+?)__')
+""" The MCP server of a tool a session called, found the same way. """
 
 
 # Functions
@@ -229,6 +236,62 @@ def carry(session_id: str, source: Path, target: Path) -> None:
 		shutil.copy2(transcript, copy)
 		if (agents := transcript.with_suffix("")).is_dir():
 			shutil.copytree(agents, folder / agents.name, dirs_exist_ok=True)
+
+
+def project_name(folder: str) -> str:
+	r""" The folder of `PROJECTS` in which Claude Code keeps the sessions of a working folder: every character but a letter or a digit
+	becomes a dash. A name longer than Claude Code keeps whole is only cut, as `--resume` finds a session in any project folder.
+
+	>>> project_name("C:\\Users\\me\\site"), project_name("/home/me/my site")
+	('C--Users-me-site', '-home-me-my-site')
+	>>> len(project_name("/a" * 300))
+	200
+	"""
+	return re.sub(r"[^A-Za-z0-9]", "-", folder)[:PROJECT_CHARS]
+
+
+def session_files(transcript: Path) -> list[tuple[str, Path]]:
+	""" A session's files, by their path from its project folder: its transcript, then those of the folder named after it,
+	its agents' transcripts and the tool results kept apart. """
+	folder = transcript.with_suffix("")
+	kept = sorted(path for path in folder.rglob("*") if path.is_file()) if folder.is_dir() else []
+	return [(transcript.name, transcript), *((path.relative_to(transcript.parent).as_posix(), path) for path in kept)]
+
+
+def place(session_id: str, copy: Path, projects: Path, folder: Path) -> Path:
+	""" Puts a copy of a session's files, laid out as `session_files` names them, in the `projects` folder of an account,
+	so that `--resume` finds it there, and returns its transcript: over the session where the account has it already,
+	else in the project of the working `folder`. Any other transcript of the session there goes, as two make `--resume` find none.
+	"""
+	found = sessions(session_id, projects)
+	project = found[0].parent if found else projects / project_name(str(folder))
+	for other in found[1:]:
+		other.unlink()
+		shutil.rmtree(other.with_suffix(""), ignore_errors=True)
+	for path in sorted(copy.rglob("*")):
+		if path.is_file():
+			target = project / path.relative_to(copy)
+			target.parent.mkdir(parents=True, exist_ok=True)
+			shutil.copyfile(path, target)
+	return project / f"{session_id}.jsonl"
+
+
+def folders_in(data: bytes) -> set[str]:
+	r""" The working folders the entries of a piece of a transcript record.
+
+	>>> sorted(folders_in(b'{"cwd":"D:\\\\dev\\\\site","type":"user"}\n{"cwd": "/home/me"}\n'))
+	['/home/me', 'D:\\dev\\site']
+	"""
+	return {json.loads(b'"' + found + b'"') for found in FOLDER.findall(data)}
+
+
+def servers_in(data: bytes) -> set[str]:
+	""" The MCP servers whose tools a piece of a transcript calls.
+
+	>>> sorted(servers_in(b'{"name":"mcp__clairechan__weather"} {"name": "mcp__claude_ai_Gmail__send"} {"name":"Read"}'))
+	['clairechan', 'claude_ai_Gmail']
+	"""
+	return {found.decode() for found in MCP_SERVER.findall(data)}
 
 
 def agents_of(session_id: str) -> list[Path]:
