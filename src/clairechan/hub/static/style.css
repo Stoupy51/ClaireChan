@@ -186,7 +186,15 @@ button, input, textarea { font: inherit; color: inherit; }
 	font-size: 0.85rem;
 	text-align: center;
 }
-.composer[hidden], .readonly[hidden] { display: none; }
+.composer[hidden], .readonly[hidden], .away[hidden] { display: none; }
+.away {
+	padding: 8px 14px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+	color: var(--danger);
+	font-size: 0.85rem;
+	text-align: center;
+}
 .voice {
 	display: inline-flex;
 	align-items: center;
@@ -456,6 +464,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .ask .argument code.value { color: inherit; background: var(--raised); border-radius: 8px; padding: 6px 8px; }
 .ask .argument .more { flex: none; align-self: flex-start; background: none; color: var(--accent); padding: 2px 0; font-weight: 600; }
 .ask .buttons { display: flex; gap: 8px; }
+.ask.late .buttons { flex-wrap: wrap; }
 .ask button { flex: 1; border: 0; border-radius: 12px; padding: 10px; font-weight: 600; cursor: pointer; }
 .ask .yes { background: var(--accent); color: #fff; }
 .ask .no { background: var(--raised); }

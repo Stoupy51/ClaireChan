@@ -46,7 +46,8 @@ from clairechan.hub.store import CHILD_STATES, FILE_BYTES, IMAGE_TYPES, Conversa
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
 PREFERENCE: tuple[str, ...] = ("pc", "server")
-""" The runners a new conversation goes to, the first connected one: the PC when it is on, otherwise the server. """
+""" The runners a new conversation goes to, the first connected one: the PC when it is on, otherwise the server.
+A conversation stays on its runner afterwards, connected or not, until the user moves it. """
 UNAUTHORIZED: int = 4401
 """ The WebSocket close code of an unknown token, a device of the wrong role, or an address outside the networks of `hub.toml`. """
 KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "reply", "failed", "died")
@@ -72,9 +73,11 @@ IMPORT_BYTES: int = 256_000_000
 """ The largest set of past sessions imported at once. """
 PUSH_BYTES: int = 64_000
 """ The largest push subscription read, a few hundred bytes in fact. """
-GRACE: float = 30.0
-""" How long the queue of a runner that went away waits for it to come back, as it does when the hub or its link restarts,
-before it goes to another runner: a hub that stops closes every socket, which must not move the conversations. """
+GRACE: float = 45.0
+""" How long the queue of a runner that is away waits for it quietly before the clients are told it is late.
+Its prompts still wait there until it comes back, the conversation is moved by hand, or they are cancelled.
+A restart of the PC's app takes 10 to 20 s, and its link tries again within 10 s.
+45 s covers both with room for a slow start, and the user still hears of it within the minute. """
 SECURITY_HEADERS: dict[str, str] = {
 	"Content-Security-Policy": (
 		"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; "
@@ -188,6 +191,8 @@ class Hub:
 		""" The prompts a runner gave its session during a turn, shown until the session takes them. """
 		self.queued = 0
 		""" The number of the last prompt put in a queue. """
+		self.late: set[str] = set()
+		""" The conversations whose queue waited `grace` for their runner, which is still away. """
 		self.listening: dict[WebSocket, str] = {}
 		""" The conversation each client says the replies of aloud. """
 		self.voices: dict[int, asyncio.Task[bytes | None]] = {}
@@ -228,10 +233,10 @@ class Hub:
 		return {"kind": "conversations", "conversations": [conversation.public() for conversation in self.store.conversations()]}
 
 	def place(self, conversation: Conversation) -> str | None:
-		""" The runner the conversation's next prompt goes to: the one that holds it while connected, else the preferred one.
+		""" The runner the conversation's next prompt goes to: the one that holds it, even away, else the preferred connected one.
 		The PC also takes back from the server what the user did not put there. """
 		taken_back = conversation.runner == "server" and not conversation.pinned and "pc" in self.runners
-		if conversation.runner in self.runners and not taken_back:
+		if conversation.runner and not taken_back:
 			return conversation.runner
 		return next((name for name in (*PREFERENCE, *self.runners) if name in self.runners), None)
 
@@ -253,14 +258,12 @@ class Hub:
 		if runner is None:
 			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
 			return
+		if runner not in self.runners:
+			await self.wait_for_runner(conversation, text, images or [])
+			return
 
-		# The session of another machine means nothing here: the runner starts one, told the history
 		history = self.store.handoff(conversation.id)
-		moved = bool(conversation.runner) and conversation.runner != runner
-		if moved:
-			await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
-			conversation.cwd = moved_folder(conversation.cwd, runner)
-			conversation.session, conversation.pinned = "", False
+		moved = await self.hand_over(conversation, runner)
 		conversation.runner = runner
 		conversation.title = conversation.title or title_of(text)
 		conversation.updated = time.time()
@@ -282,6 +285,21 @@ class Hub:
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
+
+	async def wait_for_runner(self, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
+		""" Queues a prompt for the runner that holds the conversation while it is away, the clients told it is late after `grace`. """
+		await self.enqueue(conversation.id, text, images)
+		if conversation.id not in self.waits and conversation.id not in self.late:
+			self.waits[conversation.id] = asyncio.create_task(self.release_later(conversation.id))
+
+	async def hand_over(self, conversation: Conversation, runner: str) -> bool:
+		""" Whether the conversation leaves the runner that held it for `runner`, which then forgets it and starts afresh. """
+		if not conversation.runner or conversation.runner == runner:
+			return False
+		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
+		conversation.cwd = moved_folder(conversation.cwd, runner)
+		conversation.session, conversation.pinned = "", False
+		return True
 
 	def keep_event(self, conversation_id: str, kind: str, fields: JsonDict) -> int:
 		""" Keeps an event of a runner in the conversation's history when it is of the `KEPT` kinds, and gives its number,
@@ -471,17 +489,23 @@ class Hub:
 				self.waits[conversation_id] = asyncio.create_task(self.release_later(conversation_id))
 
 	async def release_later(self, conversation_id: str) -> None:
+		""" Once `grace` passed, tells the clients the runner is late, its queue still waiting for it. """
 		await asyncio.sleep(self.grace)
 		self.waits.pop(conversation_id, None)
-		if conversation_id not in self.busy:
+		conversation = self.store.conversation(conversation_id)
+		if conversation and conversation.runner not in self.runners:
+			self.late.add(conversation_id)
+			await self.tell_queue(conversation_id)
+		elif conversation_id not in self.busy:
 			await self.release(conversation_id)
 
 	async def resume_queues(self, runner: str) -> None:
 		""" Sends a runner that came back the queues of the conversations it holds, which waited for it. """
-		for conversation_id in list(self.waits):
+		for conversation_id in list(self.queues):
 			conversation = self.store.conversation(conversation_id)
 			if conversation and conversation.runner == runner and conversation_id not in self.busy:
-				self.waits.pop(conversation_id).cancel()
+				if wait := self.waits.pop(conversation_id, None):
+					wait.cancel()
 				await self.release(conversation_id)
 
 	async def release(self, conversation_id: str) -> None:
@@ -521,8 +545,20 @@ class Hub:
 				await self.tell_runner(conversation, {"kind": "unqueue", "conversation": conversation_id, "key": item["key"]})
 		await self.tell_queue(conversation_id)
 
+	async def enqueue(self, conversation_id: str, text: str, images: list[JsonDict]) -> None:
+		""" Puts a prompt at the end of the conversation's queue, which the clients see. """
+		self.queued += 1
+		self.queues.setdefault(conversation_id, []).append({"id": self.queued, "text": text, "images": images})
+		await self.tell_queue(conversation_id)
+
 	async def tell_queue(self, conversation_id: str) -> None:
-		await self.broadcast({"kind": "queue", "conversation": conversation_id, "items": self.queue_of(conversation_id)})
+		""" Tells the clients the conversation's queue, and whether its runner is late: an emptied queue waits for it no more. """
+		if not self.queues.get(conversation_id):
+			self.late.discard(conversation_id)
+			if wait := self.waits.pop(conversation_id, None):
+				wait.cancel()
+		items = self.queue_of(conversation_id)
+		await self.broadcast({"kind": "queue", "conversation": conversation_id, "items": items, "late": conversation_id in self.late})
 
 	def queue_of(self, conversation_id: str) -> list[JsonDict]:
 		""" What a client is shown of a conversation's queue: each prompt's number, text, and how many pictures it carries. """
@@ -533,11 +569,12 @@ class Hub:
 		]
 
 	async def move(self, conversation: Conversation, runner: str) -> None:
-		""" Hands a conversation that runs nothing to another machine, which starts a session told its history at its next prompt.
-		The machine that held it forgets it, so that coming back there later starts afresh too. """
+		""" Hands a conversation that runs nothing to another machine, which starts a session told its history at its next prompt,
+		or at once with the prompts that waited for the machine it leaves. The machine that held it forgets it,
+		so that coming back there later starts afresh too. """
 		if conversation.runner == runner or runner not in self.runners:
 			return
-		if conversation.id in self.busy or conversation.id in self.waits:
+		if conversation.id in self.busy:
 			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "It runs a turn: move it once done."})
 			return
 		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
@@ -546,6 +583,7 @@ class Hub:
 		conversation.pinned = runner == "server"
 		self.store.save(conversation)
 		await self.broadcast({"kind": "conversation", **conversation.public()})
+		await self.release(conversation.id)
 
 	async def tell_runner(self, conversation: Conversation, message: JsonDict) -> None:
 		""" Tells the runner that holds the conversation, when it is connected, what became of it. """
@@ -554,10 +592,7 @@ class Hub:
 	async def on_client_message(self, message: JsonDict) -> None:
 		match message.get("kind"):
 			case "prompt" if (conversation_id := message.get("conversation") or "") in self.busy or conversation_id in self.waits:
-				self.queued += 1
-				item: JsonDict = {"id": self.queued, "text": message.get("text") or "", "images": message.get("images") or []}
-				self.queues.setdefault(conversation_id, []).append(item)
-				await self.tell_queue(conversation_id)
+				await self.enqueue(conversation_id, message.get("text") or "", message.get("images") or [])
 			case "prompt":
 				conversation_id, text = message.get("conversation") or "", message.get("text") or ""
 				await self.prompt(conversation_id, text, message.get("images"), message.get("runner") or "")
@@ -611,6 +646,7 @@ class Hub:
 		self.held.pop(conversation_id, None)
 		self.stopping.discard(conversation_id)
 		self.contexts.pop(conversation_id, None)
+		self.late.discard(conversation_id)
 		if wait := self.waits.pop(conversation_id, None):
 			wait.cancel()
 
@@ -739,6 +775,7 @@ class Hub:
 			"limits": self.limits, "voice": self.voice, "busy": sorted(self.busy), "machines": self.machine_names(),
 			"speech": self.speaker is not None,
 			"queues": {conversation: queue for conversation in {*self.queues, *self.held} if (queue := self.queue_of(conversation))},
+			"late": sorted(self.late),
 		}
 
 
