@@ -43,6 +43,13 @@ def test_the_default_skin_reads_with_its_face_and_its_mouths() -> None:
 	assert modules.told() == []
 
 
+def test_her_face_is_cropped_into_a_png_without_a_screen() -> None:
+	png = skins.face_png(skins.current(), 64)
+	image = QImage.fromData(png)
+	assert png.startswith(b"\x89PNG")
+	assert (image.width(), image.height()) == (64, 64)
+
+
 def test_a_skin_of_the_users_is_worn_and_listed_by_its_name() -> None:
 	plain_skin()
 	assert skins.use("plain").name == "Plain"

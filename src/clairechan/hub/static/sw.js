@@ -1,9 +1,9 @@
 // Keeps the page's shell for a start without network, and lets the API and the WebSockets go straight to the hub
-const SHELL = "claire-v59";
+const SHELL = "claire-v60";
 // A permission request carries its tool, which the notification words in the device's language
 const ASKS = (self.navigator.language || "en").toLowerCase().startsWith("fr") ? "Demande une permission : {0}" : "Asks for a permission: {0}";
 const FILES = [
-	"/", "/static/app.js", "/static/style.css", "/manifest.webmanifest",
+	"/", "/static/app.js", "/static/style.css", "/manifest.webmanifest", "/face.png",
 	"/static/icon-192.png", "/static/icon-512.png", "/static/maskable-192.png", "/static/maskable-512.png",
 ];
 
@@ -26,7 +26,7 @@ self.addEventListener("push", (event) => {
 			return self.registration.showNotification(message.title || "Claire", {
 				body: message.tool ? ASKS.replace("{0}", message.tool) : message.body || "",
 				tag: message.conversation,
-				icon: "/static/icon-192.png",
+				icon: "/face.png",
 				badge: "/static/icon-192.png",
 				data: { conversation: message.conversation },
 			});

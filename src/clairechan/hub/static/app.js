@@ -440,8 +440,21 @@ const TEXT = {
 	},
 };
 
+// Her name as the PC last told it, in place of Claire's in every text, empty to keep Claire's
+let herName = "";
+
 function t(key, ...values) {
-	return (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
+	const text = (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
+	return herName ? text.replaceAll("Claire", herName) : text;
+}
+
+// Her name and face as the PC sent them: the title, the drawer's head and every text follow
+function applyAppearance(appearance) {
+	herName = appearance?.name || "";
+	document.title = herName || "Claire";
+	document.getElementById("her-name").textContent = herName || "Claire";
+	document.getElementById("her-face").src = appearance?.face || "/static/icon-192.png";
+	translatePage();
 }
 
 // The texts the hub sends in English, which the page words in its own language; the old French of the stored history too
@@ -1014,6 +1027,7 @@ function receive(message) {
 			state.late = new Set(message.late || []);
 			state.busy = new Set(message.busy || []);
 			state.matrix = message.matrix || null;
+			applyAppearance(message.appearance);
 			if (message.renew) renew();
 			// The thread on screen stays until its history comes again, the others are fetched once opened
 			state.loaded.clear();
@@ -1059,6 +1073,10 @@ function receive(message) {
 		case "matrix":
 			state.matrix = message.matrix;
 			renderTools();
+			break;
+		case "appearance":
+			applyAppearance(message.appearance);
+			renderAll();
 			break;
 		case "runners":
 			setRunners(message.runners);

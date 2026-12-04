@@ -17,6 +17,8 @@ a child session it started in the background, which clients see among the conver
 """
 # Imports
 import asyncio
+import base64
+import binascii
 import contextlib
 import ipaddress
 import json
@@ -40,7 +42,7 @@ from clairechan.agents.events import STOPPED, outcome_of, shortened
 from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.ears import Ears
-from clairechan.hub.push import notification
+from clairechan.hub.push import DEFAULT_TITLE, notification
 from clairechan.hub.store import CHILD_STATES, FILE_BYTES, IMAGE_TYPES, Conversation, Device, Store
 
 # Constants
@@ -105,6 +107,11 @@ VOICES_KEPT: int = 32
 """ The sounds of the last replies kept, for a phone that asks again or a second phone. """
 SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError, OSError)
 """ What sending on a socket whose device went away raises. """
+MAX_NAME: int = 40
+""" Letters of her name the hub keeps. """
+MAX_FACE: int = 400_000
+""" Length of the data URL of her face the hub keeps, a 192-pixel PNG weighing a tenth of it. """
+FACE_URL: str = "data:image/png;base64,"
 REQUIRED: dict[str, tuple[str, ...]] = {
 	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
@@ -140,6 +147,8 @@ class Notifications:
 	def __init__(self, store: Store, notifier: Notifier) -> None:
 		self.store, self.notifier = store, notifier
 		self.sending: set[asyncio.Task[None]] = set()
+		self.name = ""
+		""" Her name as the PC last told it, the title of a conversation that has none, empty for Claire's. """
 
 	def on_event(self, message: JsonDict) -> None:
 		conversation = self.store.conversation(message["conversation"])
@@ -148,7 +157,7 @@ class Notifications:
 		asking = message["type"] == "asked"
 		text = "" if asking else str(message.get("text") or "")
 		tool = notified_tool(message) if asking else ""
-		task = asyncio.create_task(self.send(notification(conversation.title, text, conversation.id, tool)))
+		task = asyncio.create_task(self.send(notification(conversation.title or self.name, text, conversation.id, tool)))
 		self.sending.add(task)
 		task.add_done_callback(self.sending.discard)
 
@@ -202,6 +211,10 @@ class Hub:
 		""" What last filled each conversation's context, as its runner told it. """
 		self.matrix = read_matrix(self.matrix_file)
 		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
+		self.appearance = read_matrix(self.appearance_file) or {}
+		""" Her name and face as the PC last told them, which the phones show, empty for Claire's. """
+		self.renamed: list[Callable[[str], object]] = []
+		""" What is told her name as the PC changes it, such as the hub's ears and its translator. """
 
 	@property
 	def matrix_file(self) -> Path:
@@ -212,6 +225,52 @@ class Hub:
 		self.matrix = {key: value for key, value in message.items() if key != "kind"} | {"at": time.time()}
 		self.matrix_file.write_text(json.dumps(self.matrix), encoding="utf-8")
 		await self.broadcast({"kind": "matrix", "matrix": self.matrix})
+
+	@property
+	def appearance_file(self) -> Path:
+		return self.store.path.with_name("appearance.json")
+
+	async def on_appearance(self, message: JsonDict) -> None:
+		""" Keeps her name and face as the PC sent them, the face only as a PNG of reasonable size, and shows them on every client. """
+		face = str(message.get("face") or "")
+		kept = face.startswith(FACE_URL) and len(face) <= MAX_FACE
+		name, skin = str(message.get("name") or "")[:MAX_NAME], str(message.get("skin") or "")
+		self.appearance = {"name": name, "skin": skin, "face": face if kept else ""}
+		self.appearance_file.write_text(json.dumps(self.appearance), encoding="utf-8")
+		self.rename()
+		await self.broadcast({"kind": "appearance", "appearance": self.appearance})
+
+	@property
+	def name(self) -> str:
+		""" Her name as the PC last told it, Claire's before it ever did. """
+		return str(self.appearance.get("name") or "") or DEFAULT_TITLE
+
+	def rename(self) -> None:
+		""" Tells her name to the notifications and to what else spells it. """
+		if self.notifications:
+			self.notifications.name = str(self.appearance.get("name") or "")
+		for renamed in self.renamed:
+			renamed(self.name)
+
+	def face(self) -> bytes | None:
+		""" Her face as the PC last sent it, a PNG, None before it did. """
+		face = str(self.appearance.get("face") or "")
+		if not face.startswith(FACE_URL):
+			return None
+		try:
+			return base64.b64decode(face.removeprefix(FACE_URL), validate=True)
+		except binascii.Error:
+			return None
+
+	def manifest(self) -> JsonDict:
+		""" The PWA's manifest, with her name and face once the PC told them, which an install takes as its name and icon. """
+		manifest: JsonDict = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
+		name = self.name
+		manifest["name"] = manifest["short_name"] = name
+		manifest["description"] = str(manifest["description"]).replace(DEFAULT_TITLE, name)
+		if self.face():
+			manifest["icons"] = [{"src": "/face.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}]
+		return manifest
 
 	async def set_switch(self, message: JsonDict) -> None:
 		""" Relays one switch of the matrix to the PC, which owns it and sends the matrix back; refused while the PC is away. """
@@ -765,6 +824,8 @@ class Hub:
 			await self.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
 		elif message.get("kind") == "matrix" and name == "pc":
 			await self.on_matrix(message)
+		elif message.get("kind") == "appearance" and name == "pc":
+			await self.on_appearance(message)
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})
@@ -798,7 +859,7 @@ class Hub:
 			"limits": self.limits, "voice": self.voice, "busy": sorted(self.busy), "machines": self.machine_names(),
 			"speech": self.speaker is not None,
 			"queues": {conversation: queue for conversation in {*self.queues, *self.held} if (queue := self.queue_of(conversation))},
-			"late": sorted(self.late), "matrix": self.matrix,
+			"late": sorted(self.late), "matrix": self.matrix, "appearance": self.appearance,
 		}
 
 
@@ -1036,14 +1097,17 @@ def create_app(
 	def authorize(connection: HTTPConnection, role: str) -> Device | None:
 		return device_of(store, connection, role, allowed)
 
-	add_pages(app)
-	add_ears(app, authorize, ears or Ears())
+	add_pages(app, hub)
+	ears = ears or Ears()
+	hub.renamed.extend(renamed for listener in (ears, speaker) if callable(renamed := getattr(listener, "rename", None)))
+	add_ears(app, authorize, ears)
 	add_files(app, authorize, store)
 	add_terminals(app, authorize, hub)
 	add_voice(app, authorize, hub, speaker)
 	if notifier:
 		hub.notifications = Notifications(store, notifier)
 		add_notifications(app, authorize, store, notifier)
+	hub.rename()
 
 	@app.get("/api/images/{name}")
 	async def image(name: str, connection: HTTPConnection) -> Response:
@@ -1106,8 +1170,9 @@ def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, 
 		return Response(status_code=204)
 
 
-def add_pages(app: FastAPI) -> None:
-	""" Serves the PWA, with headers that let its page run only its own files and talk only to the hub. """
+def add_pages(app: FastAPI, hub: Hub) -> None:
+	""" Serves the PWA, with headers that let its page run only its own files and talk only to the hub.
+	Its manifest and its icon `/face.png` take her name and face once the PC told them. """
 	app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 	@app.middleware("http")
@@ -1121,8 +1186,14 @@ def add_pages(app: FastAPI) -> None:
 		return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 	@app.get("/manifest.webmanifest")
-	async def manifest() -> FileResponse:
-		return FileResponse(STATIC / "manifest.webmanifest", media_type="application/manifest+json")
+	async def manifest() -> JSONResponse:
+		return JSONResponse(hub.manifest(), media_type="application/manifest+json", headers={"Cache-Control": "no-cache"})
+
+	@app.get("/face.png")
+	async def face() -> Response:
+		if (png := hub.face()) is None:
+			return FileResponse(STATIC / "icon-192.png", headers={"Cache-Control": "no-cache"})
+		return Response(png, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 	@app.get("/sw.js")
 	async def service_worker() -> FileResponse:

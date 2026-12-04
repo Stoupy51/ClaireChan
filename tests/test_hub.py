@@ -938,3 +938,58 @@ def test_the_phone_flips_a_switch_of_the_pcs_tool_matrix_and_sees_its_copy_read_
 	with TestClient(app, client=("127.0.0.1", 50000)) as again, again.websocket_connect(f"/ws/client?token={phone}") as user:
 		assert user.receive_json()["matrix"]["revision"] == 4
 
+
+def test_the_phones_show_the_name_and_face_the_pc_sends_and_keep_them_while_it_is_away(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	face = "data:image/png;base64,iVBORw0KGgo="
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["appearance"] == {}
+		with runner(client, server) as on_server:
+			on_server.send_json({"kind": "appearance", "name": "Mallory", "skin": "", "face": face})
+		with runner(client, pc) as on_pc:
+			on_pc.send_json({"kind": "appearance", "name": "Ana" * 30, "skin": "plain", "face": "javascript:alert(1)"})
+			shown = receive_until(user, "appearance")["appearance"]
+			assert shown == {"name": ("Ana" * 30)[:40], "skin": "plain", "face": ""}
+			on_pc.send_json({"kind": "appearance", "name": "Ana", "skin": "plain", "face": face})
+			assert receive_until(user, "appearance")["appearance"] == {"name": "Ana", "skin": "plain", "face": face}
+
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	with TestClient(app, client=("127.0.0.1", 50000)) as again, again.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["appearance"]["name"] == "Ana"
+
+
+class SpellingEars:
+	""" Ears that keep the names the hub tells them. """
+
+	def __init__(self) -> None:
+		self.names: list[str] = []
+
+	def __call__(self, audio: bytes) -> tuple[str, str]:
+		return "", "en"
+
+	def rename(self, name: str) -> None:
+		self.names.append(name)
+
+
+def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face(store: Store, tmp_path: Path) -> None:
+	heard = SpellingEars()
+	app = create_app(store, ["127.0.0.0/8"], heard, machines=tmp_path / "machines.toml")
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	png = b"\x89PNG\r\n\x1a\nAna"
+	with TestClient(app, client=("127.0.0.1", 50000)) as client:
+		assert client.get("/manifest.webmanifest").json()["short_name"] == "Claire"
+		assert client.get("/face.png").content.startswith(b"\x89PNG")
+		assert heard.names == ["Claire"]
+		with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+			user.receive_json()
+			face = f"data:image/png;base64,{base64.b64encode(png).decode()}"
+			on_pc.send_json({"kind": "appearance", "name": "Ana", "skin": "plain", "face": face})
+			receive_until(user, "appearance")
+		manifest = client.get("/manifest.webmanifest").json()
+		assert (manifest["name"], manifest["icons"][0]["src"]) == ("Ana", "/face.png")
+		assert "with Ana" in manifest["description"]
+		assert client.get("/face.png").content == png
+		assert heard.names[-1] == "Ana"
+

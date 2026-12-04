@@ -13,6 +13,8 @@ from clairechan.config import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
+DEFAULT_TITLE: str = "Claire"
+""" The title of a notification of a conversation without one, before the PC told the hub her name. """
 KEY: Path = APP_DATA / "vapid.pem"
 """ The hub's private key, made on its first start: a new one would cut every subscription. """
 GONE: tuple[int, ...] = (404, 410)
@@ -94,5 +96,5 @@ def notification(title: str, text: str, conversation: str, tool: str = "") -> Js
 	'Bash'
 	"""
 	body = text if len(text) <= TEXT_CHARS else f"{text[:TEXT_CHARS - 3].rstrip()}..."
-	return {"title": title or "Claire", "body": body, "conversation": conversation, **({"tool": tool} if tool else {})}
+	return {"title": title or DEFAULT_TITLE, "body": body, "conversation": conversation, **({"tool": tool} if tool else {})}
 
