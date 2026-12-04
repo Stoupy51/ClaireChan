@@ -13,6 +13,7 @@ from clairechan import i18n
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
+from clairechan.voice.push_to_talk import POLL_S
 from clairechan.voice.wake import spot_wake
 
 # Constants
@@ -26,6 +27,9 @@ It continues with a word both languages share, so that Whisper does not write th
 
 Whisper still writes it back whole on some noise, or on a silent push to talk: `transcribe` drops that sentence. """
 WORDS: re.Pattern[str] = re.compile(r"\w+")
+HANDLING_S: float = 30.0
+""" How long after the push to talk keys are released her voice waits at most for what they held to be handled,
+so that ears that stopped, or that still load Whisper, never keep her quiet. """
 
 
 # Classes
@@ -51,6 +55,9 @@ class Listener(QObject):
 		self.loaded = threading.Event()
 		self.holding = threading.Event()
 		""" Set while the push to talk keys are down, by the thread that watches them. """
+		self.handled = threading.Event()
+		""" Cleared as the push to talk keys go down, and set again once the microphone thread handled what they held. """
+		self.handled.set()
 		self.awake_until = 0.0
 		self.asking = False
 		""" Set from the Qt thread while a permission request waits: a bare yes or no then answers it. """
@@ -79,6 +86,24 @@ class Listener(QObject):
 			)
 			self.hear(text, language, ended=speech.ended)
 
+	def press(self) -> None:
+		""" The push to talk keys went down, told by the thread that watches them before the microphone thread sees it. """
+		self.handled.clear()
+		self.held.emit()
+
+	def wait_for_user(self) -> None:
+		""" Returns once the user is not talking to her: the push to talk keys up, and what they held handled. """
+		waited = False
+		while self.holding.is_set() or not self.handled.is_set():
+			if not waited:
+				LOG.info("Her voice waits for the push to talk keys")
+				waited = True
+			if self.holding.is_set():
+				time.sleep(POLL_S)
+			elif not self.handled.wait(HANDLING_S) and not self.holding.is_set():
+				LOG.warning("What the push to talk keys held is still not handled %.0f s after their release", HANDLING_S)
+				return
+
 	def held_apart(self, frames: Iterator[Audio], whisper: Whisper) -> Iterator[Audio]:
 		""" Passes the sound on, except while the push to talk keys are down: that sound is one request, sent on their release.
 
@@ -87,6 +112,7 @@ class Listener(QObject):
 		kept: list[Audio] = []
 		for frame in frames:
 			if self.holding.is_set():
+				self.handled.clear()
 				if not kept:
 					self.request = []
 				kept.append(frame)
@@ -94,6 +120,7 @@ class Listener(QObject):
 			if kept:
 				self.say_held(kept, whisper)
 				kept = []
+			self.handled.set()
 			if self.config.wake_phrase or not self.config.push_to_talk:
 				yield frame
 
