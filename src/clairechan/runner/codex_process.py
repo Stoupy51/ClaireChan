@@ -108,6 +108,8 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.listener("said", {"text": text})
 			case stream.Used(tool, tool_input):
 				await self.listener("tool", {"tool": tool, "input": shortened(tool_input)})
+			case stream.Measured(breakdown):
+				await self.listener("context", breakdown)
 			case stream.Finished(failed, text):
 				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
 				await self.listener("failed" if failed else "reply", {"text": text})

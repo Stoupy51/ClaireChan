@@ -16,7 +16,7 @@ from clairechan.config import APP_DATA
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
 	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
-	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt",
+	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
@@ -180,17 +180,19 @@ def interrupt(request: str) -> str:
 
 
 def measure(request: str) -> str:
-	""" The line that asks what fills the context, answered without a model call from the last step's usage and estimates.
+	""" The line that asks what fills the context, answered without a model call.
+	The total comes from the last step's usage and each category is counted by the token counting endpoint,
+	as the local estimates of `summary` put most of the system prompt in Messages.
 
 	>>> json.loads(measure("context-1"))["request"]
-	{'subtype': 'get_context_usage', 'detail': 'summary'}
+	{'subtype': 'get_context_usage', 'detail': 'full'}
 	>>> measured = {"categories": [], "totalTokens": 0, "maxTokens": 1000}
 	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}))[0]
 	Measured(breakdown={'model': '', 'used': 0, 'window': 1000, 'categories': [], 'mcp_tools': [], 'mcp_deferred': [], 'agents': []})
 	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "error", "error": "busy"}}))
 	[]
 	"""
-	asked = {"subtype": "get_context_usage", "detail": "summary"}
+	asked = {"subtype": "get_context_usage", "detail": "full"}
 	return json.dumps({"type": "control_request", "request_id": request, "request": asked}) + "\n"
 
 

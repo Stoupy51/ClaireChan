@@ -164,7 +164,7 @@ const TEXT = {
 		graph: "Graph",
 		settings: "Settings",
 		contextUsed: "{0}% used",
-		contextWaiting: "Known once she answers in this conversation, in a session running on the PC or the server (Claude Code without the remote control).",
+		contextWaiting: "Known once she answers in this conversation. A session started with claire in a terminal does not tell it.",
 		mcpToolsLoaded: "MCP tools",
 		mcpToolsDeferred: "MCP tools (deferred)",
 		customAgents: "Custom agents",
@@ -179,6 +179,7 @@ const TEXT = {
 		category_autocompact_buffer: "Autocompact buffer",
 		category_compact_buffer: "Compact buffer",
 		category_free_space: "Free space",
+		category_used: "Used",
 		category_mcp_tools_deferred: "MCP tools (deferred)",
 		category_system_tools_deferred: "System tools (deferred)",
 		category_since_last_update: "Since last update",
@@ -330,7 +331,7 @@ const TEXT = {
 		graph: "Graph",
 		settings: "Paramètres",
 		contextUsed: "{0} % utilisés",
-		contextWaiting: "Connu dès qu'elle répond dans cette conversation, dans une session qui tourne sur le PC ou le serveur (Claude Code sans le contrôle à distance).",
+		contextWaiting: "Connu dès qu'elle répond dans cette conversation. Une session lancée avec claire dans un terminal ne le dit pas.",
 		mcpToolsLoaded: "Outils MCP",
 		mcpToolsDeferred: "Outils MCP (différés)",
 		customAgents: "Agents personnalisés",
@@ -345,6 +346,7 @@ const TEXT = {
 		category_autocompact_buffer: "Réserve d'autocompactage",
 		category_compact_buffer: "Réserve de compactage",
 		category_free_space: "Espace libre",
+		category_used: "Utilisé",
 		category_mcp_tools_deferred: "Outils MCP (différés)",
 		category_system_tools_deferred: "Outils système (différés)",
 		category_since_last_update: "Depuis la dernière mesure",
@@ -1031,9 +1033,8 @@ function renderContext() {
 	total.append(element("span", "", t("contextUsed", percent)), element("span", "context-value", `${compact.format(known.used)} / ${compact.format(known.window)}`));
 	body.replaceChildren(
 		total, stack, ...rows.map((row) => contextRow(row, known.window)),
-		contextCount(t("mcpToolsLoaded"), known.mcp_tools),
-		contextCount(t("customAgents"), known.agents),
-		contextCount(t("mcpToolsDeferred"), known.mcp_deferred),
+		...[[t("mcpToolsLoaded"), known.mcp_tools], [t("customAgents"), known.agents], [t("mcpToolsDeferred"), known.mcp_deferred]]
+			.filter(([, names]) => names.length).map(([label, names]) => contextCount(label, names)),
 	);
 }
 

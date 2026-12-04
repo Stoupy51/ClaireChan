@@ -6,6 +6,7 @@ import base64
 import contextlib
 import re
 import secrets
+import subprocess
 import threading
 import time
 from collections.abc import Sequence
@@ -20,7 +21,8 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan import session
-from clairechan.claude_code import hooks, stream, terminal
+from clairechan.agents.conversations import folder_of
+from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
 from clairechan.config import CAPTURES
 from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session
 
@@ -37,6 +39,8 @@ ANSWER_WAIT_S: float = 60.0
 """ How long a permission request posted by a hook waits for the spoken answer. Then Claude Code's own dialog asks it,
 which the user answers on claude.ai or on their phone. """
 ESCAPE: str = "\x1b"
+CONTEXT_WAIT_S: float = 60.0
+""" How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
 WAITING: dict[str, Future[bool | None]] = {}
@@ -160,6 +164,30 @@ class RemoteSession(Session):
 		self.pty.write(ESCAPE)
 		self.active_at = time.monotonic()
 		self.stopped.emit(self)
+
+	@override
+	def measure(self) -> None:
+		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. Claude Code answers it
+		from the transcript without a model call, keeps the copy nowhere and leaves the conversation as it was. """
+		if self.transcript:
+			threading.Thread(target=self.read_context, args=(Path(self.transcript).stem,), daemon=True, name="context").start()
+
+	def read_context(self, session_id: str) -> None:
+		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *self.options]
+		try:
+			done = subprocess.run(
+				[*session.COMMAND, *stream.OPTIONS, *copy], input=stream.measure(f"context-{time.monotonic_ns()}"),
+				cwd=folder_of(self.conversation.cwd), env=environment(self.account.config, self.account.token),
+				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
+			)
+		except subprocess.TimeoutExpired:
+			return
+		breakdowns = [
+			event.breakdown for line in done.stdout.splitlines() if "control_response" in line
+			for event in stream.read(line) if isinstance(event, stream.Measured)
+		]
+		for breakdown in breakdowns:
+			self.measured.emit(self, breakdown)
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:

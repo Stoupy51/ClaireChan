@@ -153,7 +153,7 @@ class HubBridge(QObject):
 				pass
 
 	def measure(self, conversation_id: str) -> None:
-		""" Has the conversation's running session tell what fills its context: none in the remote control mode. """
+		""" Has the conversation's running session tell what fills its context. """
 		if (session := self.core.sessions.get(conversation_id)) and session.alive:
 			session.measure()
 

@@ -174,6 +174,8 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		await runner.handle({"kind": "verdict", "conversation": "c1", "request": asked["request"], "allowed": False})
 		assert await wait_for_text(hub, "Codex: push") == "Codex: push (decline)"
 		assert (await wait_for(hub, "limits"))["account"] == "codex"
+		context = await wait_for(hub, "context")
+		assert (context["used"], context["window"]) == (15985, 258400)
 		await runner.close()
 
 	asyncio.run(scenario())

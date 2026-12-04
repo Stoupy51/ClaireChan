@@ -202,15 +202,17 @@ class Session(QObject):
 		worker = {"description": WORKER_DESCRIPTION, "prompt": WORKER_PROMPT, "model": config.agent_model, "background": True}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
-		options = [
+		self.options = [
 			"--permission-mode", "auto", "--model", config.model,
 			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
-			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt), *self.resume(),
+			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
 		]
+		""" The options Claude Code runs with, but the conversation it resumes. """
 		self.alive = True
 		self.started_at = time.monotonic()
-		self.launch(options, folder_of(self.conversation.cwd), environment(self.account.config, self.account.token) | RTK_QUIET)
+		variables = environment(self.account.config, self.account.token) | RTK_QUIET
+		self.launch([*self.options, *self.resume()], folder_of(self.conversation.cwd), variables)
 
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
 		""" Starts the engine's Claude Code with the options both engines share, in the conversation's folder. """
@@ -277,7 +279,8 @@ class Session(QObject):
 		raise NotImplementedError
 
 	def measure(self) -> None:
-		""" Has Claude Code tell what fills its context, which `measured` then carries: none in the remote control mode. """
+		""" Has Claude Code tell what fills its context, which `measured` then carries. """
+		raise NotImplementedError
 
 	def pid(self) -> int:
 		raise NotImplementedError
