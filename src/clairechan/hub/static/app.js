@@ -1000,6 +1000,15 @@ function contextCount(label, names) {
 	return line;
 }
 
+// In the order of Claude's own panel and adding up to what is used: the gain since the measure before is taken out of the messages
+function contextRows(known) {
+	const messages = known.categories.find((row) => row.id === "messages");
+	const since = Math.max(0, Math.min(known.added, messages?.tokens ?? 0));
+	const rows = known.categories.map((row) => (row === messages ? { ...row, tokens: row.tokens - since } : row));
+	if (since) rows.push({ id: "since_last_update", name: "Since last update", tokens: since, kind: "used" });
+	return rows.sort((a, b) => rank(a) - rank(b));
+}
+
 function renderContext() {
 	const body = $("context-body");
 	const known = state.contexts[state.current];
@@ -1007,12 +1016,9 @@ function renderContext() {
 		body.replaceChildren(element("div", "empty-note", t("contextWaiting")));
 		return;
 	}
-	// What the context gained since the measure before, already counted in its categories, shown apart as Claude Code does
-	const since = known.added > 0 ? [{ id: "since_last_update", name: "Since last update", tokens: known.added, kind: "used" }] : [];
-	const rows = [...known.categories, ...since].sort((a, b) => rank(a) - rank(b));
+	const rows = contextRows(known);
 	const stack = element("div", "stack");
-	// In the order of the rows, Messages first; what was added since the last measure is already counted in its categories
-	for (const row of rows.filter((category) => category.kind === "used" && category.id !== "since_last_update")) {
+	for (const row of rows.filter((category) => category.kind === "used")) {
 		const part = element("div");
 		part.style.width = `${(100 * row.tokens) / Math.max(1, known.window)}%`;
 		part.style.background = CATEGORY_COLORS[row.id] || "var(--muted)";

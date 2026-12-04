@@ -231,6 +231,10 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 	border-left: 1px solid var(--line); background: var(--panel);
 }
 .side[hidden] { display: none; }
+/* Too narrow for the conversation beside the drawer, the context and the views: the context covers its right */
+@media (min-width: 761px) and (max-width: 1100px) {
+	.side { position: fixed; inset: 0 64px 0 auto; z-index: 3; box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); }
+}
 /* Laid out as Claude's own Context panel: a small title, then compact rows in a small font */
 .bar.side-head { justify-content: space-between; padding-left: 12px; padding-right: 4px; }
 .side-head h2 { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
@@ -272,9 +276,10 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	height: calc(var(--bar-height) + env(safe-area-inset-top));
+	/* Taller only when its title needs it, as when a narrow screen wraps the folder and the branch under it */
+	min-height: calc(var(--bar-height) + env(safe-area-inset-top));
 	flex: none;
-	padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+	padding: calc(2px + env(safe-area-inset-top)) 14px 2px;
 	border-bottom: 1px solid var(--line);
 	background: var(--panel);
 }
@@ -361,6 +366,9 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .steps.live summary::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
 .steps.live .step-text { color: var(--text); }
 .steps .step-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A run's recap in full, its failures and pictures going under it when one line cannot hold them all */
+.steps summary { flex-wrap: wrap; row-gap: 2px; }
+.steps summary .step-text { max-width: calc(100% - 20px); white-space: normal; overflow-wrap: anywhere; }
 .steps .step-failed { flex: none; color: var(--danger); }
 .steps .thumbs { flex: none; display: inline-flex; gap: 4px; align-items: center; }
 .steps .thumbs:empty { display: none; }

@@ -103,3 +103,29 @@ console.log(JSON.stringify({ seen, saved, asked }));
 		"asked": 1,
 	}
 
+
+def test_the_context_rows_add_up_to_what_is_used() -> None:
+	""" The gain since the measure before is shown apart, taken out of the messages, so that the rows add up to what is used. """
+	node = shutil.which("node")
+	if node is None:
+		pytest.skip("node is not installed")
+	source = (STATIC / "app.js").read_text(encoding="utf-8")
+	patterns = (r"^const CATEGORY_ORDER = \[.*?^\];$", r"^const rank = .*?;$", r"^function contextRows\(.*?^}$")
+	parts = [re.search(pattern, source, re.MULTILINE | re.DOTALL) for pattern in patterns]
+	assert all(parts)
+	script = "\n".join(part.group(0) for part in parts if part) + """
+const categories = [
+	{ id: "system_tools", tokens: 40, kind: "used" },
+	{ id: "messages", tokens: 50, kind: "used" },
+	{ id: "free_space", tokens: 910, kind: "free" },
+];
+const shown = (added) => contextRows({ categories, added }).map((row) => [row.id, row.tokens]);
+console.log(JSON.stringify([shown(30), shown(80), shown(-20)]));
+"""
+	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+	assert json.loads(result.stdout) == [
+		[["messages", 20], ["system_tools", 40], ["since_last_update", 30], ["free_space", 910]],
+		[["messages", 0], ["system_tools", 40], ["since_last_update", 50], ["free_space", 910]],
+		[["messages", 50], ["system_tools", 40], ["free_space", 910]],
+	]
+
