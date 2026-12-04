@@ -16,7 +16,7 @@ from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 from stouputils.typing import JsonDict
 
-from clairechan import actions
+from clairechan import actions, characters
 from clairechan.config import (
 	APP_DATA,
 	BUBBLE_HEIGHT_CHOICES,
@@ -110,7 +110,7 @@ class Tray(QSystemTrayIcon):
 
 	def __init__(self, config: Config) -> None:
 		super().__init__(QIcon(face(64)))
-		self.setToolTip("Claire")
+		self.setToolTip(config.name)
 		self.meeting_microphones = config.meeting_microphones
 		self.meeting_speakers = config.meeting_speakers
 		self.styles: list[tuple[int, str]] = [(config.voice_style, f"#{config.voice_style}")]
@@ -144,8 +144,10 @@ class Tray(QSystemTrayIcon):
 	@stp.overridable
 	def appearance(self, config: Config) -> list[list[Row]]:
 		skin_values, skin_labels, skin_index = offered(config.skin or skins.DEFAULT, tuple(skins.available()))
+		cast_values, cast_labels, cast_index = offered(config.character, tuple(characters.available()))
 		return [
 			[
+				Choice("Character", "\ue77b", cast_labels, cast_index, lambda picked: self.save("character", cast_values[picked])),
 				Choice("Skin", "", skin_labels, skin_index, lambda picked: self.save("skin", skin_values[picked])),
 				Slider("Size", "\ue799", notch(config.avatar_zoom, ZOOM_CHOICES), self.pick_zoom, SIZES),
 				Slider("Text size", "\ue8d2", notch(config.text_zoom, ZOOM_CHOICES), self.pick_text_zoom, SIZES),

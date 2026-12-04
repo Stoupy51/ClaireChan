@@ -1,0 +1,23 @@
+# Claire, ClaireChan's own character: her name, her skin, her chimes, her Japanese voice and how she is woken.
+format = 1
+name = "Claire"
+author = "Stoupy51"
+license = "All rights reserved by Stoupy51, apart from the MIT license of ClaireChan's code"
+skin = "claire"
+sounds = "bells"
+
+[voice]
+engine = "aivisspeech"
+style = 1431611904
+language = "ja"
+
+[personality]
+intro = ""
+tone = ""
+
+[ear]
+variants = "clair|clare|clerc|clère|clear"
+keywords = [
+	"_HE Y _C LA I RE", "_HE Y _C LA IR", "_HE Y _C LA RE", "_HA Y _C LA IR",
+	"_HE _C LE R", "_E H _C LE R", "_A Y _C LE R", "_A _C LE R", "_A _C LA IR", "_HE _C LA IR",
+]

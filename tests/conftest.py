@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
+import clairechan.config
 from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations
 from clairechan.claude_code import mcp_servers, trust
@@ -51,6 +52,13 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(mcp_servers, "KNOWN", tmp_path / "mcp_servers.json")
 	monkeypatch.setattr(trust, "FILE", tmp_path / ".claude.json")
 	session.DENIED.clear()
+
+
+@pytest.fixture(autouse=True)
+def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The user's config in a file of the test, so that no test reads or migrates the real one. """
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", tmp_path / "user" / "config.toml")
+	monkeypatch.setattr(clairechan.config, "APP_DATA", tmp_path / "user")
 
 
 @pytest.fixture(autouse=True)

@@ -61,11 +61,21 @@ DENIED: list[str] = []
 set by the core and read as a session starts. """
 REFUSED: str = "The user refused it by voice."
 UNANSWERED: str = "The user did not answer."
-CLAIRE: str = (
-	f"You are Claire, the voice of ClaireChan, a voice assistant app installed in {ROOT} "
-	f"that keeps its settings in {USER_CONFIG}.\n"
-)
-""" The first line of what the app tells a session about itself, before what its engine adds. """
+
+
+def opening(name: str, intro: str = "") -> str:
+	""" The first line of what the app tells a session about itself, before what its engine adds: her name, then who she is.
+
+	>>> opening("Ana", "You are a calm librarian.").splitlines()[1]
+	'You are a calm librarian.'
+	"""
+	line = f"You are {name}, the voice of ClaireChan, a voice assistant app installed in {ROOT} "
+	line += f"that keeps its settings in {USER_CONFIG}.\n"
+	return line + (f"{intro.strip()}\n" if intro.strip() else "")
+
+
+CLAIRE: str = opening("Claire")
+""" The opening of Claire, the default character, which `Session.start` replaces with the character's. """
 SESSION_RULES: str = (
 	f"The session works in {HOME}, a folder of your own. To change ClaireChan's code, work in {ROOT} and read its CLAUDE.md first.\n"
 	"Prompts come from the user's voice, transcribed by Whisper, which can mishear words. "
@@ -203,8 +213,9 @@ class Session(QObject):
 		""" Starts Claude Code with the config's models and prompt, which it reads only then, resuming the conversation if any. """
 		self.write_settings(config)
 		prompt = self.prompt
-		additions = f"{instructions()}\n\n{config.prompt.strip()}"
-		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=self.intro), encoding="utf-8")
+		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
+		intro = self.intro.replace(CLAIRE, opening(config.name, config.intro), 1)
+		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=intro), encoding="utf-8")
 		for folder in (HOME, CAPTURES, SCREENSHOTS):
 			folder.mkdir(parents=True, exist_ok=True)
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here

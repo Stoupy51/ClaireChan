@@ -73,6 +73,8 @@ class Bubble:
 		""" An empty bubble taking `width` pixels left of the sprite, its text scrolling past `height` pixels. """
 		self.width = width
 		self.text_height = float(height)
+		self.name = NAME
+		""" The name on her tag, her character's or the config's. """
 		self.text = ""
 		self.source: str | Report = ""
 		""" What `say` was last given, the Markdown or the report that `text` is the shown form of. """
@@ -203,7 +205,7 @@ class Bubble:
 		paint_shadow(painter, shape)
 		paint_paper(painter, shape, box, now)
 		paint_twinkles(painter, box, now)
-		paint_tag(painter, box, now)
+		paint_tag(painter, box, now, self.name)
 		paint_button(painter, centers["hide"], hide=True)
 		paint_button(painter, centers["close"], hide=False)
 		if self.revealed >= len(self.text) + FADE_CHARS:
@@ -400,10 +402,10 @@ def paint_twinkles(painter: QPainter, box: QRectF, now: float) -> None:
 	painter.restore()
 
 
-def paint_tag(painter: QPainter, box: QRectF, now: float) -> None:
+def paint_tag(painter: QPainter, box: QRectF, now: float, name: str = NAME) -> None:
 	""" Her name on a gradient pill straddling the top edge, behind the Claude logo, with a gleam sweeping across it now and then. """
 	painter.setFont(QFont("Segoe UI", 8, QFont.Weight.Bold))
-	tag = QRectF(box.left() + 14, box.top() - 10, painter.fontMetrics().horizontalAdvance(NAME) + 32, 20)
+	tag = QRectF(box.left() + 14, box.top() - 10, painter.fontMetrics().horizontalAdvance(name) + 32, 20)
 	pill = QPainterPath()
 	pill.addRoundedRect(tag, 10, 10)
 	fill = QLinearGradient(tag.topLeft(), tag.topRight())
@@ -425,7 +427,7 @@ def paint_tag(painter: QPainter, box: QRectF, now: float) -> None:
 
 	painter.setPen(QPen(QColor(255, 255, 255), 1.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
 	paint_logo(painter, QPointF(tag.left() + 12, tag.center().y()), 5, angle=0)
-	painter.drawText(tag.adjusted(16, 0, -4, 0), Qt.AlignmentFlag.AlignCenter, NAME)
+	painter.drawText(tag.adjusted(16, 0, -4, 0), Qt.AlignmentFlag.AlignCenter, name)
 
 
 def paint_button(painter: QPainter, center: QPointF, *, hide: bool) -> None:
