@@ -103,6 +103,8 @@ def test_a_click_on_a_choice_lists_its_options_and_a_click_on_one_picks_it_while
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=row.center().toPoint())
 	assert menu.opened == (choice, row)
 	options = option_rects(row, 3)
+	QTest.mouseMove(menu, options[1].center().toPoint())
+	assert menu.hovered is None
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=options[2].center().toPoint())
 	assert (picked, choice.index, menu.opened) == ([2], 2, None)
 

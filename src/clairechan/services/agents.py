@@ -146,7 +146,7 @@ def session_names(rows: list[JsonDict]) -> dict[str, str]:
 	or the start of its id, and for the lines from before the log held sessions, a name of their own. """
 	children = {row["agent"]: row["description"] for row in rows if row["agent"] == row.get("session")}
 	known = conversations.names_by_session() | children
-	earlier = tr("Before conversations were logged", "Avant le suivi par conversation")
+	earlier = tr("Before tracking by conversation", "Avant le suivi par conversation")
 	sessions = {row.get("session", "") for row in rows}
 	return {session: known.get(session, session[:8]) if session else earlier for session in sessions}
 

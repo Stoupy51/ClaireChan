@@ -302,6 +302,11 @@ class Menu(QWidget):
 		if self.sliding:
 			self.slide(*self.sliding, event.position().x())
 			return
+		if self.opened:
+			# The list tints the option under the cursor, never the rows it covers
+			self.hover(None)
+			self.update()
+			return
 		self.hover(self.row_at(event.position()))
 
 	@override
@@ -423,16 +428,11 @@ class Menu(QWidget):
 		for y in self.lines:
 			painter.drawLine(QPointF(self.box.left() + 18, y), QPointF(self.box.right() - 18, y))
 		if not self.highlight.isEmpty():
-			tint = QLinearGradient(self.highlight.topLeft(), self.highlight.topRight())
-			tint.setColorAt(0, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 46))
-			tint.setColorAt(1, QColor(GOLD.red(), GOLD.green(), GOLD.blue(), 30))
-			painter.setPen(Qt.PenStyle.NoPen)
-			painter.setBrush(tint)
-			painter.drawRoundedRect(self.highlight, 10, 10)
+			paint_hover(painter, self.highlight)
 		for index, (row, rect) in enumerate(self.rows):
 			self.paint_row(painter, row, rect, hovered=index == self.hovered)
 		if self.opened:
-			paint_options(painter, *self.opened)
+			paint_options(painter, *self.opened, self.mapFromGlobal(QCursor.pos().toPointF()))
 
 	def paint_row(self, painter: QPainter, row: Row, rect: QRectF, *, hovered: bool) -> None:
 		painter.setPen(ACCENT if hovered else MUTED)
@@ -485,16 +485,27 @@ def option_rects(row: QRectF, count: int) -> list[QRectF]:
 	return [QRectF(row.right() - OPTIONS_WIDTH, row.bottom() + index * OPTION, OPTIONS_WIDTH, OPTION) for index in range(count)]
 
 
-def paint_options(painter: QPainter, choice: Choice, row: QRectF) -> None:
-	""" The list of the options of an open `choice`, over the rows under it, the one picked in the accent. """
+def paint_options(painter: QPainter, choice: Choice, row: QRectF, pointer: QPointF) -> None:
+	""" The options of an open `choice`, over the rows under it: the one picked in the accent, the one under `pointer` tinted. """
 	boxes = option_rects(row, len(choice.options))
 	painter.setPen(QPen(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 90), 1))
 	painter.setBrush(QColor(255, 253, 249))
 	painter.drawRoundedRect(boxes[0].united(boxes[-1]), 8, 8)
+	if pointed := next((box for box in boxes if box.contains(pointer)), None):
+		paint_hover(painter, pointed.adjusted(3, 2, -3, -2))
 	painter.setFont(QFont("Segoe UI", 9))
 	for index, (option, box) in enumerate(zip(choice.options, boxes, strict=True)):
 		painter.setPen(ACCENT if index == choice.index else INK)
 		painter.drawText(box.adjusted(10, 0, -10, 0), Qt.AlignmentFlag.AlignVCenter, option)
+
+
+def paint_hover(painter: QPainter, rect: QRectF) -> None:
+	tint = QLinearGradient(rect.topLeft(), rect.topRight())
+	tint.setColorAt(0, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 46))
+	tint.setColorAt(1, QColor(GOLD.red(), GOLD.green(), GOLD.blue(), 30))
+	painter.setPen(Qt.PenStyle.NoPen)
+	painter.setBrush(tint)
+	painter.drawRoundedRect(rect, 10, 10)
 
 
 def slider_track(row: QRectF) -> QRectF:

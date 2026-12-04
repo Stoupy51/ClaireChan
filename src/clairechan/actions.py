@@ -196,7 +196,7 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="agent_usage",
-		description="What the background agents and the child sessions used over a period, in all and by model: "
+		description="What the background agents and the child sessions used over a period, in all and by model or by conversation: "
 		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
 		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
 		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",

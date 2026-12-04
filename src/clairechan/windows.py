@@ -78,7 +78,7 @@ class Windows:
 			case "agent_usage":
 				self.announce("agent_usage")
 			case "conversation_usage":
-				self.assistant.announce(actions.find("agent_usage"), {"by": "conversation"})
+				self.announce("agent_usage", by="conversation")
 			case "close":
 				self.avatar.closed.emit()
 			case _:
@@ -91,8 +91,8 @@ class Windows:
 		else:
 			self.announce("conversations")
 
-	def announce(self, action: str) -> None:
-		self.assistant.announce(actions.find(action), {})
+	def announce(self, action: str, **arguments: str) -> None:
+		self.assistant.announce(actions.find(action), arguments)
 
 	def quit(self) -> None:
 		self.tray.hide()

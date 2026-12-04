@@ -256,7 +256,7 @@ def test_the_agents_usage_by_conversation_names_each_by_its_conversation_its_chi
 	report = agents.usage(by_conversation=True)
 
 	assert str(report).startswith("Agents by conversation, last day\n5 agents, 5 turns")
-	assert sorted(part.label for part in report.slices) == ["Before conversations were logged", "Refonte", "Reticle", "s2-unkno"]
+	assert sorted(part.label for part in report.slices) == ["Before tracking by conversation", "Refonte", "Reticle", "s2-unkno"]
 	assert agents.usage().slices[0].label == "claude-sonnet-5-5"
 
 
