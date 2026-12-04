@@ -29,6 +29,7 @@ from clairechan.config import (
 	Config,
 )
 from clairechan.matrix import SEPARATOR, Theme
+from clairechan.overlay import skin as skins
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
@@ -134,8 +135,10 @@ class Tray(QSystemTrayIcon):
 
 	@stp.overridable
 	def appearance(self, config: Config) -> list[list[Row]]:
+		skin_values, skin_labels, skin_index = offered(config.skin or skins.DEFAULT, tuple(skins.available()))
 		return [
 			[
+				Choice("Skin", "", skin_labels, skin_index, lambda picked: self.save("skin", skin_values[picked])),
 				Slider("Size", "\ue799", notch(config.avatar_zoom, ZOOM_CHOICES), self.pick_zoom, SIZES),
 				Slider("Text size", "\ue8d2", notch(config.text_zoom, ZOOM_CHOICES), self.pick_text_zoom, SIZES),
 				Slider("Bubble width", "\ue9a6", notch(config.bubble_width, BUBBLE_WIDTH_CHOICES), self.pick_width, WIDTHS),

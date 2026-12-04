@@ -120,6 +120,8 @@ class Config:
 	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 	click: str
 	""" What a click on her or on her pill does, one of `CLICK_CHOICES`. """
+	skin: str
+	""" Her skin, by the id of its `skins` folder, empty for the default one. """
 	modules: tuple[str, ...]
 	""" Packages replacing a part of her, by name, in the order their parts apply, the last winning (`clairechan.parts`). """
 
@@ -173,6 +175,7 @@ class Config:
 			meeting_diarization=bool(values["meeting_diarization"]),
 			close_key=tuple(int(key) for key in values["close_key"]),
 			click=values["click"] if values["click"] in CLICK_CHOICES else CLICK_CHOICES[0],
+			skin=str(values["skin"]).strip(),
 			modules=tuple(str(name) for name in values["modules"]),
 		)
 

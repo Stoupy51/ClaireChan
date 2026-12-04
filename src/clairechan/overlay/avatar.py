@@ -7,7 +7,6 @@ A long press on either lets you drag her somewhere else, and a right click on th
 import math
 import random
 import time
-from pathlib import Path
 from typing import override
 
 import numpy as np
@@ -49,7 +48,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
-from clairechan.modules import located
+from clairechan.overlay import skin as skins
 from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.parts import part
@@ -57,9 +56,6 @@ from clairechan.report import Report
 from clairechan.voice.speech import Vowels
 
 # Constants
-SKIN: str = "claire"
-""" The skin her windows show, the one ClaireChan ships. """
-ASSETS: Path = located("skins", SKIN)
 SPRITE_HEIGHT: int = 400
 """ Display height of the sprites, which all share one canvas with her eyes on the same pixels. """
 SPRITE_TOP: int = 24
@@ -67,8 +63,6 @@ FACE_Y: float = 0.49
 """ Vertical position of the face center in the sprites, as a fraction of the sprite height. """
 BUBBLE_BOTTOM: float = SPRITE_TOP + FACE_Y * SPRITE_HEIGHT - 26
 """ Where her bubble's bottom edge stands, in her own coordinates: just above her hands, so that it grows upward from there. """
-FACE: QRect = QRect(300, 160, 240, 240)
-""" Square around her face on the sprite canvas, cropped for the pill and the tray icon. """
 PILL_SIZE: int = 64
 LONG_PRESS_MS: int = 200
 CLICK_SLOP: int = 6
@@ -80,11 +74,6 @@ WHEEL_STEP: float = 40.0
 """ Pixels of text one notch of the mouse wheel scrolls. """
 READ_S: float = 3.0
 """ How long the end of a text stays still under the wheel before she leaves. """
-TALK_FRAMES: dict[str, tuple[str, ...]] = {
-	"idle": ("idle_talk_open", "idle_talk_o", "idle_talk_wide"),
-	"hello": ("hello_talk_open", "hello_talk_wide"),
-}
-""" Open mouths of the poses that can talk, one picked at random and held for a whole reply. """
 MOUTHS: dict[str, str] = {"a": "wide", "i": "open", "u": "o", "e": "open", "o": "o"}
 """ The open mouth of each vowel her voice says, `open` where a pose lacks it. Any other sound, such as a pause or "n", closes it. """
 CELEBRATIONS: frozenset[str] = frozenset({"happy", "present", "thanks"})
@@ -119,6 +108,8 @@ class Avatar(QWidget):
 	""" The dash of her bubble was clicked. """
 	read = Signal()
 	""" The text was scrolled to its end, left there for `READ_S`, and her voice is done. """
+	reskinned = Signal()
+	""" She wears another skin, which her pill and her tray icon follow. """
 
 	def __init__(
 		self, zoom: float = 1.0, text_zoom: float = 1.0, bubble_width: int = BUBBLE_WIDTH, bubble_height: int = TEXT_HEIGHT,
@@ -133,6 +124,7 @@ class Avatar(QWidget):
 		self.bubble_size = (bubble_width, bubble_height)
 		""" The width and height asked for her bubble, which `lay_out` narrows to fit the screen she stands on. """
 		self.bubble = part("bubble", Bubble)(bubble_width, bubble_height)
+		self.skin = skins.current()
 		self.lay_out(zoom, text_zoom)
 		# Her window had no size to tell the screen she stands on until laid out once
 		if self.misfits():
@@ -187,7 +179,7 @@ class Avatar(QWidget):
 		# Pixmaps hold as many pixels as they cover once zoomed, so they stay sharp
 		ratio = QGuiApplication.primaryScreen().devicePixelRatio() * zoom
 		self.sprites: dict[str, QPixmap] = {}
-		for path in ASSETS.glob("*.png"):
+		for path in self.skin.path.glob("*.png"):
 			pixmap = QPixmap(str(path)).scaledToHeight(round(SPRITE_HEIGHT * ratio), Qt.TransformationMode.SmoothTransformation)
 			pixmap.setDevicePixelRatio(ratio)
 			self.sprites[path.stem] = pixmap
@@ -240,6 +232,18 @@ class Avatar(QWidget):
 		if self.isVisible():
 			self.move(self.home())
 
+	def set_skin(self, id: str) -> None:
+		""" Has her wear the skin called `id`, the default one when it is missing or broken, in the pose she holds. """
+		self.skin = skins.use(id)
+		self.previous_frame = ""
+		self.set_zoom(self.zoom, self.text_zoom)
+		self.update()
+		self.reskinned.emit()
+
+	def sprite(self, frame: str) -> QPixmap:
+		""" The sprite of `frame`, or of the pose it derives from when the skin lacks it. """
+		return self.sprites[self.skin.sprite(frame)]
+
 	def set_bubble_size(self, width: int, height: int) -> None:
 		""" Gives her bubble `width` and `height`, as the constructor takes them, her bottom-right corner staying put. """
 		self.bubble_size = (width, height)
@@ -254,16 +258,17 @@ class Avatar(QWidget):
 			if expression in CELEBRATIONS and self.isVisible():
 				self.sparks += burst(self.face_center(), now, count=18)
 		self.expression = expression
-		if not talking or expression not in TALK_FRAMES:
+		mouths = self.skin.talk.get(expression)
+		if not talking or not mouths:
 			self.frame = expression
-		elif self.frame not in TALK_FRAMES[expression]:
-			self.frame = random.choice(TALK_FRAMES[expression])
+		elif self.frame not in mouths:
+			self.frame = random.choice(mouths)
 		self.bubble.say(bubble, now)
 		self.update()
 
 	def speak(self, vowels: Vowels) -> None:
 		""" Moves her mouth on the vowels of the line her voice starts saying, in a pose that can talk. """
-		if self.expression not in TALK_FRAMES:
+		if self.expression not in self.skin.talk:
 			self.set_expression("idle", bubble=self.bubble.source)
 		self.speech = (self.now(), vowels)
 
@@ -285,7 +290,7 @@ class Avatar(QWidget):
 		self.slide.stop()
 		self.vanishing = random.choice(list(VANISHES))
 		self.vanished_at = self.now()
-		sprite = self.sprites[self.frame]
+		sprite = self.sprite(self.frame)
 		self.shards = shards(sprite, SHARD_SIZE)
 		self.silhouette = silhouette(sprite)
 
@@ -434,13 +439,13 @@ class Avatar(QWidget):
 		fade = min(1.0, (now - self.changed_at) / CROSSFADE_S)
 		if fade < 1 and self.previous_frame:
 			painter.setOpacity(1 - fade * fade)
-			painter.drawPixmap(top_left, self.sprites[self.previous_frame])
+			painter.drawPixmap(top_left, self.sprite(self.previous_frame))
 			painter.setOpacity(fade)
-		painter.drawPixmap(top_left, self.sprites[self.frame])
+		painter.drawPixmap(top_left, self.sprite(self.frame))
 		painter.restore()
 
 	def paint_vanish(self, painter: QPainter, progress: float) -> None:
-		sprite = self.sprites[self.frame]
+		sprite = self.sprite(self.frame)
 		origin = QPointF(self.sprite_left, SPRITE_TOP)
 		match self.vanishing:
 			case "pixels":
@@ -656,11 +661,12 @@ class Pill(QWidget):
 
 
 # Functions
-def face(size: int) -> QPixmap:
-	""" Her face cropped from `idle`, `size` device-independent pixels wide. """
+def face(size: int, skin: skins.Skin | None = None) -> QPixmap:
+	""" Her face cropped from `idle` of `skin`, the one she wears by default, `size` device-independent pixels wide. """
+	skin = skin or skins.current()
 	ratio = QGuiApplication.primaryScreen().devicePixelRatio()
 	pixels = round(size * ratio)
-	cropped = QPixmap(str(ASSETS / "idle.png")).copy(FACE)
+	cropped = QPixmap(str(skin.path / "idle.png")).copy(skin.face)
 	pixmap = cropped.scaled(pixels, pixels, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 	pixmap.setDevicePixelRatio(ratio)
 	return pixmap

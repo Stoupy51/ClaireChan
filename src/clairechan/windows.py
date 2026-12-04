@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import stouputils as stp
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QWidget
 
 from clairechan import actions
@@ -14,7 +14,7 @@ from clairechan.assistant import Assistant
 from clairechan.config import Config, save_setting
 from clairechan.i18n import tr
 from clairechan.link import PEER
-from clairechan.overlay import avatar as avatar_module, tray as tray_module
+from clairechan.overlay import avatar as avatar_module, skin as skins, tray as tray_module
 from clairechan.parts import part
 from clairechan.services.desktop import full_screen
 from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held
@@ -31,6 +31,7 @@ CLOSE_KEY_POLL_MS: int = round(POLL_S * 1000)
 @stp.inheritable
 class Windows:
 	def __init__(self, config: Config) -> None:
+		skins.use(config.skin)
 		avatar = part("avatar", avatar_module.Avatar)
 		self.avatar = avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
 		self.pill = part("pill", avatar_module.Pill)(config.avatar_zoom)
@@ -69,6 +70,7 @@ class Windows:
 		self.pill.clicked.connect(self.on_click)
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
+		self.avatar.reskinned.connect(self.follow_skin)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
@@ -86,6 +88,12 @@ class Windows:
 				self.avatar.closed.emit()
 			case _:
 				self.open_session()
+
+	def follow_skin(self) -> None:
+		""" Has her pill and her tray icon show the face of the skin she now wears. """
+		self.pill.set_zoom(self.pill.zoom)
+		self.pill.update()
+		self.tray.setIcon(QIcon(avatar_module.face(64)))
 
 	def open_session(self) -> None:
 		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
