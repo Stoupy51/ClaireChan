@@ -47,14 +47,17 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, ROOT, frame_interval_ms
+from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
+from clairechan.modules import located
 from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.report import Report
 from clairechan.voice.speech import Vowels
 
 # Constants
-ASSETS: Path = ROOT / "assets" / "claude"
+SKIN: str = "claire"
+""" The skin her windows show, the one ClaireChan ships. """
+ASSETS: Path = located("skins", SKIN)
 SPRITE_HEIGHT: int = 400
 """ Display height of the sprites, which all share one canvas with her eyes on the same pixels. """
 SPRITE_TOP: int = 24

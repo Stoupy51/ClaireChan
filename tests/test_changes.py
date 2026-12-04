@@ -13,7 +13,8 @@ def test_a_change_is_seen_until_applied_and_reaches_a_process_only_through_a_mod
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(changes, "PACKAGE", tmp_path)
-	monkeypatch.setattr(changes, "ASSETS", tmp_path / "assets")
+	monkeypatch.setattr(changes, "CONTENT", tmp_path / "content")
+	monkeypatch.setattr(changes, "USER_MODULES", tmp_path / "user")
 	(tmp_path / "kept.py").write_text("A = 1", encoding="utf-8")
 	(tmp_path / "gone.py").write_text("B = 1", encoding="utf-8")
 	loaded = Changes()
@@ -28,4 +29,9 @@ def test_a_change_is_seen_until_applied_and_reaches_a_process_only_through_a_mod
 
 	loaded.applied()
 	assert loaded.edited() == []
+	(tmp_path / "user" / "skins" / "mine").mkdir(parents=True)
+	(tmp_path / "user" / "skins" / "mine" / "idle.png").write_bytes(b"png")
+	assert [Path(path).name for path in loaded.edited()] == ["idle.png"]
+	assert changes.in_repository(loaded.edited()) == []
+	assert changes.in_repository([changes.__file__]) == ([changes.__file__] if changes.CLONE else [])
 

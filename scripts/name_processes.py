@@ -17,7 +17,7 @@ from clairechan.voice.speech import RUN
 # Constants
 ROLES: tuple[str, ...] = ("Launcher", "Core", "Face")
 DLLS: tuple[str, ...] = ("python314.dll", "python3.dll", "vcruntime140.dll", "vcruntime140_1.dll")
-ICON: Path = Path(__file__).parents[1] / "assets" / "claire.ico"
+ICON: Path = Path(__file__).parents[1] / "src" / "clairechan" / "content" / "claire.ico"
 
 
 # Functions

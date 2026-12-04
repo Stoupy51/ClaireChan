@@ -1,4 +1,4 @@
-""" Rebuilds `assets/claude/` from one frame of the source video, redrawn by the image editor.
+""" Rebuilds `src/clairechan/content/skins/claire/` from one frame of the source video, redrawn by the image editor.
 
 Run `uv run build.py` in this folder, with ffmpeg and node on PATH and a CUDA GPU.
 
@@ -22,7 +22,7 @@ from rig import Part, Rig, match_colors, transplant
 from sources import read_frame
 
 # Constants
-ASSETS: Path = Path(__file__).resolve().parents[2] / "assets" / "claude"
+ASSETS: Path = Path(__file__).resolve().parents[2] / "src" / "clairechan" / "content" / "skins" / "claire"
 SOURCE_FRAME: int = 3771
 """ The video frame `idle` is redrawn from: hand on her heart, facing the viewer. """
 MOUTH: Part = Part(box=(368, 296, 480, 372), pieces=3)

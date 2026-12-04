@@ -63,6 +63,9 @@ def update(repository: Path, branch: str, sync: Sequence[str] = ("uv", "sync"), 
 	"""
 	if not branch:
 		return False
+	if not (repository / ".git").exists():
+		LOG.info("Update of %s skipped: %s is no git clone, ClaireChan being installed as a package", branch, repository)
+		return False
 	try:
 		return pull(repository, branch, sync, verify=verify)
 	except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:

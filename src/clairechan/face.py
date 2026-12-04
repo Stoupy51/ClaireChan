@@ -18,7 +18,7 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-from clairechan import actions, i18n
+from clairechan import actions, i18n, modules
 from clairechan.assistant import Assistant
 from clairechan.config import USER_CONFIG, Config
 from clairechan.link import PEER
@@ -61,6 +61,8 @@ def run(core: str) -> None:
 	windows = Windows(config)
 	assistant = Assistant(windows.avatar, windows.pill, config)
 	windows.wire(assistant)
+	if problems := modules.told():
+		assistant.on_module_problems(problems)
 	assistant.send.connect(type_prompt)
 	assistant.speak.connect(say)
 	assistant.listening_for_answer.connect(lambda: PEER.send("asking", on=True))

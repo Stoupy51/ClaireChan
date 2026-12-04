@@ -28,7 +28,7 @@ from stouputils.typing import JsonDict
 from clairechan import i18n, launcher, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
-from clairechan.changes import Changes, reach_this_process
+from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
 from clairechan.console import enable_colors
@@ -144,11 +144,11 @@ class Face(QObject):
 			return
 		if reach_this_process(edited) or service.reached(edited):
 			LOG.info("Restarting the app for: %s", ", ".join(edited))
-			restart(json.dumps({"files": edited, "since": self.changes.since}))
+			restart(json.dumps({"files": in_repository(edited), "since": self.changes.since}))
 			return
 
 		LOG.info("Restarting her face for: %s", ", ".join(edited))
-		self.edited = edited
+		self.edited = in_repository(edited)
 		self.replace()
 
 	def replace(self) -> None:
