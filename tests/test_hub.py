@@ -113,11 +113,11 @@ def test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in(store: Stor
 		socket.receive_json()
 
 
-def test_a_prompt_goes_to_the_pc_while_it_is_on_and_the_server_takes_over_with_what_was_said(
+def test_a_prompt_goes_to_the_pc_while_it_is_on_and_waits_for_it_while_it_is_away_instead_of_going_to_the_server(
 	store: Store, client: TestClient,
 ) -> None:
 	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
-	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server):
 		user.receive_json()
 		with runner(client, pc) as on_pc:
 			assert receive_until(user, "runners")["runners"] == ["server"]
@@ -130,16 +130,80 @@ def test_a_prompt_goes_to_the_pc_while_it_is_on_and_the_server_takes_over_with_w
 			on_pc.send_json({"kind": "event", "conversation": conversation, "type": "session", "session": "s1", "account": "perso"})
 			on_pc.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "C'est rangé."})
 			assert receive_until(user, "event", "reply")["text"] == "C'est rangé."
+		while receive_until(user, "runners")["runners"] != ["server"]:
+			pass
 
-		assert store.conversations()[0].runner == "pc"
-		assert store.conversations()[0].session == "s1"
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le Bureau ?"})
-		taken_over = receive_until(on_server, "prompt")
-		assert taken_over["session"] == ""
-		assert "User: Range le dossier Téléchargements.\nClaire: C'est rangé." in taken_over["history"]
-		assert taken_over["text"] == "Et le Bureau ?"
+		waiting = receive_until(user, "queue")
+		assert ([item["text"] for item in waiting["items"]], waiting["late"]) == (["Et le Bureau ?"], False)
+		assert (store.conversations()[0].runner, store.conversations()[0].session) == ("pc", "s1")
+
+		with runner(client, pc) as on_pc:
+			resumed = receive_until(on_pc, "prompt")
+			assert (resumed["text"], resumed["session"]) == ("Et le Bureau ?", "s1")
+			assert receive_until(user, "queue")["items"] == []
+	assert store.conversations()[0].title == "Range le dossier Téléchargements"
+
+
+def held_on_the_pc(store: Store, client: TestClient, grace: float) -> tuple[str, str, str]:
+	""" A conversation of the PC with a session and some history, the PC away and the hub's grace set.
+	Gives the phone's token, the PC's, and the conversation's id. """
+	cast(Hub, cast(FastAPI, client.app).state.hub).grace = grace
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "pc", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "prompt", {"text": "Refais le menu."})
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	return store.pair("phone", "client"), store.pair("pc", "runner"), conversation.id
+
+
+def test_a_prompt_whose_machine_stays_away_past_the_grace_keeps_waiting_and_the_phone_is_told_it_is_late(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc, conversation = held_on_the_pc(store, client, 0.05)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")):
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
+		assert receive_until(user, "queue")["late"] is False
+		late = receive_until(user, "queue")
+		assert ([item["text"] for item in late["items"]], late["late"]) == (["Et le pied ?"], True)
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et les couleurs ?"})
+		assert [item["text"] for item in receive_until(user, "queue")["items"]] == ["Et le pied ?", "Et les couleurs ?"]
+		with client.websocket_connect(f"/ws/client?token={phone}") as other:
+			assert other.receive_json()["late"] == [conversation]
+
+		with runner(client, pc) as on_pc:
+			assert receive_until(on_pc, "prompt")["text"] == "Et le pied ?"
+			assert receive_until(on_pc, "prompt")["text"] == "Et les couleurs ?"
+			assert receive_until(user, "queue") == {"kind": "queue", "conversation": conversation, "items": [], "late": False}
+
+
+def test_a_late_machines_waiting_prompts_may_be_cancelled_or_moved_by_hand_to_a_machine_that_resumes_from_the_history(
+	store: Store, client: TestClient,
+) -> None:
+	phone, _pc, conversation = held_on_the_pc(store, client, 0.05)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as on_server:
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Oublie ça."})
+		item = receive_until(user, "queue")["items"][0]
+		user.send_json({"kind": "unqueue", "conversation": conversation, "id": item["id"]})
+		assert receive_until(user, "queue") == {"kind": "queue", "conversation": conversation, "items": [], "late": False}
+
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
+		while not receive_until(user, "queue")["late"]:
+			pass
+		user.send_json({"kind": "move", "conversation": conversation, "runner": "server"})
+		prompt = receive_until(on_server, "prompt")
+		assert (prompt["text"], prompt["session"]) == ("Et le pied ?", "")
+		assert "User: Refais le menu.\nClaire: Refait." in prompt["history"]
 		assert store.conversations()[0].runner == "server"
-		assert store.conversations()[0].title == "Range le dossier Téléchargements"
+
+
+def test_the_pc_takes_back_what_the_server_ran_while_it_was_away_but_not_what_the_user_put_there(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as on_server:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le dossier Téléchargements."})
+		conversation = receive_until(on_server, "prompt")["conversation"]
 		on_server.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Rangé aussi."})
 		receive_until(user, "event", "reply")
 

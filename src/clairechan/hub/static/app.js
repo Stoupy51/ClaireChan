@@ -119,6 +119,12 @@ const TEXT = {
 		died: "Claude Code stopped: the next request starts it again.",
 		queuedHeld: "Told to the PC: goes out at the next step",
 		queuedWaiting: "Waiting: goes out at the next step",
+		queuedAway: "Waiting for {0} to come back",
+		awayNote: "{0} is offline: what you send waits for it to come back, nothing goes elsewhere.",
+		lateTitle: "{0} is still offline: your messages wait for it, nothing was sent elsewhere.",
+		keepWaiting: "Keep waiting",
+		cancelWaiting: "Cancel the messages",
+		moveTo: "Move to {0}",
 		images: "{0} attached images",
 		oneImage: "1 attached image",
 		cancel: "Cancel",
@@ -319,6 +325,12 @@ const TEXT = {
 		died: "Claude Code s'est arrêté : la prochaine demande le relance.",
 		queuedHeld: "Dit au PC : partira à la prochaine étape",
 		queuedWaiting: "En attente : partira à la prochaine étape",
+		queuedAway: "En attente du retour de {0}",
+		awayNote: "{0} est hors ligne : ce que tu envoies attendra son retour, rien ne part ailleurs.",
+		lateTitle: "{0} est toujours hors ligne : tes messages l'attendent, rien n'est parti ailleurs.",
+		keepWaiting: "Continuer d'attendre",
+		cancelWaiting: "Annuler les messages",
+		moveTo: "Passer sur {0}",
 		images: "{0} images jointes",
 		oneImage: "1 image jointe",
 		cancel: "Annuler",
@@ -473,6 +485,10 @@ const state = {
 	said: 0,
 	attachments: [],
 	queues: {},
+	// The conversations whose machine stayed away past the hub's grace, their prompts still waiting for it
+	late: new Set(),
+	// The late conversations whose warning the user closed to keep waiting, until the machine is late again
+	keptWaiting: new Set(),
 	// The page that takes the place of the conversation: empty, settings or consumption
 	page: "",
 	// The conversations whose context panel is open on this device
@@ -984,6 +1000,7 @@ function receive(message) {
 			state.voice = message.voice || "";
 			state.speech = Boolean(message.speech);
 			state.queues = message.queues || {};
+			state.late = new Set(message.late || []);
 			state.busy = new Set(message.busy || []);
 			if (message.renew) renew();
 			// The thread on screen stays until its history comes again, the others are fetched once opened
@@ -1005,6 +1022,8 @@ function receive(message) {
 		}
 		case "queue":
 			state.queues[message.conversation] = message.items;
+			if (message.late) state.late.add(message.conversation);
+			else if (state.late.delete(message.conversation)) state.keptWaiting.delete(message.conversation);
 			if (message.conversation === state.current) renderThread();
 			break;
 		case "located":
@@ -1785,6 +1804,9 @@ function renderBar() {
 	$("composer").hidden = child;
 	$("readonly").hidden = !child;
 	const runner = conversation?.runner;
+	const away = Boolean(runner) && !child && !state.runners.includes(runner);
+	$("away").hidden = !away;
+	$("away").textContent = away ? t("awayNote", machineName(runner)) : "";
 	$("where").replaceChildren();
 	if (child) {
 		$("attachments").hidden = true;
@@ -1845,6 +1867,7 @@ function renderThread() {
 		nodes.push(typing);
 	}
 	nodes.push(...(state.queues[state.current] || []).map(queued));
+	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
 	const stick = state.stick || events.length < 3;
 	thread.replaceChildren(...nodes);
 	if (stick) toBottom();
@@ -1908,7 +1931,9 @@ function childPrompt(event, last) {
 // A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled
 function queued(item) {
 	const node = element("div", "msg mine queued");
-	node.append(element("div", "waiting", item.held ? t("queuedHeld") : t("queuedWaiting")));
+	const runner = state.conversations.get(state.current)?.runner;
+	const away = runner && !state.runners.includes(runner) ? t("queuedAway", machineName(runner)) : t("queuedWaiting");
+	node.append(element("div", "waiting", item.held ? t("queuedHeld") : away));
 	if (item.images) node.append(element("div", "waiting", item.images > 1 ? t("images", item.images) : t("oneImage")));
 	if (item.text) rich(node, item.text);
 	const cancel = element("button", "cancel", t("cancel"));
@@ -1916,6 +1941,35 @@ function queued(item) {
 	cancel.onclick = () => send({ kind: "unqueue", conversation: state.current, id: item.id });
 	node.append(cancel);
 	return node;
+}
+
+// The machine of the conversation stayed away past the hub's grace: its prompts keep waiting for it, unless the user
+// cancels them or moves the conversation by hand to a machine that resumes it from its history
+function lateCard(id) {
+	const conversation = state.conversations.get(id);
+	const card = element("div", "ask late");
+	card.append(element("div", "what", t("lateTitle", machineName(conversation.runner))));
+	const buttons = element("div", "buttons");
+	const choice = (text, className, onClick) => {
+		const button = element("button", className, text);
+		button.type = "button";
+		button.onclick = onClick;
+		buttons.append(button);
+	};
+	choice(t("keepWaiting"), "yes", () => {
+		state.keptWaiting.add(id);
+		renderThread();
+	});
+	choice(t("cancelWaiting"), "no", () => {
+		for (const item of state.queues[id] || []) if (!item.held) send({ kind: "unqueue", conversation: id, id: item.id });
+	});
+	for (const machine of state.runners.filter((machine) => machine !== conversation.runner)) {
+		choice(t("moveTo", machineName(machine)), "no", () => {
+			if (window.confirm(t("moveConfirm", title(conversation), machineName(machine)))) send({ kind: "move", conversation: id, runner: machine });
+		});
+	}
+	card.append(buttons);
+	return card;
 }
 
 // The built-in tools by what they do, as the hub names them in a permission request's detail
