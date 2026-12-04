@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
-from clairechan.agents.events import STOPPED, shortened
+from clairechan.agents.events import STOPPED, asked_of, shortened
 from clairechan.claude_code import environment, stream
 from clairechan.codex import protocol
 from clairechan.runner.engine import PROMPT, Engine, Listener
@@ -99,7 +99,7 @@ class CodexProcess(Engine[protocol.Message]):
 				self.turn = turn
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener("asked", {"request": request, "tool": tool, "input": shortened(tool_input)})
+				await self.listener("asked", asked_of(request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
 				if used or not allowed:

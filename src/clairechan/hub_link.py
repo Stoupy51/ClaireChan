@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import Conversation, Registry
-from clairechan.agents.events import COMPACTED, STOPPED, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
@@ -311,7 +311,7 @@ class HubBridge(QObject):
 		self.link.tell(conversation.id, "session", session=conversation.session, account=conversation.account)
 
 	def on_asked(self, conversation: Conversation, request: str, tool: str, tool_input: JsonDict) -> None:
-		self.link.tell(conversation.id, "asked", request=request, tool=tool, input=shortened(tool_input))
+		self.link.tell(conversation.id, "asked", **asked_of(request, tool, tool_input))
 
 	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
 		self.link.tell(conversation.id, "limits", used=used, allowed=allowed, account=account)

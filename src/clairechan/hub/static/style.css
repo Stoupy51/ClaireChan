@@ -398,6 +398,12 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 }
 .ask .what { font-weight: 600; }
 .ask code { font-size: 0.82rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask .subtitle { font-size: 0.85rem; color: var(--muted); font-style: italic; }
+.ask .argument { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ask .argument .label { font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.ask .argument .value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask .argument code.value { color: inherit; background: var(--raised); border-radius: 8px; padding: 6px 8px; }
+.ask .argument .more { flex: none; align-self: flex-start; background: none; color: var(--accent); padding: 2px 0; font-weight: 600; }
 .ask .buttons { display: flex; gap: 8px; }
 .ask button { flex: 1; border: 0; border-radius: 12px; padding: 10px; font-weight: 600; cursor: pointer; }
 .ask .yes { background: var(--accent); color: #fff; }

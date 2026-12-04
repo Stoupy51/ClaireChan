@@ -20,6 +20,7 @@ from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module, markdown
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
+from clairechan.services.permission_view import bubble_markdown
 from clairechan.voice.speech import Vowels
 
 # Constants
@@ -347,7 +348,8 @@ class Assistant(QObject):
 			self.activity = activity
 			self.appear("working", bubble=activity)
 
-	def on_permission(self, request: str) -> None:
+	def on_permission(self, request: str, detail: str) -> None:
+		""" Asks the user's yes or no to `request`, a few words for the log, her bubble showing `detail` in Markdown. """
 		if self.asking:
 			return
 		LOG.info("Permission asked: %s", request)
@@ -355,10 +357,7 @@ class Assistant(QObject):
 		self.long_task.stop()
 		opens = self.terminal and self.config.click == "conversations"
 		click = tr(", or click on me", ", ou clique sur moi") if opens else ""
-		asked = tr(
-			f"I need your OK: {request}. Say yes or no{click}.", f"J'ai besoin de ton accord : {request}. Dis oui ou non{click}.",
-		)
-		self.appear("please", bubble=asked)
+		self.appear("please", bubble=f"{detail}\n\n{tr(f'Say yes or no{click}.', f'Dis oui ou non{click}.')}")
 		# The same words each time, so their translation and sound are kept rather than made again
 		self.say_aloud(tr("I need your OK: say yes or no.", "J'ai besoin de ton accord : dis oui ou non."))
 
@@ -369,8 +368,11 @@ class Assistant(QObject):
 			return
 		self.asked_tool = (tool, tool_input)
 		request = describe_tool(tool, tool_input)
+		intro = tr(f"I need your OK, in {title}:", f"J'ai besoin de ton accord, dans {title} :") if title else tr(
+			"I need your OK:", "J'ai besoin de ton accord :",
+		)
 		self.dismiss.stop()
-		self.on_permission(tr(f"{request}, in {title}", f"{request}, dans {title}") if title else request)
+		self.on_permission(request, f"{intro}\n\n{bubble_markdown(tool, tool_input)}")
 		self.pending = answer
 		self.wait_for_answer()
 		self.listening_for_answer.emit()
