@@ -15,6 +15,7 @@ from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
 
 from clairechan import actions
+from clairechan.actions import screen as screen_actions, session as session_actions
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.i18n import tr
@@ -239,9 +240,9 @@ class Assistant(QObject):
 				self.stop_all()
 			case "restart_app":
 				self.restart_app.emit()
-			case "model" if model := actions.chosen_model(arguments):
+			case "model" if model := session_actions.chosen_model(arguments):
 				self.switch_model(model)
-			case "move_to_screen" if (screen := actions.SCREENS[(arguments.get("screen") or "1").lower()]) <= screen_count():
+			case "move_to_screen" if (screen := screen_actions.SCREENS[(arguments.get("screen") or "1").lower()]) <= screen_count():
 				self.avatar.move_to_screen(screen)
 			case "compact":
 				self.commands.append(("/compact", ""))

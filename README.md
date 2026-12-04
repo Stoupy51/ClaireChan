@@ -139,7 +139,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
   With `remote_control = false`, answer within 10 s once her voice has said the request (once it shows when her voice is off): she takes no answer before, so that a word meant for the last request never answers the next one, and refuses the request after, unless the PC is a runner of the hub: the request then waits for the phone, her voice no longer taking an answer. In the remote control mode, a request nobody answers by voice within 60 s stays open in Claude Code: answer it on claude.ai or in the Claude app.
 - A click on a link or a path in her bubble opens it. A click on her or on her pill opens the session of the conversation your voice talks to on claude.ai (lists your conversations with `remote_control = false`), unless "On click" in her tray menu (`click` in the config) has it show the agents' usage, by model or by conversation, or close her as the close key does. A long press on either drags it.
 - Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged.
-- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, your conversations, the context of the current one, your plan usage, the agents' usage, then submenus that open in its place, with a row leading back. *Appearance*: her size, the size of her text, the width and height of her bubble, how fast it types, the frame rate of her windows (from the screen's own refresh rate to unlimited) and the screen she stands on. *Voice*: speaking aloud, the volume (zero also stops her voice's processes once the menu closes) and the AivisSpeech voice. *Listening*: the wake phrase, the wake gate, the push to talk keys, the language and the pause that sends a request. *Meetings*: the microphones and speakers a transcription records, and naming the voices. *Controls*: the close key and what a click on her does. *Agent*: the models of the session and of its agent, whether she commits her changes, and RTK. *System*: the config, the log, her folder and the start with Windows. Each setting is saved in the config at once; the regexes, `prompt`, `apps` and `trusted_folders` stay in the file.
+- Her tray icon, with a left or a right click, or her pill with a right click, opens her menu: the session, your conversations, the context of the current one, your plan usage, the agents' usage, then submenus that open in its place, with a row leading back. *Appearance*: her size, the size of her text, the width and height of her bubble, how fast it types, the frame rate of her windows (from the screen's own refresh rate to unlimited) and the screen she stands on. *Voice*: speaking aloud, the volume (zero also stops her voice's processes once the menu closes) and the AivisSpeech voice. *Listening*: the wake phrase, the wake gate, the push to talk keys, the language and the pause that sends a request. *Meetings*: the microphones and speakers a transcription records, and naming the voices. *Controls*: the close key and what a click on her does. *Agent*: the models of the session and of its agent, whether she commits her changes, and RTK. *Tools*: the tool matrix below. *System*: the config, the log, her folder and the start with Windows. Each setting is saved in the config at once; the regexes, `prompt`, `apps` and `trusted_folders` stay in the file.
 
 ### 🧰 Actions
 
@@ -174,6 +174,37 @@ A request that is exactly one of the phrases below is done by the app itself, at
 | Use an application | Any request, through the session (`list_windows`, `read_window`, `look_window`, `press`, `fill` tools) | Reads the windows of the applications of the `apps` config key, and presses or fills what they show in those set to `"act"`, after asking you, again every 10 min and each time for a button that sends, pays, deletes or logs in. *"Tu peux agir dans Firefox"* lets her act for 10 min in a program set to `"read"`. She never takes the focus from a game |
 | ShadowPlay clip | *"clip that"*, *"enregistre ça"* | Presses Alt+F10 |
 | Test Minecraft | Any request, through the session (`minecraft_*` tools) | Starts a Minecraft 26.3 test client of its own (`tools/minecraft/`, never your game), up to three at once for sessions testing in parallel, on a hidden desktop at idle priority so it never takes your focus or cursor, joins a server, runs commands, reads the chat, holds keys, clicks in screens and takes screenshots |
+
+#### Tool matrix
+
+The actions come in groups, which the *Tools* submenu of her tray menu switches on and off: a switch per themed group, then per group of actions in it, then a list of its tools. A group switched off leaves her tools and her phrases at once, the session being told its tools changed; the switches below it are kept and apply again once it is back on. *Her session* (stop, restart, model, compact, context, plan usage) and *Conversations* never go off.
+
+| Group | Actions |
+|---|---|
+| `screen` | screenshot, clipboard, screen |
+| `meeting` | transcription |
+| `conversations` | conversations, new, resume, rename |
+| `session` | stop everything, restart, model, compact, context, plan usage |
+| `agents` | agents progress, sister session, agent usage |
+| `dream` | dream and its proposals |
+| `keys` | ShadowPlay clip, mute |
+| `everyday` | timer, weather |
+| `desktop` | open a program, use an application |
+| `minecraft` | test Minecraft |
+
+The switches live in `%APPDATA%\ClaireChan\tools.toml`, absent until one is switched off, which also declares themed groups of your own:
+
+```toml
+revision = 3                                  # raised by each change
+off = ["minecraft", "everyday/everyday/weather"]   # a themed group, a group in it, or a tool in that group
+
+[groups.games]                                # a themed group holding groups of actions, which leave their own
+title = "Games"
+actions = ["minecraft", "keys"]
+servers = []
+```
+
+A package installed beside ClaireChan adds a group through an entry point of `clairechan.actions` naming a module that holds a `GROUP` and a list `ACTIONS`, as `src/clairechan/actions/*.py` do; an action of the same name as a built-in one takes its place.
 
 ### 🗂️ Conversations and accounts
 

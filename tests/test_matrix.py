@@ -1,0 +1,104 @@
+""" The tool matrix: three levels of switches, the actions and tools it leaves on, its file, and the groups packages add. """
+# Imports
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import pytest
+
+from clairechan import actions, matrix, modules, tools
+from clairechan.actions import Action, Group
+from clairechan.i18n import tr
+from clairechan.matrix import Matrix, Theme
+
+
+# Functions
+@pytest.fixture
+def current(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+	""" A matrix with everything on, saved to a file of its own. """
+	monkeypatch.setattr(actions, "CURRENT", [Matrix()])
+	monkeypatch.setattr(matrix, "FILE", tmp_path / "tools.toml")
+	return tmp_path / "tools.toml"
+
+
+def names(child: bool = False) -> list[str]:
+	return [tool["name"] for tool in tools.listed(child=child)]
+
+
+def test_a_group_switched_off_leaves_the_tools_and_the_phrases_and_comes_back_with_its_tools(current: Path) -> None:
+	assert "minecraft_start" in names(child=True)
+	actions.switch("minecraft/minecraft/minecraft_quit", on=False)
+	actions.switch("minecraft", on=False)
+	assert not any(name.startswith("minecraft") for name in names(child=True))
+	assert actions.route("Coupe le son.")
+
+	actions.switch("keys", on=False)
+	assert actions.route("Coupe le son.") is None
+	assert "mute" not in actions.phrases()
+
+	actions.switch("minecraft", on=True)
+	assert "minecraft_start" in names(child=True)
+	assert "minecraft_quit" not in names(child=True)
+	assert matrix.load(current) == actions.CURRENT[0]
+	assert actions.CURRENT[0].revision == 4
+
+
+def test_vital_groups_never_go_off(current: Path) -> None:
+	actions.switch("session", on=False)
+	actions.switch("conversations/conversations", on=False)
+	assert {"stop_all", "model", "conversations"} <= set(names())
+	assert actions.route("Arrête tout.")
+
+
+def test_the_file_declares_themes_that_take_groups_and_servers_from_their_default_place(current: Path) -> None:
+	current.write_text(
+		'revision = 7\noff = ["games/minecraft/minecraft_quit"]\n\n'
+		'[groups.games]\ntitle = "Games"\nactions = ["minecraft", "keys"]\nservers = ["unityMCP"]\n',
+		encoding="utf-8",
+	)
+	assert actions.reload_matrix()
+	assert not actions.reload_matrix()
+	where = actions.layout(("unityMCP", "blender"))
+	assert where.themes[0] == Theme("games", "Games", ("minecraft", "keys"), ("unityMCP",))
+	assert where.theme_of["blender"] == matrix.OTHER
+	assert "minecraft" not in [theme.id for theme in where.themes[1:]]
+	assert "minecraft_quit" not in names() and "minecraft_start" in names()
+	assert actions.CURRENT[0].server_on(where, "unityMCP")
+	assert not actions.CURRENT[0].switched("games", on=False).server_on(where, "unityMCP", "play")
+
+
+def test_a_broken_file_keeps_the_matrix_read_before(current: Path) -> None:
+	actions.switch("minecraft", on=False)
+	current.write_text("off = [", encoding="utf-8")
+	with pytest.raises(ValueError, match=r"tools.toml"):
+		actions.reload_matrix()
+	current.write_text('off = "minecraft"', encoding="utf-8")
+	with pytest.raises(ValueError, match="not a list"):
+		actions.reload_matrix()
+	assert not actions.CURRENT[0].is_on("minecraft")
+
+
+def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
+	extra = ModuleType("extra")
+	extra.GROUP = Group("lights", "Lights", servers=("homeassistant",))  # type: ignore[attr-defined]
+	extra.ACTIONS = [  # type: ignore[attr-defined]
+		Action("lights_on", "Turns the lights on.", run=lambda _: tr("Light.", "Lumière."), phrases="allume"),
+		Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
+	]
+	entries = [
+		SimpleNamespace(name="lights", value="extra", dist=None, load=lambda: extra),
+		SimpleNamespace(name="empty", value="empty", dist=None, load=lambda: ModuleType("empty")),
+	]
+	def entry_points(*, group: str) -> list[SimpleNamespace]:
+		return entries if group == actions.ENTRY_GROUP else []
+	monkeypatch.setattr(modules, "entry_points", entry_points)
+	modules.told()
+
+	groups = actions.loaded_groups()
+	combined = actions.combined(groups)
+	assert groups[-1][0].id == "lights"
+	assert [action.group for action in combined if action.name in ("lights_on", "mute")] == ["lights", "lights"]
+	assert [action.name for action in combined].count("mute") == 1
+	assert modules.told() == ["The actions of empty hold no GROUP and list of ACTIONS, so they are left out"]
+	layout = Matrix().layout(group for group, _ in groups)
+	assert layout.theme_of["homeassistant"] == "lights"
+
