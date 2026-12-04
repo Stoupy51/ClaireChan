@@ -4,6 +4,7 @@ import html
 import math
 from collections.abc import Sequence
 
+import stouputils as stp
 from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF, Qt
 from PySide6.QtGui import (
 	QBrush,
@@ -64,6 +65,7 @@ RAYS: tuple[float, ...] = (1.0, 0.8, 0.95, 0.85, 1.0, 0.75, 0.95, 0.8, 1.0, 0.8,
 
 
 # Classes
+@stp.inheritable
 class Bubble:
 	""" Her speech bubble, its text laid out in full from the start so that words never jump to the next line while typed. """
 

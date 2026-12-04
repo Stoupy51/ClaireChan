@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
+import stouputils as stp
 from PySide6.QtCore import (
 	QAbstractAnimation,
 	QEasingCurve,
@@ -198,6 +199,7 @@ type Listed = Choice | Checklist
 """ A row whose click lists options under it. """
 
 
+@stp.inheritable
 class Menu(QWidget):
 	""" A window of rows in sections, above her own, which closes on its cross, on Escape, and on a click anywhere else.
 
@@ -573,6 +575,7 @@ class Menu(QWidget):
 		if self.opened:
 			paint_options(painter, *self.opened, self.box, self.first, self.mapFromGlobal(QCursor.pos().toPointF()))
 
+	@stp.overridable
 	def paint_row(self, painter: QPainter, row: Row, rect: QRectF, *, hovered: bool) -> None:
 		painter.setPen(ACCENT if hovered else MUTED)
 		painter.setFont(QFont(ICONS, 11))

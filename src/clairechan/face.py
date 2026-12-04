@@ -18,7 +18,7 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-from clairechan import actions, i18n, modules
+from clairechan import actions, i18n, modules, parts
 from clairechan.assistant import Assistant
 from clairechan.config import USER_CONFIG, Config
 from clairechan.link import PEER
@@ -58,8 +58,9 @@ def run(core: str) -> None:
 	PEER.attach(socket)
 
 	config = Config.load()
-	windows = Windows(config)
-	assistant = Assistant(windows.avatar, windows.pill, config)
+	parts.ORDER[:] = config.modules
+	windows = parts.part("windows", Windows)(config)
+	assistant = parts.part("assistant", Assistant)(windows.avatar, windows.pill, config)
 	windows.wire(assistant)
 	if problems := modules.told():
 		assistant.on_module_problems(problems)

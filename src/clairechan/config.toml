@@ -117,6 +117,11 @@ close_key = []
 # and "close" does what the cross of her bubble and the close key do.
 click = "conversations"
 
+# Packages installed beside ClaireChan that replace a part of her, such as her reactions or her ears, through the entry points of
+# `clairechan.parts`. When several replace the same part, they apply in this order, the last one winning, then the others by name.
+# Read when she starts, as is a newly installed package.
+modules = []
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

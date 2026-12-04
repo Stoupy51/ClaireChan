@@ -25,7 +25,7 @@ from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, launcher, updater
+from clairechan import i18n, launcher, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.changes import Changes, in_repository, reach_this_process
@@ -190,6 +190,7 @@ class Face(QObject):
 		self.process.kill()
 
 
+@stp.inheritable
 class Core(QObject):
 	""" Carries out what her face asks of her conversations, her ears and her voice. """
 
@@ -212,7 +213,7 @@ class Core(QObject):
 		so that a late answer never reaches a newer request. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
-		self.hub = HubBridge(hub, self) if hub else None
+		self.hub = parts.part("hub_bridge", HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
 			self.hub.settled.connect(tell_settled)
@@ -626,10 +627,10 @@ def ask_first(tool: str, tool_input: JsonDict) -> str | None:
 def engine(*, remote_control: bool) -> type[Session]:
 	""" The engine of her sessions: the remote control mode loads its terminal only when the config chooses it. """
 	if not remote_control:
-		return StreamSession
+		return parts.part("stream_session", StreamSession)
 	from clairechan.remote_control import RemoteSession
 
-	return RemoteSession
+	return parts.part("remote_session", RemoteSession)
 
 
 def report_ready(session: Session, listener: Listener, face: Face) -> None:
@@ -718,16 +719,17 @@ def run() -> None:
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
 	config = Config.load()
+	parts.ORDER[:] = config.modules
 	forget_files()
 	face = Face()
 	sessions = engine(remote_control=config.remote_control)
-	hooks = HookServer(ask_first, sessions)
-	tools = ActionServer(PEER)
-	listener = Listener(config)
-	voice = Voice(config.voice_style if config.speaks else None, config.volume, listener.wait_for_user)
+	hooks = parts.part("hook_server", HookServer)(ask_first, sessions)
+	tools = parts.part("action_server", ActionServer)(PEER)
+	listener = parts.part("listener", Listener)(config)
+	voice = parts.part("voice", Voice)(config.voice_style if config.speaks else None, config.volume, listener.wait_for_user)
 	settings = HubSettings.load()
-	hub = HubLink(token, settings.runners) if settings.url and (token := read_token()) else None
-	core = Core(face, hooks, tools, listener, voice, hub, sessions)
+	hub = parts.part("hub_link", HubLink)(token, settings.runners) if settings.url and (token := read_token()) else None
+	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))
 	voice.started.connect(tell_speaking)

@@ -9,6 +9,7 @@ import urllib.request
 import winreg
 from pathlib import Path
 
+import stouputils as stp
 from PySide6.QtCore import QRect, QSize, Signal
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
@@ -27,6 +28,7 @@ from clairechan.config import (
 )
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
+from clairechan.parts import part
 from clairechan.voice.japanese import API
 
 # Constants
@@ -56,6 +58,7 @@ LAUNCHER: Path = Path(sys.prefix) / "Scripts" / "clairechan.exe"
 
 
 # Classes
+@stp.inheritable
 class Tray(QSystemTrayIcon):
 	open_session = Signal()
 	action_requested = Signal(str)
@@ -104,7 +107,7 @@ class Tray(QSystemTrayIcon):
 		self.speakers = Checklist("Speakers", "\ue7f5", (), set(), self.pick_speakers)
 		self.styles_found.connect(self.show_styles)
 		self.find_styles()
-		self.menu = Menu([
+		self.menu = part("menu", Menu)([
 			[
 				Entry("Open the session", "\ue8a7", self.open_session.emit),
 				Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
@@ -125,6 +128,7 @@ class Tray(QSystemTrayIcon):
 		])
 		self.activated.connect(self.on_activated)
 
+	@stp.overridable
 	def appearance(self, config: Config) -> list[list[Row]]:
 		return [
 			[
@@ -138,6 +142,7 @@ class Tray(QSystemTrayIcon):
 			[Entry("Next screen", "\ue7f4", self.next_screen.emit)],
 		]
 
+	@stp.overridable
 	def voice(self, config: Config) -> list[list[Row]]:
 		return [[
 			Switch("Speak aloud", "\ue7f5", config.voice, lambda on: self.save("voice", on)),
@@ -145,6 +150,7 @@ class Tray(QSystemTrayIcon):
 			self.voice_style,
 		]]
 
+	@stp.overridable
 	def listening(self, config: Config) -> list[list[Row]]:
 		language = config.language or "auto"
 		values, labels, index = offered(language, LANGUAGES)
@@ -156,6 +162,7 @@ class Tray(QSystemTrayIcon):
 			Slider("Pause", "\ue916", notch(config.pause_s, PAUSES), self.pick_pause, texts(PAUSES, "s")),
 		]]
 
+	@stp.overridable
 	def meetings(self, config: Config) -> list[list[Row]]:
 		return [[
 			self.microphones,
@@ -163,12 +170,14 @@ class Tray(QSystemTrayIcon):
 			Switch("Name the voices", "\ue716", config.meeting_diarization, lambda on: self.save("meeting_diarization", on)),
 		]]
 
+	@stp.overridable
 	def controls(self, config: Config) -> list[list[Row]]:
 		return [[
 			KeyPicker("Close key", "\ue711", config.close_key, self.close_key_changed.emit),
 			Choice("On click", "\ue962", CLICKS, CLICK_CHOICES.index(config.click), self.pick_click),
 		]]
 
+	@stp.overridable
 	def agent(self, config: Config) -> list[list[Row]]:
 		model_values, model_labels, model_index = offered(config.model, MODELS)
 		agent_values, agent_labels, agent_index = offered(config.agent_model, MODELS)
@@ -179,6 +188,7 @@ class Tray(QSystemTrayIcon):
 			Switch("Shorter outputs (RTK)", "\ue8c6", config.rtk, lambda on: self.save("rtk", on)),
 		]]
 
+	@stp.overridable
 	def system(self) -> list[list[Row]]:
 		return [[
 			Entry("Open the config", "\ue713", lambda: os.startfile(USER_CONFIG)),

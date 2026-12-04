@@ -39,6 +39,10 @@ Actions run on the Qt thread: keep them quick, and start a thread for anything l
 
 Once the session has nothing running, a change applies by itself. A change to a module only the face loads (actions, services, overlay, sprites) starts the face again alone in 1.5 s and the session goes on. A change to a module the core loads restarts the whole app on the same conversation, cutting the session's work: keep what the face can do in the face. The face keeps nothing in memory across a restart, so state that must survive one goes in a file of `APP_DATA`, as `ALARMS` and `CHILDREN` do. A new action reaches the hidden session as a tool without a restart, the MCP server telling it the list changed (`notifications/tools/list_changed`).
 
+## Replaceable parts
+
+Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so that a package installed beside ClaireChan replaces it with a subclass declared in its `clairechan.parts` entry points. Mark such a class `@stp.inheritable`, a method that does a job a package may do otherwise `@stp.overridable`, and a method that is not there yet but is useful to a package `@stp.hook`: called at a fixed point of the flow, it does nothing by default, or gives its input back. `@stp.abstract` marks one a subclass must write. Never rename or remove a marked member lightly: `tests/parts_api.txt` keeps them, and `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_parts.py` writes it again after a deliberate change. A new role goes in `ROLES` and is built with `part`.
+
 ## Checks
 
 All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.

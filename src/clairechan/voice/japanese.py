@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import NO_WINDOW, environment, stream
@@ -39,6 +40,7 @@ CODE: re.Pattern[str] = re.compile(r"```.*?```", re.DOTALL)
 
 
 # Classes
+@stp.inheritable
 class Translator:
 	""" A Haiku conversation kept open that translates lines into spoken Japanese, one at a time, a fresh one every
 	`LINES_PER_TRANSLATOR` lines. A line translated before is answered in the same words, whose sound is then kept. """

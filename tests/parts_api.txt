@@ -1,0 +1,45 @@
+windows: inheritable Windows
+windows: overridable on_click(self) -> None
+assistant: hook after_reply(self, reply: str) -> None
+assistant: hook before_appear(self, expression: str, bubble: Answer) -> tuple[str, Answer]
+assistant: hook on_unknown_command(self, text: str) -> bool
+assistant: inheritable Assistant
+assistant: overridable appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None
+assistant: overridable on_command(self, text: str) -> None
+assistant: overridable on_stop(self, reply: str) -> None
+assistant: overridable run_action(self, action: clairechan.actions.Action, arguments: collections.abc.Mapping[str, str | None]) -> Answer
+avatar: inheritable Avatar
+avatar: overridable lay_out(self, zoom: float, text_zoom: float) -> None
+pill: inheritable Pill
+bubble: inheritable Bubble
+tray: inheritable Tray
+tray: overridable agent(self, config: clairechan.config.Config) -> list[list[Row]]
+tray: overridable appearance(self, config: clairechan.config.Config) -> list[list[Row]]
+tray: overridable controls(self, config: clairechan.config.Config) -> list[list[Row]]
+tray: overridable listening(self, config: clairechan.config.Config) -> list[list[Row]]
+tray: overridable meetings(self, config: clairechan.config.Config) -> list[list[Row]]
+tray: overridable system(self) -> list[list[Row]]
+tray: overridable voice(self, config: clairechan.config.Config) -> list[list[Row]]
+menu: inheritable Menu
+menu: overridable paint_row(self, painter: PySide6.QtGui.QPainter, row: Row, rect: PySide6.QtCore.QRectF, *, hovered: bool) -> None
+core: inheritable Core
+hook_server: inheritable HookServer
+stream_session: hook after_turn(self, event: JsonDict) -> None
+stream_session: hook before_prompt(self, prompt: str) -> str
+stream_session: hook extra_arguments(self, config: clairechan.config.Config) -> list[str]
+stream_session: inheritable StreamSession
+stream_session: overridable resume(self) -> list[str]
+stream_session: overridable write_settings(self, config: clairechan.config.Config) -> None
+remote_session: hook after_turn(self, event: JsonDict) -> None
+remote_session: hook before_prompt(self, prompt: str) -> str
+remote_session: hook extra_arguments(self, config: clairechan.config.Config) -> list[str]
+remote_session: inheritable RemoteSession
+remote_session: overridable resume(self) -> list[str]
+remote_session: overridable write_settings(self, config: clairechan.config.Config) -> None
+action_server: inheritable ActionServer
+listener: hook after_transcribe(self, text: str, language: str) -> str
+listener: inheritable Listener
+voice: inheritable Voice
+translator: inheritable Translator
+hub_link: inheritable HubLink
+hub_bridge: inheritable HubBridge
