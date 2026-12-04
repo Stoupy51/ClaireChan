@@ -42,6 +42,8 @@ class HubSettings:
 	voice_engine: str = "http://127.0.0.1:10101"
 	voice_style: int = 0
 	""" The engine's style her voice speaks in, as its `/speakers` lists them, 0 for the first one it offers. """
+	contact: str = ""
+	""" A mailto: address push services may write to about the hub's notifications, the hub's URL without its port when empty. """
 
 	@classmethod
 	def load(cls, path: Path = SETTINGS) -> Self:
@@ -71,6 +73,7 @@ class HubSettings:
 			voice=bool(values.get("voice", False)),
 			voice_engine=str(values.get("voice_engine", cls.voice_engine)),
 			voice_style=int(values.get("voice_style", 0)),
+			contact=str(values.get("contact", "")).strip(),
 		)
 
 	@property
@@ -120,6 +123,8 @@ class HubSettings:
 				"# Days a phone's token lasts unless the PWA renews it, which it does each day it is opened, 0 for ever.",
 				f"client_token_days = {self.client_token_days}",
 			]
+			if self.contact:
+				lines += ["# Who push services may write to about the hub's notifications.", f'contact = "{self.contact}"']
 			if self.update_branch:
 				lines += [
 					"# The branch of this folder's git repository to follow: every hour the hub pulls it and restarts its service.",

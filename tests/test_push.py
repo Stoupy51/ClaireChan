@@ -1,12 +1,17 @@
 """ The hub notifies the devices that subscribed of each reply, through a push service, here a fake one. """
 # Imports
+import base64
+import json
+import os
 import time
 from pathlib import Path
+from typing import cast
 
 import pytest
 import pywebpush
 import requests
 from fastapi.testclient import TestClient
+from requests.structures import CaseInsensitiveDict
 from stouputils.typing import JsonDict
 
 from clairechan.hub.push import Pusher
@@ -92,6 +97,35 @@ def test_the_hub_keeps_its_vapid_key_across_starts(tmp_path: Path) -> None:
 	assert Pusher("https://hub.example", key).public_key == first
 	assert len(first) == 87
 
+
+@pytest.mark.parametrize(("contact", "sub"), [
+	("https://hub.example:8443", "https://hub.example"),
+	("mailto:admin@hub.example", "mailto:admin@hub.example"),
+])
+def test_a_notification_is_signed_with_a_subject_py_vapid_accepts(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contact: str, sub: str,
+) -> None:
+	""" py_vapid refuses an https subject with a port, which the hub's URL has: every push failed before sending. """
+	from cryptography.hazmat.primitives.asymmetric import ec
+	from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
+	point = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+	keys = {"p256dh": base64.urlsafe_b64encode(point).decode(), "auth": base64.urlsafe_b64encode(os.urandom(16)).decode()}
+	headers: list[CaseInsensitiveDict[str]] = []
+
+	def post(url: str, **kwargs: object) -> requests.Response:
+		headers.append(CaseInsensitiveDict(cast(dict[str, str], kwargs["headers"])))
+		response = requests.Response()
+		response.status_code = 201
+		return response
+
+	monkeypatch.setattr(requests, "post", post)
+	assert Pusher(contact, tmp_path / "vapid.pem").send({"endpoint": ENDPOINT, "keys": keys}, {"title": "Claire"})
+	assert len(headers) == 1
+	token = headers[0]["Authorization"].removeprefix("vapid t=").split(",")[0]
+	claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
+	assert claims["sub"] == sub
+	assert claims["aud"] == "https://fcm.googleapis.com"
 
 
 def test_an_unreachable_push_service_does_not_end_the_subscription(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

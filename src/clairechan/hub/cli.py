@@ -115,7 +115,7 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
 	config = uvicorn.Config(
-		create_app(store, settings.networks, notifier=Pusher(settings.url), speaker=speaker_of(settings)),
+		create_app(store, settings.networks, notifier=Pusher(settings.contact or settings.url), speaker=speaker_of(settings)),
 		ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
 		access_log=False, log_level="warning", ws_ping_interval=20, ws_max_size=MESSAGE_BYTES,
 	)
