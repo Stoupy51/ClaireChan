@@ -915,3 +915,26 @@ def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_onc
 		("prompt", "Lance les tests."), ("reply", "Rien à lancer."),
 	]
 
+
+def test_the_phone_flips_a_switch_of_the_pcs_tool_matrix_and_sees_its_copy_read_only_while_the_pc_is_away(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	tree: JsonDict = {"revision": 4, "off": ["minecraft"], "themes": [{"id": "minecraft", "title": "Minecraft", "items": []}]}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["matrix"] is None
+		with runner(client, pc) as on_pc:
+			on_pc.send_json({"kind": "matrix", **tree})
+			shown = receive_until(user, "matrix")["matrix"]
+			assert shown["off"] == ["minecraft"] and shown["at"] > 0
+			user.send_json({"kind": "matrix_set", "path": "minecraft", "on": True, "revision": 4})
+			assert receive_until(on_pc, "matrix_set") == {"kind": "matrix_set", "path": "minecraft", "on": True, "revision": 4}
+			user.send_json({"kind": "matrix_set", "path": "minecraft", "on": "yes"})
+		receive_until(user, "runners")
+		user.send_json({"kind": "matrix_set", "path": "minecraft", "on": True})
+		assert "only while it is connected" in receive_until(user, "error")["text"]
+
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	with TestClient(app, client=("127.0.0.1", 50000)) as again, again.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["matrix"]["revision"] == 4
+

@@ -88,6 +88,10 @@ class Core(Protocol):
 
 	def detach(self) -> None: ...
 
+	def matrix_tree(self) -> JsonDict: ...
+
+	def set_switch(self, path: str, on: bool) -> None: ...
+
 
 @stp.inheritable
 class HubBridge(QObject):
@@ -163,6 +167,8 @@ class HubBridge(QObject):
 					self.on_stopped(conversation)
 			case "context":
 				self.measure(conversation_id)
+			case "matrix_set":
+				self.core.set_switch(str(message["path"]), bool(message["on"]))
 			case "unqueue":
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
@@ -205,7 +211,12 @@ class HubBridge(QObject):
 				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
 		for child in self.child_sessions.values():
 			self.link.send("child", **child)
+		self.tell_matrix()
 		self.on_focus()
+
+	def tell_matrix(self) -> None:
+		""" Sends the hub the whole tool matrix, which the PC owns: the hub shows it, and while the PC is away, its copy. """
+		self.link.send("matrix", **self.core.matrix_tree())
 
 	def on_focus(self) -> None:
 		""" Tells the hub which conversation the PC's voice talks to, after telling it of that conversation,
