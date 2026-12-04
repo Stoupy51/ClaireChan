@@ -83,6 +83,10 @@ voice = true
 # Another voice of AivisHub goes into %APPDATA%\AivisSpeech-Engine\Models, and http://127.0.0.1:10101/speakers lists the style ids while she speaks.
 voice_style = 1431611904
 
+# Her chimes as she starts listening and as a reply ends, by the id of their folder in sounds: "bells" (ClaireChan's own) when empty,
+# or a folder of %APPDATA%\ClaireChan\sounds or of an installed package. The Voice menu of her tray sets it.
+sounds = ""
+
 # How loud her voice is, from 0.0 to 1.0. The slider of her tray menu sets it, and at 0.0 AivisSpeech and the translator are stopped.
 volume = 1.0
 

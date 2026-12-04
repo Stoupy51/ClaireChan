@@ -75,9 +75,10 @@ from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, ROOT, Config
-from clairechan.overlay import avatar as avatar_module, tray as tray_module
-from clairechan.overlay.avatar import CHIME_RATE, LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill, bell
+from clairechan.overlay import avatar as avatar_module, sounds, tray as tray_module
+from clairechan.overlay.avatar import LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
 from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
+from clairechan.overlay.sounds import RATE as CHIME_RATE
 from clairechan.voice.listener import Listener
 
 # Constants
@@ -648,8 +649,8 @@ class Studio:
 		caption(painter, self.words.you, said.language, said.text, age / speech, level(Clock.seconds) if age < speech else 0.0)
 		painter.restore()
 
-	def chime(self, *notes: float) -> None:
-		self.sounds.append((Clock.seconds, bell(*notes)))
+	def chime(self, cue: str) -> None:
+		self.sounds.append((Clock.seconds, sounds.load(sounds.DEFAULT).sounds[cue].samples.ravel()))
 
 	def soundtrack(self, seconds: float) -> np.ndarray[tuple[int, int], np.dtype[np.float32]]:
 		""" The pad, ducked under her voice, with her chimes and her voice over it, in stereo. """

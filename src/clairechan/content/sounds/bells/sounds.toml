@@ -1,0 +1,7 @@
+# ClaireChan's default chimes: two bell arpeggios rung from their notes, in Hz, with nothing recorded.
+format = 1
+name = "Bells"
+author = "Stoupy51"
+license = "MIT, as ClaireChan's code"
+wake = [880.0, 1318.5]
+done = [1046.5, 1318.5, 1568.0]

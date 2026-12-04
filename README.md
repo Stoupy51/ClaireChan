@@ -396,6 +396,21 @@ idle = ["idle_talk_open", "idle_talk_o", "idle_talk_wide"]
 `idle.png`, `idle_blink.png` and `idle_talk_open.png` are required. The other poses (`happy`, `hello`, `please`, `present`, `sad`, `thanks`, `thinking`, `working`, each with its `_blink`, and the `_talk_open`, `_talk_o` and `_talk_wide` mouths) are optional: a pose a skin lacks shows as `idle`, a blink or a mouth it lacks as its pose.
 A skin that breaks these rules is left out, she tells why, and she keeps the default one.
 
+### 🔔 Chimes
+
+*Chimes* in the Voice menu, or the `sounds` key of the config, picks what she rings as she starts listening (`wake`) and as a reply or a task ends (`done`), and rings it once as you pick it.
+A pack is a folder of `%APPDATA%\ClaireChan\sounds\<id>`, or of a package's `clairechan.content` entry point, holding a `sounds.toml`:
+
+```toml
+format = 1
+name = "My chimes"
+license = "CC0-1.0"              # required
+wake = [880.0, 1318.5]           # notes in Hz, rung as a bell arpeggio
+done = "done.wav"                # or a PCM WAV of the folder, 8, 16 or 32 bits
+```
+
+A pack that lacks a sound, or whose WAV does not read, is left out, she tells why, and she keeps the default `bells`.
+
 ## 🧑‍💻 Development
 
 ```powershell

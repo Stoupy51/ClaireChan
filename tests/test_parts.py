@@ -49,7 +49,7 @@ class Stranger:
 
 
 # Functions
-def silent(*_notes: float) -> None:
+def silent(_cue: str) -> None:
 	""" Stands in for the chimes. """
 
 

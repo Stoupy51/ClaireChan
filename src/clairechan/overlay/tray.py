@@ -29,7 +29,7 @@ from clairechan.config import (
 	Config,
 )
 from clairechan.matrix import SEPARATOR, Theme
-from clairechan.overlay import skin as skins
+from clairechan.overlay import skin as skins, sounds
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
@@ -151,10 +151,12 @@ class Tray(QSystemTrayIcon):
 
 	@stp.overridable
 	def voice(self, config: Config) -> list[list[Row]]:
+		sound_values, sound_labels, sound_index = offered(config.sounds or sounds.DEFAULT, tuple(sounds.available()))
 		return [[
 			Switch("Speak aloud", "\ue7f5", config.voice, lambda on: self.save("voice", on)),
 			Slider("Volume", "\ue767", config.volume, self.volume_changed.emit),
 			self.voice_style,
+			Choice("Chimes", "\uea8f", sound_labels, sound_index, lambda picked: self.save("sounds", sound_values[picked])),
 		]]
 
 	@stp.overridable
