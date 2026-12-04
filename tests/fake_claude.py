@@ -10,6 +10,15 @@ from pathlib import Path
 
 # Constants
 SEEN: Path = Path(sys.argv[1])
+USAGE: dict[str, object] = {
+	"categories": [
+		{"id": "messages", "name": "Messages", "tokens": 1200, "color": "purple", "kind": "used"},
+		{"id": "free_space", "name": "Free space", "tokens": 198_800, "color": "promptBorder", "kind": "free"},
+	],
+	"totalTokens": 1200, "maxTokens": 200_000, "percentage": 1, "model": "claude-sonnet-5-5",
+	"mcpTools": [{"name": "mcp__a__b", "serverName": "a", "tokens": 90, "isLoaded": False}], "agents": [],
+}
+""" What it answers when asked what fills its context. """
 
 
 # Functions
@@ -29,6 +38,18 @@ def turn(text: str) -> None:
 		print("[1, 2]", flush=True)
 		print("not json", flush=True)
 		write({"type": "control_request", "request_id": "r0", "request": None})
+	if text == "screenshot":
+		calls: list[dict[str, object]] = [
+			{"type": "tool_use", "id": "t1", "name": "mcp__clairechan__screenshot", "input": {}},
+			{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "pytest"}},
+		]
+		shot = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}
+		results = [
+			{"type": "tool_result", "tool_use_id": "t1", "content": [shot]},
+			{"type": "tool_result", "tool_use_id": "t2", "is_error": True, "content": "Exit code 1"},
+		]
+		write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": calls}})
+		write({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": results}})
 	if text.startswith("write "):
 		request = {"subtype": "can_use_tool", "tool_name": "Write", "input": {"file_path": text.removeprefix("write ")}}
 		write({"type": "control_request", "request_id": "r1", "request": request})
@@ -48,6 +69,8 @@ def main() -> None:
 			turn(row["message"]["content"])
 		elif row["type"] == "control_request" and row["request"]["subtype"] == "interrupt":
 			write({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "fake"})
+		elif row["type"] == "control_request" and row["request"]["subtype"] == "get_context_usage":
+			write({"type": "control_response", "response": {"subtype": "success", "request_id": row["request_id"], "response": USAGE}})
 		elif row["type"] == "control_response":
 			write({"type": "result", "is_error": False, "result": "written", "session_id": "fake"})
 

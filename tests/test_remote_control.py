@@ -29,6 +29,9 @@ from clairechan.session import HookServer, Session
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
+FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
+RUN: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+""" Runs a process, which the `session` fixture replaces to kill none. """
 WAIT_S: float = 20.0
 READY: str = "Remote Control active https://claude.ai/code/session_01AbC\r\n"
 
@@ -166,6 +169,36 @@ def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, ser
 		wait_until(app, reply.done)
 	assert asked == ["Write"]
 	assert reply.result()["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": session_module.REFUSED}
+
+
+def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_kept_nowhere(
+	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	ran: list[list[str]] = []
+
+	def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+		ran.append(argv)
+		return RUN(argv, **options) if argv[0] == sys.executable else kill_nothing()
+
+	monkeypatch.setattr(subprocess, "run", run)
+	measured: list[JsonDict] = []
+
+	def on_measured(_session: Session, breakdown: JsonDict) -> None:
+		measured.append(breakdown)
+
+	session.measured.connect(on_measured)
+	session.measure()
+	assert not ran
+	session.transcript = str(tmp_path / "s1.jsonl")
+	session.measure()
+	wait_until(app, lambda: bool(measured))
+	assert (measured[0]["used"], measured[0]["window"], measured[0]["mcp_deferred"]) == (1200, 200_000, ["mcp__a__b"])
+	argv = ran[0]
+	assert argv[argv.index("--resume"):][:4] == ["--resume", "s1", "--fork-session", "--no-session-persistence"]
+	assert "--settings" in argv and "--remote-control" not in argv
+	assert json.loads(seen.read_text(encoding="utf-8"))["request"]["subtype"] == "get_context_usage"
 
 
 def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: RemoteSession) -> None:

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said, Used
+from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Measured, Said, Used
 
 # Constants
 CLIENT: JsonDict = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
@@ -118,10 +118,14 @@ def read(line: str) -> list[Message]:
 
 
 def notified(method: str, params: JsonDict) -> list[Message]:
-	""" What a notification of the server tells: the start of a turn, an item of it, the limits, or the end of a turn.
+	""" What a notification of the server tells: the start of a turn, an item of it, the limits, what fills the context,
+	or the end of a turn.
 
 	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": {"usedPercent": 2, "windowDurationMins": 300}}})
 	[Limits(used={'five_hour': 0.02}, allowed=True)]
+	>>> usage = {"last": {"totalTokens": 15985}, "total": {"totalTokens": 40210}, "modelContextWindow": 258400}
+	>>> notified("thread/tokenUsage/updated", {"tokenUsage": usage})[0].breakdown["categories"][0]
+	{'id': 'used', 'name': 'Used', 'tokens': 15985, 'kind': 'used'}
 	>>> quota = {"message": "Quota", "codexErrorInfo": "usageLimitExceeded"}
 	>>> notified("turn/completed", {"turn": {"status": "failed", "error": quota}})
 	[Limits(used={}, allowed=False), Finished(failed=True, text='Quota')]
@@ -133,6 +137,8 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 			return item(params["item"])
 		case "account/rateLimits/updated":
 			return [limits(params["rateLimits"])]
+		case "thread/tokenUsage/updated" if window := params["tokenUsage"].get("modelContextWindow"):
+			return [measured(int(params["tokenUsage"]["last"]["totalTokens"]), int(window))]
 		case "turn/completed":
 			return finished(params["turn"])
 		case _:
@@ -161,6 +167,17 @@ def limits(snapshot: JsonDict) -> Limits:
 		for key in ("primary", "secondary") if (window := snapshot.get(key))
 	}
 	return Limits(used, not snapshot.get("rateLimitReachedType") and not snapshot.get("spendControlReached"))
+
+
+def measured(used: int, window: int) -> Measured:
+	""" What fills a thread's context as Codex tells it: the tokens of its last step, of its model's window, without categories. """
+	categories: list[JsonDict] = [
+		{"id": "used", "name": "Used", "tokens": used, "kind": "used"},
+		{"id": "free_space", "name": "Free space", "tokens": max(0, window - used), "kind": "free"},
+	]
+	return Measured({
+		"model": "", "used": used, "window": window, "categories": categories, "mcp_tools": [], "mcp_deferred": [], "agents": [],
+	})
 
 
 def finished(entry: JsonDict) -> list[Message]:

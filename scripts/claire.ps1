@@ -25,7 +25,7 @@ function claire {
 	$post = '[ "$(' + $curl + ')" = 200 ] && echo ''{"continue":false,"stopReason":"Stopped from the phone."}''; exit 0'
 	$hook = @{ type = 'command'; command = $post; timeout = 5 }
 	$hooks = @{}
-	foreach ($name in 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop') { $hooks[$name] = @(@{ hooks = @($hook) }) }
+	foreach ($name in 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop') { $hooks[$name] = @(@{ hooks = @($hook) }) }
 	# RTK (rtk-oss), when installed: shell commands go through it, which compacts their output before the model reads it
 	$rtk = [bool](Get-Command rtk -ErrorAction SilentlyContinue)
 	if ($rtk) {

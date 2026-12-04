@@ -132,6 +132,8 @@ class Session(QObject):
 	""" The running turn ended because it was told to stop. """
 	spent = Signal(object, object)
 	""" A turn of this session ends, with what it used (`stream.Spent`). """
+	measured = Signal(object, dict)
+	""" What fills this session's context, as `StreamSession.measure` asked it (`stream.breakdown`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
 	intro: str = ""
@@ -200,15 +202,17 @@ class Session(QObject):
 		worker = {"description": WORKER_DESCRIPTION, "prompt": WORKER_PROMPT, "model": config.agent_model, "background": True}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
-		options = [
+		self.options = [
 			"--permission-mode", "auto", "--model", config.model,
 			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
-			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt), *self.resume(),
+			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
 		]
+		""" The options Claude Code runs with, but the conversation it resumes. """
 		self.alive = True
 		self.started_at = time.monotonic()
-		self.launch(options, folder_of(self.conversation.cwd), environment(self.account.config, self.account.token) | RTK_QUIET)
+		variables = environment(self.account.config, self.account.token) | RTK_QUIET
+		self.launch([*self.options, *self.resume()], folder_of(self.conversation.cwd), variables)
 
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
 		""" Starts the engine's Claude Code with the options both engines share, in the conversation's folder. """
@@ -272,6 +276,10 @@ class Session(QObject):
 
 	def stop(self) -> None:
 		""" Stops the running turn at once, keeping the session and its conversation. """
+		raise NotImplementedError
+
+	def measure(self) -> None:
+		""" Has Claude Code tell what fills its context, which `measured` then carries. """
 		raise NotImplementedError
 
 	def pid(self) -> int:
@@ -341,6 +349,8 @@ class StreamSession(Session):
 					self.context = tokens
 				case stream.Spent():
 					self.spent.emit(self, event)
+				case stream.Measured(breakdown):
+					self.measured.emit(self, breakdown)
 				case stream.Finished():
 					self.on_finished()
 				case _:
@@ -368,6 +378,10 @@ class StreamSession(Session):
 				return
 			self.stopping = True
 		self.write(stream.interrupt(f"stop-{time.monotonic_ns()}"))
+
+	@override
+	def measure(self) -> None:
+		self.write(stream.measure(f"context-{time.monotonic_ns()}"))
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:

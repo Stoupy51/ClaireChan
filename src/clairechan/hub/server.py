@@ -2,14 +2,16 @@
 
 A client sends `prompt` (`conversation`, empty for a new one, and `text`), `new` (`title`), `rename`, `delete`, `verdict`,
 `move` (`conversation`, `runner`), which hands a conversation to another machine, `voice`, which has the PC's voice talk to one,
+`context` (`conversation`), which asks what fills its context,
 and `speak` (`conversation`, empty for none), the conversation whose replies it says aloud: the hub readies their Japanese sound,
 served at `VOICE_URL`.
 It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the hub has a voice),
 `conversation`, `deleted`, `event` (`conversation`, `id`, `type`), `runners`,
-`voice` (the conversation the PC's voice talks to) and `error`.
+`voice` (the conversation the PC's voice talks to), `error`,
+and `context` (`conversation`, the fields of `stream.breakdown` and `added`, the tokens gained since the measure before).
 A runner, named after its device (`pc`, `server`), is sent `prompt` (`conversation`, `session`, `account`, `text`, `history`),
-`verdict`, `rename`, `forget` and `focus` (the PC only).
-It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `reply`, `failed` or `died`).
+`verdict`, `rename`, `forget`, `context` and `focus` (the PC only).
+It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`).
 """
 # Imports
 import asyncio
@@ -32,7 +34,8 @@ from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
-from clairechan.agents.events import STOPPED, shortened
+from clairechan.agents.events import STOPPED, outcome_of, shortened
+from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import notification
@@ -44,12 +47,13 @@ PREFERENCE: tuple[str, ...] = ("pc", "server")
 """ The runners a new conversation goes to, the first connected one: the PC when it is on, otherwise the server. """
 UNAUTHORIZED: int = 4401
 """ The WebSocket close code of an unknown token, a device of the wrong role, or an address outside the networks of `hub.toml`. """
-KEPT: tuple[str, ...] = ("prompt", "said", "tool", "asked", "reply", "failed", "died")
-""" The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way. """
+KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "reply", "failed", "died")
+""" The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way,
+its results those of the tool calls that failed or returned pictures. """
 STATIC: Path = Path(__file__).with_name("static")
 """ The PWA: a page, its script and style, its manifest, its service worker and icons, without a build step. """
 IMAGES: int = 4
-""" The most pictures a prompt carries. """
+""" The most pictures a prompt or a tool's result carries. """
 MACHINES: Path = APP_DATA / "machines.toml"
 """ The name the PWA shows for each machine, by its id (`pc`, `server`, `wsl`): `server = "Home server"`, one per line. """
 IMAGE_CHARS: int = 8_000_000
@@ -95,7 +99,7 @@ SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError,
 REQUIRED: dict[str, tuple[str, ...]] = {
 	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
-	"voice": ("conversation",),
+	"voice": ("conversation",), "context": ("conversation",),
 }
 """ The fields each kind of a client's message needs. """
 PUSH_SERVICES: tuple[str, ...] = (
@@ -182,6 +186,8 @@ class Hub:
 		""" The conversation each client says the replies of aloud. """
 		self.voices: dict[int, asyncio.Task[bytes | None]] = {}
 		""" The sounds of the last replies, by event, ready or being made. """
+		self.contexts: dict[str, JsonDict] = {}
+		""" What last filled each conversation's context, as its runner told it. """
 
 	async def broadcast(self, message: JsonDict) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too. """
@@ -251,8 +257,7 @@ class Hub:
 		conversation.updated = time.time()
 		self.store.save(conversation)
 
-		pictures = [image for image in (images or [])[:IMAGES] if image.get("type") in IMAGE_TYPES]
-		pictures = [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
+		pictures = readable(images or [])
 		try:
 			names = [self.store.keep_image(str(image["type"]), str(image["data"])) for image in pictures]
 		except ValueError:
@@ -268,6 +273,26 @@ class Hub:
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
+
+	def keep_event(self, conversation_id: str, kind: str, fields: JsonDict) -> int:
+		""" Keeps an event of a runner in the conversation's history when it is of the `KEPT` kinds, and gives its number,
+		0 otherwise. The pictures of a tool's result are kept apart, the event holding their names. """
+		if kind == "result":
+			names: list[str] = []
+			for image in readable(fields.get("images") or []):
+				try:
+					names.append(self.store.keep_image(str(image["type"]), str(image["data"])))
+				except ValueError:
+					LOG.warning("A tool's picture could not be read")
+			fields["images"] = names
+		return self.store.add_event(conversation_id, kind, fields) if kind in KEPT else 0
+
+	async def told_result(self, machine: str, session: str, event: JsonDict) -> bool:
+		""" Passes on what a terminal session's tool call gave, as a runner tells it, and says whether the hook told one. """
+		result = hooks.result_of(event) if session else None
+		if result:
+			await self.on_runner_event(machine, {"conversation": session, "type": "result", **outcome_of(result)})
+		return result is not None
 
 	async def on_terminal_hook(self, machine: str, event: JsonDict) -> JsonDict:
 		""" Follows a session started in a terminal of `machine` by `claire`: listed as held there, its turns shown live.
@@ -285,6 +310,8 @@ class Hub:
 			await self.on_runner_event(machine, {"conversation": session, "type": "failed", "text": STOPPED})
 			return {"continue": False, "stopReason": "Stopped from the phone."}
 
+		if await self.told_result(machine, session, event):
+			return {}
 		if not session or hook not in ("UserPromptSubmit", "PreToolUse", "Stop"):
 			return {}
 		if hook in ("UserPromptSubmit", "Stop"):
@@ -304,6 +331,7 @@ class Hub:
 				fields: JsonDict = {"type": "prompt", "text": event.get("prompt", "")}
 			case "PreToolUse":
 				fields = {"type": "tool", "tool": event.get("tool_name", ""), "input": shortened(event.get("tool_input") or {})}
+				fields["use"] = str(event.get("tool_use_id", ""))
 			case _:
 				fields = {"type": "reply", "text": event.get("last_assistant_message") or ""}
 		await self.on_runner_event(machine, {"conversation": session, **fields})
@@ -363,13 +391,18 @@ class Hub:
 			heavy = context > HEAVY_CONTEXT
 			await self.broadcast({"kind": "usage", "conversation": conversation.id, "context": context, "heavy": heavy})
 			return
+		if kind == "context":
+			fields["added"] = added_since(self.contexts.get(conversation.id), fields)
+			self.contexts[conversation.id] = fields
+			await self.broadcast({"kind": "context", "conversation": conversation.id, **fields})
+			return
 		if kind == "limits":
 			self.limits[fields.get("account", "")] = fields
 		if kind == "waiting":
 			await self.hold(conversation.id, str(fields.get("text", "")), fields.get("key"))
 			return
 
-		number = self.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
+		number = self.keep_event(conversation.id, kind, fields)
 		event = {"kind": "event", "conversation": conversation.id, "id": number, "type": kind, "at": time.time()}
 		await self.broadcast(event | fields)
 
@@ -514,6 +547,10 @@ class Hub:
 				await self.verdict(message["conversation"], message["request"], bool(message["allowed"]))
 			case "move" if (conversation := self.store.conversation(message["conversation"])) and message.get("runner"):
 				await self.move(conversation, str(message["runner"]))
+			case "context" if conversation := self.store.conversation(message["conversation"]):
+				if known := self.contexts.get(conversation.id):
+					await self.broadcast({"kind": "context", "conversation": conversation.id, **known})
+				await self.tell_runner(conversation, {"kind": "context", "conversation": conversation.id})
 			case "voice" if "pc" in self.runners and (not message["conversation"] or self.store.conversation(message["conversation"])):
 				await self.send_runner("pc", {"kind": "focus", "conversation": message["conversation"]})
 			case _:
@@ -525,6 +562,7 @@ class Hub:
 		self.queues.pop(conversation_id, None)
 		self.held.pop(conversation_id, None)
 		self.stopping.discard(conversation_id)
+		self.contexts.pop(conversation_id, None)
 		if wait := self.waits.pop(conversation_id, None):
 			wait.cancel()
 
@@ -648,6 +686,19 @@ class Hub:
 
 
 # Functions
+def added_since(before: JsonDict | None, now: JsonDict) -> int:
+	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
+
+	>>> added_since(None, {"used": 900}), added_since({"used": 900, "added": 0}, {"used": 1500})
+	(0, 600)
+	>>> added_since({"used": 1500, "added": 600}, {"used": 1500})
+	600
+	"""
+	if before is None:
+		return 0
+	return int(now["used"]) - int(before["used"]) if now["used"] != before["used"] else int(before.get("added") or 0)
+
+
 def import_entries(path: Path, entries: list[JsonDict], *, refresh: bool) -> int:
 	""" What `Hub.import_conversations` keeps, on a connection of its own and a transaction per conversation,
 	so that the hub goes on relaying meanwhile. """
@@ -751,6 +802,16 @@ def push_service(endpoint: str) -> bool:
 	parts = urlsplit(endpoint)
 	host = (parts.hostname or "").lower()
 	return parts.scheme == "https" and any(host == service or host.endswith(f".{service}") for service in PUSH_SERVICES)
+
+
+def readable(images: list[JsonDict]) -> list[JsonDict]:
+	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
+
+	>>> [image["type"] for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
+	['image/png']
+	"""
+	pictures = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
+	return [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
 
 
 def machine_of(device: Device) -> str:

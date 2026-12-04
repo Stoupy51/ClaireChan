@@ -34,12 +34,17 @@ class FakeSession(QObject):
 		self.occupied = True
 		self.stopped = 0
 		self.terminal = False
+		self.alive = True
+		self.measured = 0
 
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
 
 	def stop(self) -> None:
 		self.stopped += 1
+
+	def measure(self) -> None:
+		self.measured += 1
 
 
 class FakeCore:
@@ -79,7 +84,7 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 	monkeypatch.setattr(link, "send", send)
 	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
-	return HubBridge(link, core), core, sent
+	return HubBridge(link, core), core, sent  # type: ignore[arg-type]
 
 
 def hook(name: str, **fields: object) -> JsonDict:
@@ -137,6 +142,25 @@ def wait_for_place(sent: list[JsonDict]) -> JsonDict:
 	return places[-1]
 
 
+def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_phone_asks(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	hub.on_hook(conversation, hook("Stop", last_assistant_message="C'est noté."))
+	assert core.sessions["phone-1"].measured == 1
+	hub.on_message({"kind": "context", "conversation": "phone-1"})
+	assert core.sessions["phone-1"].measured == 2
+
+	core.sessions["phone-1"].alive = False
+	hub.on_message({"kind": "context", "conversation": "phone-1"})
+	hub.on_message({"kind": "context", "conversation": "never-run"})
+	assert core.sessions["phone-1"].measured == 2
+	assert "never-run" not in core.sessions
+
+
 def test_a_conversation_its_session_resumes_is_not_told_its_history_again(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:
@@ -162,6 +186,24 @@ def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[Hu
 		{"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Lance les tests."},
 	]
 	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="Ils passent.")) is False
+
+
+def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_error_of_those_that_failed(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	shot = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}]
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="mcp__clairechan__screenshot", tool_input={}, tool_use_id="t1"))
+	hub.on_hook(conversation, hook("PostToolUse", tool_name="mcp__clairechan__screenshot", tool_use_id="t1", tool_response=shot))
+	hub.on_hook(conversation, hook("PostToolUse", tool_name="Read", tool_use_id="t2", tool_response={"type": "text"}))
+	hub.on_hook(conversation, hook("PostToolUseFailure", tool_name="Bash", tool_use_id="t3", error="Exit code 1"))
+	told = [{key: value for key, value in message.items() if key not in ("kind", "conversation")} for message in sent]
+	assert told == [
+		{"type": "tool", "tool": "mcp__clairechan__screenshot", "input": {}, "use": "t1"},
+		{"type": "result", "use": "t1", "failed": False, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]},
+		{"type": "result", "use": "t3", "failed": True, "text": "Exit code 1", "images": []},
+	]
 
 
 def test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_face(

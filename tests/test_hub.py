@@ -189,6 +189,32 @@ def test_what_each_turn_used_is_kept_and_summed_up_for_paired_clients_with_a_war
 	assert store.events(conversation.id) == []
 
 
+def test_what_fills_a_conversations_context_is_passed_on_and_asked_again_of_its_runner_when_the_phone_opens_it(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	conversation = store.create("Le site")
+	conversation.runner = "pc"
+	store.save(conversation)
+	measured: JsonDict = {
+		"model": "claude-opus-5-5", "used": 1200, "window": 1_000_000, "categories": [],
+		"mcp_tools": ["mcp__a__b"], "mcp_deferred": [], "agents": ["worker"],
+	}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured})
+		assert receive_until(user, "context") == {"kind": "context", "conversation": conversation.id, **measured, "added": 0}
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured, "used": 1500})
+		assert receive_until(user, "context")["added"] == 300
+
+		user.send_json({"kind": "context", "conversation": conversation.id})
+		told = receive_until(user, "context")
+		assert (told["used"], told["added"]) == (1500, 300)
+		assert receive_until(on_pc, "context") == {"kind": "context", "conversation": conversation.id}
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured, "used": 1500})
+		assert receive_until(user, "context")["added"] == 300
+	assert store.events(conversation.id) == []
+
+
 def test_a_conversation_moved_to_another_machine_is_forgotten_where_it_was_and_resumes_there_from_its_history(
 	store: Store, client: TestClient,
 ) -> None:
@@ -382,6 +408,35 @@ def test_a_pasted_picture_reaches_the_runner_and_shows_in_the_thread_for_paired_
 	assert client.get(f"/api/images/{name}").status_code == 401
 	assert client.get("/api/images/..%2Fhub.db", headers=headers).status_code == 404
 	assert store.events(prompt["conversation"])[0]["images"] == [name]
+
+
+def test_a_tools_pictures_and_failure_are_kept_with_the_call_they_answer_from_a_runner_or_a_terminal(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc, terminal = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("pc-terminal", "terminal")
+	png = base64.b64encode(b"\x89PNG screenshot").decode()
+	headers = {"Authorization": f"Bearer {phone}"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Montre-moi l'écran."})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "tool", "tool": "Bash", "input": {}, "use": "t1"})
+		failed = {"use": "t1", "failed": True, "text": "Exit code 1", "images": [{"type": "image/tiff", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **failed})
+		shot = {"use": "t2", "failed": False, "text": "", "images": [{"type": "image/png", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **shot})
+		assert receive_until(user, "event", "result")["images"] == []
+		(name,) = receive_until(user, "event", "result")["images"]
+		assert client.get(f"/api/images/{name}", headers=headers).content == b"\x89PNG screenshot"
+		results = [event for event in store.events(conversation) if event["kind"] == "result"]
+		assert [(event["use"], event["failed"], event["images"]) for event in results] == [("t1", True, []), ("t2", False, [name])]
+
+		hook: JsonDict = {"session_id": "s9", "cwd": "D:\\dev\\site", "hook_event_name": "UserPromptSubmit", "prompt": "Capture."}
+		client.post("/api/hook/pc", json=hook, headers={"Authorization": f"Bearer {terminal}"})
+		response = [{"type": "image", "data": png, "mimeType": "image/png"}]
+		posted = {**hook, "hook_event_name": "PostToolUse", "tool_name": "mcp__x__shot", "tool_use_id": "t3"}
+		posted["tool_response"] = response
+		client.post("/api/hook/pc", json=posted, headers={"Authorization": f"Bearer {terminal}"})
+		assert receive_until(user, "event", "result")["use"] == "t3"
 
 
 def test_a_prompt_sent_during_a_turn_waits_until_its_next_step_and_may_be_cancelled(store: Store, client: TestClient) -> None:

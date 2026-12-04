@@ -24,7 +24,7 @@ curl="curl -s -m 3 -o /dev/null -w '%{http_code}' -H $(printf %q "@$folder/termi
 post="[ \"\$($curl)\" = 200 ] && echo '{\"continue\":false,\"stopReason\":\"Stopped from the phone.\"}'; exit 0"
 hook="{\"type\":\"command\",\"command\":$(json "$post"),\"timeout\":5}"
 events=""
-for name in UserPromptSubmit PreToolUse PostToolUse Stop; do events="$events${events:+,}\"$name\":[{\"hooks\":[$hook]}]"; done
+for name in UserPromptSubmit PreToolUse PostToolUse PostToolUseFailure Stop; do events="$events${events:+,}\"$name\":[{\"hooks\":[$hook]}]"; done
 settings="{\"hooks\":{$events}}"
 # Claire's personal instructions, from the ~/.claude the PC and the server share, here or on the Windows side
 prompt=()

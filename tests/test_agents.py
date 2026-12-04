@@ -47,6 +47,7 @@ class FakeSession(QObject):
 	died = Signal(object)
 	stopped = Signal(object)
 	spent = Signal(object, object)
+	measured = Signal(object, dict)
 	stuck = Signal(object, str)
 	terminal: bool = False
 

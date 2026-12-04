@@ -5,6 +5,7 @@ import threading
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from stouputils.typing import JsonDict
 
@@ -15,7 +16,7 @@ from clairechan.config import APP_DATA
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
 	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
-	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt",
+	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
@@ -27,11 +28,15 @@ SEEN: Path = APP_DATA / "stream_lines.json"
 FIELDS: dict[str, tuple[str, ...]] = {
 	"assistant": ("message",),
 	"control_request": ("request_id", "request"),
+	"control_response": ("response",),
 	"rate_limit_event": ("rate_limit_info",),
 	"result": ("is_error", "session_id"),
 	"system": ("subtype", "session_id"),
+	"user": ("message",),
 }
 """ What the app reads of each kind of line. """
+ERROR_CHARS: int = 600
+""" The most of a failed tool call's error told to the hub. """
 RECORDED: dict[Path, dict[str, list[str]]] = {}
 """ What each `SEEN` file holds, kept in memory so that a line reads it once, by the file. """
 RECORDING: threading.Lock = threading.Lock()
@@ -70,9 +75,19 @@ class Said:
 
 @dataclass(frozen=True)
 class Used:
-	""" A tool the model called, with its input. """
+	""" A tool the model called, with its input, and the id its result answers. """
 	tool: str
 	input: JsonDict
+	id: str = ""
+
+
+@dataclass(frozen=True)
+class Result:
+	""" What a tool call gave, told only when the hub shows it: its error when it failed, and the pictures it returned. """
+	id: str
+	failed: bool
+	text: str
+	images: list[tuple[str, str]]
 
 
 @dataclass(frozen=True)
@@ -101,7 +116,13 @@ class Finished:
 	text: str
 
 
-type Event = Started | Asked | Limits | Said | Used | Context | Spent | Finished
+@dataclass(frozen=True)
+class Measured:
+	""" What fills the context, as `measure` asked it, in the shape `breakdown` gives. """
+	breakdown: JsonDict
+
+
+type Event = Started | Asked | Limits | Said | Used | Result | Context | Spent | Finished | Measured
 type Image = tuple[str, str]
 """ A picture sent with a prompt: its media type, such as image/jpeg, and its bytes in base64. """
 
@@ -158,6 +179,50 @@ def interrupt(request: str) -> str:
 	return json.dumps({"type": "control_request", "request_id": request, "request": {"subtype": "interrupt"}}) + "\n"
 
 
+def measure(request: str) -> str:
+	""" The line that asks what fills the context, answered without a model call.
+	The total comes from the last step's usage and each category is counted by the token counting endpoint,
+	as the local estimates of `summary` put most of the system prompt in Messages.
+
+	>>> json.loads(measure("context-1"))["request"]
+	{'subtype': 'get_context_usage', 'detail': 'full'}
+	>>> measured = {"categories": [], "totalTokens": 0, "maxTokens": 1000}
+	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}))[0]
+	Measured(breakdown={'model': '', 'used': 0, 'window': 1000, 'categories': [], 'mcp_tools': [], 'mcp_deferred': [], 'agents': []})
+	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "error", "error": "busy"}}))
+	[]
+	"""
+	asked = {"subtype": "get_context_usage", "detail": "full"}
+	return json.dumps({"type": "control_request", "request_id": request, "request": asked}) + "\n"
+
+
+def breakdown(usage: JsonDict) -> JsonDict:
+	""" What the hub shows of the answer to `measure`: the model, the tokens used of the window, each category of the context,
+	its `kind` being used, free, buffer (kept for compaction) or deferred (tools out of the window),
+	and the names of the MCP tools loaded, of those deferred, and of the custom agents.
+
+	>>> row = {"id": "messages", "name": "Messages", "tokens": 900, "color": "x", "kind": "used"}
+	>>> tools = [{"name": "a", "isLoaded": True}, {"name": "b", "isLoaded": False}, {"name": "c"}]
+	>>> usage = {"categories": [row], "totalTokens": 900, "maxTokens": 9000, "mcpTools": tools, "agents": [{"agentType": "w"}]}
+	>>> shown = breakdown(usage)
+	>>> shown["categories"], shown["mcp_tools"], shown["mcp_deferred"], shown["agents"]
+	([{'id': 'messages', 'name': 'Messages', 'tokens': 900, 'kind': 'used'}], ['a'], ['b', 'c'], ['w'])
+	"""
+	tools: list[JsonDict] = usage.get("mcpTools") or []
+	agents: list[JsonDict] = usage.get("agents") or []
+	categories: list[JsonDict] = usage["categories"]
+	return {
+		"model": str(usage.get("model") or ""), "used": int(usage["totalTokens"]), "window": int(usage["maxTokens"]),
+		"categories": [
+			{"id": str(row.get("id") or row["name"]), "name": str(row["name"]), "tokens": int(row["tokens"]), "kind": str(row["kind"])}
+			for row in categories
+		],
+		"mcp_tools": [str(tool["name"]) for tool in tools if tool.get("isLoaded")],
+		"mcp_deferred": [str(tool["name"]) for tool in tools if not tool.get("isLoaded")],
+		"agents": [str(agent.get("agentType") or "") for agent in agents],
+	}
+
+
 def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "") -> str:
 	""" The line that answers a permission request: the tool runs with its input, or is refused for `reason`.
 
@@ -182,7 +247,7 @@ def read(line: str) -> list[Event]:
 	[Limits(used={'five_hour': 0.08, 'seven_day': 0.5}, allowed=True)]
 	>>> blocks = [{"type": "text", "text": "Je regarde."}, {"type": "tool_use", "name": "Read", "input": {"file_path": "a.py"}}]
 	>>> read(json.dumps({"type": "assistant", "message": {"content": blocks}}))
-	[Said(text='Je regarde.'), Used(tool='Read', input={'file_path': 'a.py'})]
+	[Said(text='Je regarde.'), Used(tool='Read', input={'file_path': 'a.py'}, id='')]
 	>>> read('{"type": "system", "subtype": "init", "session_id": "abc"}'), read('{"type":"result","is_error":false,"result":"Ok"}')
 	([Started(session_id='abc', model='')], [Finished(failed=False, text='Ok')])
 	"""
@@ -200,6 +265,11 @@ def read(line: str) -> list[Event]:
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
 			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
+		case "user" if row.get("parent_tool_use_id") is None and isinstance(row["message"].get("content"), list):
+			return [found for block in row["message"]["content"] if (found := result(block))]
+		case "control_response":
+			answered: JsonDict = row["response"].get("response") or {}
+			return [Measured(breakdown(answered))] if "categories" in answered else []
 		case "result":
 			ended = Finished(bool(row["is_error"]), str(row.get("result") or row.get("subtype") or ""))
 			return [spent(row), ended] if "usage" in row else [ended]
@@ -258,8 +328,48 @@ def blocks(content: list[JsonDict]) -> list[Event]:
 		if block.get("type") == "text" and block.get("text", "").strip():
 			found.append(Said(block["text"]))
 		elif block.get("type") == "tool_use":
-			found.append(Used(block["name"], block.get("input", {})))
+			found.append(Used(block["name"], block.get("input", {}), str(block.get("id") or "")))
 	return found
+
+
+def result(block: JsonDict) -> Result | None:
+	""" What a tool result block of the session tells the hub, None when it neither failed nor returned a picture.
+
+	>>> result({"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": [{"type": "text", "text": "Exit 1"}]})
+	Result(id='t1', failed=True, text='Exit 1', images=[])
+	"""
+	if block.get("type") != "tool_result":
+		return None
+	failed, content = bool(block.get("is_error")), block.get("content")
+	images = pictures(content)
+	if not failed and not images:
+		return None
+	parts = cast(list[object], content) if isinstance(content, list) else [content]
+	text = "\n".join(str(cast(JsonDict, part).get("text", "")) if isinstance(part, dict) else str(part or "") for part in parts)
+	return Result(str(block.get("tool_use_id") or ""), failed, text.strip()[:ERROR_CHARS] if failed else "", images)
+
+
+def pictures(value: object) -> list[Image]:
+	""" The pictures in what a tool returned, whichever shape holds them: an image block of the model's messages, an image of an
+	MCP tool, or the file a `Read` gives in a hook's `tool_response`.
+
+	>>> pictures([{"type": "image", "data": "iVBO", "mimeType": "image/png"}, {"type": "text", "text": "ok"}])
+	[('image/png', 'iVBO')]
+	>>> pictures({"type": "image", "file": {"base64": "/9j/", "type": "image/jpeg"}}), pictures("text")
+	([('image/jpeg', '/9j/')], [])
+	"""
+	if isinstance(value, list):
+		return [found for item in cast(list[object], value) for found in pictures(item)]
+	if not isinstance(value, dict):
+		return []
+
+	fields = cast(JsonDict, value)
+	data = fields.get("data") or fields.get("base64")
+	types = (str(fields.get(key, "")) for key in ("media_type", "mimeType", "type"))
+	media_type = next((found for found in types if found.startswith("image/")), "")
+	if isinstance(data, str) and media_type:
+		return [(media_type, data)]
+	return [found for item in fields.values() if isinstance(item, (dict, list)) for found in pictures(cast(object, item))]
 
 
 def record(line: str) -> None:

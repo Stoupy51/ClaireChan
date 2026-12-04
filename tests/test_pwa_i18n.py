@@ -2,7 +2,11 @@
 # Imports
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 # Constants
 STATIC: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static"
@@ -63,4 +67,65 @@ def test_the_service_worker_words_a_permission_in_both_languages() -> None:
 	assert "Asks for a permission: {0}" in worker
 	assert "Demande une permission : {0}" in worker
 	assert re.search(r'const SHELL = "claire-v\d+"', worker)
+
+
+def test_each_conversation_remembers_whether_its_context_panel_is_open() -> None:
+	""" The header's button opens the panel of the open conversation only, the device keeping it, and a page hides it. """
+	node = shutil.which("node")
+	if node is None:
+		pytest.skip("node is not installed")
+	source = (STATIC / "app.js").read_text(encoding="utf-8")
+	patterns = (r"^const contextOpen = .*?;$", r"^function placeContext\(.*?^}$", r"^function toggleContext\(.*?^}$")
+	parts = [re.search(pattern, source, re.MULTILINE | re.DOTALL) for pattern in patterns]
+	script = "\n".join(part.group(0) for part in parts if part) + """
+const nodes = { context: { hidden: true }, "toggle-context": { setAttribute(name, value) { this[name] = value; } } };
+const $ = (id) => nodes[id];
+const saved = {};
+const save = (key, value) => { saved[key] = value; };
+const CONTEXT_KEY = "claire.context";
+let asked = 0;
+const refreshContext = () => { asked += 1; };
+const state = { current: "a", page: "", contextOpen: new Set() };
+const seen = [];
+const look = () => seen.push([nodes.context.hidden, nodes["toggle-context"]["aria-pressed"]]);
+toggleContext(); look();
+state.current = "b"; placeContext(); look();
+state.current = "a"; placeContext(); look();
+state.page = "consumption"; placeContext(); look();
+state.page = ""; toggleContext(); look();
+console.log(JSON.stringify({ seen, saved, asked }));
+"""
+	assert len(script.split("function ")) == 3
+	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+	assert json.loads(result.stdout) == {
+		"seen": [[False, "true"], [True, "false"], [False, "true"], [True, "true"], [True, "false"]],
+		"saved": {"claire.context": "[]"},
+		"asked": 1,
+	}
+
+
+def test_the_context_rows_add_up_to_what_is_used() -> None:
+	""" The gain since the measure before is shown apart, taken out of the messages, so that the rows add up to what is used. """
+	node = shutil.which("node")
+	if node is None:
+		pytest.skip("node is not installed")
+	source = (STATIC / "app.js").read_text(encoding="utf-8")
+	patterns = (r"^const CATEGORY_ORDER = \[.*?^\];$", r"^const rank = .*?;$", r"^function contextRows\(.*?^}$")
+	parts = [re.search(pattern, source, re.MULTILINE | re.DOTALL) for pattern in patterns]
+	assert all(parts)
+	script = "\n".join(part.group(0) for part in parts if part) + """
+const categories = [
+	{ id: "system_tools", tokens: 40, kind: "used" },
+	{ id: "messages", tokens: 50, kind: "used" },
+	{ id: "free_space", tokens: 910, kind: "free" },
+];
+const shown = (added) => contextRows({ categories, added }).map((row) => [row.id, row.tokens]);
+console.log(JSON.stringify([shown(30), shown(80), shown(-20)]));
+"""
+	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+	assert json.loads(result.stdout) == [
+		[["messages", 20], ["system_tools", 40], ["since_last_update", 30], ["free_space", 910]],
+		[["messages", 0], ["system_tools", 40], ["since_last_update", 50], ["free_space", 910]],
+		[["messages", 50], ["system_tools", 40], ["free_space", 910]],
+	]
 

@@ -50,6 +50,8 @@ def turn(number: object, text: str) -> None:
 		text = f"{text} ({decision})"
 	limits = {"primary": {"usedPercent": 30, "windowDurationMins": 300}, "secondary": {"usedPercent": 5, "windowDurationMins": 10080}}
 	write({"method": "account/rateLimits/updated", "params": {"rateLimits": limits}})
+	usage = {"last": {"totalTokens": 15985}, "total": {"totalTokens": 40210}, "modelContextWindow": 258400}
+	write({"method": "thread/tokenUsage/updated", "params": {"threadId": THREAD, "turnId": "tu1", "tokenUsage": usage}})
 	final = {"id": "tu1", "status": "completed", "error": None, "items": [message(f"Codex: {text}", "final_answer")]}
 	write({"method": "turn/completed", "params": {"threadId": THREAD, "turn": final}})
 

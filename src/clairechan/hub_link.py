@@ -13,8 +13,8 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import Conversation, Registry
-from clairechan.agents.events import COMPACTED, STOPPED, branch_of, place_of, shortened, usage_of
-from clairechan.claude_code import PROBE_FLAGS, effort, panels, stream, transcripts
+from clairechan.agents.events import COMPACTED, STOPPED, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
@@ -64,6 +64,7 @@ class HubLink(QObject):
 class Core(Protocol):
 	""" What the bridge needs of the app's core. """
 	registry: Registry
+	sessions: dict[str, Session]
 	permissions: dict[int, tuple[Session, str, JsonDict]]
 
 	def session_of(self, conversation: Conversation) -> Session: ...
@@ -143,11 +144,18 @@ class HubBridge(QObject):
 					session.stop()
 				else:
 					self.on_stopped(conversation)
+			case "context":
+				self.measure(conversation_id)
 			case "unqueue":
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
 			case _:
 				pass
+
+	def measure(self, conversation_id: str) -> None:
+		""" Has the conversation's running session tell what fills its context. """
+		if (session := self.core.sessions.get(conversation_id)) and session.alive:
+			session.measure()
 
 	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
@@ -212,7 +220,10 @@ class HubBridge(QObject):
 					self.link.send("focus", conversation=conversation.id)
 				self.link.tell(conversation.id, "prompt", text=event["prompt"])
 			case "PreToolUse":
-				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]))
+				use = str(event.get("tool_use_id") or "")
+				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)
+			case "PostToolUse" | "PostToolUseFailure" if result := hooks.result_of(event):
+				self.link.tell(conversation.id, "result", **outcome_of(result))
 			case "Stop":
 				session = self.core.session_of(conversation)
 				if session.terminal:
@@ -222,6 +233,7 @@ class HubBridge(QObject):
 					told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
 					threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
 				self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
+				self.measure(conversation.id)
 				return conversation.id in self.remote
 			case "StopFailure":
 				self.link.tell(conversation.id, "failed", text=event["error"])

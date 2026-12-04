@@ -71,6 +71,9 @@ class Engine[Message]:
 		""" Stops the running turn, which then ends as failed. """
 		raise NotImplementedError
 
+	async def measure(self) -> None:
+		""" Has the agent tell what fills its context, as a `context` event: none for an agent that cannot. """
+
 	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
 		""" The line that answers a permission request. """
 		raise NotImplementedError
