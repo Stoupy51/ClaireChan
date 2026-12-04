@@ -366,18 +366,14 @@ class Hub:
 		await self.broadcast({"kind": "conversation", **conversation.public()})
 
 	async def on_runner_event(self, runner: str, message: JsonDict) -> None:
-		""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients.
-		A prompt it was given by another way, such as the PC's microphone, makes it the one that holds the conversation. """
+		""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
 		conversation = self.store.conversation(message["conversation"])
 		kind = message["type"]
 		if conversation is None or (conversation.runner != runner and kind != "prompt" and self.busy.get(conversation.id) != runner):
 			return
 
 		if kind == "prompt":
-			conversation.runner, conversation.updated = runner, time.time()
-			conversation.title = conversation.title or title_of(str(message.get("text", "")))
-			self.store.save(conversation)
-			await self.broadcast({"kind": "conversation", **conversation.public()})
+			await self.on_runner_prompt(runner, conversation, message)
 
 		fields = {key: value for key, value in message.items() if key not in ("kind", "conversation", "type")}
 		if kind == "session":
@@ -409,6 +405,15 @@ class Hub:
 		if kind == "reply" and number and conversation.id in self.listening.values():
 			self.voice_of(number, str(fields.get("text") or ""))
 		await self.follow_turn(conversation.id, kind, runner)
+
+	async def on_runner_prompt(self, runner: str, conversation: Conversation, message: JsonDict) -> None:
+		""" A prompt the runner was given by another way, such as the PC's microphone, makes it the one that holds the conversation,
+		which takes its title from it unless the app wrote it, such as a child session's report. """
+		conversation.runner, conversation.updated = runner, time.time()
+		if not message.get("origin"):
+			conversation.title = conversation.title or title_of(str(message.get("text", "")))
+		self.store.save(conversation)
+		await self.broadcast({"kind": "conversation", **conversation.public()})
 
 	async def follow_turn(self, conversation_id: str, kind: str, runner: str) -> None:
 		""" Keeps track of the conversation's running turn, and sends its queue at the turn's next step, or once it ended. """

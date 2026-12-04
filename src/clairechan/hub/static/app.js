@@ -186,8 +186,7 @@ const TEXT = {
 		fromSession: "From the session {0}",
 		fromAnotherSession: "From another session",
 		fromTask: "Background task",
-		fromApp: "Message from the app",
-		fromChild: "Sister session",
+		fromChild: "Child session",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -358,8 +357,7 @@ const TEXT = {
 		fromSession: "De la session {0}",
 		fromAnotherSession: "D'une autre session",
 		fromTask: "Tâche de fond",
-		fromApp: "Message de l'app",
-		fromChild: "Session sœur",
+		fromChild: "Session petite sœur",
 	},
 };
 
@@ -439,7 +437,7 @@ function save(key, value) {
 }
 
 // What Claude Code hands the session as a prompt nobody typed: another session's message, a subagent's report, a background task's end
-const FOREIGN = /^\s*<(cross-session-message|agent-message|task-notification)\b/;
+const FOREIGN = /^\s*<(cross-session-message|agent-message|task-notification)\b[^>]*>/;
 const FOREIGN_BLOCK = /<(cross-session-message|agent-message|task-notification)\b([^>]*)>([\s\S]*?)(?:<\/\1>|$)/g;
 const ENTITIES = { lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'", amp: "&" };
 
@@ -1670,7 +1668,7 @@ function written(event) {
 	const face = element("img");
 	face.src = "/static/icon-192.png";
 	face.alt = "";
-	label.append(face, element("span", "", t(event.origin === "child" ? "fromChild" : "fromApp")));
+	label.append(face, element("span", "", t("fromChild")));
 	node.append(label);
 	return rich(node, event.text || "");
 }

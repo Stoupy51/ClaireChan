@@ -252,7 +252,7 @@ class Core(QObject):
 				PEER.send("welcome", **welcome)
 				self.face.on_hello()
 			case "type":
-				self.type(fields["text"], fields.get("origin") or "")
+				self.type(fields["text"], fields["origin"])
 			case "restart_session":
 				self.restart_sessions()
 			case "interrupt":
