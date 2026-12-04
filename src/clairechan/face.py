@@ -87,8 +87,8 @@ def run(core: str) -> None:
 	os._exit(code)
 
 
-def type_prompt(text: str) -> None:
-	PEER.send("type", text=text)
+def type_prompt(text: str, origin: str) -> None:
+	PEER.send("type", text=text, origin=origin)
 
 
 def say(text: str, style: int) -> None:

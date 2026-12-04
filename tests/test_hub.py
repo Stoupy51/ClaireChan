@@ -270,12 +270,31 @@ def test_a_conversation_spoken_to_the_pc_shows_on_the_hub_and_goes_on_from_the_p
 		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "prompt", "text": "Lance les tests."})
 		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "reply", "text": "Ils passent."})
 		assert receive_until(user, "event", "reply")["text"] == "Ils passent."
+		report = {"type": "prompt", "text": "Lis son rapport.", "origin": "child"}
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", **report})
+		assert receive_until(user, "event", "prompt")["origin"] == "child"
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "reply", "text": "Résumé."})
+		receive_until(user, "event", "reply")
 
 		user.send_json({"kind": "prompt", "conversation": "voice-1", "text": "Et la couverture ?"})
 		continued = receive_until(on_pc, "prompt")
 		assert continued["text"] == "Et la couverture ?"
 		assert continued["title"] == "Le projet"
-	assert [event["kind"] for event in store.events("voice-1")] == ["prompt", "reply", "prompt"]
+	events = store.events("voice-1")
+	assert [(event["kind"], event.get("origin")) for event in events] == [
+		("prompt", None), ("reply", None), ("prompt", "child"), ("reply", None), ("prompt", None),
+	]
+
+
+def test_a_prompt_the_app_wrote_leaves_the_title_to_the_users_first_one(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({"kind": "adopt", "conversation": "voice-2"})
+		receive_until(user, "conversation")
+		on_pc.send_json({"kind": "event", "conversation": "voice-2", "type": "prompt", "text": "Lis son rapport.", "origin": "child"})
+		assert receive_until(user, "conversation")["title"] == ""
+		on_pc.send_json({"kind": "event", "conversation": "voice-2", "type": "prompt", "text": "Range le Bureau."})
+		assert receive_until(user, "conversation")["title"] == "Range le Bureau"
 
 
 def test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_its_runner(store: Store, client: TestClient) -> None:

@@ -96,6 +96,8 @@ class HubBridge(QObject):
 		""" The hub's conversations, by their id, as it tells them: the PC's voice lists and picks them too. """
 		self.held: dict[str, list[tuple[int, str]]] = {}
 		""" The prompts said during each conversation's turn, by their number, kept until the turn's next step. """
+		self.written: dict[str, list[tuple[str, str]]] = {}
+		""" The prompts the app wrote itself into each conversation, with who wrote them, until their turn starts. """
 		self.numbers = 0
 		self.limits_read: dict[str, float] = {}
 		""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name. """
@@ -218,7 +220,8 @@ class HubBridge(QObject):
 				if conversation.id == self.core.registry.focused != self.voice:
 					self.voice = conversation.id
 					self.link.send("focus", conversation=conversation.id)
-				self.link.tell(conversation.id, "prompt", text=event["prompt"])
+				origin = self.origin_of(conversation, event["prompt"])
+				self.link.tell(conversation.id, "prompt", text=event["prompt"], **({"origin": origin} if origin else {}))
 			case "PreToolUse":
 				use = str(event.get("tool_use_id") or "")
 				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)
@@ -246,6 +249,19 @@ class HubBridge(QObject):
 			case _:
 				pass
 		return False
+
+	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
+		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,
+		which the hub then shows apart from the user's prompts. """
+		self.written.setdefault(conversation.id, []).append((text, origin))
+
+	def origin_of(self, conversation: Conversation, prompt: str) -> str:
+		""" Who wrote a prompt that starts a turn, when the app did, forgotten from then on: empty for the user. """
+		written = self.written.get(conversation.id, [])
+		if not (found := next((item for item in written if prompt.startswith(item[0])), None)):
+			return ""
+		written.remove(found)
+		return found[1]
 
 	def tell_place(self, conversation_id: str, folder: Path, model: str, level: str) -> None:
 		""" Tells the hub where a turn ended, on a thread of its own, as git may take seconds to name the branch. """
@@ -288,6 +304,7 @@ class HubBridge(QObject):
 
 	def on_stopped(self, conversation: Conversation) -> None:
 		self.held.pop(conversation.id, None)
+		self.written.pop(conversation.id, None)
 		self.link.tell(conversation.id, "failed", text=STOPPED)
 
 	def on_session(self, conversation: Conversation) -> None:
@@ -307,6 +324,7 @@ class HubBridge(QObject):
 		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """
 		self.held.pop(conversation.id, None)
 		self.from_hub.pop(conversation.id, None)
+		self.written.pop(conversation.id, None)
 		self.link.tell(conversation.id, "died")
 
 

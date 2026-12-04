@@ -56,8 +56,9 @@ DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
 # Classes
 class Assistant(QObject):
 	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
-	send = Signal(str)
-	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked. """
+	send = Signal(str, str)
+	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked,
+	and who wrote it when the app did, empty for the user. """
 	idle = Signal()
 	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
 	listening_for_answer = Signal()
@@ -85,7 +86,8 @@ class Assistant(QObject):
 		self.avatar = avatar
 		self.avatar.bubble.typing_speed = config.typing_speed
 		self.pill = pill
-		self.commands: deque[str] = deque()
+		self.commands: deque[tuple[str, str]] = deque()
+		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
 		self.busy = False
 		self.agents: set[str] = set()
 		self.asking = False
@@ -203,7 +205,7 @@ class Assistant(QObject):
 		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
 		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
 		self.dismiss.start(HEARD_MS)
-		self.commands.append(text)
+		self.commands.append((text, ""))
 		self.flush()
 
 	def run_action(self, action: actions.Action, arguments: Mapping[str, str | None]) -> Answer:
@@ -219,14 +221,14 @@ class Assistant(QObject):
 			case "move_to_screen" if (screen := actions.SCREENS[(arguments.get("screen") or "1").lower()]) <= screen_count():
 				self.avatar.move_to_screen(screen)
 			case "compact":
-				self.commands.append("/compact")
+				self.commands.append(("/compact", ""))
 				self.flush()
 			case _:
 				pass
 		return text
 
 	def switch_model(self, model: str) -> None:
-		self.commands.append(f"/model {model}")
+		self.commands.append((f"/model {model}", ""))
 		self.flush()
 
 	def announce(self, action: actions.Action, arguments: Mapping[str, str | None]) -> None:
@@ -239,12 +241,13 @@ class Assistant(QObject):
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
-		self.commands.append(tr(
+		report = tr(
 			f"The child session {name} ({child_id}) has finished its turn: "
 			f"read its rapport.md and sum it up for me as {REPORTS} says.",
 			f"La session petite sœur {name} ({child_id}) a fini son tour : "
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
-		))
+		)
+		self.commands.append((report, "child"))
 		self.flush()
 
 	def on_alarm(self, label: str) -> None:
@@ -587,11 +590,11 @@ class Assistant(QObject):
 	def flush(self) -> None:
 		""" Sends the waiting commands, even during a turn: Claude Code takes each at its next step, within the turn. """
 		while self.commands and not self.held:
-			command = self.commands.popleft()
+			command, origin = self.commands.popleft()
 			self.typed.append(command)
 			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
 			self.own_turn = self.own_turn or self.busy
-			self.send.emit(command)
+			self.send.emit(command, origin)
 
 	def appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None:
 		self.pill.hide()
