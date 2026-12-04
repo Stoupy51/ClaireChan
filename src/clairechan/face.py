@@ -99,9 +99,12 @@ def run(core: str) -> None:
 
 
 def offered() -> JsonDict:
-	""" The tools of each role and the phrases of the actions the matrix leaves on, which the core gives the sessions and her ears. """
+	""" The tools of each role and the phrases of the actions the matrix leaves on, which the core gives the sessions and her ears,
+	with the matrix and the groups of actions, from which the core denies the sessions the MCP servers switched off. """
 	phrases = {name: phrase.pattern for name, phrase in actions.phrases().items()}
-	return {"tools": {"main": listed(child=False), "child": listed(child=True)}, "phrases": phrases}
+	groups = [matrix.group_json(group) for group, _ in actions.GROUPS]
+	tools = {"main": listed(child=False), "child": listed(child=True)}
+	return {"tools": tools, "phrases": phrases, "matrix": actions.CURRENT[0].as_json(), "groups": groups}
 
 
 def watch_matrix(assistant: Assistant) -> QFileSystemWatcher:
@@ -196,8 +199,12 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_session_stuck(fields["screen"])
 		case "claude_code_broke":
 			assistant.on_claude_code_broke(fields["version"], fields["broken"])
-		case "tools_unheard":
+		case "restart_wanted":
 			assistant.restart_pending = True
+		case "servers":
+			actions.SERVERS.clear()
+			actions.SERVERS.update(fields["servers"])
+			CHILDREN.denied = fields["denied"]
 		case "quitting":
 			windows.tray.hide()
 		case _:

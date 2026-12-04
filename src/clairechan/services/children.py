@@ -44,6 +44,8 @@ class Children(QObject):
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
+		self.denied: list[str] = []
+		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
 	def start(self, name: str, brief: str, folder: str, model: str = "", effort: str = "") -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
@@ -56,6 +58,7 @@ class Children(QObject):
 		if any(path.is_relative_to(root) for root in Config.load().trusted_folders):
 			trust.trust(path)
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
+		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
 		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", "mcp__clairechan", "--", brief, cwd=folder)
 		if not (child_id := background.started_id(result.stdout)):

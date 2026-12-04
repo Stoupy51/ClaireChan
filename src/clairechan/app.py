@@ -25,11 +25,11 @@ from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, launcher, parts, updater
+from clairechan import i18n, launcher, matrix, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.changes import Changes, in_repository, reach_this_process
-from clairechan.claude_code import probes, stream, transcripts
+from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
 from clairechan.console import enable_colors
 from clairechan.hub import service
@@ -42,7 +42,7 @@ from clairechan.mcp import ActionServer
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
 from clairechan.services import claude
-from clairechan.session import HookServer, Session, StreamSession, forget_files
+from clairechan.session import DENIED, HookServer, Session, StreamSession, forget_files
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.listener import Listener
@@ -213,6 +213,15 @@ class Core(QObject):
 		so that a late answer never reaches a newer request. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
+		self.groups: list[matrix.Group] = []
+		""" The groups of her actions, as her face loaded them, which place the servers in the tool matrix. """
+		self.servers = mcp_servers.merged(mcp_servers.remembered(), {server: [] for server in mcp_servers.configured()})
+		""" The MCP servers of the user the sessions load beside hers, with their tools, as far as they are known. """
+		try:
+			self.matrix = matrix.load()
+		except ValueError:
+			self.matrix = matrix.Matrix()
+		self.deny()
 		self.hub = parts.part("hub_bridge", HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
@@ -293,18 +302,48 @@ class Core(QObject):
 				LOG.warning("Unknown message from her face: %s", kind)
 
 	def take_tools(self, fields: JsonDict, *, live: bool = False) -> None:
-		""" Gives the sessions the tools her face offers, and her ears the phrases of her actions, as the tool matrix leaves them.
+		""" Gives the sessions the tools her face offers, her ears the phrases of her actions, and the sessions the rules that deny
+		the MCP servers and tools the matrix switched off, as the tool matrix leaves them.
 
-		A session that holds no stream to be told is started again to read them: at once as her face starts,
-		and once she has nothing running when the user switched the matrix (`live`).
+		A session that holds no stream to be told, or whose rules changed, which it reads only as it starts, is started again:
+		at once as her face starts, and once she has nothing running when the user switched the matrix (`live`).
 		"""
 		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
-		if "main" not in self.tools.offer(fields["tools"]):
+		self.matrix = matrix.from_json(fields["matrix"])
+		self.groups = [matrix.group_from_json(group) for group in fields["groups"]]
+		rules_changed = self.deny()
+		self.tell_servers()
+		unheard = "main" in self.tools.offer(fields["tools"])
+		if not (unheard or rules_changed):
 			return
 		if live:
-			PEER.send("tools_unheard")
+			PEER.send("restart_wanted")
 		else:
 			self.restart_sessions()
+
+	def deny(self) -> bool:
+		""" Sets the rules that deny the sessions the servers and tools the matrix switched off, and says whether they changed. """
+		rules = self.matrix.deny_rules(self.matrix.layout(self.groups, self.servers), self.servers)
+		changed = rules != DENIED
+		DENIED[:] = rules
+		return changed
+
+	def tell_servers(self) -> None:
+		""" Tells her face the servers known and the rules that deny them, for her menu and the sister sessions she starts. """
+		PEER.send("servers", servers=self.servers, denied=list(DENIED))
+
+	def on_loaded(self, _session: Session, started: stream.Started) -> None:
+		""" A session started: the servers it loaded join those known, and a tool it kept against the rules is logged. """
+		if kept := [tool for tool in started.tools if mcp_servers.denied(tool, DENIED)]:
+			LOG.warning("Claude Code kept tools the tool matrix denies: %s", ", ".join(kept))
+		seen = mcp_servers.tools_by_server([server for server, _status in started.servers], started.tools)
+		if (known := mcp_servers.merged(self.servers, seen)) == self.servers:
+			return
+		self.servers = known
+		mcp_servers.remember(known)
+		if self.deny():
+			PEER.send("restart_wanted")
+		self.tell_servers()
 
 	def session_of(self, conversation: Conversation) -> Session:
 		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
@@ -322,6 +361,7 @@ class Core(QObject):
 		session.spent.connect(self.on_spent)
 		session.measured.connect(self.on_measured)
 		session.stuck.connect(self.on_stuck)
+		session.loaded.connect(self.on_loaded)
 		self.sessions[conversation.id] = session
 		return session
 

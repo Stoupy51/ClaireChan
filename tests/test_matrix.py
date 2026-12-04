@@ -16,6 +16,7 @@ from clairechan.matrix import Matrix, Theme
 def current(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 	""" A matrix with everything on, saved to a file of its own. """
 	monkeypatch.setattr(actions, "CURRENT", [Matrix()])
+	monkeypatch.setattr(actions, "SERVERS", {})
 	monkeypatch.setattr(matrix, "FILE", tmp_path / "tools.toml")
 	return tmp_path / "tools.toml"
 
@@ -57,7 +58,8 @@ def test_the_file_declares_themes_that_take_groups_and_servers_from_their_defaul
 	)
 	assert actions.reload_matrix()
 	assert not actions.reload_matrix()
-	where = actions.layout(("unityMCP", "blender"))
+	actions.SERVERS.update({"unityMCP": ["play"], "blender": []})
+	where = actions.layout()
 	assert where.themes[0] == Theme("games", "Games", ("minecraft", "keys"), ("unityMCP",))
 	assert where.theme_of["blender"] == matrix.OTHER
 	assert "minecraft" not in [theme.id for theme in where.themes[1:]]

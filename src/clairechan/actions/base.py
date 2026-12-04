@@ -5,9 +5,11 @@ from ctypes import windll
 from dataclasses import dataclass, field
 
 from clairechan.link import PEER
+from clairechan.matrix import Group
 from clairechan.report import Answer
 
 # Constants
+__all__: list[str] = ["Action", "Group", "Parameter", "ask_core", "press"]
 KEY_UP: int = 0x0002
 """ `KEYEVENTF_KEYUP`, the flag of a key release for `keybd_event`. """
 CORE_WAIT_S: float = 10.0
@@ -45,23 +47,6 @@ class Action:
 	""" Whether the child sessions she starts may call it too. """
 	group: str = ""
 	""" The id of the group it belongs to, which its group's module sets. """
-
-
-@dataclass(frozen=True)
-class Group:
-	""" A group of actions switched on and off together in the tool matrix, as a module declares it in `GROUP`.
-
-	A module of actions, built in or named by an entry point of `clairechan.actions`, holds a `GROUP` and a list `ACTIONS`.
-	"""
-	id: str
-	title: str
-	""" Its name in the menu and in the hub. """
-	theme: str = ""
-	""" The id of the themed group it goes in by default, its own id when empty. """
-	servers: tuple[str, ...] = ()
-	""" The names of the MCP servers of the user that go with it, which join its themed group. """
-	vital: bool = False
-	""" Whether it can never be switched off, as she would no longer be able to stop or change her session. """
 
 
 # Functions

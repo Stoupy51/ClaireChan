@@ -22,13 +22,14 @@ Without the file, everything is on, as before the matrix. Nothing here needs Qt,
 # Imports
 import json
 import tomllib
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Protocol, cast
+from typing import cast
 
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code import mcp_servers
 from clairechan.config import APP_DATA
 
 # Constants
@@ -39,18 +40,21 @@ SEPARATOR: str = "/"
 
 
 # Classes
-class Declared(Protocol):
-	""" What the matrix reads of a group of actions, as `clairechan.actions.base.Group` gives it. """
-	@property
-	def id(self) -> str: ...
-	@property
-	def title(self) -> str: ...
-	@property
-	def theme(self) -> str: ...
-	@property
-	def servers(self) -> tuple[str, ...]: ...
-	@property
-	def vital(self) -> bool: ...
+@dataclass(frozen=True)
+class Group:
+	""" A group of actions switched on and off together in the tool matrix, as a module of actions declares it in `GROUP`.
+
+	A module of actions, built in or named by an entry point of `clairechan.actions`, holds a `GROUP` and a list `ACTIONS`.
+	"""
+	id: str
+	title: str
+	""" Its name in the menu and in the hub. """
+	theme: str = ""
+	""" The id of the themed group it goes in by default, its own id when empty. """
+	servers: tuple[str, ...] = ()
+	""" The names of the MCP servers of the user that go with it, which join its themed group. """
+	vital: bool = False
+	""" Whether it can never be switched off, as she would no longer be able to stop or change her session. """
 
 
 @dataclass(frozen=True)
@@ -102,12 +106,10 @@ class Matrix:
 		off = self.off - {path} if on else self.off | {path}
 		return replace(self, revision=self.revision + 1, off=frozenset(off))
 
-	def layout(self, groups: Iterable[Declared], servers: Iterable[str] = ()) -> Layout:
+	def layout(self, groups: Iterable[Group], servers: Iterable[str] = ()) -> Layout:
 		""" The themed groups of these groups of actions and servers: the declared ones, then the default ones, then `other`.
 
-		>>> class G:
-		... 	def __init__(self, id, theme="", servers=(), vital=False):
-		... 		self.id, self.title, self.theme, self.servers, self.vital = id, id.title(), theme, servers, vital
+		>>> def G(id, theme="", servers=(), vital=False): return Group(id, id.title(), theme, servers, vital)
 		>>> matrix = Matrix(declared=(Theme("games", "Games", actions=("minecraft",), servers=("unityMCP",)),))
 		>>> groups = [G("minecraft"), G("timer", servers=("blender",)), G("session", vital=True)]
 		>>> layout = matrix.layout(groups, ["blender", "unityMCP", "bot"])
@@ -140,7 +142,23 @@ class Matrix:
 		""" Whether the MCP server, or one of its tools, is on. """
 		return self.is_on(SEPARATOR.join(filter(None, (layout.theme_of.get(server, OTHER), server, tool))))
 
+	def deny_rules(self, layout: Layout, servers: Mapping[str, Iterable[str]]) -> list[str]:
+		""" The rules that deny the sessions the servers and the tools of servers switched off.
+
+		>>> where = Matrix().layout([], ["blender", "bot"])
+		>>> Matrix(off=frozenset({"other/blender/look", "other/bot"})).deny_rules(where, {"blender": ["look", "see"], "bot": ["send"]})
+		['mcp__blender__look', 'mcp__bot']
+		"""
+		rules: list[str] = []
+		for server, tools in servers.items():
+			if not self.server_on(layout, server):
+				rules.append(mcp_servers.deny_rule(server))
+			else:
+				rules += [mcp_servers.deny_rule(server, tool) for tool in tools if not self.server_on(layout, server, tool)]
+		return rules
+
 	def as_json(self) -> JsonDict:
+		""" The matrix as `from_json` reads it back. """
 		return {
 			"revision": self.revision, "off": sorted(self.off),
 			"groups": {theme.id: theme_json(theme) for theme in self.declared},
@@ -219,6 +237,19 @@ def dumps(matrix: Matrix) -> str:
 		lines += ["", f"[groups.{key}]"]
 		lines += [f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in theme_json(theme).items()]
 	return "\n".join(lines) + "\n"
+
+
+def group_json(group: Group) -> JsonDict:
+	return {"id": group.id, "title": group.title, "theme": group.theme, "servers": list(group.servers), "vital": group.vital}
+
+
+def group_from_json(values: JsonDict) -> Group:
+	""" A group of actions as `group_json` wrote it, for the core, which loads no actions.
+
+	>>> group_from_json(group_json(Group("minecraft", "Minecraft", servers=("mc",))))
+	Group(id='minecraft', title='Minecraft', theme='', servers=('mc',), vital=False)
+	"""
+	return Group(values["id"], values["title"], values["theme"], tuple(values["servers"]), bool(values["vital"]))
 
 
 def theme_json(theme: Theme) -> JsonDict:

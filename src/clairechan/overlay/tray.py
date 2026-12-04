@@ -211,15 +211,22 @@ class Tray(QSystemTrayIcon):
 		]]
 
 	def theme_rows(self, theme: Theme, titles: dict[str, str], vital: frozenset[str]) -> list[list[Row]]:
-		""" The switch of a themed group, then the switch of each group of actions it holds, with a list of their tools. """
+		""" The switch of a themed group, then the switch of each group of actions and each MCP server it holds,
+		with a list of their tools. A server switched on or off applies once her session starts again, as she has nothing running.
+		"""
 		current = actions.CURRENT[0]
 		items: list[Row] = []
-		for group in (group for group in theme.actions if group not in vital):
-			path = SEPARATOR.join((theme.id, group))
-			names = tuple(action.name for action in actions.ACTIONS if action.group == group)
+		held = [
+			*((group, titles.get(group, group), "\ue943") for group in theme.actions if group not in vital),
+			*((server, server, "\ue968") for server in theme.servers),
+		]
+		for item, title, glyph in held:
+			path = SEPARATOR.join((theme.id, item))
+			names = tuple(tools_of(item))
 			chosen = {index for index, name in enumerate(names) if current.is_on(SEPARATOR.join((path, name)))}
-			items.append(Switch(titles.get(group, group), "\ue943", current.is_on(path), partial(actions.switch, path)))
-			items.append(Checklist("Its tools", "\ue762", names, chosen, partial(self.pick_tools, path, names), none="None"))
+			items.append(Switch(title, glyph, current.is_on(path), partial(actions.switch, path)))
+			if names:
+				items.append(Checklist("Its tools", "\ue762", names, chosen, partial(self.pick_tools, path, names), none="None"))
 		return [[Switch("Whole group", "\ue8b7", current.is_on(theme.id), partial(actions.switch, theme.id))], items]
 
 	def show_tools(self) -> None:
@@ -302,6 +309,13 @@ class Tray(QSystemTrayIcon):
 
 
 # Functions
+def tools_of(item: str) -> list[str]:
+	""" The tools of a group of actions, or else of an MCP server as far as a session showed them. """
+	if names := [action.name for action in actions.ACTIONS if action.group == item]:
+		return names
+	return actions.SERVERS.get(item, [])
+
+
 def notch[T: float](value: T, choices: tuple[T, ...]) -> float:
 	""" Where a slider across `choices` stands for the one closest to `value`, which the config may hold between two of them.
 

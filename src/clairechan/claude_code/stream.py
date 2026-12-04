@@ -9,6 +9,7 @@ from typing import cast
 
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code import mcp_servers
 from clairechan.claude_code.transcripts import context_size, is_prompt, replies
 from clairechan.config import APP_DATA
 
@@ -32,6 +33,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
 	"rate_limit_event": ("rate_limit_info",),
 	"result": ("is_error", "session_id"),
 	"system": ("subtype", "session_id"),
+	"system/init": ("session_id", "tools", "mcp_servers"),
 	"user": ("message",),
 }
 """ What the app reads of each kind of line. """
@@ -50,6 +52,10 @@ class Started:
 	""" The session took its first prompt: `session_id` is the conversation it writes to, `model` the full id of its model. """
 	session_id: str
 	model: str = ""
+	servers: tuple[tuple[str, str], ...] = ()
+	""" The MCP servers of the user it loaded beside hers, with their status. """
+	tools: tuple[str, ...] = ()
+	""" The names of every tool it has, those of the MCP servers as `mcp__<server>__<tool>`. """
 
 
 @dataclass(frozen=True)
@@ -249,12 +255,14 @@ def read(line: str) -> list[Event]:
 	>>> read(json.dumps({"type": "assistant", "message": {"content": blocks}}))
 	[Said(text='Je regarde.'), Used(tool='Read', input={'file_path': 'a.py'}, id='')]
 	>>> read('{"type": "system", "subtype": "init", "session_id": "abc"}'), read('{"type":"result","is_error":false,"result":"Ok"}')
-	([Started(session_id='abc', model='')], [Finished(failed=False, text='Ok')])
+	([Started(session_id='abc', model='', servers=(), tools=())], [Finished(failed=False, text='Ok')])
 	"""
 	row: JsonDict = json.loads(line)
 	match row.get("type"):
 		case "system" if row.get("subtype") == "init":
-			return [Started(row["session_id"], str(row.get("model") or ""))]
+			names: list[object] = row.get("tools") or []
+			tools = tuple(str(tool) for tool in names)
+			return [Started(row["session_id"], str(row.get("model") or ""), mcp_servers.init_servers(row), tools)]
 		case "control_request" if row["request"].get("subtype") == "can_use_tool":
 			return [Asked(row["request_id"], row["request"]["tool_name"], row["request"]["input"])]
 		case "rate_limit_event":
@@ -376,8 +384,11 @@ def record(line: str) -> None:
 	""" Keeps the field names of the last line of each kind the app reads, which `broken_lines` checks. """
 	row: JsonDict = json.loads(line)
 	kind = row.get("type", "")
+	if kind == "system" and row.get("subtype") == "init":
+		kind = "system/init"
 	if kind not in FIELDS:
 		return
+
 	with RECORDING:
 		if (seen := RECORDED.get(SEEN)) is None:
 			seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
