@@ -5,14 +5,83 @@ from itertools import pairwise
 import numpy as np
 from numpy.typing import NDArray
 from PySide6.QtCore import QPointF
-from PySide6.QtGui import QImage, QPainter, QTextTable
+from PySide6.QtGui import QFont, QImage, QPainter, QTextCursor, QTextTable
 from PySide6.QtWidgets import QApplication
 
 from clairechan.overlay.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
 from clairechan.report import Report, Slice
 
+REPLY: str = "## Why MCP\nIt is **open**, and *plain*.\n- one\n  - nested\n1. first\n2. second\n\n> quoted\n\n```\nx = 1\n```"
+
 
 # Functions
+def drawn(bubble: Bubble) -> NDArray[np.int_]:
+	""" The darkness of each pixel of the bubble's text area, drawn offscreen on white. """
+	image = QImage(420, 460, QImage.Format.Format_ARGB32)
+	image.fill(0xFFFFFFFF)
+	painter = QPainter(image)
+	bubble.paint(painter, now=1.0, bottom=450)
+	painter.end()
+	area = bubble.text_area.toRect()
+	pixels = np.frombuffer(image.constBits(), np.uint8).reshape(460, image.bytesPerLine())[:, : 4 * 420].reshape(460, 420, 4)
+	return 255 - pixels[area.top():area.bottom(), area.left():area.right(), :3].min(axis=2).astype(np.int_)
+
+
+def test_a_reply_in_markdown_shows_its_heading_bold_lists_and_code_without_their_marks(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say(REPLY, now=0.0)
+	bubble.revealed = 1e9
+	bubble.lay_out()
+	assert bubble.text.split("\n")[:5] == ["Why MCP", "It is open, and plain.", "one", "nested", "first"]
+	cursor = QTextCursor(bubble.document)
+	cursor.setPosition(bubble.text.index("open") + 1)
+	assert cursor.charFormat().fontWeight() == QFont.Weight.Bold
+	cursor.setPosition(1)
+	assert bubble.document.begin().blockFormat().headingLevel() == 2
+	assert cursor.charFormat().fontPointSize() > bubble.document.defaultFont().pointSizeF()
+	nested = bubble.document.findBlock(bubble.text.index("nested"))
+	first = bubble.document.findBlock(bubble.text.index("first"))
+	assert nested.textList() and first.textList()
+	assert nested.textList().format().indent() == 2
+	assert first.textList().format().style().name == "ListDecimal"
+
+
+def test_a_reply_types_in_its_final_layout_from_nothing_to_its_whole_text(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say(REPLY, now=0.0)
+	bubble.lay_out()
+	height = bubble.document.size().height()
+	assert drawn(bubble).max() < 60
+
+	bubble.revealed = 10.0
+	halfway = drawn(bubble)
+	assert bubble.document.size().height() == height
+	bubble.revealed = 1e9
+	whole = drawn(bubble)
+	assert halfway.max() > 150
+	assert (whole > 150).sum() > 2 * (halfway > 150).sum()
+
+
+def test_a_reply_streamed_in_pieces_types_on_from_where_it_was(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("**Hello** there", now=0.0)
+	bubble.revealed = 5.0
+	bubble.say("**Hello** there, and *more*", now=0.5)
+	assert bubble.revealed == 5.0
+	assert bubble.text == "Hello there, and more"
+
+
+def test_each_line_of_a_reply_stays_a_line(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("Why MCP\nIt is open.\nAnd shared.", now=0.0)
+	assert bubble.text == "Why MCP\nIt is open.\nAnd shared."
+
+
+def test_html_in_a_reply_is_shown_as_text(app: QApplication) -> None:
+	bubble = Bubble()
+	bubble.say("Use <b>bold</b> here", now=0.0)
+	assert bubble.text == "Use <b>bold</b> here"
+
 def test_a_long_text_moves_a_little_on_every_frame_instead_of_jumping_a_pixel_at_a_time(app: QApplication) -> None:
 	bubble = Bubble()
 	bubble.say("Je préfère ne pas enquêter sur cette personne. " * 12, now=0.0)
