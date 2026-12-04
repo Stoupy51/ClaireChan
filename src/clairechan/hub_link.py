@@ -7,7 +7,7 @@ import math
 import threading
 import time
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, cast
 
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
@@ -15,6 +15,7 @@ from stouputils.typing import JsonDict
 from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
+from clairechan.explorer import locate_shown
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
@@ -52,6 +53,12 @@ class HubLink(QObject):
 		self.opened.emit()
 
 	async def handle(self, message: dict[str, object]) -> None:
+		if message.get("kind") == "locate" and self.socket:
+			# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
+			items = [cast(JsonDict, item) for item in cast(list[object], message.get("items") or []) if isinstance(item, dict)]
+			paths = await asyncio.to_thread(locate_shown, items)
+			await self.socket.send(json.dumps({"kind": "located", "request": message.get("request"), "paths": paths}))
+			return
 		self.received.emit(message)
 
 	def send(self, kind: str, **fields: object) -> None:
