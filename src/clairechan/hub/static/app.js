@@ -119,6 +119,18 @@ const TEXT = {
 		cancel: "Cancel",
 		asks: "Claire asks for your approval: {0}",
 		allowConfirm: "Allow {0} for real, from this phone?\n\n{1}",
+		seeAll: "See all",
+		seeLess: "See less",
+		moreArguments: "{0} more arguments",
+		toolRun: "Run a command",
+		toolPowerShell: "Run a PowerShell command",
+		toolEdit: "Edit a file",
+		toolWrite: "Write a file",
+		toolRead: "Read a file",
+		toolNotebook: "Edit a notebook",
+		toolFetch: "Fetch a web page",
+		toolSearch: "Search the web",
+		toolAgent: "Start an agent",
 		yes: "Yes",
 		no: "No",
 		account: "Account",
@@ -290,6 +302,18 @@ const TEXT = {
 		cancel: "Annuler",
 		asks: "Claire demande ton accord : {0}",
 		allowConfirm: "Autoriser vraiment {0}, depuis ce téléphone ?\n\n{1}",
+		seeAll: "Voir tout",
+		seeLess: "Réduire",
+		moreArguments: "{0} autres arguments",
+		toolRun: "Lancer une commande",
+		toolPowerShell: "Lancer une commande PowerShell",
+		toolEdit: "Modifier un fichier",
+		toolWrite: "Écrire un fichier",
+		toolRead: "Lire un fichier",
+		toolNotebook: "Modifier un notebook",
+		toolFetch: "Lire une page web",
+		toolSearch: "Chercher sur le web",
+		toolAgent: "Lancer un agent",
 		yes: "Oui",
 		no: "Non",
 		account: "Compte",
@@ -1686,11 +1710,51 @@ function queued(item) {
 	return node;
 }
 
+// The built-in tools by what they do, as the hub names them in a permission request's detail
+const ASKED_TOOLS = {
+	"Run a command": "toolRun",
+	"Run a PowerShell command": "toolPowerShell",
+	"Edit a file": "toolEdit",
+	"Write a file": "toolWrite",
+	"Read a file": "toolRead",
+	"Edit a notebook": "toolNotebook",
+	"Fetch a web page": "toolFetch",
+	"Search the web": "toolSearch",
+	"Start an agent": "toolAgent",
+};
+
+// A call waiting for permission as the hub details it, secrets already masked: the tool, its server, its arguments,
+// a long one cut with a button that shows the rest
+function askDetail(detail) {
+	const name = detail.server ? `${detail.tool} (MCP ${detail.server})` : ASKED_TOOLS[detail.tool] ? t(ASKED_TOOLS[detail.tool]) : detail.tool;
+	const nodes = [element("div", "what", t("asks", name))];
+	if (detail.subtitle) nodes.push(element("div", "subtitle", detail.subtitle));
+	for (const field of detail.fields || []) {
+		const row = element("div", "argument");
+		const value = element(field.code ? "code" : "span", "value", field.preview);
+		row.append(element("span", "label", field.label), value);
+		if (field.full) {
+			const more = element("button", "more", t("seeAll"));
+			more.type = "button";
+			more.onclick = () => {
+				const open = more.textContent === t("seeAll");
+				value.textContent = open ? field.full : field.preview;
+				more.textContent = t(open ? "seeLess" : "seeAll");
+			};
+			row.append(more);
+		}
+		nodes.push(row);
+	}
+	if (detail.hidden) nodes.push(element("div", "subtitle", t("moreArguments", detail.hidden)));
+	return nodes;
+}
+
 function renderAsk(event, last) {
 	const id = state.current;
 	const done = !last || state.answered.has(`${id}/${event.request}`);
 	const card = element("div", `ask${done ? " done" : ""}`);
-	card.append(element("div", "what", t("asks", event.tool)), element("code", "", summary(event.input)));
+	if (event.detail) card.append(...askDetail(event.detail));
+	else card.append(element("div", "what", t("asks", event.tool)), element("code", "", summary(event.input)));
 	if (!done) {
 		const buttons = element("div", "buttons");
 		const yes = element("button", "yes", t("yes"));

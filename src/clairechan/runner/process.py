@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Sequence
 
 from clairechan.agents.accounts import Account
-from clairechan.agents.events import STOPPED, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.agents.events import STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import effort, environment, instructions, stream, transcripts
 from clairechan.runner.engine import PROMPT, Engine, Listener
 
@@ -70,7 +70,7 @@ class Process(Engine[stream.Event]):
 				await self.listener("session", {"session": session, "account": self.account.name})
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener("asked", {"request": request, "tool": tool, "input": shortened(tool_input)})
+				await self.listener("asked", asked_of(request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
 				await self.listener("limits", {"used": used, "allowed": allowed, "account": self.account.name})

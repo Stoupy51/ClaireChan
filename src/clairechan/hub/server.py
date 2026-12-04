@@ -137,7 +137,7 @@ class Notifications:
 			return
 		asking = message["type"] == "asked"
 		text = "" if asking else str(message.get("text") or "")
-		tool = str(message.get("tool", "")) if asking else ""
+		tool = notified_tool(message) if asking else ""
 		task = asyncio.create_task(self.send(notification(conversation.title, text, conversation.id, tool)))
 		self.sending.add(task)
 		task.add_done_callback(self.sending.discard)
@@ -691,6 +691,20 @@ class Hub:
 
 
 # Functions
+def notified_tool(message: JsonDict) -> str:
+	""" The tool a permission request's notification names: an MCP tool by its readable name and its server.
+
+	>>> notified_tool({"tool": "mcp__chat__send_message", "detail": {"tool": "Send message", "server": "chat"}})
+	'Send message (chat)'
+	>>> notified_tool({"tool": "Bash", "detail": {"tool": "Run a command", "server": ""}})
+	'Bash'
+	"""
+	detail: JsonDict = message.get("detail") or {}
+	if detail.get("server"):
+		return f"{detail['tool']} ({detail['server']})"
+	return str(message.get("tool", ""))
+
+
 def added_since(before: JsonDict | None, now: JsonDict) -> int:
 	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
 

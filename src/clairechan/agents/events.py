@@ -3,8 +3,10 @@ the tools it uses, shortened, where it works, and what a turn used. """
 # Imports
 import json
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
+from clairechan.agents.permission import detail_of
 from clairechan.claude_code import HOME, NO_WINDOW, stream
 
 # Constants
@@ -26,6 +28,15 @@ def shortened(tool_input: dict[str, object]) -> dict[str, object]:
 	return {
 		key: value if len(json.dumps(value)) <= INPUT_CHARS else str(value)[:INPUT_CHARS] + "..." for key, value in tool_input.items()
 	}
+
+
+def asked_of(request: str, tool: str, tool_input: Mapping[str, object]) -> dict[str, object]:
+	""" A permission request as the hub keeps it: the tool's input shortened, and the detail its devices show, secrets masked.
+
+	>>> asked_of("r1", "Bash", {"command": "ls"})["detail"]["fields"][0]["preview"]
+	'ls'
+	"""
+	return {"request": request, "tool": tool, "input": shortened(dict(tool_input)), "detail": detail_of(tool, tool_input)}
 
 
 def outcome_of(result: stream.Result) -> dict[str, object]:
