@@ -10,6 +10,15 @@ from pathlib import Path
 
 # Constants
 SEEN: Path = Path(sys.argv[1])
+USAGE: dict[str, object] = {
+	"categories": [
+		{"id": "messages", "name": "Messages", "tokens": 1200, "color": "purple", "kind": "used"},
+		{"id": "free_space", "name": "Free space", "tokens": 198_800, "color": "promptBorder", "kind": "free"},
+	],
+	"totalTokens": 1200, "maxTokens": 200_000, "percentage": 1, "model": "claude-sonnet-5-5",
+	"mcpTools": [{"name": "mcp__a__b", "serverName": "a", "tokens": 90, "isLoaded": False}], "agents": [],
+}
+""" What it answers when asked what fills its context. """
 
 
 # Functions
@@ -48,6 +57,8 @@ def main() -> None:
 			turn(row["message"]["content"])
 		elif row["type"] == "control_request" and row["request"]["subtype"] == "interrupt":
 			write({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "fake"})
+		elif row["type"] == "control_request" and row["request"]["subtype"] == "get_context_usage":
+			write({"type": "control_response", "response": {"subtype": "success", "request_id": row["request_id"], "response": USAGE}})
 		elif row["type"] == "control_response":
 			write({"type": "result", "is_error": False, "result": "written", "session_id": "fake"})
 

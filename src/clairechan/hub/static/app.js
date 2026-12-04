@@ -7,6 +7,7 @@ const PLACES_KEY = "claire.places";
 const ZONE_KEY = "claire.zone";
 const SECONDS_KEY = "claire.seconds";
 const LANG_KEY = "claire.lang";
+const CONTEXT_KEY = "claire.context";
 const RETRY_MS = [1000, 2000, 5000, 10000];
 const MIN_RECORDING_MS = 400;
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
@@ -73,8 +74,6 @@ const TEXT = {
 		claireAction: "Claire action: {0}",
 		tool: "Tool {0}: {1}",
 		steps: "{0} steps",
-		connected: "Connected",
-		offline: "Offline",
 		noConnection: "No connection to the hub: try again in a moment.",
 		whichMachine: "On which machine?",
 		noMachineHint: "No machine connected: turn on the PC or the server.",
@@ -142,6 +141,29 @@ const TEXT = {
 		removedConversation: "Deleted conversation",
 		loadFailed: "The conversation could not be loaded: open it again in a moment.",
 		fromAgent: "Message from an agent",
+		views: "Views",
+		conversation: "Conversation",
+		graph: "Graph",
+		settings: "Settings",
+		contextUsed: "{0}% used",
+		contextWaiting: "Known once she answers in this conversation, in a session running on the PC or the server (Claude Code without the remote control).",
+		mcpToolsLoaded: "MCP tools",
+		mcpToolsDeferred: "MCP tools (deferred)",
+		customAgents: "Custom agents",
+		category_messages: "Messages",
+		category_system_tools: "System tools",
+		category_memory_files: "Memory files",
+		category_skills: "Skills",
+		category_mcp_tools: "MCP tools",
+		category_system_prompt: "System prompt",
+		category_mcp_instructions: "MCP server instructions",
+		category_custom_agents: "Custom agents",
+		category_autocompact_buffer: "Autocompact buffer",
+		category_compact_buffer: "Compact buffer",
+		category_free_space: "Free space",
+		category_mcp_tools_deferred: "MCP tools (deferred)",
+		category_system_tools_deferred: "System tools (deferred)",
+		category_since_last_update: "Since last update",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -200,8 +222,6 @@ const TEXT = {
 		claireAction: "Action de Claire : {0}",
 		tool: "Outil {0} : {1}",
 		steps: "{0} étapes",
-		connected: "Connectée",
-		offline: "Hors ligne",
 		noConnection: "Pas de connexion au hub : réessaie dans un instant.",
 		whichMachine: "Sur quelle machine ?",
 		noMachineHint: "Aucune machine connectée : allume le PC ou le serveur.",
@@ -269,6 +289,29 @@ const TEXT = {
 		removedConversation: "Conversation supprimée",
 		loadFailed: "La conversation n'a pas pu être chargée : rouvre-la dans un instant.",
 		fromAgent: "Message d'un agent",
+		views: "Vues",
+		conversation: "Conversation",
+		graph: "Graph",
+		settings: "Paramètres",
+		contextUsed: "{0} % utilisés",
+		contextWaiting: "Connu dès qu'elle répond dans cette conversation, dans une session qui tourne sur le PC ou le serveur (Claude Code sans le contrôle à distance).",
+		mcpToolsLoaded: "Outils MCP",
+		mcpToolsDeferred: "Outils MCP (différés)",
+		customAgents: "Agents personnalisés",
+		category_messages: "Messages",
+		category_system_tools: "Outils système",
+		category_memory_files: "Fichiers mémoire",
+		category_skills: "Skills",
+		category_mcp_tools: "Outils MCP",
+		category_system_prompt: "Prompt système",
+		category_mcp_instructions: "Consignes des serveurs MCP",
+		category_custom_agents: "Agents personnalisés",
+		category_autocompact_buffer: "Réserve d'autocompactage",
+		category_compact_buffer: "Réserve de compactage",
+		category_free_space: "Espace libre",
+		category_mcp_tools_deferred: "Outils MCP (différés)",
+		category_system_tools_deferred: "Outils système (différés)",
+		category_since_last_update: "Depuis la dernière mesure",
 	},
 };
 
@@ -324,6 +367,12 @@ const state = {
 	said: 0,
 	attachments: [],
 	queues: {},
+	// The page that takes the place of the conversation: empty, settings or consumption
+	page: "",
+	// The conversations whose context panel is open on this device
+	contextOpen: new Set(JSON.parse(load(CONTEXT_KEY) || "[]")),
+	// What last filled each conversation's context, as the hub told it
+	contexts: {},
 };
 
 // The conversation the PC's voice talks to, which its push to talk goes to
@@ -613,8 +662,6 @@ function dropSocket() {
 	if (!socket) return;
 	socket.onclose = socket.onmessage = null;
 	socket.close();
-	$("status").classList.remove("on");
-	$("status").title = t("offline");
 }
 
 function connect() {
@@ -627,13 +674,9 @@ function connect() {
 	state.socket = socket;
 	socket.onopen = () => {
 		state.failures = 0;
-		$("status").classList.add("on");
-		$("status").title = t("connected");
 	};
 	socket.onmessage = (message) => receive(JSON.parse(message.data));
 	socket.onclose = (closing) => {
-		$("status").classList.remove("on");
-		$("status").title = t("offline");
 		if (closing.code === 4401 && load(TOKEN_KEY) === token) {
 			forget();
 			return;
@@ -715,6 +758,7 @@ function receive(message) {
 			state.events.delete(message.conversation);
 			state.loaded.delete(message.conversation);
 			state.loading.delete(message.conversation);
+			if (state.contextOpen.delete(message.conversation)) save(CONTEXT_KEY, JSON.stringify([...state.contextOpen]));
 			if (state.current === message.conversation) open("");
 			else renderList();
 			break;
@@ -729,6 +773,10 @@ function receive(message) {
 			break;
 		case "usage":
 			onUsage(message);
+			break;
+		case "context":
+			state.contexts[message.conversation] = message;
+			if (message.conversation === state.current && contextOpen()) renderContext();
 			break;
 		case "error":
 			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
@@ -777,9 +825,103 @@ function onEvent(event) {
 
 // The settings or the consumption take the place of the conversation, until one is opened or the back button pressed
 function showPage(page) {
+	state.page = page;
 	for (const id of ["settings", "consumption"]) $(id).hidden = id !== page;
 	document.querySelector(".main").hidden = Boolean(page);
+	for (const button of $("views").querySelectorAll("button")) {
+		if (button.dataset.view === page) button.setAttribute("aria-current", "page");
+		else button.removeAttribute("aria-current");
+	}
+	placeContext();
 	closeDrawer();
+}
+
+// Context: what fills the open conversation's context, beside it while its panel is open, asked again of its session as it opens
+
+const contextOpen = () => Boolean(state.current) && state.contextOpen.has(state.current);
+
+function placeContext() {
+	const shown = contextOpen();
+	$("context").hidden = !shown || Boolean(state.page);
+	$("toggle-context").setAttribute("aria-pressed", String(shown));
+}
+
+// Opens or closes the open conversation's panel, which each conversation remembers on this device
+function toggleContext() {
+	if (!state.current) return;
+	if (!state.contextOpen.delete(state.current)) state.contextOpen.add(state.current);
+	save(CONTEXT_KEY, JSON.stringify([...state.contextOpen]));
+	placeContext();
+	if (contextOpen()) refreshContext();
+}
+
+const CATEGORY_COLORS = {
+	messages: "#5b8def", system_tools: "#e8743b", memory_files: "#3fb27f", skills: "#d9a929", mcp_tools: "#33b5c9",
+	system_prompt: "#9d8cf0", mcp_instructions: "#c46fd6", custom_agents: "#e0607e", since_last_update: "#a77bff",
+};
+// The rows in the order of Claude's own panel, a category it does not know of going after the others it counts as used
+const CATEGORY_ORDER = [
+	"messages", "system_tools", "memory_files", "skills", "mcp_tools", "system_prompt", "mcp_instructions", "custom_agents",
+	"since_last_update", "autocompact_buffer", "compact_buffer", "free_space", "mcp_tools_deferred", "system_tools_deferred",
+];
+const rank = (row) => (CATEGORY_ORDER.includes(row.id) ? CATEGORY_ORDER.indexOf(row.id) : row.kind === "used" ? 7.5 : 99);
+const categoryName = (row) => TEXT[LANG][`category_${row.id}`] ?? row.name;
+const percents = new Intl.NumberFormat(LOCALE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const share = (tokens, window) => percents.format(tokens / Math.max(1, window));
+
+function refreshContext() {
+	renderContext();
+	send({ kind: "context", conversation: state.current });
+}
+
+function contextRow(row, window) {
+	const line = element("div", "context-row");
+	const swatch = element("span", "swatch");
+	swatch.style.background = CATEGORY_COLORS[row.id] || "var(--muted)";
+	// A deferred row stays out of the window: a short line stands for its share
+	const shown = row.kind === "deferred" ? element("span", "context-share none") : element("span", "context-share", share(row.tokens, window));
+	line.append(swatch, element("span", "", categoryName(row)), element("span", "context-value", compact.format(row.tokens)), shown);
+	return line;
+}
+
+// A count that unfolds into the names it counts
+function contextCount(label, names) {
+	const line = element("details", "context-count");
+	const summary = element("summary");
+	summary.append(element("span", "", label), element("span", "context-value", String(names.length)));
+	line.append(summary, ...names.map((name) => element("div", "context-name", name)));
+	return line;
+}
+
+function renderContext() {
+	const body = $("context-body");
+	const known = state.contexts[state.current];
+	if (!known) {
+		body.replaceChildren(element("div", "empty-note", t("contextWaiting")));
+		return;
+	}
+	// What the context gained since the measure before, already counted in its categories, shown apart as Claude Code does
+	const since = known.added > 0 ? [{ id: "since_last_update", name: "Since last update", tokens: known.added, kind: "used" }] : [];
+	const rows = [...known.categories, ...since].sort((a, b) => rank(a) - rank(b));
+	const stack = element("div", "stack");
+	// In the order of the rows, Messages first; what was added since the last measure is already counted in its categories
+	for (const row of rows.filter((category) => category.kind === "used" && category.id !== "since_last_update")) {
+		const part = element("div");
+		part.style.width = `${(100 * row.tokens) / Math.max(1, known.window)}%`;
+		part.style.background = CATEGORY_COLORS[row.id] || "var(--muted)";
+		part.title = `${categoryName(row)} ${compact.format(row.tokens)}`;
+		stack.append(part);
+	}
+	const total = element("div", "context-total");
+	total.title = known.model;
+	const percent = Math.round((100 * known.used) / Math.max(1, known.window));
+	total.append(element("span", "", t("contextUsed", percent)), element("span", "context-value", `${compact.format(known.used)} / ${compact.format(known.window)}`));
+	body.replaceChildren(
+		total, stack, ...rows.map((row) => contextRow(row, known.window)),
+		contextCount(t("mcpToolsLoaded"), known.mcp_tools),
+		contextCount(t("customAgents"), known.agents),
+		contextCount(t("mcpToolsDeferred"), known.mcp_deferred),
+	);
 }
 
 const showSettings = (shown) => showPage(shown ? "settings" : "");
@@ -891,6 +1033,7 @@ async function open(id) {
 	state.stick = true;
 	closeDrawer();
 	renderAll();
+	if (contextOpen()) refreshContext();
 	if (id && !state.loaded.has(id) && !state.loading.has(id)) await history(id);
 }
 
@@ -1202,7 +1345,8 @@ function renderList() {
 function renderBar() {
 	const conversation = state.conversations.get(state.current);
 	$("title").textContent = title(conversation);
-	$("rename").hidden = $("delete").hidden = !conversation;
+	$("rename").hidden = $("delete").hidden = $("toggle-context").hidden = !conversation;
+	placeContext();
 	const pc = Boolean(conversation) && state.runners.includes("pc");
 	$("listen").hidden = !pc || conversation.id === state.voice;
 	$("unlisten").hidden = !pc || conversation.id !== state.voice;
@@ -1521,6 +1665,10 @@ function wire() {
 	$("close-settings").onclick = () => showSettings(false);
 	$("open-consumption").onclick = showConsumption;
 	$("close-consumption").onclick = () => showPage("");
+	$("toggle-context").onclick = toggleContext;
+	$("close-context").onclick = toggleContext;
+	const views = { "": () => showPage(""), consumption: showConsumption, settings: () => showSettings(true) };
+	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
 	for (const option of $("usage-span").options) option.textContent = t("lastDays", option.value);
 	$("usage-span").onchange = showConsumption;
 	$("speak").checked = load(SPEAK_KEY) === "1";

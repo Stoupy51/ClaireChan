@@ -93,9 +93,11 @@ class Runner:
 				await process.answer(str(message["request"]), bool(message["allowed"]))
 			case "stop" if process := self.processes.get(conversation):
 				await process.stop()
+			case "context" if process := self.processes.get(conversation):
+				await process.measure()
 			case "close" | "forget":
 				await self.forget(conversation)
-			case "rename" | "focus" | "conversations" | "conversation" | "deleted" | "stop" | "unqueue":
+			case "rename" | "focus" | "conversations" | "conversation" | "deleted" | "stop" | "unqueue" | "context":
 				pass
 			case _:
 				LOG.warning("Unknown message from the hub: %s", message.get("kind"))

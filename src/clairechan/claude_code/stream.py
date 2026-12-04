@@ -27,6 +27,7 @@ SEEN: Path = APP_DATA / "stream_lines.json"
 FIELDS: dict[str, tuple[str, ...]] = {
 	"assistant": ("message",),
 	"control_request": ("request_id", "request"),
+	"control_response": ("response",),
 	"rate_limit_event": ("rate_limit_info",),
 	"result": ("is_error", "session_id"),
 	"system": ("subtype", "session_id"),
@@ -101,7 +102,13 @@ class Finished:
 	text: str
 
 
-type Event = Started | Asked | Limits | Said | Used | Context | Spent | Finished
+@dataclass(frozen=True)
+class Measured:
+	""" What fills the context, as `measure` asked it, in the shape `breakdown` gives. """
+	breakdown: JsonDict
+
+
+type Event = Started | Asked | Limits | Said | Used | Context | Spent | Finished | Measured
 type Image = tuple[str, str]
 """ A picture sent with a prompt: its media type, such as image/jpeg, and its bytes in base64. """
 
@@ -158,6 +165,48 @@ def interrupt(request: str) -> str:
 	return json.dumps({"type": "control_request", "request_id": request, "request": {"subtype": "interrupt"}}) + "\n"
 
 
+def measure(request: str) -> str:
+	""" The line that asks what fills the context, answered without a model call from the last step's usage and estimates.
+
+	>>> json.loads(measure("context-1"))["request"]
+	{'subtype': 'get_context_usage', 'detail': 'summary'}
+	>>> measured = {"categories": [], "totalTokens": 0, "maxTokens": 1000}
+	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}))[0]
+	Measured(breakdown={'model': '', 'used': 0, 'window': 1000, 'categories': [], 'mcp_tools': [], 'mcp_deferred': [], 'agents': []})
+	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "error", "error": "busy"}}))
+	[]
+	"""
+	asked = {"subtype": "get_context_usage", "detail": "summary"}
+	return json.dumps({"type": "control_request", "request_id": request, "request": asked}) + "\n"
+
+
+def breakdown(usage: JsonDict) -> JsonDict:
+	""" What the hub shows of the answer to `measure`: the model, the tokens used of the window, each category of the context,
+	its `kind` being used, free, buffer (kept for compaction) or deferred (tools out of the window),
+	and the names of the MCP tools loaded, of those deferred, and of the custom agents.
+
+	>>> row = {"id": "messages", "name": "Messages", "tokens": 900, "color": "x", "kind": "used"}
+	>>> tools = [{"name": "a", "isLoaded": True}, {"name": "b", "isLoaded": False}, {"name": "c"}]
+	>>> usage = {"categories": [row], "totalTokens": 900, "maxTokens": 9000, "mcpTools": tools, "agents": [{"agentType": "w"}]}
+	>>> shown = breakdown(usage)
+	>>> shown["categories"], shown["mcp_tools"], shown["mcp_deferred"], shown["agents"]
+	([{'id': 'messages', 'name': 'Messages', 'tokens': 900, 'kind': 'used'}], ['a'], ['b', 'c'], ['w'])
+	"""
+	tools: list[JsonDict] = usage.get("mcpTools") or []
+	agents: list[JsonDict] = usage.get("agents") or []
+	categories: list[JsonDict] = usage["categories"]
+	return {
+		"model": str(usage.get("model") or ""), "used": int(usage["totalTokens"]), "window": int(usage["maxTokens"]),
+		"categories": [
+			{"id": str(row.get("id") or row["name"]), "name": str(row["name"]), "tokens": int(row["tokens"]), "kind": str(row["kind"])}
+			for row in categories
+		],
+		"mcp_tools": [str(tool["name"]) for tool in tools if tool.get("isLoaded")],
+		"mcp_deferred": [str(tool["name"]) for tool in tools if not tool.get("isLoaded")],
+		"agents": [str(agent.get("agentType") or "") for agent in agents],
+	}
+
+
 def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "") -> str:
 	""" The line that answers a permission request: the tool runs with its input, or is refused for `reason`.
 
@@ -200,6 +249,9 @@ def read(line: str) -> list[Event]:
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
 			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
+		case "control_response":
+			answered: JsonDict = row["response"].get("response") or {}
+			return [Measured(breakdown(answered))] if "categories" in answered else []
 		case "result":
 			ended = Finished(bool(row["is_error"]), str(row.get("result") or row.get("subtype") or ""))
 			return [spent(row), ended] if "usage" in row else [ended]

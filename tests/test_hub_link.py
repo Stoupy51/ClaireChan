@@ -34,12 +34,17 @@ class FakeSession(QObject):
 		self.occupied = True
 		self.stopped = 0
 		self.terminal = False
+		self.alive = True
+		self.measured = 0
 
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
 
 	def stop(self) -> None:
 		self.stopped += 1
+
+	def measure(self) -> None:
+		self.measured += 1
 
 
 class FakeCore:
@@ -79,7 +84,7 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 	monkeypatch.setattr(link, "send", send)
 	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
-	return HubBridge(link, core), core, sent
+	return HubBridge(link, core), core, sent  # type: ignore[arg-type]
 
 
 def hook(name: str, **fields: object) -> JsonDict:
@@ -135,6 +140,25 @@ def wait_for_place(sent: list[JsonDict]) -> JsonDict:
 	while not (places := [message for message in sent if message.get("type") == "place"]) and time.monotonic() < deadline:
 		time.sleep(0.01)
 	return places[-1]
+
+
+def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_phone_asks(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	hub.on_hook(conversation, hook("Stop", last_assistant_message="C'est noté."))
+	assert core.sessions["phone-1"].measured == 1
+	hub.on_message({"kind": "context", "conversation": "phone-1"})
+	assert core.sessions["phone-1"].measured == 2
+
+	core.sessions["phone-1"].alive = False
+	hub.on_message({"kind": "context", "conversation": "phone-1"})
+	hub.on_message({"kind": "context", "conversation": "never-run"})
+	assert core.sessions["phone-1"].measured == 2
+	assert "never-run" not in core.sessions
 
 
 def test_a_conversation_its_session_resumes_is_not_told_its_history_again(

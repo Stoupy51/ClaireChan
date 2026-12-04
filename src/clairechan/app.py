@@ -302,6 +302,7 @@ class Core(QObject):
 		session.died.connect(self.on_session_died)
 		session.stopped.connect(self.on_stopped)
 		session.spent.connect(self.on_spent)
+		session.measured.connect(self.on_measured)
 		session.stuck.connect(self.on_stuck)
 		self.sessions[conversation.id] = session
 		return session
@@ -461,6 +462,10 @@ class Core(QObject):
 	def on_spent(self, session: Session, spent: stream.Spent) -> None:
 		if self.hub:
 			self.hub.on_spent(session, spent)
+
+	def on_measured(self, session: Session, breakdown: JsonDict) -> None:
+		if self.hub:
+			self.hub.link.tell(session.conversation.id, "context", **breakdown)
 
 	def lost(self, session: Session) -> None:
 		""" Tells the hub the turn of a session that stops is lost, so that its conversation does not wait for it forever. """

@@ -53,6 +53,10 @@ class Process(Engine[stream.Event]):
 			await self.refuse_all()
 			await self.write(stream.interrupt(f"stop-{uuid.uuid4()}"))
 
+	async def measure(self) -> None:
+		if self.process and self.process.returncode is None:
+			await self.write(stream.measure(f"context-{uuid.uuid4()}"))
+
 	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
 		return stream.answer(request, tool_input, allowed=allowed, reason=reason)
 
@@ -78,9 +82,12 @@ class Process(Engine[stream.Event]):
 				self.context = tokens
 			case stream.Spent() as spent:
 				await self.listener("usage", usage_of(spent, self.context, self.answering, self.account.name))
+			case stream.Measured(breakdown):
+				await self.listener("context", breakdown)
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False
 				branch = await asyncio.to_thread(branch_of, self.cwd)
 				await self.listener("place", place_of(self.cwd, branch, self.answering, effort(self.account.config)))
 				await self.listener("failed" if failed else "reply", {"text": text})
+				await self.measure()
 

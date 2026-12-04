@@ -64,6 +64,7 @@ class HubLink(QObject):
 class Core(Protocol):
 	""" What the bridge needs of the app's core. """
 	registry: Registry
+	sessions: dict[str, Session]
 	permissions: dict[int, tuple[Session, str, JsonDict]]
 
 	def session_of(self, conversation: Conversation) -> Session: ...
@@ -143,11 +144,18 @@ class HubBridge(QObject):
 					session.stop()
 				else:
 					self.on_stopped(conversation)
+			case "context":
+				self.measure(conversation_id)
 			case "unqueue":
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
 			case _:
 				pass
+
+	def measure(self, conversation_id: str) -> None:
+		""" Has the conversation's running session tell what fills its context: none in the remote control mode. """
+		if (session := self.core.sessions.get(conversation_id)) and session.alive:
+			session.measure()
 
 	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
@@ -222,6 +230,7 @@ class HubBridge(QObject):
 					told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
 					threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
 				self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
+				self.measure(conversation.id)
 				return conversation.id in self.remote
 			case "StopFailure":
 				self.link.tell(conversation.id, "failed", text=event["error"])

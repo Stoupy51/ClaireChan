@@ -66,8 +66,38 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		async with asyncio.timeout(WAIT_S):
 			while "control_response" not in seen.read_text(encoding="utf-8"):
 				await asyncio.sleep(0.01)
-		answer = json.loads(seen.read_text(encoding="utf-8").splitlines()[-1])
+		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
+		answer = next(row for row in rows if row["type"] == "control_response")
 		assert answer["response"]["response"] == {"behavior": "allow", "updatedInput": {"file_path": "notes.txt"}}
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_context(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "context", "conversation": "c1"})
+		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"})
+		context = await wait_for(hub, "context")
+		assert hub.types().index("reply") < hub.types().index("context")
+		assert (context["used"], context["window"], context["model"]) == (1200, 200_000, "claude-sonnet-5-5")
+		assert context["categories"] == [
+			{"id": "messages", "name": "Messages", "tokens": 1200, "kind": "used"},
+			{"id": "free_space", "name": "Free space", "tokens": 198_800, "kind": "free"},
+		]
+		assert (context["mcp_tools"], context["mcp_deferred"], context["agents"]) == ([], ["mcp__a__b"], [])
+
+		hub.sent.clear()
+		await runner.handle({"kind": "context", "conversation": "c1"})
+		await wait_for(hub, "context")
 		await runner.close()
 
 	asyncio.run(scenario())

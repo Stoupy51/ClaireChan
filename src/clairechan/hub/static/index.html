@@ -55,10 +55,12 @@
 				<button class="icon small" id="rename" type="button" aria-label="Rename the conversation" data-i18n-aria-label="rename" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
 				</button>
+				<button class="icon small" id="toggle-context" type="button" aria-label="Context" title="Context" data-i18n-aria-label="context" data-i18n-title="context" aria-pressed="false" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>
+				</button>
 				<button class="icon small" id="delete" type="button" aria-label="Delete the conversation" data-i18n-aria-label="delete" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
 				</button>
-				<span class="status" id="status" title="Offline" data-i18n-title="offline"></span>
 			</header>
 			<div class="thread" id="thread" aria-live="polite"></div>
 			<div class="attachments" id="attachments" hidden></div>
@@ -117,6 +119,26 @@
 			</header>
 			<div class="page-body" id="consumption-body"></div>
 		</main>
+		<aside class="side" id="context" aria-labelledby="context-title" hidden>
+			<header class="bar side-head">
+				<h2 id="context-title" data-i18n="context">Context</h2>
+				<button class="icon small" id="close-context" type="button" aria-label="Close" title="Close" data-i18n-aria-label="close" data-i18n-title="close">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+				</button>
+			</header>
+			<div class="side-body" id="context-body"></div>
+		</aside>
+		<nav class="views" id="views" aria-label="Views" data-i18n-aria-label="views">
+			<button type="button" data-view="" aria-label="Conversation" title="Conversation" data-i18n-aria-label="conversation" data-i18n-title="conversation" aria-current="page">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+			</button>
+			<button type="button" data-view="consumption" aria-label="Graph" title="Graph" data-i18n-aria-label="graph" data-i18n-title="graph">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+			</button>
+			<button class="last" type="button" data-view="settings" aria-label="Settings" title="Settings" data-i18n-aria-label="settings" data-i18n-title="settings">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+			</button>
+		</nav>
 	</div>
 	<dialog id="pairing">
 		<form method="dialog" id="pairing-form">

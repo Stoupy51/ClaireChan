@@ -132,6 +132,8 @@ class Session(QObject):
 	""" The running turn ended because it was told to stop. """
 	spent = Signal(object, object)
 	""" A turn of this session ends, with what it used (`stream.Spent`). """
+	measured = Signal(object, dict)
+	""" What fills this session's context, as `StreamSession.measure` asked it (`stream.breakdown`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
 	intro: str = ""
@@ -274,6 +276,9 @@ class Session(QObject):
 		""" Stops the running turn at once, keeping the session and its conversation. """
 		raise NotImplementedError
 
+	def measure(self) -> None:
+		""" Has Claude Code tell what fills its context, which `measured` then carries: none in the remote control mode. """
+
 	def pid(self) -> int:
 		raise NotImplementedError
 
@@ -341,6 +346,8 @@ class StreamSession(Session):
 					self.context = tokens
 				case stream.Spent():
 					self.spent.emit(self, event)
+				case stream.Measured(breakdown):
+					self.measured.emit(self, breakdown)
 				case stream.Finished():
 					self.on_finished()
 				case _:
@@ -368,6 +375,10 @@ class StreamSession(Session):
 				return
 			self.stopping = True
 		self.write(stream.interrupt(f"stop-{time.monotonic_ns()}"))
+
+	@override
+	def measure(self) -> None:
+		self.write(stream.measure(f"context-{time.monotonic_ns()}"))
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:

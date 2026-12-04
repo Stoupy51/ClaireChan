@@ -1,4 +1,6 @@
 :root {
+	/* The height of every bar at the top of a column, so that their bottom borders make one line */
+	--bar-height: 67px;
 	--bg: #1b120f;
 	--panel: #241815;
 	--raised: #2f201b;
@@ -209,6 +211,59 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .usage-row.heavy .usage-context { color: var(--danger); font-weight: 600; }
 .link { border: 0; background: none; padding: 0; text-align: left; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
+/* The icons of the right side on a wide screen: the drawer's graph and settings buttons move there */
+.views {
+	width: 64px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px;
+	padding: calc(14px + env(safe-area-inset-top)) 0 calc(14px + env(safe-area-inset-bottom));
+	background: var(--panel); border-left: 1px solid var(--line);
+}
+.views button {
+	display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px;
+	background: transparent; color: var(--muted); cursor: pointer;
+}
+.views button:hover { background: var(--raised); color: var(--text); }
+.views button[aria-current="page"], .icon.small[aria-pressed="true"] {
+	background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-strong);
+}
+/* The context beside the conversation, which stays usable */
+.side {
+	width: 320px; flex: none; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+	border-left: 1px solid var(--line); background: var(--panel);
+}
+.side[hidden] { display: none; }
+/* Laid out as Claude's own Context panel: a small title, then compact rows in a small font */
+.bar.side-head { justify-content: space-between; padding-left: 12px; padding-right: 4px; }
+.side-head h2 { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
+.side-body {
+	flex: 1; min-width: 0; overflow-x: hidden; overflow-y: auto; padding: 2px 12px 12px;
+	display: flex; flex-direction: column; gap: 2px; font-size: 0.72rem;
+}
+.views svg { display: block; width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.views .last { margin-top: auto; }
+@media (min-width: 761px) { #open-consumption, #open-settings { display: none; } }
+.context-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; font-size: 0.8rem; }
+.context-value, .context-share { font-variant-numeric: tabular-nums; text-align: right; }
+.context-value { color: var(--muted); }
+.context-share { color: var(--text); }
+.context-share.none { justify-self: end; width: 10px; height: 1px; background: var(--muted); }
+.stack { display: flex; flex: none; height: 3px; margin: 2px 0 6px; border-radius: 2px; overflow: hidden; background: var(--line); }
+/* The name shrinks, cut with an ellipsis, beside the fixed and narrow columns of the tokens and the share */
+.context-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) 42px 38px; align-items: center; gap: 6px; color: var(--muted); line-height: 1.35; }
+.context-row > span:nth-child(2), .context-count summary span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatch { width: 8px; height: 8px; border-radius: 2px; }
+.context-count { color: var(--muted); }
+.context-count:first-of-type { margin-top: 8px; }
+.context-count summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; line-height: 1.35; }
+.context-count summary::-webkit-details-marker { display: none; }
+.context-count summary::before {
+	content: ""; width: 5px; height: 5px; margin: 0 1px; flex: none;
+	border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s;
+}
+.context-count[open] summary::before { transform: rotate(45deg); }
+.context-count summary span:first-child { flex: 1; }
+.context-count summary { min-width: 0; }
+.context-name { min-width: 0; padding: 0 0 1px 15px; font-family: ui-monospace, Consolas, monospace; font-size: 0.66rem; overflow-wrap: anywhere; }
+
 .scrim { display: none; }
 
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -217,6 +272,8 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 	display: flex;
 	align-items: center;
 	gap: 10px;
+	height: calc(var(--bar-height) + env(safe-area-inset-top));
+	flex: none;
 	padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
 	border-bottom: 1px solid var(--line);
 	background: var(--panel);
@@ -225,8 +282,6 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .title #title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: 0.78rem; color: var(--muted); }
 .where > * { flex: none; }
-.status { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); flex: none; }
-.status.on { background: var(--ok); }
 
 .icon {
 	width: 44px;
@@ -235,11 +290,12 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 	display: grid;
 	place-items: center;
 	border: 0;
+	padding: 0;
 	border-radius: 50%;
 	background: transparent;
 	cursor: pointer;
 }
-.icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #menu { display: none; }
 .icon.small { width: 38px; height: 38px; color: var(--muted); }
 .icon.small:hover { color: var(--text); background: var(--raised); }
@@ -408,6 +464,9 @@ dialog button { width: 100%; padding: 12px; border: 0; border-radius: 12px; back
 
 @media (max-width: 760px) {
 	#menu { display: grid; }
+	.views { display: none; }
+	/* The context covers the right of the conversation, closed by its own button or the header's */
+	.side { position: fixed; inset: 0 0 0 auto; z-index: 3; width: min(92vw, 380px); box-shadow: 0 0 40px rgba(0, 0, 0, 0.5); }
 	.bar { gap: 4px; padding-left: 8px; padding-right: 8px; }
 	.bar .icon.small { width: 34px; height: 34px; }
 	/* One line of chips that scrolls sideways, instead of three wrapped ones */
