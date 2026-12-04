@@ -1,27 +1,34 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import hashlib
 import io
 import itertools
 import re
+import subprocess
 import threading
 import time
+import urllib.error
 import wave
+import zipfile
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
+import soundfile as sf
 
 import clairechan.config
 from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config, save_setting
 from clairechan.i18n import tr
-from clairechan.voice import audio, listener as listener_module, meeting, speech as speech_module
+from clairechan.voice import audio, diarization, listener as listener_module, meeting, speech as speech_module
 from clairechan.voice.audio import FRAME, RATE, Audio, Speech
+from clairechan.voice.diarization import Turn
 from clairechan.voice.listener import SPELLING, Listener, transcribe
 from clairechan.voice.meeting import Meeting
 from clairechan.voice.speech import Voice
@@ -330,6 +337,294 @@ def test_a_device_name_with_a_lone_parenthesis_is_answered_with_the_names_window
 	said = Meeting().start(microphones=(), speakers=("Speakers (Realtek",))
 	assert "Sonar - Chat, Sonar - Media" in said
 	assert not recording
+
+
+class Segment:
+	def __init__(self, text: str) -> None:
+		self.text = text
+
+
+class Whisper:
+	""" Hears in each sentence the number its samples hold. """
+
+	def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
+		return [Segment(f"sentence {int(audio[0])}")], None
+
+
+@pytest.fixture
+def pc_speaking(recording: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Audio]:
+	""" The PC playing three sentences of ten frames each, the first said by one voice, the others by another.
+	Gives the sound its voices were told apart in, the transcriptions going to `tmp_path`. """
+	told_apart: list[Audio] = []
+
+	def played(device: Device) -> Iterator[Audio]:
+		frames = [np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10)]
+		return iter(frames if device.name.startswith("Sonar") else [])
+
+	def sentences(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech]:
+		window: list[Audio] = []
+		for frame in frames:
+			window.append(frame)
+			if len(window) == 10:
+				yield Speech(np.concatenate(window), ended=True)
+				window = []
+
+	def documents(_location: object) -> str:
+		return str(tmp_path)
+
+	def turns(audio: Audio) -> list[Turn]:
+		told_apart.append(audio)
+		return [Turn(0.0, 0.3, 7), Turn(0.33, 1.0, 4)]
+
+	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
+	monkeypatch.setattr(meeting, "recorded", played)
+	monkeypatch.setattr(meeting, "utterances", sentences)
+	monkeypatch.setattr(meeting, "load_whisper", Whisper)
+	monkeypatch.setattr(meeting, "speaker_turns", turns)
+	return told_apart
+
+
+def written(path: Path) -> list[str]:
+	return [line.split("] ")[1] for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_stays_as_it_was(pc_speaking: list[Audio]) -> None:
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	transcription.naming.join()
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
+	assert written(meeting.speakers_path(transcription.path)) == [
+		tr("Person 1: sentence 1", "Personne 1 : sentence 1"),
+		*(tr(f"Person 2: sentence {n}", f"Personne 2 : sentence {n}") for n in (2, 3)),
+	]
+	assert [audio[::FRAME * 10].tolist() for audio in pc_speaking] == [[1.0, 2.0, 3.0]]
+
+
+def test_without_the_option_the_pc_sound_is_neither_kept_nor_told_apart(pc_speaking: list[Audio]) -> None:
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",))
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	assert not transcription.naming.is_alive()
+	assert len(written(transcription.path)) == 3
+	assert not meeting.speakers_path(transcription.path).exists()
+	assert not pc_speaking
+
+
+def test_the_only_sentence_of_the_pc_still_transcribed_when_it_stops_is_named_in_the_copy(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	transcribing, stopped = threading.Event(), threading.Event()
+
+	class Slow(Whisper):
+		def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
+			transcribing.set()
+			stopped.wait(timeout=5)
+			return super().transcribe(audio)
+
+	def one_sentence(device: Device) -> Iterator[Audio]:
+		return iter([np.full(FRAME, 1, dtype=np.float32) for _ in range(10)] if device.name.startswith("Sonar") else [])
+
+	monkeypatch.setattr(meeting, "load_whisper", Slow)
+	monkeypatch.setattr(meeting, "recorded", one_sentence)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	assert transcribing.wait(timeout=5)
+	transcription.stop()
+	stopped.set()
+	transcription.naming.join(timeout=5)
+	assert written(meeting.speakers_path(transcription.path)) == [tr("Person 1: sentence 1", "Personne 1 : sentence 1")]
+
+
+class Response(io.BytesIO):
+	""" What urlopen gives, the bytes of a file. """
+
+
+def program_archive(*names: str) -> bytes:
+	""" A release archive of NeMo-Speech.cpp holding the given files under its folder. """
+	packed = io.BytesIO()
+	with zipfile.ZipFile(packed, "w") as archive:
+		for name in names:
+			archive.writestr(f"nemo-speech-{diarization.VERSION}-windows-x86_64-cpu/{name}", name)
+	return packed.getvalue()
+
+
+@pytest.fixture
+def program_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+	""" Where the program goes, in `tmp_path`. """
+	monkeypatch.setattr(diarization, "FOLDER", tmp_path)
+	monkeypatch.setattr(diarization, "PROGRAM", tmp_path / "nemo-speech" / "bin" / "nemo-speech.exe")
+	monkeypatch.setattr(diarization, "MODELS", tmp_path / "models")
+	return tmp_path
+
+
+def test_the_program_is_unpacked_only_once_its_archive_is_checked_even_over_a_folder_left_without_it(
+	program_folder: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	archive = program_archive("bin/nemo-speech.exe", "bin/ggml.dll", "share/nemo-speech/model-index.json", "../outside.txt")
+
+	def urlopen(url: str, timeout: float) -> Response:
+		return Response(archive)
+
+	monkeypatch.setattr(diarization.urllib.request, "urlopen", urlopen)
+	monkeypatch.setattr(diarization, "PROGRAM_SHA256", hashlib.sha256(b"another archive").hexdigest())
+	with pytest.raises(diarization.DiarizationError, match="SHA-256"):
+		diarization.install_program()
+	assert not any(program_folder.iterdir())
+
+	installed = program_folder / "nemo-speech"
+	(installed / "bin").mkdir(parents=True)
+	(installed / "bin" / "stale.dll").write_bytes(b"")
+	monkeypatch.setattr(diarization, "PROGRAM_SHA256", hashlib.sha256(archive).hexdigest())
+	diarization.install_program()
+	assert sorted(path.name for path in program_folder.iterdir()) == ["nemo-speech"]
+	assert sorted(path.relative_to(installed).as_posix() for path in installed.rglob("*") if path.is_file()) == [
+		"bin/ggml.dll", "bin/nemo-speech.exe", "share/nemo-speech/model-index.json",
+	]
+
+
+def test_no_network_is_a_diarization_error(program_folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	def urlopen(url: str, timeout: float) -> Response:
+		raise urllib.error.URLError("no route to host")
+
+	monkeypatch.setattr(diarization.urllib.request, "urlopen", urlopen)
+	with pytest.raises(diarization.DiarizationError, match="could not be downloaded"):
+		diarization.install_program()
+
+
+class Program:
+	""" NeMo-Speech.cpp as `subprocess.Popen` starts it: its runs recorded in `runs`, a diarization writing three turns,
+	or what `failure` says, a `TimeoutExpired` to raise on the first wait or a code and an error output to end with. """
+	runs: ClassVar[list[list[str]]] = []
+	failure: ClassVar[subprocess.TimeoutExpired | tuple[int, str] | None] = None
+
+	def __init__(self, command: list[str], **options: object) -> None:
+		self.command, self.returncode, self.killed = command, 0, False
+		Program.runs.append(command)
+
+	def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+		if self.command[2] == "pull":
+			return "", ""
+		if isinstance(Program.failure, subprocess.TimeoutExpired) and not self.killed:
+			raise Program.failure
+		if isinstance(Program.failure, tuple):
+			self.returncode = Program.failure[0]
+			return "", Program.failure[1]
+		assert sf.info(self.command[3]).duration == pytest.approx(2.0)
+		Path(self.command[self.command.index("--output") + 1]).write_text(
+			"SPEAKER meeting 1 0.000 1.000 <NA> <NA> speaker_2 <NA> <NA>\n"
+			"SPEAKER meeting 1 1.300 0.500 <NA> <NA> speaker_2 <NA> <NA>\n"
+			"SPEAKER meeting 1 1.000 0.300 <NA> <NA> speaker_5 <NA> <NA>\n",
+			encoding="utf-8",
+		)
+		return "", ""
+
+	def kill(self) -> None:
+		self.killed = True
+
+
+@pytest.fixture
+def nemo_speech(program_folder: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+	""" The program in place, its runs answered by `Program`. Gives the command of each run. """
+	diarization.PROGRAM.parent.mkdir(parents=True)
+	diarization.PROGRAM.write_bytes(b"")
+	monkeypatch.setattr(Program, "runs", [])
+	monkeypatch.setattr(Program, "failure", None)
+	monkeypatch.setattr(diarization.subprocess, "Popen", Program)
+	return Program.runs
+
+
+def test_the_turns_are_read_from_the_program_and_a_voice_short_pauses_bridged(nemo_speech: list[list[str]]) -> None:
+	turns = diarization.speaker_turns(np.zeros(2 * RATE, dtype=np.float32))
+	assert turns == [Turn(0.0, 1.8, 0), Turn(1.0, 1.3, 1)]
+	assert [command[2] for command in nemo_speech] == ["pull", "diarize"]
+	assert nemo_speech[1][nemo_speech[1].index("--device") + 1] == "cpu"
+	assert nemo_speech[1][nemo_speech[1].index("--preset") + 1] == "v3-offline"
+	assert not Path(nemo_speech[1][3]).parent.exists()
+	assert not diarization.RUNNING
+
+
+@pytest.mark.parametrize(("failure", "message"), [
+	(subprocess.TimeoutExpired("nemo-speech", 61.0), "stopped after 61 s"),
+	((3221225477, "loading model\nGGML_ASSERT failed\n"), "code 3221225477: GGML_ASSERT failed"),
+])
+def test_a_killed_or_failed_program_is_a_diarization_error(
+	nemo_speech: list[list[str]], failure: subprocess.TimeoutExpired | tuple[int, str], message: str,
+) -> None:
+	Program.failure = failure
+	with pytest.raises(diarization.DiarizationError, match=re.escape(message)):
+		diarization.speaker_turns(np.zeros(2 * RATE, dtype=np.float32))
+	assert not diarization.RUNNING
+
+
+def test_a_missing_program_is_a_diarization_error(program_folder: Path) -> None:
+	diarization.PROGRAM.mkdir(parents=True)
+	with pytest.raises(diarization.DiarizationError, match="could not start"):
+		diarization.run("pull", diarization.MODEL_NAME, limit=5.0)
+
+
+def test_a_program_still_running_when_the_app_quits_is_killed_and_said(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	telling, quit_app = threading.Event(), threading.Event()
+	child = Program(["nemo-speech", "--quiet", "diarize"])
+
+	def slow(audio: Audio) -> list[Turn]:
+		diarization.RUNNING.add(child)  # pyright: ignore[reportArgumentType]
+		telling.set()
+		quit_app.wait(timeout=5)
+		raise diarization.DiarizationError("NeMo-Speech.cpp diarize failed with code 1: killed")
+
+	monkeypatch.setattr(meeting, "speaker_turns", slow)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	assert telling.wait(timeout=5)
+	transcription.close()
+	assert child.killed
+	assert "no copy naming them is written" in caplog.text
+	quit_app.set()
+	transcription.naming.join()
+	diarization.RUNNING.discard(child)
+
+
+def test_a_copy_that_cannot_be_written_is_logged(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	for thread in transcription.threads:
+		thread.join()
+	meeting.speakers_path(transcription.path).mkdir()
+	transcription.stop()
+	transcription.naming.join()
+	assert "could not be told apart" in caplog.text
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
+
+
+def test_when_the_voices_cannot_be_told_apart_the_transcription_stays_and_one_line_is_logged(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	def killed(audio: Audio) -> list[Turn]:
+		raise diarization.DiarizationError("NeMo-Speech.cpp diarize was stopped after 61 s")
+
+	monkeypatch.setattr(meeting, "speaker_turns", killed)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	for thread in transcription.threads:
+		thread.join()
+	transcription.stop()
+	transcription.naming.join()
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
+	assert not meeting.speakers_path(transcription.path).exists()
+	assert [record.getMessage().count("\n") for record in caplog.records] == [0]
+	assert "stopped after 61 s" in caplog.text
 
 
 def test_a_meeting_stopped_then_started_again_at_once_ends_the_threads_of_the_first(

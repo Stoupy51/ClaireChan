@@ -149,7 +149,7 @@ A request that is exactly one of the phrases below is done by the app itself, at
 | Screenshot | *"take a screenshot of screen 2"*, *"capture l'écran 2"* | Saves the screen (1 to 3, the first by default) in `Pictures\Screenshots` |
 | Clipboard | *"read my clipboard"*, *"lis mon presse-papier"* | Shows what you copied: text, file paths, or a picture saved in `%APPDATA%\ClaireChan\captures`. The session can also put text in it for you to paste |
 | Screen | *"va sur l'écran 2"*, *"move to screen 2"*, or *Next screen* in the tray menu | She stands in the bottom-right corner of that screen from then on, her pill next to her |
-| Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence, from the Windows default devices or those `meeting_microphones` and `meeting_speakers` name in the config |
+| Start a transcription | *"transcribe the meeting"*, *"transcris la réunion"* | Writes everything the PC plays and your microphone hears into `Documents\Transcriptions`, one timed line per sentence, from the Windows default devices or those `meeting_microphones` and `meeting_speakers` name in the config. With `meeting_diarization = true` in the config, once stopped and as an experiment, a copy beside it names the speakers of the PC's lines, Person 1, Person 2, told apart by NVIDIA's [Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) (OpenMDW 1.1, up to 8 voices) run on the CPU by NVIDIA's [NeMo-Speech.cpp](https://github.com/NVIDIA/NeMo-Speech.cpp) (Apache 2.0) in a program of its own, both downloaded the first time and checked (110 MB) |
 | Stop the transcription | *"stop the transcription"*, *"arrête la transcription"* | Closes that file |
 | Conversations | *"mes conversations"*, *"list the conversations"*, or the tray menu | Lists your conversations, newest first, the one your voice talks to marked |
 | New conversation | *"nouvelle conversation sur la météo"*, *"new conversation"* | Starts a conversation, which your voice talks to from then on. Without a title, it takes the first words of your first request |
@@ -383,5 +383,5 @@ The code is under the [MIT license](LICENSE). The character's images in `assets/
 
 Its dependencies, installed unmodified, keep their own licences, mostly MIT, BSD or Apache-2.0. The others are weak copyleft, which applies to their own code only:
 PySide6 (LGPL-3.0), and in the PC app pyte (LGPL-3.0) and py7zr (LGPL-2.1 or later); in the hub, pywebpush and its py-vapid (MPL-2.0, copyleft per file).
-AivisSpeech Engine (LGPL-3.0) runs as a program of its own, beside the app or the hub.
+AivisSpeech Engine (LGPL-3.0) runs as a program of its own, beside the app or the hub, and so does NeMo-Speech.cpp, which the meeting diarization downloads, its KenLM under the LGPL-2.1 or later.
 
