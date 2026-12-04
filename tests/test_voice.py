@@ -1,8 +1,11 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import io
 import itertools
 import re
 import threading
+import time
+import wave
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -498,4 +501,99 @@ def test_her_voice_switched_on_again_readies_the_engine_with_her_style(monkeypat
 	voice.switch(on=True, style=7)
 	assert done.wait(timeout=5)
 	assert readied == [7]
+
+
+class Speaker:
+	""" The sound device her voice opens, which tells when she makes a sound. """
+
+	def __init__(self, played: threading.Event) -> None:
+		self.played = played
+
+	def __enter__(self) -> Speaker:
+		return self
+
+	def __exit__(self, *_error: object) -> None:
+		return None
+
+	def write(self, _sound: object) -> None:
+		self.played.set()
+
+
+def speaking_voice(ears: Listener, monkeypatch: pytest.MonkeyPatch) -> tuple[Voice, threading.Event]:
+	""" Her voice on, waiting for `ears`, with the translator, the engine and the sound device replaced at their boundary. """
+	played = threading.Event()
+	wav = io.BytesIO()
+	with wave.open(wav, "wb") as file:
+		file.setnchannels(1)
+		file.setsampwidth(2)
+		file.setframerate(speech_module.RATE)
+		file.writeframes(bytes(speech_module.RATE // 5))
+
+	def synthesize(japanese: str, style: int) -> tuple[speech_module.Vowels, bytes]:
+		return ((0.0, "a"), (0.1, "")), wav.getvalue()
+
+	def speaker(**_settings: object) -> Speaker:
+		return Speaker(played)
+
+	def spoken(text: str, translate: object) -> str:
+		return "こんにちは。"
+
+	monkeypatch.setattr(speech_module, "spoken", spoken)
+	monkeypatch.setattr(speech_module, "synthesize", synthesize)
+	monkeypatch.setattr(speech_module.ENGINE_API, "answers", lambda: True)
+	monkeypatch.setattr(speech_module.sd, "OutputStream", speaker)
+	voice = Voice(None, 1.0, ears.wait_for_user)
+	voice.on = True
+	return voice, played
+
+
+def test_a_line_ready_while_the_keys_are_held_waits_until_what_they_held_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:
+	sent: list[str] = []
+	ears = listener(sent, monkeypatch)
+	voice, played = speaking_voice(ears, monkeypatch)
+	frame: Audio = np.zeros(160, np.float32)
+
+	def transcribe(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+		assert not played.wait(0.3), "She spoke before the held request was handled"
+		return "Quelle heure est-il ?", "fr", 1.0
+
+	def frames() -> Iterator[Audio]:
+		ears.holding.set()
+		ears.press()
+		voice.say("Hello.", 1)
+		yield frame
+		assert not played.wait(0.5), "She spoke while the keys were held"
+		ears.holding.clear()
+		yield frame
+
+	monkeypatch.setattr(listener_module, "transcribe", transcribe)
+	monkeypatch.setattr(listener_module, "has_voice", voiced)
+	list(ears.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
+	assert sent == ["Quelle heure est-il ?"]
+	assert played.wait(5)
+
+
+def test_a_press_too_short_for_the_microphone_to_see_keeps_her_quiet_only_until_its_next_sound(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	ears = listener([], monkeypatch)
+	voice, played = speaking_voice(ears, monkeypatch)
+	ears.press()
+	voice.say("Hello.", 1)
+	assert not played.wait(0.3)
+	list(ears.held_apart(iter([np.zeros(160, np.float32)]), whisper=None))  # pyright: ignore[reportArgumentType]
+	assert played.wait(5)
+
+
+def test_her_voice_stops_waiting_for_ears_that_never_handle_the_keys_once_they_are_released(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	ears = listener([], monkeypatch)
+	monkeypatch.setattr(listener_module, "HANDLING_S", 0.2)
+	ears.holding.set()
+	ears.press()
+	threading.Timer(0.3, ears.holding.clear).start()
+	started = time.monotonic()
+	ears.wait_for_user()
+	assert 0.4 < time.monotonic() - started < 3
 

@@ -16,6 +16,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -65,11 +66,15 @@ class Voice(QObject):
 	started = Signal(object)
 	""" The `Vowels` of the line her voice starts saying. """
 
-	def __init__(self, style: int | None, volume: float) -> None:
-		""" Readies the engine with the voice of `style` and the translator, or leaves them to her first line when None. """
+	def __init__(self, style: int | None, volume: float, wait_for_user: Callable[[], None] = lambda: None) -> None:
+		""" Readies the engine with the voice of `style` and the translator, or leaves them to her first line when None.
+
+		`wait_for_user` returns once the user is not talking to her: a line ready before then waits for it.
+		"""
 		super().__init__()
 		self.volume = volume
 		""" From 0 to 1, read at each piece of sound so that a line being said follows the slider. """
+		self.wait_for_user = wait_for_user
 		self.lines: queue.Queue[tuple[str, int]] = queue.Queue()
 		self.translated_lines: queue.Queue[tuple[str, int, int]] = queue.Queue()
 		""" Lines in Japanese with their style and the `hushes` they came after, waiting for the line being said. """
@@ -167,6 +172,7 @@ class Voice(QObject):
 	def say_lines(self) -> None:
 		while True:
 			japanese, style, hushes = self.translated_lines.get()
+			self.wait_for_user()
 			if not self.translated_lines.empty() or hushes != self.hushes:
 				LOG.info("Not said, hushed or replaced by a newer line: %s", japanese)
 				continue

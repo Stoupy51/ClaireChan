@@ -709,8 +709,8 @@ def run() -> None:
 	sessions = engine(remote_control=config.remote_control)
 	hooks = HookServer(ask_first, sessions)
 	tools = ActionServer(PEER)
-	voice = Voice(config.voice_style if config.speaks else None, config.volume)
 	listener = Listener(config)
+	voice = Voice(config.voice_style if config.speaks else None, config.volume, listener.wait_for_user)
 	settings = HubSettings.load()
 	hub = HubLink(token, settings.runners) if settings.url and (token := read_token()) else None
 	core = Core(face, hooks, tools, listener, voice, hub, sessions)
@@ -731,7 +731,7 @@ def run() -> None:
 	watcher.fileChanged.connect(lambda: saved.start())
 	threading.Thread(target=listener.run, args=(microphone(),), daemon=True).start()
 	threading.Thread(
-		target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding, listener.held.emit), daemon=True,
+		target=push_to_talk.watch, args=(lambda: listener.config.push_to_talk, listener.holding, listener.press), daemon=True,
 	).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
