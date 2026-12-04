@@ -5,12 +5,21 @@
 # Her own lines follow what you speak: French to French, English to any other language. Claude answers in your language anyway.
 language = "auto"
 
+# Whisper's model, as faster-whisper names it: "auto" for large-v3-turbo with an NVIDIA GPU and small without one,
+# or "tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"... Downloaded from Hugging Face on first use. Read when she starts.
+whisper_model = "auto"
+
 # Wake phrase, matched ignoring case at the start of each sentence as Whisper spells it ("Hé Claire" can come out as "Et clair").
 # Its first group is the command said in the same breath.
 # A small model listens for "Hey Claire" before Whisper hears anything when `wake_gate` is true, so this key then no longer decides what wakes her.
 # Without an NVIDIA GPU it always does. With one, Whisper hears everything, and the log notes "Wake phrase spotted" each time the small model
 # would have woken her, to compare with the "Woken" lines before turning the gate on, which frees the GPU from transcribing every sentence.
 wake_gate = false
+
+# The pronunciations of the wake phrase the small model listens for, in the tokens of its tokens.txt (in %APPDATA%\ClaireChan\wake),
+# a word starting with "_". Empty for those of "Hey Claire" as English and French speakers say it, such as "_HE Y _C LA I RE".
+# A pronunciation holding a token the model lacks is left out, and she tells which. Read when she starts.
+wake_keywords = []
 wake ='^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)'
 
 # You may pause while you speak: she sends your request after this many seconds of silence,

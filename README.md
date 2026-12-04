@@ -369,6 +369,9 @@ a small model of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) listens fo
 She then answers about 4 s after you stop speaking instead of 1 s, mishears more words, and wakes on the usual ways to say *"Hey Claire"* in English or French, whatever the `wake` key of the config says.
 With a GPU, `wake_gate = true` in the config gives it the same role, so that Whisper transcribes only what follows the wake phrase, not every sentence the microphone hears.
 
+`whisper_model = "auto"` runs `large-v3-turbo` with an NVIDIA GPU and `small` without one; any other faster-whisper name, also offered in the Listening menu, replaces it at the next start.
+`wake_keywords` replaces the pronunciations the small model listens for, written in the tokens of its `%APPDATA%\ClaireChan\wake\tokens.txt`, a word starting with `_`, as `"_HE Y _C LA I RE"`. A pronunciation holding a token the model lacks is left out and she tells which; `uv run python -m clairechan.voice.bench replay` measures how well new ones wake her.
+
 ## ⚙️ Configuration
 
 *Open the config* in the tray menu opens `%APPDATA%\ClaireChan\config.toml`, which explains each key:

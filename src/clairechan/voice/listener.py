@@ -48,6 +48,8 @@ class Listener(QObject):
 	cancelled = Signal()
 	answered = Signal(bool)
 	""" The user allowed (True) or refused (False) the permission request she is asking about. """
+	ears_broken = Signal(list)
+	""" What is wrong with the ears the config asks for, in English, one line per problem. """
 	held = Signal()
 	""" The push to talk keys went down: she listens until they are released. """
 
@@ -70,7 +72,7 @@ class Listener(QObject):
 
 	def run(self, frames: Iterator[Audio]) -> None:
 		whisper = load_whisper()
-		frames = spot_wake(self.held_apart(frames, whisper), self.on_spotted)
+		frames = spot_wake(self.held_apart(frames, whisper), self.on_spotted, self.config.wake_keywords, self.ears_broken.emit)
 		self.loaded.set()
 		for speech in utterances(frames, self.config.pause_s):
 			if speech is None:
