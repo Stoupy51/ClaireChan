@@ -381,7 +381,7 @@ To let Claude Code work on that part, add this exception to your user settings, 
 
 ## License
 
-The code is under the [MIT license](LICENSE). The character's images in `src/clairechan/content/skins/claire/` come from a third-party video and are not covered by it.
+The code is under the [MIT license](LICENSE). The character's images in `src/clairechan/content/skins/claire/` are not covered by it: all rights to them are reserved by Stoupy51, as their `skin.toml` says.
 
 Its dependencies, installed unmodified, keep their own licences, mostly MIT, BSD or Apache-2.0. The others are weak copyleft, which applies to their own code only:
 PySide6 (LGPL-3.0), and in the PC app pyte (LGPL-3.0) and py7zr (LGPL-2.1 or later); in the hub, pywebpush and its py-vapid (MPL-2.0, copyleft per file).
