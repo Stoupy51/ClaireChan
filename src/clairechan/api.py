@@ -1,0 +1,14 @@
+""" What a module of ClaireChan, a package installed beside it, may import: the names here keep their meaning within a major version.
+
+A name is removed or changes meaning only in a new major version, after a minor version that warns of it.
+Anything imported from elsewhere in `clairechan` may change in any version.
+"""
+# Imports
+from clairechan.actions import Action, Parameter
+from clairechan.i18n import tr
+from clairechan.modules import Folder, find, folders, located
+from clairechan.report import Picture, Report
+
+# Constants
+__all__: list[str] = ["Action", "Folder", "Parameter", "Picture", "Report", "find", "folders", "located", "tr"]
+

@@ -12,12 +12,12 @@ import comtypes
 import comtypes.client
 from comtypes import COMMETHOD, GUID, IUnknown
 
-from clairechan.config import ROOT
+from clairechan.modules import BUILT_IN
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 NAME: str = "Claire"
-ICON: str = f"{ROOT / 'assets' / 'claire.ico'},0"
+ICON: str = f"{BUILT_IN / 'claire.ico'},0"
 """ The icon file and the index of its image, as Core Audio takes them. """
 GROUPING: GUID = GUID("{6C1E5F7A-3B2D-4C8E-9A41-C1A12E0C1A12}")
 """ Shared by her two processes, so that the mixer shows their sessions as one. """

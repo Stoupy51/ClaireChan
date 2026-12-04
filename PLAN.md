@@ -192,7 +192,7 @@ Ce que montre Claire à chaque étape :
 
 ## Sprites
 
-`assets/claude/` contient 23 PNG de 850x608 px. Dans toutes les images, les iris tombent sur les mêmes pixels à 0,5 px près : gauche (382,4 ; 288,9), droit (467,6 ; 271,1).
+`src/clairechan/content/skins/claire/` contient 23 PNG de 850x608 px. Dans toutes les images, les iris tombent sur les mêmes pixels à 0,5 px près : gauche (382,4 ; 288,9), droit (467,6 ; 271,1).
 
 | Sprite | Source | Usage |
 | :- | :- | :- |
@@ -221,7 +221,7 @@ Le pipeline, dans l'ordre :
 8. Le reflet en croix que l'éditeur met dans les pupilles est effacé et remplacé par une étoile blanche à 7 branches comme la fleur de ses cheveux (`spark.svg`), sauf sur les yeux fermés.
 9. Couleurs de chaque sprite ramenées sur celles d'`idle`, mesurées là où les deux dessins montrent la même chose, car l'éditeur les réchauffe un peu.
 
-Le pipeline est dans `tools/sprites/`, un projet uv à part en Python 3.13 qui garde torch hors de l'app. `uv run build.py` dans ce dossier régénère `assets/claude/` (ffmpeg et node sur le PATH, GPU CUDA de 12 Go) et affiche l'écart de chaque iris à sa cible. Le premier lancement télécharge environ 20 Go de modèles et dessine 23 images en 40 min, les suivants réutilisent les dessins en cache. La vidéo, les images décodées, les poids des modèles, les détourages et les dessins sont gardés dans `tools/sprites/.work/`, ignoré par git. Un dessin est refait quand son prompt ou l'image dont il part change. Ajouter une expression revient à ajouter une ligne à `DRAWINGS` dans `build.py`, qui lui donne aussi son clignement.
+Le pipeline est dans `tools/sprites/`, un projet uv à part en Python 3.13 qui garde torch hors de l'app. `uv run build.py` dans ce dossier régénère `src/clairechan/content/skins/claire/` (ffmpeg et node sur le PATH, GPU CUDA de 12 Go) et affiche l'écart de chaque iris à sa cible. Le premier lancement télécharge environ 20 Go de modèles et dessine 23 images en 40 min, les suivants réutilisent les dessins en cache. La vidéo, les images décodées, les poids des modèles, les détourages et les dessins sont gardés dans `tools/sprites/.work/`, ignoré par git. Un dessin est refait quand son prompt ou l'image dont il part change. Ajouter une expression revient à ajouter une ligne à `DRAWINGS` dans `build.py`, qui lui donne aussi son clignement.
 
 Les dessins tournent sur Nunchaku en int4 avec le LoRA Lightning 4 étapes fusionné, 20 blocs sur 60 gardés sur le GPU et les autres chargés depuis la RAM. L'image de départ est agrandie 4 fois par Real-ESRGAN anime et le dessin est fait au double du canevas, pour que bouches et yeux restent nets : 90 s par image et 10,3 Gio au plus. `edit.py` corrige Nunchaku 1.3, plus ancien que 2511 et que diffusers 0.41 : rang SVD propre à chaque couche du checkpoint, et modulation au pas de temps 0 des jetons de l'image de référence (`zero_cond_t`).
 

@@ -360,7 +360,7 @@ uv run python -m clairechan.voice.bench replay           # recall, false alarms 
 The demo video at the top of this file is the `_small` copy of that script's video, uploaded with the [gh-image](https://github.com/drogers0/gh-image) extension:
 `gh image dist/demo_small.mp4 --repo Stoupy51/ClaireChan` prints the link to paste in place of the old one.
 
-The sprites in `assets/claude/` come out of `tools/sprites/`, a separate uv project described in [PLAN.md](PLAN.md#sprites).
+The sprites in `src/clairechan/content/skins/claire/` come out of `tools/sprites/`, a separate uv project described in [PLAN.md](PLAN.md#sprites).
 
 ### With Claude Code in auto mode
 
@@ -381,7 +381,7 @@ To let Claude Code work on that part, add this exception to your user settings, 
 
 ## License
 
-The code is under the [MIT license](LICENSE). The character's images in `assets/` come from a third-party video and are not covered by it.
+The code is under the [MIT license](LICENSE). The character's images in `src/clairechan/content/skins/claire/` come from a third-party video and are not covered by it.
 
 Its dependencies, installed unmodified, keep their own licences, mostly MIT, BSD or Apache-2.0. The others are weak copyleft, which applies to their own code only:
 PySide6 (LGPL-3.0), and in the PC app pyte (LGPL-3.0) and py7zr (LGPL-2.1 or later); in the hub, pywebpush and its py-vapid (MPL-2.0, copyleft per file).

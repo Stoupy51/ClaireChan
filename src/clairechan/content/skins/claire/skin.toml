@@ -1,0 +1,6 @@
+# Claire's own skin, ClaireChan's default, drawn by tools/sprites from one frame of a video and redrawn by an image editor.
+format = 1
+name = "Claire"
+author = "Stoupy51"
+license = "All rights reserved by Stoupy51, apart from the MIT license of ClaireChan's code"
+canvas = [850, 608]

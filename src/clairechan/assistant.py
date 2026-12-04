@@ -192,6 +192,11 @@ class Assistant(QObject):
 			return
 		self.dismiss.start(CONFIG_NOTICE_MS)
 
+	def on_module_problems(self, problems: list[str]) -> None:
+		""" Tells which modules were skipped, as `clairechan.modules` found them broken. """
+		lines = "\n".join(f"- {problem}" for problem in problems)
+		self.appear("sad", bubble=tr(f"I skipped some modules:\n{lines}", f"J'ai écarté des modules :\n{lines}"))
+
 	def on_config_error(self, error: str) -> None:
 		LOG.warning("Config not applied: %s", error)
 		self.appear("sad", bubble=tr(

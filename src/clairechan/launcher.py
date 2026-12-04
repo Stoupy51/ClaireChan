@@ -84,6 +84,11 @@ def run_app(env: dict[str, str], *, relay: bool) -> tuple[bool, JsonDict, int]:
 def set_aside(files: list[str], since: str) -> None:
 	""" Undoes the hidden session's change to `files`: stashing what it left uncommitted, reverting its commits after `since`. """
 	repository = Path(files[0]).parent
+	try:
+		git(repository, "rev-parse", "--is-inside-work-tree")
+	except (subprocess.CalledProcessError, OSError):
+		logging.info("Not put aside, as no git clone holds it: %s", ", ".join(files))
+		return
 	if git(repository, "status", "--porcelain", "--", *files):
 		git(repository, "stash", "push", "--include-untracked", "--message", "ClaireChan: a change that broke the app", "--", *files)
 	if commits := git(repository, "rev-list", f"{since}..HEAD", "--", *files).split():

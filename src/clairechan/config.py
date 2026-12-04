@@ -12,7 +12,9 @@ from PySide6.QtCore import QStandardPaths
 
 # Constants
 ROOT: Path = Path(__file__).resolve().parents[2]
-""" The ClaireChan repository, which the app runs from. """
+""" The ClaireChan repository, which the app runs from, or the folder above the package when it is installed as a dependency. """
+CLONE: bool = (ROOT / ".git").exists()
+""" Whether the app runs from a git clone, which it then updates and where it puts aside a change that broke it. """
 APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
 """ Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
