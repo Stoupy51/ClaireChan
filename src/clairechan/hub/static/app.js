@@ -119,7 +119,13 @@ const TEXT = {
 		machineOf: "Machine of the conversation",
 		disconnected: "Disconnected",
 		noMachine: "No machine connected",
-		moveConfirm: "Move \"{0}\" to {1}? She resumes there with the history, in a new session.",
+		moveConfirm: "Move \"{0}\" to {1}? She resumes it there whole from its copy, which reads it all again without the cache, or with its history when there is no copy. Its folders, MCP tools and running tasks stay behind.",
+		moved: "Moved from {0} to {1}, resumed whole from its copy.",
+		movedHistory: "Moved from {0} to {1}, with its history only: no whole copy of it was on the hub.",
+		movedFolder: "It now works in {0}.",
+		movedServers: "Tools that may be missing there: {0}.",
+		takeover: "{0} is away: this conversation may go on on {1}, from its copy.",
+		contextEstimated: "estimated from the session's transcript",
 		working: "working",
 		fresh: "new",
 		noMessages: "No message yet.",
@@ -209,11 +215,12 @@ const TEXT = {
 		graph: "Graph",
 		settings: "Settings",
 		contextUsed: "{0}% used",
-		contextWaiting: "Known once she answers in this conversation. A session started with claire in a terminal does not tell it.",
+		contextWaiting: "Known once she answers in this conversation.",
 		mcpToolsLoaded: "MCP tools",
 		mcpToolsDeferred: "MCP tools (deferred)",
 		customAgents: "Custom agents",
 		category_messages: "Messages",
+		category_fixed: "System, tools and memory",
 		category_system_tools: "System tools",
 		category_memory_files: "Memory files",
 		category_skills: "Skills",
@@ -344,7 +351,13 @@ const TEXT = {
 		machineOf: "Machine de la conversation",
 		disconnected: "Déconnectée",
 		noMachine: "Aucune machine connectée",
-		moveConfirm: "Passer « {0} » sur {1} ? Elle y reprend avec l'historique, dans une nouvelle session.",
+		moveConfirm: "Passer « {0} » sur {1} ? Elle la reprend là-bas en entier depuis sa copie, qu'elle relit sans le cache, ou avec son historique faute de copie. Ses dossiers, outils MCP et tâches en cours restent sur place.",
+		moved: "Passée de {0} à {1}, reprise en entier depuis sa copie.",
+		movedHistory: "Passée de {0} à {1} avec son historique seulement : le hub n'en avait pas de copie entière.",
+		movedFolder: "Elle travaille maintenant dans {0}.",
+		movedServers: "Outils qui peuvent manquer là-bas : {0}.",
+		takeover: "{0} est absent : cette conversation peut continuer sur {1}, depuis sa copie.",
+		contextEstimated: "estimé d'après la transcription de la session",
 		working: "travaille",
 		fresh: "nouveau",
 		noMessages: "Pas encore de message.",
@@ -434,11 +447,12 @@ const TEXT = {
 		graph: "Graph",
 		settings: "Paramètres",
 		contextUsed: "{0} % utilisés",
-		contextWaiting: "Connu dès qu'elle répond dans cette conversation. Une session lancée avec claire dans un terminal ne le dit pas.",
+		contextWaiting: "Connu dès qu'elle répond dans cette conversation.",
 		mcpToolsLoaded: "Outils MCP",
 		mcpToolsDeferred: "Outils MCP (différés)",
 		customAgents: "Agents personnalisés",
 		category_messages: "Messages",
+		category_fixed: "Système, outils et mémoire",
 		category_system_tools: "Outils système",
 		category_memory_files: "Fichiers mémoire",
 		category_skills: "Skills",
@@ -1092,6 +1106,9 @@ function receive(message) {
 		case "located":
 			onLocated(message);
 			break;
+		case "takeover":
+			if (message.conversation === state.current) notice(t("takeover", machineName(state.conversations.get(message.conversation)?.runner || ""), machineName(message.runner)));
+			break;
 		case "voice":
 			state.voice = message.conversation || "";
 			renderList();
@@ -1289,7 +1306,7 @@ function renderContext() {
 		stack.append(part);
 	}
 	const total = element("div", "context-total");
-	total.title = known.model;
+	total.title = known.estimated ? `${known.model} (${t("contextEstimated")})` : known.model;
 	const percent = Math.round((100 * known.used) / Math.max(1, known.window));
 	total.append(element("span", "", t("contextUsed", percent)), element("span", "context-value", `${compact.format(known.used)} / ${compact.format(known.window)}`));
 	body.replaceChildren(
@@ -2107,6 +2124,8 @@ function renderEvent(event, next, last) {
 			return element("div", "alert", t("failed", hubText(event.text)));
 		case "died":
 			return element("div", "alert", t("died"));
+		case "moved":
+			return movedNote(event);
 		default:
 			return null;
 	}
@@ -2127,6 +2146,14 @@ function foldButton(node, event) {
 	};
 	show();
 	return button;
+}
+
+// Where a conversation went, whole from its copy or with its history only, and what did not follow it
+function movedNote(event) {
+	const lines = [t(event.whole ? "moved" : "movedHistory", machineName(event.from || ""), machineName(event.runner || ""))];
+	if (event.folder) lines.push(t("movedFolder", event.folder));
+	if (event.servers?.length) lines.push(t("movedServers", event.servers.join(", ")));
+	return element("div", "moved", lines.join(" "));
 }
 
 // A prompt the app wrote itself, such as the order to read a child session's report: neither the user's nor hers

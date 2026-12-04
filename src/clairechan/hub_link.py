@@ -2,8 +2,12 @@
 sessions, with her tools, her avatar and her voice, and what every conversation does, spoken ones included, is told to the hub. """
 # Imports
 import asyncio
+import concurrent.futures
 import json
+import logging
 import math
+import os
+import queue
 import threading
 import time
 from pathlib import Path
@@ -15,14 +19,17 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents import usage_log
 from clairechan.agents.conversations import Conversation, Registry
+from clairechan.agents.copies import Copier, Copies, Rules, lower_priority
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
-from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
+from clairechan.claude_code import PROBE_FLAGS, PROJECTS, effort, hooks, panels, stream, transcripts
+from clairechan.config import APP_DATA
 from clairechan.explorer import locate_shown
 from clairechan.link import PEER
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 MACHINE: str = "pc"
 TRANSCRIPT_WAIT_S: float = 10.0
 """ How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
@@ -32,6 +39,9 @@ LIMITS_EVERY_S: float = 300.0
 """ The runner name of the PC, which its token was paired with, and which the hub prefers while it is connected. """
 CHILD_PREFIX: str = "child-"
 """ Put before the id `claude --bg` gives a child session to make its conversation's id on the hub. """
+LOCAL: Path = Path(os.environ["LOCALAPPDATA"]) / "ClaireChan" if os.environ.get("LOCALAPPDATA") else APP_DATA
+""" Where the PC keeps what only it needs: never in a roaming profile or in a folder synchronized elsewhere. """
+SEND_WAIT_S: float = 60.0
 
 
 # Classes
@@ -42,21 +52,35 @@ class HubLink(QObject):
 	opened = Signal()
 	""" The connection opened, again after it was lost: the time to tell the hub which conversations the PC holds. """
 
-	def __init__(self, token: str, url: str) -> None:
+	def __init__(self, token: str, url: str, rules: Rules | None = None, local: Path = LOCAL) -> None:
 		super().__init__()
 		self.token, self.url = token, url
 		self.machine = MACHINE
 		self.socket: Socket | None = None
 		self.loop: asyncio.AbstractEventLoop | None = None
+		self.copier = Copier(rules or Rules())
+		self.mirror = Copies(local / "mirror")
+		""" The copies of the conversations the other machines hold, which the PC resumes when one of them fails. """
+		self.carried = Copies(local / "carried")
+		""" Where the copy of a conversation that moves to the PC is put together before its session takes it. """
+		self.waiting: queue.Queue[tuple[str, Path, str]] = queue.Queue()
+		""" The conversations whose copy on the hub is to be brought up to date, with their transcript and folder. """
+		self.copying: threading.Thread | None = None
 
 	def start(self) -> None:
 		threading.Thread(target=lambda: asyncio.run(serve(self, self.url, self.token)), daemon=True, name="hub").start()
 
 	async def connected(self) -> None:
 		self.loop = asyncio.get_running_loop()
+		self.copier.lost()
+		if self.socket:
+			held = await asyncio.to_thread(lambda: self.mirror.held(self.mirror.conversations()))
+			await self.socket.send(json.dumps({"kind": "mirror", "held": held}))
 		self.opened.emit()
 
 	async def handle(self, message: dict[str, object]) -> None:
+		if self.copier.on_message(message) or await self.keep(message):
+			return
 		if message.get("kind") == "locate" and self.socket:
 			# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
 			items = [cast(JsonDict, item) for item in cast(list[object], message.get("items") or []) if isinstance(item, dict)]
@@ -64,6 +88,60 @@ class HubLink(QObject):
 			await self.socket.send(json.dumps({"kind": "located", "request": message.get("request"), "paths": paths}))
 			return
 		self.received.emit(message)
+
+	async def keep(self, message: dict[str, object]) -> bool:
+		""" Keeps here, off the Qt thread, the copies the hub sends: of a conversation another machine holds (`copy`, `uncopy`),
+		or of one that moves to the PC (`carry`), put where her session resumes it once whole (`carried`). Says whether it was one. """
+		conversation = str(message.get("conversation", ""))
+		match message.get("kind"):
+			case "copy":
+				await asyncio.to_thread(self.mirror.write, "hub", message)
+			case "uncopy":
+				await asyncio.to_thread(self.mirror.delete, conversation)
+			case "carry":
+				await asyncio.to_thread(self.carried.write, "hub", message)
+			case "carried":
+				# Put in place before the Qt thread is told, which the prompt that follows reaches after
+				if folder := await asyncio.to_thread(self.carried.files, conversation):
+					where = Path(str(message.get("cwd") or "")) if message.get("cwd") else Path.home()
+					await asyncio.to_thread(transcripts.place, str(message["session"]), folder, PROJECTS, where)
+					await asyncio.to_thread(self.carried.delete, conversation)
+					self.received.emit(message)
+			case _:
+				return False
+		return True
+
+	def copy_later(self, conversation: str, transcript: Path, cwd: str = "") -> None:
+		""" Has the hub's copy of a conversation brought up to date, on a thread of its own at a low priority. """
+		self.waiting.put((conversation, transcript, cwd))
+		if self.copying is None or not self.copying.is_alive():
+			self.copying = threading.Thread(target=self.copy_waiting, daemon=True, name="copies")
+			self.copying.start()
+
+	def copy_waiting(self) -> None:
+		lower_priority()
+		while True:
+			try:
+				conversation, transcript, cwd = self.waiting.get(timeout=SEND_WAIT_S)
+			except queue.Empty:
+				return
+			self.copier.known.wait()
+			for piece in self.copier.pieces(conversation, transcript, cwd):
+				if not self.send_now(piece):
+					self.copier.lost()
+					break
+
+	def send_now(self, message: JsonDict) -> bool:
+		""" Sends the hub a message from a thread other than the connection's, and says whether it went. """
+		socket, loop = self.socket, self.loop
+		if socket is None or loop is None:
+			return False
+		try:
+			asyncio.run_coroutine_threadsafe(socket.send(json.dumps(message)), loop).result(SEND_WAIT_S)
+		except (OSError, TimeoutError, concurrent.futures.CancelledError) as error:
+			LOG.warning("A copy's piece could not reach the hub: %s", error)
+			return False
+		return True
 
 	def send(self, kind: str, **fields: object) -> None:
 		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history. """
@@ -141,6 +219,8 @@ class HubBridge(QObject):
 				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
 				if history and (message.get("moved") or (not resumes(session) and conversation_id not in self.told)):
 					text = history + text
+				elif resumes(session) and (notice := str(message.get("notice") or "")):
+					text = notice + text
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
 				session.send(text, images_of(message))
@@ -158,10 +238,8 @@ class HubBridge(QObject):
 				self.core.detach()
 			case "focus" if conversation := self.core.registry.get(conversation_id) or self.taken(conversation_id):
 				self.core.listen_to(conversation)
-			case "conversations":
-				self.known = {str(entry["id"]): entry for entry in message["conversations"]}
-			case "conversation":
-				self.known[str(message["id"])] = {key: value for key, value in message.items() if key != "kind"}
+			case "conversations" | "conversation" | "copy_wanted" | "carried":
+				self.on_copies(message)
 			case "deleted":
 				self.known.pop(conversation_id, None)
 				self.child_sessions.pop(conversation_id, None)
@@ -182,6 +260,44 @@ class HubBridge(QObject):
 				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
 			case _:
 				pass
+
+	def on_copies(self, message: JsonDict) -> None:
+		""" Follows the hub's list of conversations, has the copies it asks for brought up to date, and makes the PC's
+		a conversation that moved to it with its copy, which her session resumes. """
+		conversation_id = str(message.get("conversation", ""))
+		match message.get("kind"):
+			case "conversations":
+				self.known = {str(entry["id"]): entry for entry in message["conversations"]}
+				for entry in self.known.values():
+					self.copy_terminal(entry)
+			case "conversation":
+				self.known[str(message["id"])] = {key: value for key, value in message.items() if key != "kind"}
+			case "copy_wanted":
+				self.copy(conversation_id)
+			case _:
+				session, cwd = str(message["session"]), str(message.get("cwd") or "")
+				title = str(self.known.get(conversation_id, {}).get("title") or "")
+				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
+				conversation.session, conversation.cwd = session, cwd
+				self.core.registry.save()
+
+	def copy(self, conversation_id: str) -> None:
+		""" Has the hub's copy of a conversation the PC holds brought up to date: one of hers, a child session's or a terminal's. """
+		conversation = self.core.registry.get(conversation_id)
+		child = self.child_sessions.get(conversation_id, {})
+		session = (conversation.session if conversation else "") or str(child.get("session") or "") or conversation_id
+		live = self.core.sessions.get(conversation_id)
+		found = transcripts.sessions(session, live.account.projects if live else None) or transcripts.sessions(session)
+		cwd = (conversation.cwd if conversation else "") or str(child.get("cwd") or "")
+		cwd = cwd or str(self.known.get(conversation_id, {}).get("cwd") or "")
+		if found:
+			self.link.copy_later(conversation_id, found[0], cwd)
+
+	def copy_terminal(self, entry: JsonDict) -> None:
+		""" Has the hub's copy of a session started in a terminal of the PC brought up to date, which her app follows nowhere else. """
+		conversation_id = str(entry["id"])
+		if entry.get("runner") == MACHINE and not entry.get("child") and not self.core.registry.get(conversation_id):
+			self.copy(conversation_id)
 
 	def measure(self, conversation_id: str) -> None:
 		""" Has the conversation's running session tell what fills its context. """
@@ -217,6 +333,7 @@ class HubBridge(QObject):
 		for conversation in self.core.registry.conversations:
 			if conversation.title or conversation.session:
 				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+				self.copy(conversation.id)
 		for child in self.child_sessions.values():
 			self.link.send("child", **child)
 		self.tell_matrix()
@@ -257,6 +374,8 @@ class HubBridge(QObject):
 		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
 		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:start] + events}
 		self.link.send("child", **message)
+		if child["state"] != "running":
+			self.copy(conversation_id)
 
 	def on_child_refused(self, child: JsonDict) -> None:
 		self.link.tell(CHILD_PREFIX + str(child["id"]), "failed", text=str(child["text"]))
@@ -289,15 +408,7 @@ class HubBridge(QObject):
 			case "MessageDisplay":
 				self.tell_said(conversation, event)
 			case "Stop":
-				session = self.core.session_of(conversation)
-				if session.terminal:
-					ended = (session, Path(event["cwd"]), Path(event["transcript_path"]))
-					threading.Thread(target=self.tell_terminal_turn, args=ended, daemon=True, name="turn").start()
-				else:
-					told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
-					threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
-				self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
-				self.measure(conversation.id)
+				self.on_stop(conversation, event)
 				return conversation.id in self.remote
 			case "StopFailure":
 				self.link.tell(conversation.id, "failed", text=event["error"])
@@ -318,6 +429,20 @@ class HubBridge(QObject):
 			self.saying[event["message_id"]] = text
 		elif text.strip():
 			self.link.tell(conversation.id, "said", text=text.strip())
+
+	def on_stop(self, conversation: Conversation, event: JsonDict) -> None:
+		""" Tells the hub a turn's reply, where it ended and what it used, and has the conversation's copy brought up to date. """
+		session = self.core.session_of(conversation)
+		if session.terminal:
+			ended = (session, Path(event["cwd"]), Path(event["transcript_path"]))
+			threading.Thread(target=self.tell_terminal_turn, args=ended, daemon=True, name="turn").start()
+		else:
+			told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
+			threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
+		self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
+		self.measure(conversation.id)
+		if transcript := event.get("transcript_path"):
+			self.link.copy_later(conversation.id, Path(transcript), str(event.get("cwd") or ""))
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
 		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,

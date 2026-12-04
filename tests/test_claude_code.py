@@ -135,3 +135,4 @@ def test_a_sessions_copy_is_put_where_resume_finds_it_once_over_any_other_of_its
 	again = transcripts.place("s1", copy, projects, Path("/elsewhere"))
 	assert transcripts.sessions("s1", projects) == [again]
 	assert again.read_text(encoding="utf-8") == '{"type":"user"}\n'
+

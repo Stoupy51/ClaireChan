@@ -89,7 +89,7 @@ class FakeCore:
 @pytest.fixture
 def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[HubBridge, FakeCore, list[JsonDict]]:
 	sent: list[JsonDict] = []
-	link = HubLink("token", "wss://hub.test/ws/runner")
+	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
 
 	def send(kind: str, **fields: Any) -> None:
 		sent.append({"kind": kind, **fields})

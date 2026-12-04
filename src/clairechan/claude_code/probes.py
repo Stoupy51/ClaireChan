@@ -95,8 +95,9 @@ def probe_transcripts() -> str | None:
 
 
 def probe_resume_elsewhere() -> str | None:
-	""" Whether a session copied from another machine resumes here: the newest transcript, copied under another id into the project
-	of another folder, is resumed by its id from her own folder and asked what fills its context, which takes no model call. """
+	""" Whether a session copied from another machine resumes here.
+	The newest transcript is copied under another id into the project of another folder.
+	It is resumed by its id from her own folder and asked what fills its context, which takes no model call. """
 	newest = max(PROJECTS.glob("*/*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
 	if newest is None:
 		return None

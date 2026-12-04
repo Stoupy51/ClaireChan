@@ -39,8 +39,10 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
 from clairechan.agents.events import STOPPED, outcome_of, shortened
+from clairechan.agents.handoff import moved_notice
 from clairechan.claude_code import hooks
 from clairechan.config import APP_DATA
+from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import DEFAULT_TITLE, notification
 from clairechan.hub.store import CHILD_STATES, FILE_BYTES, IMAGE_TYPES, Conversation, Device, Store
@@ -215,6 +217,9 @@ class Hub:
 		""" Her name and face as the PC last told them, which the phones show, empty for Claire's. """
 		self.renamed: list[Callable[[str], object]] = []
 		""" What is told her name as the PC changes it, such as the hub's ears and its translator. """
+		self.copying = Copying(self, store.path.parent / "copies")
+		self.notices: dict[str, JsonDict] = {}
+		""" What the session of each conversation that moved with its copy is told before its next prompt, by conversation. """
 
 	@property
 	def matrix_file(self) -> Path:
@@ -277,6 +282,9 @@ class Hub:
 		switch = {"kind": "matrix_set", "path": message["path"], "on": message["on"], "revision": message.get("revision") or 0}
 		if not await self.send_runner("pc", switch):
 			await self.broadcast({"kind": "error", "text": "The PC is off: its tools can change only while it is connected."})
+
+	def notifier(self) -> CopyNotifier | None:
+		return self.notifications
 
 	async def broadcast(self, message: JsonDict) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too. """
@@ -345,6 +353,7 @@ class Hub:
 
 		history = self.store.handoff(conversation.id)
 		moved = await self.hand_over(conversation, runner)
+		notice = self.notices.pop(conversation.id, None)
 		conversation.runner = runner
 		conversation.title = conversation.title or title_of(text)
 		conversation.updated = time.time()
@@ -361,9 +370,14 @@ class Hub:
 		event = {"kind": "event", "conversation": conversation.id, "id": number, "type": "prompt", "at": time.time()}
 		await self.broadcast(event | fields)
 		await self.broadcast({"kind": "conversation", **conversation.public()})
+
+		# What the runner is sent: the history for a session that does not resume it, or what a copy that moved left behind
 		sent = {"conversation": conversation.id, "session": conversation.session, "account": conversation.account}
 		sent["cwd"] = conversation.cwd
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
+		if notice:
+			servers = [str(server) for server in notice["servers"]]
+			sent["notice"] = moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers)
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
 
@@ -377,10 +391,9 @@ class Hub:
 		""" Whether the conversation leaves the runner that held it for `runner`, which then forgets it and starts afresh. """
 		if not conversation.runner or conversation.runner == runner:
 			return False
-		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
-		conversation.cwd = moved_folder(conversation.cwd, runner)
-		conversation.session, conversation.pinned = "", False
-		return True
+		carried = await self.carry(conversation, runner)
+		conversation.pinned = False
+		return not carried
 
 	def keep_event(self, conversation_id: str, kind: str, fields: JsonDict) -> int:
 		""" Keeps an event of a runner in the conversation's history when it is of the `KEPT` kinds, and gives its number,
@@ -434,15 +447,9 @@ class Hub:
 			self.store.save(conversation)
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 
-		match hook:
-			case "UserPromptSubmit":
-				fields: JsonDict = {"type": "prompt", "text": event.get("prompt", "")}
-			case "PreToolUse":
-				fields = {"type": "tool", "tool": event.get("tool_name", ""), "input": shortened(event.get("tool_input") or {})}
-				fields["use"] = str(event.get("tool_use_id", ""))
-			case _:
-				fields = {"type": "reply", "text": event.get("last_assistant_message") or ""}
-		await self.on_runner_event(machine, {"conversation": session, **fields})
+		await self.on_runner_event(machine, {"conversation": session, **terminal_step(event)})
+		if hook == "Stop":
+			await self.copying.terminal_turn_ended(session)
 		return {}
 
 	async def import_conversations(self, entries: list[JsonDict], *, refresh: bool = False) -> int:
@@ -577,6 +584,7 @@ class Hub:
 		if conversation and conversation.runner not in self.runners:
 			self.late.add(conversation_id)
 			await self.tell_queue(conversation_id)
+			self.copying.late(conversation_id)
 		elif conversation_id not in self.busy:
 			await self.release(conversation_id)
 
@@ -658,13 +666,27 @@ class Hub:
 		if conversation.id in self.busy:
 			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "It runs a turn: move it once done."})
 			return
-		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
-		conversation.cwd = moved_folder(conversation.cwd, runner)
-		conversation.runner, conversation.session = runner, ""
+		await self.carry(conversation, runner)
+		conversation.runner = runner
 		conversation.pinned = runner == "server"
 		self.store.save(conversation)
 		await self.broadcast({"kind": "conversation", **conversation.public()})
 		await self.release(conversation.id)
+
+	async def carry(self, conversation: Conversation, runner: str) -> bool:
+		""" Hands a conversation to `runner`: with the copy of its session, which that machine then resumes whole, told what
+		did not follow it, or else without, that machine starting a session told its history. The machine that held it forgets it.
+		Says whether the copy went. """
+		cwd = moved_folder(conversation.cwd, runner)
+		moved = await self.copying.carry(conversation, runner, cwd)
+		await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
+		conversation.cwd, conversation.session = cwd, str(moved["session"]) if moved else ""
+		if moved:
+			self.notices[conversation.id] = moved
+		fields = {**(moved or {"from": conversation.runner, "runner": runner, "folder": cwd, "servers": []}), "whole": bool(moved)}
+		number = self.store.add_event(conversation.id, "moved", fields)
+		await self.broadcast({"kind": "event", "conversation": conversation.id, "id": number, "type": "moved", **fields})
+		return moved is not None
 
 	async def tell_runner(self, conversation: Conversation, message: JsonDict) -> None:
 		""" Tells the runner that holds the conversation, when it is connected, what became of it. """
@@ -698,6 +720,7 @@ class Hub:
 				await self.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
 				self.drop(conversation.id)
 				self.store.delete(conversation.id)
+				await self.copying.delete(conversation.id)
 				await self.broadcast({"kind": "deleted", "conversation": conversation.id})
 			case "verdict":
 				await self.verdict(message["conversation"], message["request"], bool(message["allowed"]))
@@ -796,6 +819,7 @@ class Hub:
 		await socket.accept()
 		self.runners[name] = socket
 		await socket.send_json(self.listing())
+		await self.copying.connected(name)
 		await self.broadcast({"kind": "runners", "runners": sorted(self.runners)})
 		await self.resume_queues(name)
 		try:
@@ -821,19 +845,35 @@ class Hub:
 			await self.on_runner_event(name, message)
 		elif message.get("kind") == "adopt":
 			await self.adopt(name, message)
+		elif message.get("kind") in ("copy", "uncopy", "mirror"):
+			await self.on_copy_message(name, message)
 		elif message.get("kind") == "child":
 			await self.on_child(name, message)
-		elif message.get("kind") == "located" and name == "pc":
-			await self.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
-		elif message.get("kind") == "matrix" and name == "pc":
-			await self.on_matrix(message)
-		elif message.get("kind") == "appearance" and name == "pc":
-			await self.on_appearance(message)
-		elif message.get("kind") == "agents" and name == "pc":
-			self.store.set_agents(message["agents"])
+		elif message.get("kind") in ("located", "matrix", "appearance", "agents") and name == "pc":
+			await self.on_pc_message(message)
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})
+
+	async def on_pc_message(self, message: JsonDict) -> None:
+		""" Handles what only the PC tells: the paths of dropped items, its tool matrix, her appearance and its agents' usage. """
+		if message["kind"] == "located":
+			await self.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
+		elif message["kind"] == "matrix":
+			await self.on_matrix(message)
+		elif message["kind"] == "appearance":
+			await self.on_appearance(message)
+		else:
+			self.store.set_agents(message["agents"])
+
+	async def on_copy_message(self, name: str, message: JsonDict) -> None:
+		""" Hands a runner's message about the copies of its conversations to `copying`. """
+		if message["kind"] == "copy":
+			await self.copying.on_copy(name, message)
+		elif message["kind"] == "uncopy":
+			await self.copying.on_uncopy(name, message)
+		else:
+			await self.copying.on_mirror(name, message)
 
 	async def left(self, name: str, socket: WebSocket) -> None:
 		""" Forgets a runner that went away, with the turns it ran, and tells the clients. """
@@ -1025,7 +1065,7 @@ def runner_message(text: str) -> JsonDict | None:
 
 	message = cast(JsonDict, value)
 	kind = message.get("kind")
-	if kind in ("event", "adopt") and not isinstance(message.get("conversation"), str):
+	if kind in ("event", "adopt", "copy", "uncopy") and not isinstance(message.get("conversation"), str):
 		return None
 	return None if kind == "event" and not isinstance(message.get("type"), str) else message
 
@@ -1053,6 +1093,22 @@ def readable(images: list[JsonDict]) -> list[JsonDict]:
 	"""
 	pictures = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
 	return [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
+
+
+def terminal_step(event: JsonDict) -> JsonDict:
+	""" What a terminal session's `UserPromptSubmit`, `PreToolUse` or `Stop` hook tells, as a runner's event.
+
+	>>> terminal_step({"hook_event_name": "Stop", "last_assistant_message": "Fait."})
+	{'type': 'reply', 'text': 'Fait.'}
+	"""
+	match event.get("hook_event_name"):
+		case "UserPromptSubmit":
+			return {"type": "prompt", "text": event.get("prompt", "")}
+		case "PreToolUse":
+			tool_input = shortened(event.get("tool_input") or {})
+			return {"type": "tool", "tool": event.get("tool_name", ""), "input": tool_input, "use": str(event.get("tool_use_id", ""))}
+		case _:
+			return {"type": "reply", "text": event.get("last_assistant_message") or ""}
 
 
 def machine_of(device: Device) -> str:

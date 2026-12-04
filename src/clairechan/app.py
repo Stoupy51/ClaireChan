@@ -29,6 +29,7 @@ from stouputils.typing import JsonDict
 from clairechan import i18n, launcher, matrix, modules, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
+from clairechan.agents.copies import Rules
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
@@ -829,7 +830,8 @@ def run() -> None:
 		style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language, config.name,
 	)
 	settings = HubSettings.load()
-	hub = parts.part("hub_link", HubLink)(token, settings.runners) if settings.url and (token := read_token()) else None
+	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
+	hub = parts.part("hub_link", HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))

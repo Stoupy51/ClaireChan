@@ -239,8 +239,9 @@ def carry(session_id: str, source: Path, target: Path) -> None:
 
 
 def project_name(folder: str) -> str:
-	r""" The folder of `PROJECTS` in which Claude Code keeps the sessions of a working folder: every character but a letter or a digit
-	becomes a dash. A name longer than Claude Code keeps whole is only cut, as `--resume` finds a session in any project folder.
+	r""" The folder of `PROJECTS` in which Claude Code keeps the sessions of a working folder.
+	Every character but a letter or a digit becomes a dash.
+	A name longer than Claude Code keeps whole is only cut, as `--resume` finds a session in any project folder.
 
 	>>> project_name("C:\\Users\\me\\site"), project_name("/home/me/my site")
 	('C--Users-me-site', '-home-me-my-site')
