@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, ClassVar, override
 
+import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
@@ -80,6 +81,7 @@ SYSTEM_PROMPT: str = CLAIRE + (
 
 
 # Classes
+@stp.inheritable
 class HookServer(QObject):
 	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
 	the last part of the address its session posts to. """
@@ -116,6 +118,7 @@ class HookServer(QObject):
 		threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+@stp.inheritable
 class Session(QObject):
 	""" Claude Code on one conversation and account, resuming it, with its hooks posting to `hooks_url`.
 	It is what the core reads of a session, which each engine implements. """
@@ -172,6 +175,7 @@ class Session(QObject):
 		""" Set once Claude Code runs, ready for prompts. """
 		self.start(config)
 
+	@stp.overridable
 	def write_settings(self, config: Config) -> None:
 		""" Writes the session's `--settings`: its hooks posting to the address of its conversation, and RTK's when it is on. """
 		self.settings.parent.mkdir(parents=True, exist_ok=True)
@@ -207,6 +211,7 @@ class Session(QObject):
 			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
+			*self.extra_arguments(config),
 		]
 		""" The options Claude Code runs with, but the conversation it resumes. """
 		self.alive = True
@@ -214,15 +219,30 @@ class Session(QObject):
 		variables = environment(self.account.config, self.account.token) | RTK_QUIET
 		self.launch([*self.options, *self.resume()], folder_of(self.conversation.cwd), variables)
 
+	@stp.hook
+	def extra_arguments(self, config: Config) -> list[str]:
+		""" Options added to Claude Code's command line, read when the session starts, such as `--plugin-dir`. """
+		return []
+
+	@stp.hook
+	def before_prompt(self, prompt: str) -> str:
+		""" Called with each prompt the session is about to take, which it gives back, changed or not. """
+		return prompt
+
+	@stp.hook
+	def after_turn(self, event: JsonDict) -> None:
+		""" Called with the `Stop` or `StopFailure` hook that ends each turn. """
+
+	@stp.abstract
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
 		""" Starts the engine's Claude Code with the options both engines share, in the conversation's folder. """
-		raise NotImplementedError
 
 	@staticmethod
 	def wait(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes | None:
 		""" What a hook that waits for the user gets back once relayed, from the hook server's thread, None for the others. """
 		return None
 
+	@stp.overridable
 	def resume(self) -> list[str]:
 		""" The options that pick the conversation: resumed once Claude Code has written it, started under its own id before. """
 		session = self.conversation.session
@@ -243,6 +263,8 @@ class Session(QObject):
 				with self.lock:
 					self.busy, self.taking = hook == "UserPromptSubmit", False
 				self.active_at = time.monotonic()
+				if hook != "UserPromptSubmit":
+					self.after_turn(event)
 			# Claude Code compacts on its own during a turn, which stays busy
 			case "PreCompact" if event["trigger"] != "auto":
 				with self.lock:
@@ -294,6 +316,7 @@ class Session(QObject):
 			file.unlink(missing_ok=True)
 
 
+@stp.inheritable
 class StreamSession(Session):
 	""" The default engine: a headless `claude --print` in stream-json, its permission requests asked on its own pipes. """
 	intro = SYSTEM_PROMPT
@@ -369,7 +392,7 @@ class StreamSession(Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		self.taking = True
-		self.write(stream.prompt(prompt, images))
+		self.write(stream.prompt(self.before_prompt(prompt), images))
 
 	@override
 	def stop(self) -> None:

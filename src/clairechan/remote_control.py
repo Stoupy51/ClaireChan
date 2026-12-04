@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import ClassVar, override
 
 import pyte
+import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
@@ -63,6 +64,7 @@ class Expiry(QObject):
 EXPIRY: Expiry = Expiry()
 
 
+@stp.inheritable
 class RemoteSession(Session):
 	""" Claude Code as the user would run it in a terminal, typed into: Remote Control shows it on their other devices. """
 	intro = INTRO
@@ -137,6 +139,7 @@ class RemoteSession(Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
+		prompt = self.before_prompt(prompt)
 		if pictures := [save_picture(media_type, data) for media_type, data in images]:
 			prompt = f"{prompt} (pictures: {', '.join(str(path) for path in pictures)})".lstrip()
 		self.taking = True

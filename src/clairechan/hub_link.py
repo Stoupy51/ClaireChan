@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Protocol, cast
 
+import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
@@ -32,6 +33,7 @@ CHILD_PREFIX: str = "child-"
 
 
 # Classes
+@stp.inheritable
 class HubLink(QObject):
 	""" The connection to the hub, kept on a thread of its own, its messages relayed to the Qt thread. """
 	received = Signal(dict)
@@ -87,6 +89,7 @@ class Core(Protocol):
 	def detach(self) -> None: ...
 
 
+@stp.inheritable
 class HubBridge(QObject):
 	""" Carries out in her sessions what the hub asks of the PC, and tells the hub what her conversations do. """
 	settled = Signal(int)

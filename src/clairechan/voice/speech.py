@@ -24,10 +24,12 @@ import numpy as np
 import py7zr
 import sounddevice as sd
 import soundfile as sf
+import stouputils as stp
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.parts import part
 from clairechan.voice.japanese import API, Engine, Translator, spoken
 
 # Constants
@@ -61,6 +63,7 @@ FADE_S: float = 0.2
 
 
 # Classes
+@stp.inheritable
 class Voice(QObject):
 	""" Says her lines one at a time, each translated on a thread of its own while the one before it is said on another. """
 	started = Signal(object)
@@ -81,7 +84,7 @@ class Voice(QObject):
 		self.hushes = 0
 		""" How many times she was hushed: a line from before the last time is dropped, translated or being said. """
 		self.engine: subprocess.Popen[bytes] | None = None
-		self.translator = Translator()
+		self.translator = part("translator", Translator)()
 		""" Translates a line said before in the same words again, whose sentences `synthesize` then keeps. """
 		self.on = style is not None
 		""" Whether her voice is on, as `switch` last left it. """

@@ -12,6 +12,7 @@ from typing import override
 
 import numpy as np
 import sounddevice as sd
+import stouputils as stp
 from PySide6.QtCore import (
 	QEasingCurve,
 	QElapsedTimer,
@@ -51,6 +52,7 @@ from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
 from clairechan.modules import located
 from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
+from clairechan.parts import part
 from clairechan.report import Report
 from clairechan.voice.speech import Vowels
 
@@ -106,6 +108,7 @@ CHIME_RATE: int = 44100
 
 
 # Classes
+@stp.inheritable
 class Avatar(QWidget):
 	fps: str = "VSync"
 	""" Frame rate she is drawn at, one of `FPS_CHOICES`. """
@@ -129,7 +132,7 @@ class Avatar(QWidget):
 		self.settings = QSettings("ClaireChan", "overlay")
 		self.bubble_size = (bubble_width, bubble_height)
 		""" The width and height asked for her bubble, which `lay_out` narrows to fit the screen she stands on. """
-		self.bubble = Bubble(bubble_width, bubble_height)
+		self.bubble = part("bubble", Bubble)(bubble_width, bubble_height)
 		self.lay_out(zoom, text_zoom)
 		# Her window had no size to tell the screen she stands on until laid out once
 		if self.misfits():
@@ -177,6 +180,7 @@ class Avatar(QWidget):
 		self.ticker.timeout.connect(self.tick)
 		self.schedule_blink()
 
+	@stp.overridable
 	def lay_out(self, zoom: float, text_zoom: float) -> None:
 		self.zoom = zoom
 		self.text_zoom = text_zoom
@@ -533,6 +537,7 @@ class Avatar(QWidget):
 		self.unsetCursor()
 
 
+@stp.inheritable
 class Pill(QWidget):
 	""" Her face in a disc ringed by a spinning arc, shown in her place while a long task runs. """
 	fps: str = "VSync"

@@ -9,6 +9,7 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from functools import partial
 
+import stouputils as stp
 from PySide6.QtCore import QObject, QPoint, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
@@ -55,6 +56,7 @@ DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
 
 
 # Classes
+@stp.inheritable
 class Assistant(QObject):
 	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
 	send = Signal(str, str)
@@ -205,6 +207,7 @@ class Assistant(QObject):
 		))
 		self.dismiss.start(CONFIG_NOTICE_MS)
 
+	@stp.overridable
 	def on_command(self, text: str) -> None:
 		LOG.info("Heard: %s", text)
 		if routed := actions.route(text):
@@ -218,12 +221,16 @@ class Assistant(QObject):
 			self.dismiss.start(reading_ms(str(said)))
 			return
 
+		if self.on_unknown_command(text):
+			return
+
 		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
 		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
 		self.dismiss.start(HEARD_MS)
 		self.commands.append((text, ""))
 		self.flush()
 
+	@stp.overridable
 	def run_action(self, action: actions.Action, arguments: Mapping[str, str | None]) -> Answer:
 		""" Carries the action out, whoever asked, and returns what it says about it. """
 		text = action.run(arguments)
@@ -509,6 +516,7 @@ class Assistant(QObject):
 		if not self.pill.isVisible() and not self.showing_while_agents_run():
 			self.appear("idle", bubble=self.message, talking=streaming)
 
+	@stp.overridable
 	def on_stop(self, reply: str) -> None:
 		LOG.info("Reply: %s", reply)
 		self.end_turn()
@@ -518,6 +526,7 @@ class Assistant(QObject):
 		self.dismiss.start(reading_ms(reply))
 		self.say_aloud(reply)
 		self.flush()
+		self.after_reply(reply)
 
 	def on_stopped(self) -> None:
 		""" The turn was stopped from another device: she shows it ended, and sends what waited. """
@@ -613,10 +622,26 @@ class Assistant(QObject):
 			self.own_turn = self.own_turn or self.busy
 			self.send.emit(command, origin)
 
+	@stp.overridable
 	def appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None:
+		expression, bubble = self.before_appear(expression, bubble)
 		self.pill.hide()
 		self.avatar.set_expression(expression, talking=talking, bubble=bubble if isinstance(bubble, Report) else str(bubble))
 		self.avatar.pop_in()
+
+	@stp.hook
+	def before_appear(self, expression: str, bubble: Answer) -> tuple[str, Answer]:
+		""" Called as she is about to show `bubble` with `expression`, which it gives back, changed or not. """
+		return expression, bubble
+
+	@stp.hook
+	def after_reply(self, reply: str) -> None:
+		""" Called once she has shown and said the session's reply that ends a turn. """
+
+	@stp.hook
+	def on_unknown_command(self, text: str) -> bool:
+		""" Called with a spoken request no action's phrase matches, before it goes to the session: True keeps it from it. """
+		return False
 
 	def showing_while_agents_run(self) -> bool:
 		""" Whether the bubble holds something she was asked for, which the tool calls and texts of the agents must not replace. """

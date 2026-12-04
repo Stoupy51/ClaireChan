@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from typing import Any, override
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.link import Link
@@ -23,6 +24,7 @@ KEEPALIVE_S: float = 15.0
 
 
 # Classes
+@stp.inheritable
 class ActionServer:
 	""" Serves each role its tools at an address no other program knows, and relays its calls over the link. """
 

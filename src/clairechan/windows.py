@@ -4,6 +4,7 @@ import ctypes
 from ctypes import windll
 from dataclasses import replace
 
+import stouputils as stp
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QWidget
@@ -14,6 +15,7 @@ from clairechan.config import Config, save_setting
 from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
+from clairechan.parts import part
 from clairechan.services.desktop import full_screen
 from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held
 
@@ -26,11 +28,13 @@ CLOSE_KEY_POLL_MS: int = round(POLL_S * 1000)
 
 
 # Classes
+@stp.inheritable
 class Windows:
 	def __init__(self, config: Config) -> None:
-		self.avatar = avatar_module.Avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
-		self.pill = avatar_module.Pill(config.avatar_zoom)
-		self.tray = tray_module.Tray(config)
+		avatar = part("avatar", avatar_module.Avatar)
+		self.avatar = avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
+		self.pill = part("pill", avatar_module.Pill)(config.avatar_zoom)
+		self.tray = part("tray", tray_module.Tray)(config)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)
 		self.full_screen_check.setInterval(FULL_SCREEN_CHECK_MS)
@@ -70,6 +74,7 @@ class Windows:
 			dismissed.connect(assistant.leave)
 			dismissed.connect(lambda: PEER.send("hush"))
 
+	@stp.overridable
 	def on_click(self) -> None:
 		""" Does what the config's `click` asks of a click on her or on her pill. """
 		match self.assistant.config.click:

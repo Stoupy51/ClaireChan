@@ -7,6 +7,7 @@ import time
 from collections.abc import Iterator
 
 import numpy as np
+import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
@@ -33,6 +34,7 @@ so that ears that stopped, or that still load Whisper, never keep her quiet. """
 
 
 # Classes
+@stp.inheritable
 class Listener(QObject):
 	""" Runs the microphone pipeline on its own thread and reports to the Qt thread through its signals. """
 	woke = Signal()
@@ -140,6 +142,8 @@ class Listener(QObject):
 
 	def hear(self, text: str, language: str, *, ended: bool) -> None:
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """
+		if not (text := self.after_transcribe(text, language)):
+			return
 		if self.asking and ended and (verdict := self.verdict(text)) is not None:
 			i18n.heard = language
 			self.answered.emit(verdict)
@@ -157,6 +161,11 @@ class Listener(QObject):
 			for part in SENTENCES.split(command):
 				self.add(part)
 			self.awake_until = 0.0
+
+	@stp.hook
+	def after_transcribe(self, text: str, language: str) -> str:
+		""" Called on the microphone's thread with each sentence Whisper heard, which it gives back, changed, or empty to drop it. """
+		return text
 
 	def cancel(self) -> None:
 		""" Drops the request being dictated and the wake that opened the window for one, from the Qt thread. """
