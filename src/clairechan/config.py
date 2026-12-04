@@ -112,6 +112,8 @@ class Config:
 	""" Parts of the names of the microphones a meeting transcription records, Windows' default one when empty. """
 	meeting_speakers: tuple[str, ...]
 	""" Parts of the names of the speakers whose sound a meeting transcription records, Windows' default ones when empty. """
+	meeting_diarization: bool
+	""" Whether a stopped transcription gets an experimental copy naming the voices of the PC's lines. """
 	close_key: tuple[int, ...]
 	""" Virtual keys pressed together to do what the cross of her bubble does, empty for none. """
 	click: str
@@ -164,6 +166,7 @@ class Config:
 			rtk=bool(values["rtk"]),
 			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
 			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
+			meeting_diarization=bool(values["meeting_diarization"]),
 			close_key=tuple(int(key) for key in values["close_key"]),
 			click=values["click"] if values["click"] in CLICK_CHOICES else CLICK_CHOICES[0],
 		)

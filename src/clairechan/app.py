@@ -605,7 +605,9 @@ def start_meeting() -> str:
 			f"I can't read the config to know what to record: {type(error).__name__}: {error}",
 			f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",
 		)
-	return MEETING.start(microphones=config.meeting_microphones, speakers=config.meeting_speakers)
+	return MEETING.start(
+		microphones=config.meeting_microphones, speakers=config.meeting_speakers, diarization=config.meeting_diarization,
+	)
 
 
 def ask_first(tool: str, tool_input: JsonDict) -> str | None:
@@ -731,7 +733,7 @@ def run() -> None:
 		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
 	):
 		heard.connect(partial(tell_face, kind))
-	for close in (core.close, voice.close, face.close):
+	for close in (core.close, voice.close, face.close, MEETING.close):
 		app.aboutToQuit.connect(close)
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
