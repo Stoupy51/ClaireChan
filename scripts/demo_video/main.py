@@ -77,7 +77,7 @@ from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, ROOT, Config
 from clairechan.overlay import avatar as avatar_module, tray as tray_module
 from clairechan.overlay.avatar import CHIME_RATE, LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill, bell
-from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, slider_track
+from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
 from clairechan.voice.listener import Listener
 
 # Constants
@@ -253,10 +253,7 @@ class Studio:
 		self.assistant = Assistant(self.avatar, self.pill, config)
 		self.assistant.send.connect(self.sent.append)
 		self.assistant.speak.connect(self.say)
-		bubble_size = (config.bubble_width, config.bubble_height)
-		self.tray = tray_module.Tray(
-			config.volume, config.fps, config.avatar_zoom, bubble_size, config.push_to_talk, config.close_key, config.click,
-		)
+		self.tray = tray_module.Tray(config)
 		self.tray.volume_changed.connect(partial(setattr, self, "volume"))
 		self.listener = Listener(config)
 		self.listener.phrases = PHRASES
@@ -398,19 +395,26 @@ class Studio:
 		)
 
 	def tune(self, cue: Tune) -> None:
-		""" Has the pointer click her tray icon, drag the volume slider of the menu, and click away from it. """
+		""" Has the pointer click her tray icon, open the Voice submenu, drag its volume slider, and click away from the menu. """
 		menu = self.tray.menu
-		corner = menu.place(TRAY_ICON.toRect(), QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))).toPointF()
+		screen = QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))
+		corner = menu.place(TRAY_ICON.toRect(), screen).toPointF()
+		voice, voice_row = next((row, rect) for row, rect in menu.rows if isinstance(row, Submenu) and row.label == "Voice")
+		entry = voice_row.center() + corner
+		menu.enter(voice)
+		corner = menu.place(TRAY_ICON.toRect(), screen).toPointF()
 		slider, row = next((row, rect) for row, rect in menu.rows if isinstance(row, Slider))
+		away = corner + QPointF(menu.box.left() - 160, menu.box.center().y())
+		menu.enter(None)
 		track = slider_track(row).translated(corner)
 		knob = QPointF(track.left() + track.width() * slider.value, track.center().y())
 		turned = QPointF(track.left() + track.width() * cue.volume, knob.y())
-		away = corner + QPointF(menu.box.left() - 160, menu.box.center().y())
 		icon = TRAY_ICON.center()
 		self.point_at(
-			Move(icon, 0.5, held=False), Move(icon, 0.1, held=True), Move(icon, 0.3, held=False),
-			Move(knob, 0.5, held=False), Move(knob, 0.1, held=True), Move(turned, 0.65, held=True), Move(turned, 0.2, held=False),
-			Move(away, 0.4, held=False), Move(away, 0.1, held=True), Move(away, 0.15, held=False),
+			Move(icon, 0.4, held=False), Move(icon, 0.1, held=True), Move(icon, 0.2, held=False),
+			Move(entry, 0.35, held=False), Move(entry, 0.1, held=True), Move(entry, 0.15, held=False),
+			Move(knob, 0.35, held=False), Move(knob, 0.1, held=True), Move(turned, 0.5, held=True), Move(turned, 0.15, held=False),
+			Move(away, 0.35, held=False), Move(away, 0.1, held=True), Move(away, 0.15, held=False),
 		)
 
 	def point_at(self, *moves: Move) -> None:
@@ -452,7 +456,10 @@ class Studio:
 			self.send(QEvent.Type.MouseButtonRelease, point)
 		elif TRAY_ICON.contains(point):
 			menu = self.tray.menu
-			menu.move(menu.place(TRAY_ICON.toRect(), QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))))
+			while menu.path:
+				menu.enter(None)
+			menu.anchor, menu.area = TRAY_ICON.toRect(), QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))
+			menu.move(menu.place(menu.anchor, menu.area))
 			menu.appear.setDirection(QAbstractAnimation.Direction.Forward)
 			self.menu_since, self.menu_direction = Clock.seconds, QAbstractAnimation.Direction.Forward
 
@@ -467,6 +474,8 @@ class Studio:
 				menu.mousePressEvent(event)
 			case QEvent.Type.MouseButtonRelease:
 				menu.mouseReleaseEvent(event)
+				# The menu is never shown, so a submenu it opens leaves its place to the video
+				menu.move(menu.place(menu.anchor, menu.area))
 			case _:
 				menu.mouseMoveEvent(event)
 		if menu.hovered != hovered:
