@@ -1,5 +1,6 @@
 """ Her ears as the config sets them: Whisper's model, and the pronunciations the wake spotter listens for. """
 # Imports
+import struct
 from pathlib import Path
 from typing import ClassVar
 
@@ -80,6 +81,23 @@ def test_a_keyword_of_a_token_the_model_lacks_is_left_out_and_told(spotter: list
 	next(frames, None)
 	assert told == [['The wake keyword "_HE Y _BOB" is left out: the spotter has no token _BOB']]
 	assert spotter == [f"{WORD_START}HE Y {WORD_START}C LA IR"]
+
+
+def piece(token: str, score: float = -5.0) -> bytes:
+	""" A piece of a SentencePiece model, as a `ModelProto` message holds it. """
+	text = token.replace("_", WORD_START).encode()
+	message = b"\x0a" + bytes([len(text)]) + text + b"\x15" + struct.pack("<f", score)
+	return b"\x0a" + bytes([len(message)]) + message
+
+
+def test_a_character_of_another_name_is_spotted_by_the_tokens_of_her_name(spotter: list[str], tmp_path: Path) -> None:
+	(tmp_path / "wake" / wake.BPE).write_bytes(b"".join(piece(token) for token in VOCABULARY))
+	assert wake.load_spotter((), "Ayla", "aïla")[1] == []
+	assert spotter[0].replace(WORD_START, "_").splitlines() == [
+		"_HE Y _A Y LA", "_HE Y _A I LA", "_HE _A Y LA", "_HE _A I LA",
+	]
+	assert wake.load_spotter((), "claire")[1] == []
+	assert spotter[1].replace(WORD_START, "_").splitlines() == list(PRONUNCIATIONS)
 
 
 def test_no_keyword_left_brings_hey_claire_back(spotter: list[str]) -> None:

@@ -81,6 +81,7 @@ def test_a_name_of_the_users_own_derives_the_wake_phrase_without_the_characters_
 	assert (woken := config.wake.match("Ok Iris, la météo"))
 	assert woken.group(1) == "la météo"
 	assert not config.wake.match("Hé clair, la météo")
+	assert config.wake_keywords == ()
 
 
 def test_a_config_written_before_characters_is_kept_aside_and_lets_the_character_speak(config_file: Path) -> None:
