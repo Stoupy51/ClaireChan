@@ -70,10 +70,11 @@ class Character:
 		True
 		"""
 		layered = dict(values)
-		for key in ("name", "skin", "sounds", "voice_engine", "voice_style", "voice_language", "wake_keywords"):
+		for key in ("name", "skin", "sounds", "voice_engine", "voice_style", "voice_language"):
 			if not layered.get(key):
 				layered[key] = getattr(self, key)
 		own_name = bool(values.get("name"))
+		layered["wake_keywords"] = values.get("wake_keywords") or (() if own_name else self.wake_keywords)
 		layered["intro"], layered["tone"] = self.intro, self.tone
 		layered["wake_variants"] = values.get("wake_variants") or ("" if own_name else self.wake_variants)
 		if not values.get("wake"):

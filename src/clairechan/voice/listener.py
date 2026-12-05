@@ -73,7 +73,10 @@ class Listener(QObject):
 
 	def run(self, frames: Iterator[Audio]) -> None:
 		whisper = load_whisper()
-		frames = spot_wake(self.held_apart(frames, whisper), self.on_spotted, self.config.wake_keywords, self.ears_broken.emit)
+		frames = spot_wake(
+			self.held_apart(frames, whisper), self.on_spotted, self.config.wake_keywords, self.ears_broken.emit,
+			self.config.name, self.config.wake_variants,
+		)
 		self.loaded.set()
 		for speech in utterances(frames, self.config.pause_s):
 			if speech is None:
