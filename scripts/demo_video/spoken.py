@@ -9,7 +9,7 @@ import numpy as np
 import soundfile as sf
 from stouputils.typing import JsonDict
 
-from clairechan.overlay.avatar import CHIME_RATE
+from clairechan.overlay.sounds import RATE as CHIME_RATE
 from clairechan.voice.speech import API, ENGINE_API, SENTENCE, Vowels, synthesize
 
 # Constants

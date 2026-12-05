@@ -28,7 +28,7 @@ def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
 	return Assistant(Avatar(), Pill(), Config.load())
 
 
-def mute(*_notes: float) -> None:
+def mute(_cue: str) -> None:
 	""" Stands in for the chimes, which would ring on the speakers during the tests. """
 
 

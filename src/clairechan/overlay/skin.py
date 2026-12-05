@@ -72,8 +72,7 @@ def read(folder: modules.Folder) -> Skin:
 		ValueError: Why the skin is broken: no license, another canvas, a required pose missing, or a sprite of another size.
 	"""
 	manifest = folder.manifest
-	if not str(manifest.get("license") or "").strip():
-		raise ValueError("its skin.toml gives no license")
+	license = modules.licensed(folder)
 	if tuple(manifest.get("canvas") or ()) != CANVAS:
 		raise ValueError(f"its canvas is {manifest.get('canvas')}, where format 1 takes {list(CANVAS)}")
 
@@ -87,7 +86,7 @@ def read(folder: modules.Folder) -> Skin:
 
 	return Skin(
 		folder.id, folder.path, str(manifest.get("name") or folder.id), str(manifest.get("author") or ""),
-		str(manifest["license"]), QRect(*face_of(manifest)), talk_of(manifest, frozenset(sprites)), frozenset(sprites),
+		license, QRect(*face_of(manifest)), talk_of(manifest, frozenset(sprites)), frozenset(sprites),
 	)
 
 
@@ -120,15 +119,7 @@ def talk_of(manifest: JsonDict, poses: frozenset[str]) -> dict[str, tuple[str, .
 
 def load(id: str) -> Skin:
 	""" The skin called `id`, or the default one, with a problem told, when it is missing or broken. """
-	for wanted in dict.fromkeys((id or DEFAULT, DEFAULT)):
-		if (folder := modules.find("skins", wanted)) is None:
-			modules.problem(f"There is no skin {wanted}")
-			continue
-		try:
-			return read(folder)
-		except ValueError as error:
-			modules.problem(f"The skin {wanted} ({folder.source}) is left out: {error}")
-	raise LookupError("The default skin does not read")
+	return modules.chosen("skins", id, DEFAULT, read)
 
 
 def use(id: str) -> Skin:
@@ -146,14 +137,7 @@ def current() -> Skin:
 
 def available() -> list[tuple[str, str]]:
 	""" The skins found, by id, with the name the menu shows, those that do not read left out. """
-	found: list[tuple[str, str]] = []
-	for id, folder in modules.folders("skins").items():
-		try:
-			skin = read(folder)
-		except ValueError:
-			continue
-		found.append((id, skin.name))
-	return found
+	return [(id, skin.name) for id, skin in modules.readable("skins", read).items()]
 
 
 # Constants

@@ -19,7 +19,7 @@ from clairechan.actions import screen as screen_actions, session as session_acti
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.i18n import tr
-from clairechan.overlay import avatar as avatar_module, markdown
+from clairechan.overlay import avatar as avatar_module, markdown, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown
@@ -27,8 +27,6 @@ from clairechan.voice.speech import Vowels
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
-WAKE_NOTES: tuple[float, ...] = (880.0, 1318.5)
-DONE_NOTES: tuple[float, ...] = (1046.5, 1318.5, 1568.0)
 LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
 HEARD_MS: int = 4000
@@ -141,14 +139,14 @@ class Assistant(QObject):
 
 	def on_wake(self) -> None:
 		self.hush.emit()
-		avatar_module.chime(*WAKE_NOTES)
+		avatar_module.chime("wake")
 		self.appear("hello", bubble=tr("Yes?", "Oui ?"))
 		self.dismiss.start(round(FOLLOW_UP_S * 1000))
 
 	def on_hold(self) -> None:
 		""" She listens as long as the push to talk keys stay down, so she does not leave after the usual wait. """
 		self.hush.emit()
-		avatar_module.chime(*WAKE_NOTES)
+		avatar_module.chime("wake")
 		self.appear("hello", bubble=tr("I'm listening...", "Je t'écoute..."))
 		self.dismiss.stop()
 
@@ -171,6 +169,9 @@ class Assistant(QObject):
 			self.pill.set_zoom(config.avatar_zoom)
 		if "skin" in changed:
 			self.avatar.set_skin(config.skin)
+		if "sounds" in changed:
+			sounds.use(config.sounds)
+			avatar_module.chime("done")
 		if "bubble_width" in changed or "bubble_height" in changed:
 			self.avatar.set_bubble_size(config.bubble_width, config.bubble_height)
 
@@ -277,7 +278,7 @@ class Assistant(QObject):
 		self.flush()
 
 	def on_alarm(self, label: str) -> None:
-		avatar_module.chime(*DONE_NOTES)
+		avatar_module.chime("done")
 		done = tr(f"Your timer is done: {label}.", f"Ton minuteur est terminé : {label}.")
 		self.appear("present", bubble=done if label else tr("Your timer is done.", "Ton minuteur est terminé."))
 		self.dismiss.start(HEARD_MS)
@@ -446,7 +447,7 @@ class Assistant(QObject):
 		LOG.info("Conversation %s ended its turn: %s", title, reply)
 		if self.asking:
 			return
-		avatar_module.chime(*DONE_NOTES)
+		avatar_module.chime("done")
 		self.appear("sad" if failed else "present", bubble=f"{title}\n{reply}")
 		self.dismiss.start(reading_ms(reply))
 		self.say_aloud(tr(f"{title} is done.", f"{title} : c'est fini."))
@@ -524,7 +525,7 @@ class Assistant(QObject):
 		LOG.info("Reply: %s", reply)
 		self.end_turn()
 		if not self.agents:
-			avatar_module.chime(*DONE_NOTES)
+			avatar_module.chime("done")
 		self.appear("present" if self.worked else "happy", bubble=reply)
 		self.dismiss.start(reading_ms(reply))
 		self.say_aloud(reply)

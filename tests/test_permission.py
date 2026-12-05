@@ -18,7 +18,7 @@ from clairechan.services.permission_view import bubble_markdown
 
 
 # Functions
-def mute(*_notes: float) -> None:
+def mute(_cue: str) -> None:
 	""" Stands in for the chimes, which would ring on the speakers during the tests. """
 
 

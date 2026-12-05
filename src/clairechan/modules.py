@@ -11,7 +11,7 @@ A broken module is skipped, and what went wrong waits in `PROBLEMS` for her face
 # Imports
 import logging
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from importlib import resources
 from importlib.metadata import EntryPoint, entry_points
@@ -102,6 +102,46 @@ def read(kind: str, path: Path, source: str) -> Folder | None:
 		case other:
 			problem(f"The {kind[:-1]} {path.name} ({source}) gives no format number in {manifest.name}, but {other!r}")
 	return None
+
+
+def chosen[T](kind: str, id: str, default: str, reader: Callable[[Folder], T]) -> T:
+	""" What `reader` makes of the data folder of `kind` called `id`, else of `default`, telling why when one is missing or broken.
+
+	Raises:
+		LookupError: The default folder does not read either.
+	"""
+	for wanted in dict.fromkeys((id or default, default)):
+		if (folder := find(kind, wanted)) is None:
+			problem(f"There is no {kind[:-1]} {wanted}")
+			continue
+		try:
+			return reader(folder)
+		except ValueError as error:
+			problem(f"The {kind[:-1]} {wanted} ({folder.source}) is left out: {error}")
+	raise LookupError(f"The default {kind[:-1]} {default} does not read")
+
+
+def readable[T](kind: str, reader: Callable[[Folder], T]) -> dict[str, T]:
+	""" What `reader` makes of each data folder of `kind`, by id, those it refuses left out without a word. """
+	found: dict[str, T] = {}
+	for id, folder in folders(kind).items():
+		try:
+			found[id] = reader(folder)
+		except ValueError:
+			continue
+	return found
+
+
+def licensed(folder: Folder) -> str:
+	""" The license the manifest of `folder` gives, which the menus show.
+
+	Raises:
+		ValueError: It gives none.
+	"""
+	license = str(folder.manifest.get("license") or "").strip()
+	if not license:
+		raise ValueError(f"its {MANIFESTS[folder.kind]} gives no license")
+	return license
 
 
 def loaded(group: str) -> Iterator[tuple[EntryPoint, object]]:

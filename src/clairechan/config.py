@@ -122,6 +122,8 @@ class Config:
 	""" What a click on her or on her pill does, one of `CLICK_CHOICES`. """
 	skin: str
 	""" Her skin, by the id of its `skins` folder, empty for the default one. """
+	sounds: str
+	""" Her chimes, by the id of their `sounds` folder, empty for the default ones. """
 	modules: tuple[str, ...]
 	""" Packages replacing a part of her, by name, in the order their parts apply, the last winning (`clairechan.parts`). """
 
@@ -176,6 +178,7 @@ class Config:
 			close_key=tuple(int(key) for key in values["close_key"]),
 			click=values["click"] if values["click"] in CLICK_CHOICES else CLICK_CHOICES[0],
 			skin=str(values["skin"]).strip(),
+			sounds=str(values["sounds"]).strip(),
 			modules=tuple(str(name) for name in values["modules"]),
 		)
 

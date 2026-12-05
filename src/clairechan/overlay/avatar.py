@@ -9,7 +9,6 @@ import random
 import time
 from typing import override
 
-import numpy as np
 import sounddevice as sd
 import stouputils as stp
 from PySide6.QtCore import (
@@ -48,7 +47,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
-from clairechan.overlay import skin as skins
+from clairechan.overlay import skin as skins, sounds
 from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.parts import part
@@ -93,7 +92,6 @@ LIGHTS_UNTIL: float = 0.35
 """ Fraction of `VANISHES["lights"]` she takes to turn into sparks, which then live out the rest of it. """
 CRT_SQUASH: float = 0.5
 """ Fraction of `VANISHES["crt"]` she takes to flatten into a line, which then shrinks to a dot. """
-CHIME_RATE: int = 44100
 
 
 # Classes
@@ -672,17 +670,8 @@ def face(size: int, skin: skins.Skin | None = None) -> QPixmap:
 	return pixmap
 
 
-def chime(*notes: float) -> None:
-	""" Plays the bell of the notes without blocking. """
-	sd.play(bell(*notes), CHIME_RATE)
-
-
-def bell(*notes: float) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
-	""" A short bell arpeggio of the given frequencies in Hz, sampled at `CHIME_RATE`. """
-	t = np.arange(int(0.4 * CHIME_RATE)) / CHIME_RATE
-	step = int(0.08 * CHIME_RATE)
-	wave = np.zeros(step * (len(notes) - 1) + len(t), np.float32)
-	for i, note in enumerate(notes):
-		wave[i * step:i * step + len(t)] += np.sin(2 * np.pi * note * t) * np.exp(-8 * t)
-	return 0.15 * wave
+def chime(cue: str) -> None:
+	""" Rings the sound of her pack for `cue`, one of `sounds.CUES`, without blocking. """
+	sound = sounds.current().sounds[cue]
+	sd.play(sound.samples, sound.rate)
 

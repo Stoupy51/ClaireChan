@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations
 from clairechan.claude_code import mcp_servers, trust
-from clairechan.overlay import avatar, skin
+from clairechan.overlay import avatar, skin, sounds
 
 
 # Functions
@@ -55,9 +55,11 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-	""" The user's data folders in the test's, empty, so that no skin of the user's shows in a test. """
+	""" The user's data folders in the test's, empty, so that no skin or chime of the user's reaches a test. """
 	monkeypatch.setattr(modules, "USER_MODULES", tmp_path / "modules")
 	skin.CURRENT.clear()
+	sounds.CURRENT.clear()
 	yield
 	skin.CURRENT.clear()
+	sounds.CURRENT.clear()
 
