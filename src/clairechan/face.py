@@ -102,7 +102,7 @@ def offered() -> JsonDict:
 	""" The tools of each role and the phrases of the actions the matrix leaves on, which the core gives the sessions and her ears,
 	with the matrix and the groups of actions, from which the core denies the sessions the MCP servers switched off. """
 	phrases = {name: phrase.pattern for name, phrase in actions.phrases().items()}
-	groups = [matrix.group_json(group) for group, _ in actions.GROUPS]
+	groups = [matrix.group_json(group) | {"tools": [action.name for action in held]} for group, held in actions.GROUPS]
 	tools = {"main": listed(child=False), "child": listed(child=True)}
 	return {"tools": tools, "phrases": phrases, "matrix": actions.CURRENT[0].as_json(), "groups": groups}
 

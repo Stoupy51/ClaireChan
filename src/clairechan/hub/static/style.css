@@ -225,6 +225,15 @@ button, input, textarea { font: inherit; color: inherit; }
 .meter .fill.high { background: var(--danger); }
 
 .toggle { display: flex; align-items: center; gap: 8px; }
+.tools details { border-top: 1px solid var(--line); padding: 4px 0; }
+.tools summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.tools summary::-webkit-details-marker { display: none; }
+.tools summary::before { content: "\25B8"; }
+.tools details[open] summary::before { content: "\25BE"; }
+.tools .depth-2 { padding-left: 20px; }
+.tools .depth-3 { padding-left: 40px; font-size: 0.9em; }
+.tools .held { opacity: 0.5; }
+.tools .muted { color: var(--muted); }
 .drawer-actions { display: flex; gap: 6px; align-items: stretch; flex: none; container-type: inline-size; }
 /* One line for the new conversation button, beside two squares of its height: its text shrinks with the drawer, 116 px going to the squares and the padding */
 .drawer-actions .new {

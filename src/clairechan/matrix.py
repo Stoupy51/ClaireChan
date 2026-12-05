@@ -239,6 +239,26 @@ def dumps(matrix: Matrix) -> str:
 	return "\n".join(lines) + "\n"
 
 
+def tree(matrix: Matrix, layout: Layout, tools: Mapping[str, list[str]]) -> JsonDict:
+	""" The matrix as the hub shows it: each themed group with the groups of actions and servers it holds and their tools,
+	the vital groups of actions left out, and the switches turned off.
+
+	>>> where = Matrix().layout([Group("timer", "Timers"), Group("session", "Session", vital=True)], ["bot"])
+	>>> shown = tree(Matrix(3, frozenset({"other/bot"})), where, {"timer": ["timer"], "bot": ["send"]})
+	>>> shown["themes"]  # doctest: +NORMALIZE_WHITESPACE
+	[{'id': 'timer', 'title': 'Timers', 'items': [{'id': 'timer', 'title': 'Timers', 'tools': ['timer']}]},
+	{'id': 'other', 'title': 'Other', 'items': [{'id': 'bot', 'title': 'bot', 'tools': ['send']}]}]
+	"""
+	themes: list[JsonDict] = []
+	for theme in layout.themes:
+		held = [(group, layout.titles.get(group, group)) for group in theme.actions if group not in layout.vital]
+		held += [(server, server) for server in theme.servers]
+		if held:
+			items = [{"id": item, "title": title, "tools": list(tools.get(item, []))} for item, title in held]
+			themes.append({"id": theme.id, "title": theme.title, "items": items})
+	return {"revision": matrix.revision, "off": sorted(matrix.off), "themes": themes}
+
+
 def group_json(group: Group) -> JsonDict:
 	return {"id": group.id, "title": group.title, "theme": group.theme, "servers": list(group.servers), "vital": group.vital}
 

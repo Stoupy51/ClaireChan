@@ -383,7 +383,7 @@ def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[
 
 def offered(off: list[str]) -> dict[str, object]:
 	""" What her face tells the core of the tools, with a matrix whose switches `off` are off. """
-	groups = [matrix.group_json(group) for group, _ in actions.GROUPS]
+	groups = [matrix.group_json(group) | {"tools": [action.name for action in held]} for group, held in actions.GROUPS]
 	return {"tools": {"main": [], "child": []}, "phrases": {}, "matrix": {"revision": 1, "off": off}, "groups": groups}
 
 
@@ -417,4 +417,21 @@ def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: t
 	denied = replace(started, tools=("Bash",))
 	core_.on_loaded(core_.focused(), denied)  # type: ignore[arg-type]
 	assert core_.servers["blender"] == ["generate_video", "look"]
+
+
+def test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, _peer = core
+	core_.servers = {"bot": ["send"]}
+	core_.take_tools(offered([]), live=True)
+	core_.set_switch("other/bot/send", on=False)
+	assert matrix.load().off == frozenset({"other/bot/send"})
+	core_.take_tools(offered(["other/bot/send"]), live=True)
+	tree = core_.matrix_tree()
+	assert tree["off"] == ["other/bot/send"]
+	assert {"id": "bot", "title": "bot", "tools": ["send"]} in tree["themes"][-1]["items"]
+	minecraft = next(theme for theme in tree["themes"] if theme["id"] == "minecraft")
+	assert "minecraft_quit" in minecraft["items"][0]["tools"]
+	assert all(theme["id"] != "session" for theme in tree["themes"])
 

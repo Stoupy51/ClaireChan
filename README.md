@@ -181,6 +181,8 @@ The actions come in groups, which the *Tools* submenu of her tray menu switches 
 
 The MCP servers you added to Claude Code (blender, a browser, the claude.ai connectors...) are in the matrix too, each with the tools a session of hers showed: in *Other* unless a themed group names them. A server or a tool switched off is denied to her sessions, her sister sessions and the remote control mode by a rule of `permissions.deny` (`--disallowedTools` for a sister), never to your other Claude Code sessions. It still starts, but leaves the session's context. Claude Code reads these rules only as it starts, so her session starts again on the same conversation once she has nothing running.
 
+With a hub, the PC sends it the whole matrix as it connects and after each change, and the web app shows it under *Her tools* in its settings: a switch flipped there goes to the PC, which writes `tools.toml` and sends the matrix back to every device. While the PC is off, the web app shows the hub's copy, with its date, read only.
+
 | Group | Actions |
 |---|---|
 | `screen` | screenshot, clipboard, screen |

@@ -52,6 +52,7 @@ class FakeCore:
 	""" Stands in for the app's core: its registry, its sessions and the permission requests they wait on. """
 
 	def __init__(self, registry: Registry) -> None:
+		self.switches: list[tuple[str, bool]] = []
 		self.registry = registry
 		self.sessions: dict[str, FakeSession] = {}
 		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
@@ -72,6 +73,12 @@ class FakeCore:
 
 	def detach(self) -> None:
 		self.registry.detach()
+
+	def matrix_tree(self) -> JsonDict:
+		return {"revision": len(self.switches), "off": [path for path, on in self.switches if not on], "themes": []}
+
+	def set_switch(self, path: str, on: bool) -> None:
+		self.switches.append((path, on))
 
 
 # Functions
@@ -472,4 +479,16 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	sent.clear()
 	hub.adopt_all()
 	assert all(message["kind"] != "child" for message in sent)
+
+
+def test_the_pc_sends_the_hub_its_tool_matrix_as_it_connects_and_sets_a_switch_the_phone_flips(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	link_bridge, core, sent = bridge
+	link_bridge.adopt_all()
+	assert {"kind": "matrix", "revision": 0, "off": [], "themes": []} in sent
+	link_bridge.on_message({"kind": "matrix_set", "path": "minecraft", "on": False, "revision": 0})
+	assert core.switches == [("minecraft", False)]
+	link_bridge.tell_matrix()
+	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": []}
 

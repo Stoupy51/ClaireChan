@@ -108,7 +108,7 @@ SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError,
 REQUIRED: dict[str, tuple[str, ...]] = {
 	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
-	"voice": ("conversation",), "context": ("conversation",), "locate": ("request", "items"),
+	"voice": ("conversation",), "context": ("conversation",), "locate": ("request", "items"), "matrix_set": ("path", "on"),
 }
 """ The fields each kind of a client's message needs. """
 PUSH_SERVICES: tuple[str, ...] = (
@@ -122,6 +122,7 @@ TERMINAL: str = "-terminal"
 """ The end of the name of a terminal's device, such as `pc-terminal`, the rest being its machine. """
 FIELDS: dict[str, type] = {
 	"conversation": str, "text": str, "title": str, "request": str, "runner": str, "allowed": bool, "images": list, "items": list,
+	"path": str, "on": bool, "revision": int,
 }
 """ The type of each field of a client's message, when it has it. """
 
@@ -199,6 +200,24 @@ class Hub:
 		""" The sounds of the last replies, by event, ready or being made. """
 		self.contexts: dict[str, JsonDict] = {}
 		""" What last filled each conversation's context, as its runner told it. """
+		self.matrix = read_matrix(self.matrix_file)
+		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
+
+	@property
+	def matrix_file(self) -> Path:
+		return self.store.path.with_name("matrix.json")
+
+	async def on_matrix(self, message: JsonDict) -> None:
+		""" Keeps the tool matrix the PC sent, and shows it on every client. """
+		self.matrix = {key: value for key, value in message.items() if key != "kind"} | {"at": time.time()}
+		self.matrix_file.write_text(json.dumps(self.matrix), encoding="utf-8")
+		await self.broadcast({"kind": "matrix", "matrix": self.matrix})
+
+	async def set_switch(self, message: JsonDict) -> None:
+		""" Relays one switch of the matrix to the PC, which owns it and sends the matrix back; refused while the PC is away. """
+		switch = {"kind": "matrix_set", "path": message["path"], "on": message["on"], "revision": message.get("revision") or 0}
+		if not await self.send_runner("pc", switch):
+			await self.broadcast({"kind": "error", "text": "The PC is off: its tools can change only while it is connected."})
 
 	async def broadcast(self, message: JsonDict) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too. """
@@ -628,6 +647,8 @@ class Hub:
 				await self.tell_runner(conversation, {"kind": "context", "conversation": conversation.id})
 			case "locate":
 				await self.locate(message)
+			case "matrix_set":
+				await self.set_switch(message)
 			case "voice" if "pc" in self.runners and (not message["conversation"] or self.speakable(message["conversation"])):
 				await self.send_runner("pc", {"kind": "focus", "conversation": message["conversation"]})
 			case _:
@@ -742,6 +763,8 @@ class Hub:
 			await self.on_child(name, message)
 		elif message.get("kind") == "located" and name == "pc":
 			await self.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
+		elif message.get("kind") == "matrix" and name == "pc":
+			await self.on_matrix(message)
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})
@@ -775,11 +798,20 @@ class Hub:
 			"limits": self.limits, "voice": self.voice, "busy": sorted(self.busy), "machines": self.machine_names(),
 			"speech": self.speaker is not None,
 			"queues": {conversation: queue for conversation in {*self.queues, *self.held} if (queue := self.queue_of(conversation))},
-			"late": sorted(self.late),
+			"late": sorted(self.late), "matrix": self.matrix,
 		}
 
 
 # Functions
+def read_matrix(path: Path) -> JsonDict | None:
+	""" The copy of the PC's tool matrix the hub kept, None before the PC ever sent one or when it does not read. """
+	try:
+		matrix: object = json.loads(path.read_text(encoding="utf-8"))
+	except (OSError, ValueError):
+		return None
+	return cast(JsonDict, matrix) if isinstance(matrix, dict) else None
+
+
 def notified_tool(message: JsonDict) -> str:
 	""" The tool a permission request's notification names: an MCP tool by its readable name and its server.
 

@@ -48,6 +48,10 @@ const TEXT = {
 		reload: "Reload the page",
 		hub: "Hub",
 		address: "Address",
+		herTools: "Her tools",
+		toolsUnknown: "The PC has not told its tools yet.",
+		toolsOffline: "The PC is off: its tools as of {0}, read only.",
+		pcOff: "The PC is off: its tools change only while it is connected.",
 		machines: "Machines",
 		forget: "Sign this device out, revoking its token",
 		hello: "Hello",
@@ -254,6 +258,10 @@ const TEXT = {
 		reload: "Recharger la page",
 		hub: "Hub",
 		address: "Adresse",
+		herTools: "Ses outils",
+		toolsUnknown: "Le PC n'a pas encore donné ses outils.",
+		toolsOffline: "Le PC est éteint : ses outils au {0}, en lecture seule.",
+		pcOff: "Le PC est éteint : ses outils ne changent que quand il est connecté.",
 		machines: "Machines",
 		forget: "Déconnecter cet appareil, en révoquant son jeton",
 		hello: "Bonjour",
@@ -445,6 +453,7 @@ const HUB_TEXTS = {
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
 	"A sister session is read only.": "childReadOnlyError",
+	"The PC is off: its tools can change only while it is connected.": "pcOff",
 };
 const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);
 
@@ -499,6 +508,8 @@ const state = {
 	childrenOpen: load(CHILDREN_KEY) === "1",
 	// The items dropped for the PC, by the request that asks it where they lie, unique as every page is told the answers
 	locating: new Map(),
+	// The PC's tool matrix as the hub last had it, null before the PC ever told it
+	matrix: null,
 };
 
 // A child session Claire started in the background: read only, told by the PC as it runs, then ends or fails
@@ -1002,6 +1013,7 @@ function receive(message) {
 			state.queues = message.queues || {};
 			state.late = new Set(message.late || []);
 			state.busy = new Set(message.busy || []);
+			state.matrix = message.matrix || null;
 			if (message.renew) renew();
 			// The thread on screen stays until its history comes again, the others are fetched once opened
 			state.loaded.clear();
@@ -1010,6 +1022,7 @@ function receive(message) {
 			if (state.current && !state.conversations.has(state.current)) state.current = "";
 			listen();
 			renderAll();
+			renderTools();
 			if (state.current) open(state.current);
 			break;
 		case "conversation": {
@@ -1043,9 +1056,14 @@ function receive(message) {
 			if (state.current === message.conversation) open("");
 			else renderList();
 			break;
+		case "matrix":
+			state.matrix = message.matrix;
+			renderTools();
+			break;
 		case "runners":
 			setRunners(message.runners);
 			renderRunners();
+			renderTools();
 			renderBar();
 			if (!state.current) renderThread();
 			break;
@@ -1223,6 +1241,53 @@ function renderContext() {
 }
 
 const showSettings = (shown) => showPage(shown ? "settings" : "");
+
+// Her tools: the PC's matrix, a switch per themed group, per group of actions or MCP server in it, and per tool.
+// The PC owns it: a switch goes to the PC, which sends the whole matrix back; while the PC is away, it is read only.
+const switchedOff = (path) => state.matrix.off.includes(path);
+
+function above(path) {
+	const parts = path.split("/");
+	return parts.slice(0, -1).some((_, index) => switchedOff(parts.slice(0, index + 1).join("/")));
+}
+
+function toolSwitch(label, path, live) {
+	const row = element("label", `toggle tool depth-${path.split("/").length}`);
+	if (above(path)) row.classList.add("held");
+	const box = document.createElement("input");
+	box.type = "checkbox";
+	box.checked = !switchedOff(path);
+	box.disabled = !live;
+	box.onchange = () => send({ kind: "matrix_set", path, on: box.checked, revision: state.matrix.revision });
+	row.append(box, element("span", "", label));
+	return row;
+}
+
+function renderTools() {
+	const body = $("tools");
+	const open = new Set([...body.querySelectorAll("details[open]")].map((details) => details.dataset.theme));
+	body.replaceChildren();
+	if (!state.matrix) {
+		body.append(element("p", "muted", t("toolsUnknown")));
+		return;
+	}
+	const live = state.runners.includes("pc");
+	if (!live) body.append(element("p", "muted", t("toolsOffline", stamp(state.matrix.at).textContent)));
+	for (const theme of state.matrix.themes) {
+		const details = element("details", "tool-theme");
+		details.dataset.theme = theme.id;
+		details.open = open.has(theme.id);
+		const summary = element("summary");
+		summary.append(toolSwitch(theme.title, theme.id, live));
+		details.append(summary);
+		for (const item of theme.items) {
+			const path = `${theme.id}/${item.id}`;
+			details.append(toolSwitch(item.title, path, live));
+			for (const tool of item.tools) details.append(toolSwitch(tool, `${path}/${tool}`, live));
+		}
+		body.append(details);
+	}
+}
 
 // Consumption
 

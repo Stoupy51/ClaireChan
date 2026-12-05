@@ -215,6 +215,8 @@ class Core(QObject):
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.groups: list[matrix.Group] = []
 		""" The groups of her actions, as her face loaded them, which place the servers in the tool matrix. """
+		self.group_tools: dict[str, list[str]] = {}
+		""" The names of the actions of each group, by its id. """
 		self.servers = mcp_servers.merged(mcp_servers.remembered(), {server: [] for server in mcp_servers.configured()})
 		""" The MCP servers of the user the sessions load beside hers, with their tools, as far as they are known. """
 		try:
@@ -311,6 +313,7 @@ class Core(QObject):
 		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
 		self.matrix = matrix.from_json(fields["matrix"])
 		self.groups = [matrix.group_from_json(group) for group in fields["groups"]]
+		self.group_tools = {str(group["id"]): list(group.get("tools") or []) for group in fields["groups"]}
 		rules_changed = self.deny()
 		self.tell_servers()
 		unheard = "main" in self.tools.offer(fields["tools"])
@@ -329,8 +332,24 @@ class Core(QObject):
 		return changed
 
 	def tell_servers(self) -> None:
-		""" Tells her face the servers known and the rules that deny them, for her menu and the sister sessions she starts. """
+		""" Tells her face the servers known and the rules that deny them, for her menu and the sister sessions she starts,
+		and the hub the whole matrix. """
 		PEER.send("servers", servers=self.servers, denied=list(DENIED))
+		if self.hub:
+			self.hub.tell_matrix()
+
+	def matrix_tree(self) -> JsonDict:
+		""" The tool matrix as the hub shows it. """
+		return matrix.tree(self.matrix, self.matrix.layout(self.groups, self.servers), self.group_tools | self.servers)
+
+	def set_switch(self, path: str, on: bool) -> None:
+		""" Sets a switch of the matrix for the hub: written to `tools.toml`, which her face applies, the hub then told back. """
+		try:
+			current = matrix.load()
+		except ValueError as error:
+			LOG.warning("The hub's switch %s is not applied: %s", path, error)
+			return
+		matrix.save(current.switched(path, on))
 
 	def on_loaded(self, _session: Session, started: stream.Started) -> None:
 		""" A session started: the servers it loaded join those known, and a tool it kept against the rules is logged. """
