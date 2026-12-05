@@ -1,13 +1,16 @@
 """ Characters: the config's layers, the migration of a config written before them, and a name that renames her everywhere. """
 # Imports
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 import clairechan.config
 from clairechan import modules
 from clairechan.config import DEFAULTS, FORMER_DEFAULTS, Config
-from clairechan.session import CLAIRE, SYSTEM_PROMPT, opening
+from clairechan.services import desktop
+from clairechan.session import CLAIRE, SYSTEM_PROMPT, WORKER_PROMPT, opening, worker_prompt
+from clairechan.voice.japanese import TRANSLATOR_PROMPT, Translator
 
 # Constants
 ANA: str = '''format = 1
@@ -109,4 +112,23 @@ def test_the_session_is_told_the_characters_name_and_who_she_is() -> None:
 	assert prompt.startswith("You are Ana, the voice of ClaireChan")
 	assert prompt.splitlines()[1] == "You are a calm librarian."
 	assert SYSTEM_PROMPT.replace(CLAIRE, opening("Claire"), 1) == SYSTEM_PROMPT
+
+
+def test_her_translator_and_her_worker_are_told_her_name() -> None:
+	translator = Translator(env=None, name="Ana")
+	assert "the lines of Ana, an anime girl" in TRANSLATOR_PROMPT.format(name=translator.name)
+	translator.rename("Bea")
+	assert (translator.name, translator.process) == ("Bea", None)
+	assert worker_prompt("Ana").startswith("You carry out a complicated request for Ana, ")
+	assert worker_prompt("Claire") == WORKER_PROMPT
+
+
+def test_a_desktop_permission_starts_with_her_name() -> None:
+	desktop.ELEMENTS["9"] = desktop.Element(cast(desktop.auto.Control, None), "notepad.exe", "Password")
+	try:
+		reason = desktop.permission("mcp__clairechan__fill", {"element": "9"}, "Ana")
+	finally:
+		del desktop.ELEMENTS["9"]
+	assert reason
+	assert reason.startswith("Ana acts on a sensitive element in notepad.exe")
 

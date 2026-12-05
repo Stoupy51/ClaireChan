@@ -1,4 +1,4 @@
-""" Her entry in Windows' volume mixer: "Claire" with her face, one slider for her voice and her chimes, in place of two "Python".
+""" Her entry in Windows' volume mixer: her name with her face, one slider for her voice and her chimes, in place of two "Python".
 
 Each process names its own audio session through Core Audio, under a grouping that the mixer shows as one entry.
 """
@@ -17,6 +17,7 @@ from clairechan.modules import BUILT_IN
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 NAME: str = "Claire"
+""" The name of the default character, which her entry shows before the config is read. """
 ICON: str = f"{BUILT_IN / 'claire.ico'},0"
 """ The icon file and the index of its image, as Core Audio takes them. """
 GROUPING: GUID = GUID("{6C1E5F7A-3B2D-4C8E-9A41-C1A12E0C1A12}")
@@ -76,8 +77,8 @@ class IMMDeviceEnumerator(IUnknown):
 
 
 # Functions
-def name_session() -> None:
-	""" Names this process's audio session after her, on the default playback device.
+def name_session(name: str = NAME) -> None:
+	""" Names this process's audio session `name`, after her, on the default playback device.
 	It never stops the app: without an audio device, or on a Windows that refuses, the mixer keeps showing Python. """
 	try:
 		enumerator: Any = comtypes.client.CreateObject(CLSID_MM_DEVICE_ENUMERATOR, interface=IMMDeviceEnumerator)
@@ -85,7 +86,7 @@ def name_session() -> None:
 		manager: Any = device.Activate(ctypes.byref(IAudioSessionManager._iid_), CLSCTX_ALL, None)
 		control: Any = manager.QueryInterface(IAudioSessionManager).GetAudioSessionControl(None, 0)
 		context = GUID()
-		control.SetDisplayName(NAME, ctypes.byref(context))
+		control.SetDisplayName(name or NAME, ctypes.byref(context))
 		control.SetIconPath(ICON, ctypes.byref(context))
 		control.SetGroupingParam(ctypes.byref(GROUPING), ctypes.byref(context))
 	except (OSError, comtypes.COMError) as error:

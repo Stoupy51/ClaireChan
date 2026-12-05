@@ -48,7 +48,6 @@ def run(core: str) -> None:
 	qInstallMessageHandler(log_qt_message)
 	faulthandler.enable()
 	app = QApplication(sys.argv)
-	mixer.name_session()
 	app.setQuitOnLastWindowClosed(False)
 	socket = QLocalSocket()
 	socket.connectToServer(core)
@@ -58,6 +57,7 @@ def run(core: str) -> None:
 	PEER.attach(socket)
 
 	config = Config.load()
+	mixer.name_session(config.name)
 	parts.ORDER[:] = config.modules
 	try:
 		actions.reload_matrix()
@@ -188,7 +188,7 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 		case "tool":
 			call_tool(assistant, fields)
 		case "reason":
-			PEER.reply(fields["ask"], reason=desktop.permission(fields["tool"], fields["input"]))
+			PEER.reply(fields["ask"], reason=desktop.permission(fields["tool"], fields["input"], assistant.config.name))
 		case "set_aside":
 			assistant.on_set_aside(fields["reason"])
 		case "stopped":

@@ -23,6 +23,7 @@ from clairechan.overlay import avatar as avatar_module, markdown, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown
+from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 
 # Constants
@@ -169,6 +170,7 @@ class Assistant(QObject):
 			self.pill.set_zoom(config.avatar_zoom)
 		if "name" in changed:
 			self.avatar.bubble.name = config.name
+			mixer.name_session(config.name)
 		if "skin" in changed:
 			self.avatar.set_skin(config.skin)
 		if "sounds" in changed:

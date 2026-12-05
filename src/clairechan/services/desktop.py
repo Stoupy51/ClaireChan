@@ -180,16 +180,17 @@ def fill(element: str, text: str) -> str:
 	return in_front(lambda: value.SetValue(text), done)
 
 
-def permission(tool: str, tool_input: dict[str, object]) -> str | None:
-	""" Why the session must ask the user before this tool call: her first action in an application since the app started. """
+def permission(tool: str, tool_input: dict[str, object], name: str = "Claire") -> str | None:
+	""" Why the session must ask the user before this tool call: her first action in an application since the app started.
+	`name` is her name, which the reason starts with. """
 	found = ELEMENTS.get(str(tool_input.get("element"))) if tool in ACTING_TOOLS else None
 	if not found:
 		return None
 	if SENSITIVE.search(found.label):
-		return f"Claire acts on a sensitive element in {found.app}: {found.label}"
+		return f"{name} acts on a sensitive element in {found.app}: {found.label}"
 	if APPROVED.get(found.app, 0.0) > time.monotonic():
 		return None
-	return f"Claire acts in {found.app} for the first time in {round(APPROVAL_S / 60)} min: {found.label}"
+	return f"{name} acts in {found.app} for the first time in {round(APPROVAL_S / 60)} min: {found.label}"
 
 
 def access(pid: int) -> tuple[str, str]:

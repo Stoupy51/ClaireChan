@@ -636,6 +636,8 @@ class Core(QObject):
 		self.listener.config = config
 		self.voice.volume = config.volume
 		self.voice.set_engine(config.voice_engine, config.voice_language, config.voice_style)
+		self.voice.set_name(config.name)
+		mixer.name_session(config.name)
 		self.voice.switch(on=config.speaks, style=config.voice_style)
 		self.tell_problems()
 
@@ -661,7 +663,7 @@ def main() -> None:
 	assert app.stdout
 	for line in app.stdout:
 		if line == READY:
-			stp.info('Say "Hey Claire, ..." to ask her something, and quit her from her tray icon.')
+			stp.info(f'Say "Hey {Config.load().name}, ..." to ask her something, and quit her from her tray icon.')
 			return
 		print(line, end="", flush=True)
 	stp.error(f"ClaireChan stopped while starting, see {stp.CYAN}{LOG_FILE}")
@@ -796,11 +798,11 @@ def run() -> None:
 	signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 	app = QCoreApplication(sys.argv)
-	mixer.name_session()
 	replace_running_app()
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
 	config = Config.load()
+	mixer.name_session(config.name)
 	parts.ORDER[:] = config.modules
 	forget_files()
 	face = Face()
@@ -809,7 +811,9 @@ def run() -> None:
 	tools = parts.part("action_server", ActionServer)(PEER)
 	listener = parts.part("listener", Listener)(config)
 	style = config.voice_style if config.speaks else None
-	voice = parts.part("voice", Voice)(style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language)
+	voice = parts.part("voice", Voice)(
+		style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language, config.name,
+	)
 	settings = HubSettings.load()
 	hub = parts.part("hub_link", HubLink)(token, settings.runners) if settings.url and (token := read_token()) else None
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
