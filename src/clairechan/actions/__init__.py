@@ -62,9 +62,9 @@ def find(name: str) -> Action:
 	return next(action for action in ACTIONS if action.name == name)
 
 
-def layout(servers: tuple[str, ...] = ()) -> matrix.Layout:
-	""" Where the groups of actions, and these MCP servers, stand in the current matrix. """
-	return CURRENT[0].layout((group for group, _ in GROUPS), servers)
+def layout() -> matrix.Layout:
+	""" Where the groups of actions and the MCP servers known stand in the current matrix. """
+	return CURRENT[0].layout((group for group, _ in GROUPS), SERVERS)
 
 
 def enabled() -> list[Action]:
@@ -124,6 +124,8 @@ PHRASES: dict[str, re.Pattern[str]] = {
 	action.name: re.compile(action.phrases, re.IGNORECASE) for action in ACTIONS if action.phrases
 }
 """ The phrase of each action that can be said aloud, by its name. """
+SERVERS: dict[str, list[str]] = {}
+""" The MCP servers of the user the sessions load, with their tools, as the core last told them. """
 CURRENT: list[matrix.Matrix] = [matrix.Matrix()]
 """ The matrix in force, read from `tools.toml` as her face starts and whenever the file changes. """
 

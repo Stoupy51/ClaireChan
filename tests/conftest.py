@@ -7,8 +7,9 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from clairechan import i18n
+from clairechan import i18n, matrix, session
 from clairechan.agents import conversations
+from clairechan.claude_code import mcp_servers, trust
 from clairechan.overlay import avatar
 
 
@@ -40,4 +41,14 @@ def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	the user's `%APPDATA%\\ClaireChan\\home` does not exist on a fresh machine, and a test's agents have no business there.
 	"""
 	monkeypatch.setattr(conversations, "HOME", tmp_path / "home")
+
+
+
+@pytest.fixture(autouse=True)
+def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The tool matrix, the MCP servers known and those of the user's Claude Code in files of the test, and no rule denying any. """
+	monkeypatch.setattr(matrix, "FILE", tmp_path / "tools.toml")
+	monkeypatch.setattr(mcp_servers, "KNOWN", tmp_path / "mcp_servers.json")
+	monkeypatch.setattr(trust, "FILE", tmp_path / ".claude.json")
+	session.DENIED.clear()
 

@@ -2,6 +2,7 @@
 # Imports
 import os
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, ClassVar
@@ -13,10 +14,10 @@ from stouputils.typing import JsonDict
 
 import clairechan.app as app_module
 import clairechan.config
-from clairechan import claude_code
+from clairechan import actions, claude_code, matrix, session
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry
-from clairechan.claude_code import transcripts
+from clairechan.claude_code import mcp_servers, stream, transcripts
 from clairechan.config import DEFAULTS, Config
 
 
@@ -49,6 +50,7 @@ class FakeSession(QObject):
 	spent = Signal(object, object)
 	measured = Signal(object, dict)
 	stuck = Signal(object, str)
+	loaded = Signal(object, object)
 	terminal: bool = False
 
 	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
@@ -99,6 +101,10 @@ class Stub(QObject):
 
 	def apply_changes(self) -> None:
 		self.applied += 1
+
+	def offer(self, _tools: JsonDict) -> list[str]:
+		""" Every session holds a stream, told its tools changed. """
+		return []
 
 
 # Functions
@@ -373,4 +379,42 @@ def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[
 	assert not fake(only).closed
 	assert conversation.account == "perso"
 	assert "account_switched" not in peer.kinds()
+
+
+def offered(off: list[str]) -> dict[str, object]:
+	""" What her face tells the core of the tools, with a matrix whose switches `off` are off. """
+	groups = [matrix.group_json(group) for group, _ in actions.GROUPS]
+	return {"tools": {"main": [], "child": []}, "phrases": {}, "matrix": {"revision": 1, "off": off}, "groups": groups}
+
+
+def test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	core_.servers = {"blender": ["look", "generate_video"], "bot": ["send"]}
+	core_.take_tools(offered([]), live=True)
+	assert session.DENIED == []
+	assert "restart_wanted" not in peer.kinds()
+
+	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
+	assert session.DENIED == ["mcp__blender__generate_video", "mcp__bot"]
+	assert peer.kinds()[-1] == "restart_wanted"
+	assert ("servers", {"servers": core_.servers, "denied": session.DENIED}) in peer.sent
+
+	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
+	assert peer.kinds()[-1] == "servers"
+
+
+def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	core_.take_tools(offered(["other/blender"]), live=True)
+	tools = ("Bash", "mcp__blender__look", "mcp__blender__generate_video")
+	started = stream.Started("s1", "claude-opus-5-5", (("blender", "connected"),), tools)
+	core_.on_loaded(core_.focused(), started)  # type: ignore[arg-type]
+	assert core_.servers["blender"] == ["generate_video", "look"]
+	assert mcp_servers.remembered() == core_.servers
+	assert session.DENIED == ["mcp__blender"]
+	assert peer.kinds()[-2:] == ["restart_wanted", "servers"]
+
+	denied = replace(started, tools=("Bash",))
+	core_.on_loaded(core_.focused(), denied)  # type: ignore[arg-type]
+	assert core_.servers["blender"] == ["generate_video", "look"]
 

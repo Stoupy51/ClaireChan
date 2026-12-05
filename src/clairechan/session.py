@@ -56,6 +56,9 @@ RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command"
 which compacts their output before the model reads it, saving tokens. """
 RTK_QUIET: dict[str, str] = {"RTK_SUPPRESS_HOOK_WARNING": "1"}
 """ RTK looks for its hook in the user's own settings only, and would otherwise say each day that it found none. """
+DENIED: list[str] = []
+""" The rules of `permissions.deny` that keep from the sessions the MCP servers and tools the tool matrix switched off,
+set by the core and read as a session starts. """
 REFUSED: str = "The user refused it by voice."
 UNANSWERED: str = "The user did not answer."
 CLAIRE: str = (
@@ -139,6 +142,8 @@ class Session(QObject):
 	""" What fills this session's context, as `StreamSession.measure` asked it (`stream.breakdown`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
+	loaded = Signal(object, object)
+	""" This session started, with what it loaded (`stream.Started`): the MCP servers of the user and every tool's name. """
 	intro: str = ""
 	""" What the session is told about itself, before the rule on commits and the user's additions. """
 	events: tuple[str, ...] = hooks.EVENTS
@@ -190,6 +195,8 @@ class Session(QObject):
 			events["PreToolUse"].append(RTK_HOOK)
 		# Without the skill, Claude Code never offers its auto mode setup, a dialog that would take a prompt's Enter
 		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}} | self.engine_settings
+		if DENIED:
+			settings["permissions"] = {"deny": list(DENIED)}
 		self.settings.write_text(json.dumps(settings), encoding="utf-8")
 
 	def start(self, config: Config) -> None:
@@ -364,6 +371,7 @@ class StreamSession(Session):
 			match event:
 				case stream.Started(_session, model):
 					self.model = model
+					self.loaded.emit(self, event)
 				case stream.Asked(request, tool, tool_input):
 					self.asked.emit(self, request, tool, tool_input)
 				case stream.Limits(used, allowed):

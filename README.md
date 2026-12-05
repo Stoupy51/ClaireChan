@@ -179,6 +179,8 @@ A request that is exactly one of the phrases below is done by the app itself, at
 
 The actions come in groups, which the *Tools* submenu of her tray menu switches on and off: a switch per themed group, then per group of actions in it, then a list of its tools. A group switched off leaves her tools and her phrases at once, the session being told its tools changed; the switches below it are kept and apply again once it is back on. *Her session* (stop, restart, model, compact, context, plan usage) and *Conversations* never go off.
 
+The MCP servers you added to Claude Code (blender, a browser, the claude.ai connectors...) are in the matrix too, each with the tools a session of hers showed: in *Other* unless a themed group names them. A server or a tool switched off is denied to her sessions, her sister sessions and the remote control mode by a rule of `permissions.deny` (`--disallowedTools` for a sister), never to your other Claude Code sessions. It still starts, but leaves the session's context. Claude Code reads these rules only as it starts, so her session starts again on the same conversation once she has nothing running.
+
 | Group | Actions |
 |---|---|
 | `screen` | screenshot, clipboard, screen |
@@ -201,7 +203,7 @@ off = ["minecraft", "everyday/everyday/weather"]   # a themed group, a group in 
 [groups.games]                                # a themed group holding groups of actions, which leave their own
 title = "Games"
 actions = ["minecraft", "keys"]
-servers = []
+servers = ["unityMCP"]                        # MCP servers, by the name Claude Code gives them
 ```
 
 A package installed beside ClaireChan adds a group through an entry point of `clairechan.actions` naming a module that holds a `GROUP` and a list `ACTIONS`, as `src/clairechan/actions/*.py` do; an action of the same name as a built-in one takes its place.
