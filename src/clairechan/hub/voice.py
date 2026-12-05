@@ -24,6 +24,11 @@ class HubVoice:
 		self.engine, self.style, self.translate = engine, style, translate
 		self.lock = threading.Lock()
 
+	def rename(self, name: str) -> None:
+		""" Has the translator translate the lines of the character called `name`, as the PC told the hub. """
+		if callable(rename := getattr(self.translate, "rename", None)):
+			rename(name)
+
 	def __call__(self, text: str) -> bytes | None:
 		""" The sound of the reply, None when the engine does not answer or nothing of the line is left to say. """
 		with self.lock:

@@ -4,6 +4,7 @@ Her face (`clairechan.face`: her windows, her reactions and her actions) is a pr
 talks to over a local socket, and starts again alone to apply a change to its code.
 """
 # Imports
+import base64
 import faulthandler
 import json
 import logging
@@ -39,6 +40,7 @@ from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
 from clairechan.mcp import ActionServer
+from clairechan.overlay import skin
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
 from clairechan.services import claude
@@ -340,6 +342,13 @@ class Core(QObject):
 		if self.hub:
 			self.hub.tell_matrix()
 
+	def appearance(self) -> JsonDict:
+		""" Her name and the face of her skin, as the hub and the phones show them. """
+		config = self.listener.config
+		worn = skin.load(config.skin)
+		face = base64.b64encode(skin.face_png(worn)).decode()
+		return {"name": config.name, "skin": worn.id, "face": f"data:image/png;base64,{face}"}
+
 	def matrix_tree(self) -> JsonDict:
 		""" The tool matrix as the hub shows it. """
 		return matrix.tree(self.matrix, self.matrix.layout(self.groups, self.servers), self.group_tools | self.servers)
@@ -633,12 +642,14 @@ class Core(QObject):
 			config = Config.load()
 		except Exception:
 			return
-		self.listener.config = config
+		before, self.listener.config = self.listener.config, config
 		self.voice.volume = config.volume
 		self.voice.set_engine(config.voice_engine, config.voice_language, config.voice_style)
 		self.voice.set_name(config.name)
 		mixer.name_session(config.name)
 		self.voice.switch(on=config.speaks, style=config.voice_style)
+		if self.hub and (config.name, config.skin) != (before.name, before.skin):
+			self.hub.tell_appearance()
 		self.tell_problems()
 
 	def tell_problems(self) -> None:

@@ -185,6 +185,8 @@ The MCP servers you added to Claude Code (blender, a browser, the claude.ai conn
 
 With a hub, the PC sends it the whole matrix as it connects and after each change, and the web app shows it under *Her tools* in its settings: a switch flipped there goes to the PC, which writes `tools.toml` and sends the matrix back to every device. While the PC is off, the web app shows the hub's copy, with its date, read only.
 
+The PC also tells the hub her name and the face of her skin as it connects and after a change of character, name or skin: the web app shows them in its title, its drawer, its texts and its icon, an install of it takes them as its name and icon, and the notifications of an untitled conversation take the name. The hub's own ears and translator spell the name too. The hub keeps them in `appearance.json` for while the PC is off.
+
 | Group | Actions |
 |---|---|
 | `screen` | screenshot, clipboard, screen |

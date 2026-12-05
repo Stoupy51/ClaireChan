@@ -80,6 +80,9 @@ class FakeCore:
 	def set_switch(self, path: str, on: bool) -> None:
 		self.switches.append((path, on))
 
+	def appearance(self) -> JsonDict:
+		return {"name": "Ana", "skin": "plain", "face": "data:image/png;base64,AAAA"}
+
 
 # Functions
 @pytest.fixture
@@ -491,4 +494,10 @@ def test_the_pc_sends_the_hub_its_tool_matrix_as_it_connects_and_sets_a_switch_t
 	assert core.switches == [("minecraft", False)]
 	link_bridge.tell_matrix()
 	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": []}
+
+
+def test_the_pc_tells_the_hub_her_name_and_face_as_it_connects(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	link_bridge, _core, sent = bridge
+	link_bridge.adopt_all()
+	assert {"kind": "appearance", "name": "Ana", "skin": "plain", "face": "data:image/png;base64,AAAA"} in sent
 

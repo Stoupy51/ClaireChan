@@ -22,6 +22,11 @@ class Ears:
 	def __init__(self) -> None:
 		self.lock = threading.Lock()
 		self.model: Any = None
+		self.spelling = SPELLING
+
+	def rename(self, name: str) -> None:
+		""" Has Whisper spell her name `name`, as the PC told the hub. """
+		self.spelling = f"{name}, question."
 
 	def __call__(self, audio: bytes) -> tuple[str, str]:
 		""" The text and the language of a recording, in any format FFmpeg reads (Opus in WebM from a phone). """
@@ -32,10 +37,10 @@ class Ears:
 
 				self.model = WhisperModel(MODEL, device="cpu", compute_type="int8")
 			segments, info = self.model.transcribe(
-				samples, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=SPELLING,
+				samples, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=self.spelling,
 			)
 			text = " ".join(segment.text.strip() for segment in segments).strip()
-			return ("" if text.casefold().removeprefix("hey ") == SPELLING.casefold() else text), info.language
+			return ("" if text.casefold().removeprefix("hey ") == self.spelling.casefold() else text), info.language
 
 
 # Functions

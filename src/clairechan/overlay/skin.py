@@ -20,8 +20,8 @@ A skin that breaks these rules is skipped, her face tells why, and she keeps the
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QRect
-from PySide6.QtGui import QImageReader
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, Qt
+from PySide6.QtGui import QImage, QImageReader, QImageWriter
 from stouputils.typing import JsonDict
 
 from clairechan import modules
@@ -138,6 +138,17 @@ def current() -> Skin:
 def available() -> list[tuple[str, str]]:
 	""" The skins found, by id, with the name the menu shows, those that do not read left out. """
 	return [(id, skin.name) for id, skin in modules.readable("skins", read).items()]
+
+
+def face_png(skin: Skin, size: int = 192) -> bytes:
+	""" Her face cropped from `idle` of `skin`, a PNG of `size` pixels a side, made without a screen, as the hub shows it. """
+	image = QImage(str(skin.path / "idle.png")).copy(skin.face)
+	scaled = image.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+	data = QByteArray()
+	buffer = QBuffer(data)
+	buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+	QImageWriter(buffer, QByteArray(b"PNG")).write(scaled)
+	return bytes(data.data())
 
 
 # Constants

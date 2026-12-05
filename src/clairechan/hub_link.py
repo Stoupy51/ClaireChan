@@ -90,6 +90,8 @@ class Core(Protocol):
 
 	def matrix_tree(self) -> JsonDict: ...
 
+	def appearance(self) -> JsonDict: ...
+
 	def set_switch(self, path: str, on: bool) -> None: ...
 
 
@@ -212,7 +214,12 @@ class HubBridge(QObject):
 		for child in self.child_sessions.values():
 			self.link.send("child", **child)
 		self.tell_matrix()
+		self.tell_appearance()
 		self.on_focus()
+
+	def tell_appearance(self) -> None:
+		""" Sends the hub her name and the face of her skin, which the phones show in place of Claire's. """
+		self.link.send("appearance", **self.core.appearance())
 
 	def tell_matrix(self) -> None:
 		""" Sends the hub the whole tool matrix, which the PC owns: the hub shows it, and while the PC is away, its copy. """
