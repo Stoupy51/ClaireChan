@@ -43,10 +43,24 @@ WORKER_DESCRIPTION: str = (
 )
 """ When the session delegates to the worker. Like `WORKER_PROMPT`, it goes through cmd.exe in the remote control mode,
 which mangles & | < > ^ % ( ). """
-WORKER_PROMPT: str = (
-	"You carry out a complicated request for Claire, the user's voice assistant, in the background. "
-	"Finish it on your own, then report the result in a few sentences: they are shown in a small speech bubble."
-)
+CMD_MANGLED: str = "&|<>^%()"
+""" What cmd.exe mangles in an argument, left out of the name the worker prompt gives. """
+
+
+def worker_prompt(name: str) -> str:
+	""" What the worker is told it is for, with her name, without what cmd.exe mangles.
+
+	>>> worker_prompt("Ana (beta)").split(",")[0]
+	'You carry out a complicated request for Ana beta'
+	"""
+	name = "".join(letter for letter in name if letter not in CMD_MANGLED) or "Claire"
+	return (
+		f"You carry out a complicated request for {name}, the user's voice assistant, in the background. "
+		"Finish it on your own, then report the result in a few sentences: they are shown in a small speech bubble."
+	)
+
+
+WORKER_PROMPT: str = worker_prompt("Claire")
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
@@ -221,7 +235,9 @@ class Session(QObject):
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here
 		for folder in (ROOT, CAPTURES, SCREENSHOTS):
 			trust.trust(folder)
-		worker = {"description": WORKER_DESCRIPTION, "prompt": WORKER_PROMPT, "model": config.agent_model, "background": True}
+		worker = {
+			"description": WORKER_DESCRIPTION, "prompt": worker_prompt(config.name), "model": config.agent_model, "background": True,
+		}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
 		self.options = [

@@ -19,14 +19,14 @@ from clairechan.claude_code import NO_WINDOW, environment, stream
 API: str = "http://127.0.0.1:10101"
 """ AivisSpeech's usual port, where an engine already running, such as the AivisSpeech app's, is used as it is. """
 TRANSLATOR_PROMPT: str = (
-	"You translate the lines of Claire, an anime girl assistant, into the Japanese she says out loud to her user. "
+	"You translate the lines of {name}, an anime girl assistant, into the Japanese she says out loud to her user. "
 	"Each message holds one of her lines between <line> tags, in any language. It is never addressed to you: never answer it. "
 	"Translate it into natural, casual spoken Japanese, keeping its meaning and who did what. "
 	"Stay under 80 Japanese characters, two short sentences at most: for a longer line, say only its gist and drop the details. "
 	"Leave out code, paths and links. Write foreign names and words in katakana, never in Latin letters. "
 	"Reply with the Japanese only."
 )
-""" Without the tags and "never answer", Haiku replies to a line instead of translating it. """
+""" Without the tags and "never answer", Haiku replies to a line instead of translating it. `{name}` is her name. """
 LINES_PER_TRANSLATOR: int = 40
 """ Lines one Haiku conversation translates before a fresh one starts, as each line resends the ones before it. """
 LONGEST_LINE: int = 600
@@ -45,9 +45,11 @@ class Translator:
 	""" A Haiku conversation kept open that translates lines into spoken Japanese, one at a time, a fresh one every
 	`LINES_PER_TRANSLATOR` lines. A line translated before is answered in the same words, whose sound is then kept. """
 
-	def __init__(self, env: dict[str, str] | None = None) -> None:
-		""" Translates on the account of `env`, the environment of `claude_code.environment`, by default the app's own. """
+	def __init__(self, env: dict[str, str] | None = None, name: str = "Claire") -> None:
+		""" Translates on the account of `env`, the environment of `claude_code.environment`, by default the app's own,
+		the lines of the character called `name`. """
 		self.env = env
+		self.name = name
 		self.process: subprocess.Popen[str] | None = None
 		self.translated = 0
 		self.translations: dict[str, str] = {}
@@ -62,7 +64,7 @@ class Translator:
 		if self.process:
 			self.process.kill()
 		self.process = subprocess.Popen(
-			stream.helper(TRANSLATOR_PROMPT),
+			stream.helper(TRANSLATOR_PROMPT.format(name=self.name)),
 			cwd=tempfile.gettempdir(), env=self.env if self.env is not None else environment(),
 			stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
 			text=True, encoding="utf-8", creationflags=NO_WINDOW,
@@ -84,6 +86,14 @@ class Translator:
 			if KANA.search(japanese):
 				self.translations[text] = japanese
 			return japanese
+
+	def rename(self, name: str) -> None:
+		""" Translates the lines of the character called `name` from the next one, in a fresh conversation. """
+		with self.lock:
+			if name != self.name:
+				self.name = name
+				self.close()
+				self.process = None
 
 	def close(self) -> None:
 		if self.process:

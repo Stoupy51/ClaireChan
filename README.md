@@ -409,6 +409,7 @@ keywords = ["_A NA"]             # the wake spotter's pronunciations, in its tok
 
 Her wake phrase derives from her name: one of "hey", "hé", "ok"... then the name or one of its variants. A name of one syllable wakes her by mistake more often; `uv run python -m clairechan.voice.bench replay` measures a name before you adopt it.
 A change of name, `intro` or `tone` starts her session again on the same conversation once she has nothing running.
+The name also goes to the translator of her Japanese lines, her background worker, her entry in Windows' volume mixer, the permissions she asks before acting in another application, the startup message and the setup's question.
 The first start of this version keeps a copy of your config as `config.toml.bak-<date>` and comments out `voice_style` and `wake` where they held the former defaults, so that the character gives them.
 
 ### 🎨 Skins

@@ -372,7 +372,7 @@ def set_up_app(choices: Choices) -> None:
 	allow_claude_desktop(choices)
 	question = "Say her replies aloud on this PC, in Japanese, translated by Claude Haiku and said by AivisSpeech"
 	set_switch("voice", choices.decide("voice", question, current=current.voice), current.voice, "Her voice")
-	question = 'Listen for the wake phrase "Hey Claire" (y), or only for the push to talk keys her tray menu records (n)'
+	question = f'Listen for the wake phrase "Hey {current.name}" (y), or only for the push to talk keys her tray menu records (n)'
 	wake = choices.decide("wake_phrase", question, current=current.wake_phrase)
 	set_switch("wake_phrase", wake, current.wake_phrase, "The wake phrase")
 	follow_branch(choices)

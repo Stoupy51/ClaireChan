@@ -161,11 +161,12 @@ def wait_for_enter(pressed: threading.Event) -> None:
 
 def record_requests(count: int) -> None:
 	""" Asks for each request in turn, keeping the ones already recorded so an interrupted session resumes. """
+	name = Config.load().name
 	for number in range(1, count + 1):
 		path = BENCH / f"request-{number:02d}.wav"
 		if path.exists():
 			continue
-		input(f"Request {number}/{count}: press Enter, say \"Hey Claire, ...\" as you would, press Enter again. ")
+		input(f"Request {number}/{count}: press Enter, say \"Hey {name}, ...\" as you would, press Enter again. ")
 		stopped = threading.Event()
 		threading.Thread(target=wait_for_enter, args=(stopped,), daemon=True).start()
 		try:

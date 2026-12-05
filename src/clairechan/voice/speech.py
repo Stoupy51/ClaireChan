@@ -46,13 +46,14 @@ class Voice(QObject):
 
 	def __init__(
 		self, style: int | None, volume: float, wait_for_user: Callable[[], None] = lambda: None,
-		engine: str = "", language: str = "ja",
+		engine: str = "", language: str = "ja", name: str = "Claire",
 	) -> None:
 		""" Readies the engine called `engine` with the voice of `style` and the translator,
 		or leaves them to her first line when `style` is None.
 
 		`wait_for_user` returns once the user is not talking to her: a line ready before then waits for it.
 		`language` is "ja" to say her lines in Japanese, translated first, or "same" to say them as they are.
+		`name` is her name, which the translator is told.
 		"""
 		super().__init__()
 		self.volume = volume
@@ -66,7 +67,7 @@ class Voice(QObject):
 		self.synthesizer: Synthesizer = engines.engine(engine)
 		self.engine_name = engine
 		self.language = language if language in LANGUAGES else "ja"
-		self.translator = part("translator", Translator)()
+		self.translator = part("translator", Translator)(name=name)
 		""" Translates a line said before in the same words again, whose sentences the engine then keeps. """
 		self.on = style is not None
 		""" Whether her voice is on, as `switch` last left it. """
@@ -123,6 +124,10 @@ class Voice(QObject):
 		self.engine_name, self.language = name, language
 		if self.on:
 			threading.Thread(target=self.ready_engine, args=(style,), daemon=True).start()
+
+	def set_name(self, name: str) -> None:
+		""" Has the translator translate the lines of the character called `name` from her next line. """
+		self.translator.rename(name)
 
 	def stop_processes(self) -> None:
 		self.close()
