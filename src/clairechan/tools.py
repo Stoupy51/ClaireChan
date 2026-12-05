@@ -6,7 +6,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QImage, QImageWriter
 from stouputils.typing import JsonDict
 
-from clairechan.actions import ACTIONS, Action, Parameter
+from clairechan.actions import Action, Parameter, enabled
 from clairechan.report import Answer, Picture
 
 # Constants
@@ -16,8 +16,8 @@ LONGEST_SIDE: int = 1568
 
 # Functions
 def listed(*, child: bool) -> list[JsonDict]:
-	""" The tools of the session, or those of the child sessions it starts. """
-	return [tool(action) for action in ACTIONS if not action.spoken_only and (action.child or not child)]
+	""" The tools of the session, or those of the child sessions it starts, as the tool matrix leaves them on. """
+	return [tool(action) for action in enabled() if not action.spoken_only and (action.child or not child)]
 
 
 def tool(action: Action) -> JsonDict:

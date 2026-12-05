@@ -246,12 +246,12 @@ class Core(QObject):
 	def on_message(self, kind: str, fields: JsonDict) -> None:
 		match kind:
 			case "hello":
-				self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
-				if "main" in self.tools.offer(fields["tools"]):
-					self.restart_sessions()
+				self.take_tools(fields)
 				welcome = {"tools_url": self.tools.urls["child"], "terminal": self.engine.terminal, "phone": self.hub is not None}
 				PEER.send("welcome", **welcome)
 				self.face.on_hello()
+			case "tools":
+				self.take_tools(fields, live=True)
 			case "type":
 				self.type(fields["text"], fields["origin"])
 			case "restart_session":
@@ -291,6 +291,20 @@ class Core(QObject):
 				QTimer.singleShot(RESTART_DELAY_MS, partial(restart, FULL_RESTART))
 			case _:
 				LOG.warning("Unknown message from her face: %s", kind)
+
+	def take_tools(self, fields: JsonDict, *, live: bool = False) -> None:
+		""" Gives the sessions the tools her face offers, and her ears the phrases of her actions, as the tool matrix leaves them.
+
+		A session that holds no stream to be told is started again to read them: at once as her face starts,
+		and once she has nothing running when the user switched the matrix (`live`).
+		"""
+		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
+		if "main" not in self.tools.offer(fields["tools"]):
+			return
+		if live:
+			PEER.send("tools_unheard")
+		else:
+			self.restart_sessions()
 
 	def session_of(self, conversation: Conversation) -> Session:
 		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """

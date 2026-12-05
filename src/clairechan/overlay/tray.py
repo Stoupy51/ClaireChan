@@ -7,6 +7,7 @@ import sys
 import threading
 import urllib.request
 import winreg
+from functools import partial
 from pathlib import Path
 
 import stouputils as stp
@@ -15,6 +16,7 @@ from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 from stouputils.typing import JsonDict
 
+from clairechan import actions
 from clairechan.config import (
 	APP_DATA,
 	BUBBLE_HEIGHT_CHOICES,
@@ -26,6 +28,7 @@ from clairechan.config import (
 	ZOOM_CHOICES,
 	Config,
 )
+from clairechan.matrix import SEPARATOR, Theme
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
@@ -105,6 +108,7 @@ class Tray(QSystemTrayIcon):
 		self.voice_style = Choice("Voice style", "\ue77b", (self.styles[0][1],), 0, self.pick_style)
 		self.microphones = Checklist("Microphones", "\ue720", (), set(), self.pick_microphones)
 		self.speakers = Checklist("Speakers", "\ue7f5", (), set(), self.pick_speakers)
+		self.tools_menu = Submenu("Tools", "\ue71d", [], self.show_tools)
 		self.styles_found.connect(self.show_styles)
 		self.find_styles()
 		self.menu = part("menu", Menu)([
@@ -196,6 +200,39 @@ class Tray(QSystemTrayIcon):
 			Entry("Open the folder", "\ue838", lambda: os.startfile(APP_DATA)),
 			Switch("Start with Windows", "\ue770", starts_with_windows(), start_with_windows),
 		]]
+
+	@stp.overridable
+	def tools(self) -> list[list[Row]]:
+		""" A submenu per themed group of the tool matrix, those holding only vital groups of actions left out. """
+		where = actions.layout()
+		return [[
+			Submenu(theme.title, "\ue8b7", self.theme_rows(theme, where.titles, where.vital))
+			for theme in where.themes if theme.servers or not where.vital.issuperset(theme.actions)
+		]]
+
+	def theme_rows(self, theme: Theme, titles: dict[str, str], vital: frozenset[str]) -> list[list[Row]]:
+		""" The switch of a themed group, then the switch of each group of actions it holds, with a list of their tools. """
+		current = actions.CURRENT[0]
+		items: list[Row] = []
+		for group in (group for group in theme.actions if group not in vital):
+			path = SEPARATOR.join((theme.id, group))
+			names = tuple(action.name for action in actions.ACTIONS if action.group == group)
+			chosen = {index for index, name in enumerate(names) if current.is_on(SEPARATOR.join((path, name)))}
+			items.append(Switch(titles.get(group, group), "\ue943", current.is_on(path), partial(actions.switch, path)))
+			items.append(Checklist("Its tools", "\ue762", names, chosen, partial(self.pick_tools, path, names), none="None"))
+		return [[Switch("Whole group", "\ue8b7", current.is_on(theme.id), partial(actions.switch, theme.id))], items]
+
+	def show_tools(self) -> None:
+		""" Lists the themed groups as the matrix stands now, as the Tools submenu opens. """
+		self.tools_menu.sections[:] = self.tools()
+
+	def pick_tools(self, path: str, names: tuple[str, ...], chosen: tuple[int, ...]) -> None:
+		""" Switches the tool the checklist just checked or unchecked. """
+		current = actions.CURRENT[0]
+		for index, name in enumerate(names):
+			tool = SEPARATOR.join((path, name))
+			if current.is_on(tool) != (index in chosen):
+				actions.switch(tool, index in chosen)
 
 	def save(self, key: str, value: str | float | bool | tuple[str, ...]) -> None:
 		self.setting_changed.emit(key, literal(value))

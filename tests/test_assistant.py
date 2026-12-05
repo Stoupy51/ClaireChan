@@ -11,7 +11,8 @@ from stouputils.typing import JsonDict
 
 import clairechan.app as app
 import clairechan.config
-from clairechan.actions import VK_MUTE, copy_to_clipboard, read_clipboard
+from clairechan.actions.keys import VK_MUTE
+from clairechan.actions.screen import copy_to_clipboard, read_clipboard
 from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant
 from clairechan.config import DEFAULTS, Config
 from clairechan.i18n import tr

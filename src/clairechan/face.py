@@ -18,9 +18,9 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-from clairechan import actions, i18n, modules, parts
+from clairechan import actions, i18n, matrix, modules, parts
 from clairechan.assistant import Assistant
-from clairechan.config import USER_CONFIG, Config
+from clairechan.config import APP_DATA, USER_CONFIG, Config
 from clairechan.link import PEER
 from clairechan.report import Answer
 from clairechan.services import desktop
@@ -59,7 +59,12 @@ def run(core: str) -> None:
 
 	config = Config.load()
 	parts.ORDER[:] = config.modules
-	windows = parts.part("windows", Windows)(config)
+	try:
+		actions.reload_matrix()
+	except ValueError as error:
+		modules.problem(f"The tool matrix is broken, so every tool is on: {error}")
+
+	windows =parts.part("windows", Windows)(config)
 	assistant = parts.part("assistant", Assistant)(windows.avatar, windows.pill, config)
 	windows.wire(assistant)
 	if problems := modules.told():
@@ -85,11 +90,44 @@ def run(core: str) -> None:
 	saved = QTimer(singleShot=True, interval=SAVED_MS)
 	saved.timeout.connect(partial(reload_config, watcher, assistant))
 	watcher.fileChanged.connect(lambda: saved.start())
-	phrases = {name: phrase.pattern for name, phrase in actions.PHRASES.items()}
-	PEER.send("hello", tools={"main": listed(child=False), "child": listed(child=True)}, phrases=phrases)
+	matrix_watcher = watch_matrix(assistant)
+	PEER.send("hello", **offered())
 	code = app.exec()
+	del matrix_watcher
 	# Closing the interpreter while her chimes use the audio library corrupts the heap
 	os._exit(code)
+
+
+def offered() -> JsonDict:
+	""" The tools of each role and the phrases of the actions the matrix leaves on, which the core gives the sessions and her ears. """
+	phrases = {name: phrase.pattern for name, phrase in actions.phrases().items()}
+	return {"tools": {"main": listed(child=False), "child": listed(child=True)}, "phrases": phrases}
+
+
+def watch_matrix(assistant: Assistant) -> QFileSystemWatcher:
+	""" Applies `tools.toml` whenever it changes: its folder is watched until the file exists, then the file alone. """
+	APP_DATA.mkdir(parents=True, exist_ok=True)
+	watcher = QFileSystemWatcher([str(matrix.FILE if matrix.FILE.exists() else APP_DATA)])
+	saved = QTimer(watcher, singleShot=True, interval=SAVED_MS)
+	saved.timeout.connect(partial(reload_matrix, watcher, assistant))
+	# The folder also changes as the log is written, which must not keep pushing the reading back
+	watcher.directoryChanged.connect(lambda: saved.isActive() or saved.start())
+	watcher.fileChanged.connect(lambda: saved.start())
+	return watcher
+
+
+def reload_matrix(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
+	""" Reads the tool matrix again and, when it changed, has the core give the sessions and her ears what it leaves on. """
+	if matrix.FILE.exists():
+		watcher.removePaths(watcher.directories())
+		watcher.addPath(str(matrix.FILE))
+	try:
+		changed = actions.reload_matrix()
+	except ValueError as error:
+		assistant.on_config_error(str(error))
+		return
+	if changed:
+		PEER.send("tools", **offered())
 
 
 def type_prompt(text: str, origin: str) -> None:
@@ -158,6 +196,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_session_stuck(fields["screen"])
 		case "claude_code_broke":
 			assistant.on_claude_code_broke(fields["version"], fields["broken"])
+		case "tools_unheard":
+			assistant.restart_pending = True
 		case "quitting":
 			windows.tray.hide()
 		case _:
