@@ -42,7 +42,7 @@ ANSWER_WINDOW_MS: int = 10_000
 in the headless mode: then it is refused for them. The remote control mode refuses it 60 s after it came. """
 SPEECH_WAIT_MS: int = 20_000
 """ How long her voice may take to start saying a permission request, translated first, before the user may answer it anyway. """
-SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes", "rtk"})
+SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes", "rtk", "name", "intro", "tone"})
 """ Settings Claude Code reads only when it starts, applied by restarting the session on the same conversation. """
 FILLERS: tuple[tuple[str, str], ...] = (
 	("I'm on it, I'll tell you when it's done.", "Je m'en occupe, je te préviens."),
@@ -167,6 +167,8 @@ class Assistant(QObject):
 		if "avatar_zoom" in changed or "text_zoom" in changed:
 			self.avatar.set_zoom(config.avatar_zoom, config.text_zoom)
 			self.pill.set_zoom(config.avatar_zoom)
+		if "name" in changed:
+			self.avatar.bubble.name = config.name
 		if "skin" in changed:
 			self.avatar.set_skin(config.skin)
 		if "sounds" in changed:

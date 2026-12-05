@@ -170,7 +170,7 @@ def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp
 	assert config.read_text(encoding="utf-8") == 'cancel = "stop"\n\nvolume = 0.25\n'
 
 
-def oui(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+def oui(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
 	return "oui", "fr", 1.0
 
 
@@ -187,7 +187,7 @@ def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_rel
 	voice = listener(sent, monkeypatch)
 	frame: Audio = np.zeros(160, np.float32)
 
-	def transcribe(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+	def transcribe(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
 		return f"{len(audio)} samples", "fr", 1.0
 
 	def frames() -> Iterator[Audio]:
@@ -852,7 +852,7 @@ def test_a_line_ready_while_the_keys_are_held_waits_until_what_they_held_is_hand
 	voice, played = speaking_voice(ears, monkeypatch)
 	frame: Audio = np.zeros(160, np.float32)
 
-	def transcribe(whisper: object, audio: Audio, language: str | None) -> tuple[str, str, float]:
+	def transcribe(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
 		assert not played.wait(0.3), "She spoke before the held request was handled"
 		return "Quelle heure est-il ?", "fr", 1.0
 

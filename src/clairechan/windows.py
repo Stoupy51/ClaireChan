@@ -36,6 +36,7 @@ class Windows:
 		avatar = part("avatar", avatar_module.Avatar)
 		self.avatar = avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
 		self.pill = part("pill", avatar_module.Pill)(config.avatar_zoom)
+		self.avatar.bubble.name = config.name
 		self.tray = part("tray", tray_module.Tray)(config)
 		self.tray.show()
 		self.full_screen_check = QTimer(self.avatar)

@@ -1,6 +1,14 @@
 # ClaireChan settings, applied as soon as you save this file.
 # agent_model and the prompt restart the hidden Claude Code session on the same conversation, once she has nothing running.
 
+# Who she is: the id of a folder of characters, "claire" (ClaireChan's own), or one of %APPDATA%\ClaireChan\characters or of an
+# installed package. A character gives her name, skin, chimes, voice, personality and wake phrase at once, each of which the keys
+# below replace when they are not empty. The Appearance menu of her tray sets it.
+character = "claire"
+
+# Her name, shown in her bubble and given to her sessions, empty for the character's. Her wake phrase derives from it.
+name = ""
+
 # Language of the speech recognition: "en", "fr", or "auto" to detect it on each sentence.
 # Her own lines follow what you speak: French to French, English to any other language. Claude answers in your language anyway.
 language = "auto"
@@ -16,11 +24,17 @@ whisper_model = "auto"
 # would have woken her, to compare with the "Woken" lines before turning the gate on, which frees the GPU from transcribing every sentence.
 wake_gate = false
 
+# A whole wake regex in place of the one derived from her name and `wake_variants`, empty to derive it, such as
+# '^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)' for Claire.
+wake = ""
+
+# How Whisper writes her name besides the name itself, separated by |, empty for the character's ("clair|clare|clerc|clère|clear" for Claire).
+wake_variants = ""
+
 # The pronunciations of the wake phrase the small model listens for, in the tokens of its tokens.txt (in %APPDATA%\ClaireChan\wake),
-# a word starting with "_". Empty for those of "Hey Claire" as English and French speakers say it, such as "_HE Y _C LA I RE".
+# a word starting with "_", such as "_HE Y _C LA I RE". Empty for the character's.
 # A pronunciation holding a token the model lacks is left out, and she tells which. Read when she starts.
 wake_keywords = []
-wake ='^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)'
 
 # You may pause while you speak: she sends your request after this many seconds of silence,
 # or as soon as you say a `done` phrase, and drops it when you say a `cancel` phrase.
@@ -88,27 +102,27 @@ typing_speed = 80.0
 # false keeps her silent and stops both, without a restart.
 voice = true
 
-# The engine she speaks with: "aivisspeech" (the default when empty, installed by the app), "voicevox" (the VOICEVOX app, started by you,
+# The engine she speaks with, empty for the character's: "aivisspeech" (installed by the app), "voicevox" (the VOICEVOX app, started by you,
 # its style ids at http://127.0.0.1:50021/speakers), "windows" (the voice of Windows' speech settings, nothing to install), or the name
 # of a package's engine (`clairechan.voices` entry points). The Voice menu of her tray sets it.
 voice_engine = ""
 
 # "ja" to say her lines in Japanese, translated by Claude Haiku for a Japanese engine, or "same" to say them as they are written:
-# a Japanese engine then says only the lines already in Japanese.
-voice_language = "ja"
+# a Japanese engine then says only the lines already in Japanese. Empty for the character's.
+voice_language = ""
 
-# Her AivisSpeech voice, by its style id. 1431611904 is Mai (MAHOPROGRAM, ACML 1.0, https://hub.aivis-project.com/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6).
+# Her voice, by its style id in the engine, 0 for the character's. 1431611904 is Claire's AivisSpeech voice, Mai (MAHOPROGRAM, ACML 1.0, https://hub.aivis-project.com/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6).
 # Another voice of AivisHub goes into %APPDATA%\AivisSpeech-Engine\Models, and http://127.0.0.1:10101/speakers lists the style ids while she speaks.
-voice_style = 1431611904
+voice_style = 0
 
-# Her chimes as she starts listening and as a reply ends, by the id of their folder in sounds: "bells" (ClaireChan's own) when empty,
+# Her chimes as she starts listening and as a reply ends, by the id of their folder in sounds, empty for the character's ("bells"),
 # or a folder of %APPDATA%\ClaireChan\sounds or of an installed package. The Voice menu of her tray sets it.
 sounds = ""
 
 # How loud her voice is, from 0.0 to 1.0. The slider of her tray menu sets it, and at 0.0 AivisSpeech and the translator are stopped.
 volume = 1.0
 
-# Her skin, by the id of its folder in skins: "claire" (ClaireChan's own) when empty, or a folder of %APPDATA%\ClaireChan\skins
+# Her skin, by the id of its folder in skins, empty for the character's ("claire" for Claire), or a folder of %APPDATA%\ClaireChan\skins
 # or of an installed package. The Appearance menu of her tray sets it, and the change shows at once.
 skin = ""
 

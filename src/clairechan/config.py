@@ -1,5 +1,6 @@
 """ User settings: the defaults shipped next to this module, overridden by the keys set in the user's copy. """
 # Imports
+import datetime
 import os
 import re
 import shutil
@@ -19,6 +20,11 @@ APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "sha
 """ Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
 USER_CONFIG: Path = APP_DATA / "config.toml"
+FORMER_DEFAULTS: dict[str, object] = {
+	"voice_style": 1431611904,
+	"wake": r"^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)",
+}
+""" Keys whose default a character now gives, with the value they had in the config before characters. """
 FPS_CHOICES: tuple[str, ...] = ("VSync", "10", "20", "24", "30", "48", "60", "75", "90", "120", "180", "240", "360", "1000")
 """ Frame rates of her windows, from the screen's own refresh rate to 1000 per second, as the tray's slider lists them. """
 ZOOM_CHOICES: tuple[float, ...] = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
@@ -51,6 +57,14 @@ class Config:
 	""" Whisper language code, None to detect it on each sentence. """
 	wake_gate: bool
 	""" Whisper hears only what follows a wake phrase the small model spotted, as it always does without an NVIDIA GPU. """
+	character: str
+	""" The id of her character, whose values the empty keys take. """
+	name: str
+	""" Her name, shown and given to her sessions. """
+	intro: str
+	""" Who she is, from her character, after the line that gives her name to a session. """
+	tone: str
+	""" How she speaks, from her character, added to a session's system prompt. """
 	wake: re.Pattern[str]
 	wake_keywords: tuple[str, ...]
 	""" The pronunciations of the wake phrase the small model spots, in its tokens, empty for those of "Hey Claire". """
@@ -146,10 +160,19 @@ class Config:
 		if not USER_CONFIG.exists():
 			APP_DATA.mkdir(parents=True, exist_ok=True)
 			shutil.copyfile(DEFAULTS, USER_CONFIG)
+		# Characters are data folders found by `modules`, which reads `APP_DATA` from here
+		from clairechan import characters
+
+		migrate(USER_CONFIG)
 		values = tomllib.loads(DEFAULTS.read_text(encoding="utf-8")) | tomllib.loads(USER_CONFIG.read_text(encoding="utf-8"))
+		values = characters.load(str(values["character"]).strip()).layered(values)
 		return cls(
 			language=None if values["language"] == "auto" else values["language"],
 			wake_gate=bool(values["wake_gate"]),
+			character=str(values["character"]).strip(),
+			name=str(values["name"]).strip(),
+			intro=str(values["intro"]),
+			tone=str(values["tone"]),
 			wake=re.compile(values["wake"], re.IGNORECASE),
 			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
 			whisper_model=str(values["whisper_model"]).strip() or "auto",
@@ -193,6 +216,34 @@ class Config:
 			sounds=str(values["sounds"]).strip(),
 			modules=tuple(str(name) for name in values["modules"]),
 		)
+
+
+def migrate(path: Path) -> None:
+	""" Comments out the keys of a config written before characters whose values were the defaults then, such as Claire's voice,
+	so that the character gives them, after keeping a copy of the file beside it.
+	"""
+	text = path.read_text(encoding="utf-8")
+	lines = text.splitlines(keepends=True)
+	stale = [index for index, line in enumerate(lines) if former_default(line)]
+	if not stale:
+		return
+	shutil.copyfile(path, path.with_name(f"{path.name}.bak-{datetime.date.today().isoformat()}"))
+	for index in stale:
+		lines[index] = f"# {lines[index].rstrip()}  (the character's now)\n"
+	path.write_text("".join(lines), encoding="utf-8")
+
+
+def former_default(line: str) -> bool:
+	""" Whether a line of the config sets a key to the default it had before characters, which the character now gives.
+
+	>>> former_default("voice_style = 1431611904"), former_default("voice_style = 7"), former_default("# voice_style = 1431611904")
+	(True, False, False)
+	"""
+	try:
+		values = tomllib.loads(line)
+	except tomllib.TOMLDecodeError:
+		return False
+	return len(values) == 1 and any(values.get(key) == value for key, value in FORMER_DEFAULTS.items())
 
 
 def bounded(value: float, low: int, high: int) -> int:

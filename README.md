@@ -381,6 +381,36 @@ the speech recognition language, the wake phrase, the pause and the phrases that
 the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls), her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
 A change applies as soon as you save the file, and she tells you what changed. The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
+### 🎭 Characters
+
+*Character* in the Appearance menu, or the `character` key of the config, picks who she is: a folder of `%APPDATA%\ClaireChan\characters\<id>`, or of a package's `clairechan.content` entry point, whose `character.toml` gives her name, skin, chimes, voice, personality and wake phrase at once. Claire (`claire`) is the default.
+Each of the config's `name`, `skin`, `sounds`, `voice_engine`, `voice_style`, `voice_language`, `wake`, `wake_variants` and `wake_keywords` replaces the character's value when it is not empty.
+
+```toml
+format = 1
+name = "Ana"                     # shown in her bubble and her tray icon, given to her sessions
+license = "CC0-1.0"              # required
+skin = "claire"
+sounds = "bells"
+
+[voice]
+engine = "windows"
+style = 0
+language = "same"
+
+[personality]
+intro = "You are a calm librarian who loves short answers."   # after the line that gives her name to the session
+tone = "Speak softly, and never use exclamation marks."        # added to the session's system prompt
+
+[ear]
+variants = "anna|hannah"         # how Whisper writes her name besides the name itself
+keywords = ["_A NA"]             # the wake spotter's pronunciations, in its tokens
+```
+
+Her wake phrase derives from her name: one of "hey", "hé", "ok"... then the name or one of its variants. A name of one syllable wakes her by mistake more often; `uv run python -m clairechan.voice.bench replay` measures a name before you adopt it.
+A change of name, `intro` or `tone` starts her session again on the same conversation once she has nothing running.
+The first start of this version keeps a copy of your config as `config.toml.bak-<date>` and comments out `voice_style` and `wake` where they held the former defaults, so that the character gives them.
+
 ### 🎨 Skins
 
 *Skin* in the Appearance menu of the tray, or the `skin` key of the config, picks the sprites she wears, and the change shows at once on her, her pill and her tray icon.

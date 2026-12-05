@@ -11,6 +11,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
+from clairechan.characters import spelling
 from clairechan.config import FOLLOW_UP_S, Config
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
@@ -21,7 +22,7 @@ from clairechan.voice.wake import spot_wake
 LOG: logging.Logger = logging.getLogger("clairechan")
 SENTENCES: re.Pattern[str] = re.compile(r"(?<=[.!?])\s+")
 """ Whisper punctuates a pause, so a word said after one starts a sentence of its own even when the voice detector kept both. """
-SPELLING: str = "Hey Claire, question."
+SPELLING: str = spelling("Claire")
 """ Given to Whisper as the sentence before, so that it spells the wake phrase's name like this instead of as "clair" or "clear".
 
 It continues with a word both languages share, so that Whisper does not write the bare wake phrase on noise.
@@ -81,7 +82,7 @@ class Listener(QObject):
 			if not self.transcribes(speech):
 				continue
 			started = time.monotonic()
-			text, language, probability = transcribe(whisper, speech.audio, self.config.language)
+			text, language, probability = transcribe(whisper, speech.audio, self.config.language, spelling(self.config.name))
 			# Without its text: most of what the microphone hears is not said to her, and the log is kept for weeks
 			LOG.info(
 				"Transcribed %.1f s of %s (%.2f) in %.2f s, %s",
@@ -131,7 +132,8 @@ class Listener(QObject):
 	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
 		""" Sends what was said while the keys were held, or answers her permission request, and cancels when no voice was held. """
 		started = time.monotonic()
-		said = transcribe(whisper, np.concatenate(spoken), self.config.language) if has_voice(spoken) else ("", "", 0.0)
+		spelled = spelling(self.config.name)
+		said = transcribe(whisper, np.concatenate(spoken), self.config.language, spelled) if has_voice(spoken) else ("", "", 0.0)
 		text, language, _ = said
 		LOG.info("Held the keys %.1f s, handled in %.2f s", len(spoken) * FRAME / RATE, time.monotonic() - started)
 		i18n.heard = language
@@ -231,20 +233,20 @@ class Listener(QObject):
 
 
 # Functions
-def transcribe(whisper: Whisper, audio: Audio, language: str | None) -> tuple[str, str, float]:
-	""" The text, the language Whisper detected or was given, and how sure it is of it. """
+def transcribe(whisper: Whisper, audio: Audio, language: str | None, spelled: str = SPELLING) -> tuple[str, str, float]:
+	""" The text, the language Whisper detected or was given, and how sure it is of it, Whisper told `spelled` before it. """
 	segments, info = whisper.transcribe(
-		audio, language=language, beam_size=1, condition_on_previous_text=False, initial_prompt=SPELLING,
+		audio, language=language, beam_size=1, condition_on_previous_text=False, initial_prompt=spelled,
 	)
 	text = " ".join(segment.text.strip() for segment in segments)
-	return ("" if is_echo(text) else text), info.language, info.language_probability
+	return ("" if is_echo(text, spelled) else text), info.language, info.language_probability
 
 
-def is_echo(text: str) -> bool:
-	""" Whether the text is `SPELLING` written back, whatever its case and punctuation.
+def is_echo(text: str, spelled: str = SPELLING) -> bool:
+	""" Whether the text is `spelled` written back, whatever its case and punctuation.
 
 	>>> is_echo("Hey Claire, question."), is_echo("hey claire question"), is_echo("Hey Claire, question: il pleut ?")
 	(True, True, False)
 	"""
-	return WORDS.findall(text.casefold()) == WORDS.findall(SPELLING.casefold())
+	return WORDS.findall(text.casefold()) == WORDS.findall(spelled.casefold())
 
