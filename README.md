@@ -376,6 +376,26 @@ the speech recognition language, the wake phrase, the pause and the phrases that
 the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls), her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
 A change applies as soon as you save the file, and she tells you what changed. The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
+### 🎨 Skins
+
+*Skin* in the Appearance menu of the tray, or the `skin` key of the config, picks the sprites she wears, and the change shows at once on her, her pill and her tray icon.
+A skin is a folder of `%APPDATA%\ClaireChan\skins\<id>`, or of a package's `clairechan.content` entry point, holding a `skin.toml` and one PNG per pose:
+
+```toml
+format = 1
+name = "My skin"
+author = "Me"
+license = "CC-BY-4.0"            # required
+canvas = [850, 608]              # the size of every sprite, the only one format 1 takes
+face = [300, 160, 240, 240]      # x, y, width, height of the square around her face, for her pill and her tray icon
+
+[talk]                           # optional: the open mouths of each pose, every <pose>_talk_* by default
+idle = ["idle_talk_open", "idle_talk_o", "idle_talk_wide"]
+```
+
+`idle.png`, `idle_blink.png` and `idle_talk_open.png` are required. The other poses (`happy`, `hello`, `please`, `present`, `sad`, `thanks`, `thinking`, `working`, each with its `_blink`, and the `_talk_open`, `_talk_o` and `_talk_wide` mouths) are optional: a pose a skin lacks shows as `idle`, a blink or a mouth it lacks as its pose.
+A skin that breaks these rules is left out, she tells why, and she keeps the default one.
+
 ## 🧑‍💻 Development
 
 ```powershell

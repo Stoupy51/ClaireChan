@@ -7,10 +7,10 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from clairechan import i18n, matrix, session
+from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations
 from clairechan.claude_code import mcp_servers, trust
-from clairechan.overlay import avatar
+from clairechan.overlay import avatar, skin
 
 
 # Functions
@@ -51,4 +51,13 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(mcp_servers, "KNOWN", tmp_path / "mcp_servers.json")
 	monkeypatch.setattr(trust, "FILE", tmp_path / ".claude.json")
 	session.DENIED.clear()
+
+
+@pytest.fixture(autouse=True)
+def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+	""" The user's data folders in the test's, empty, so that no skin of the user's shows in a test. """
+	monkeypatch.setattr(modules, "USER_MODULES", tmp_path / "modules")
+	skin.CURRENT.clear()
+	yield
+	skin.CURRENT.clear()
 

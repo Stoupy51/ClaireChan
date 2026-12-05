@@ -86,6 +86,10 @@ voice_style = 1431611904
 # How loud her voice is, from 0.0 to 1.0. The slider of her tray menu sets it, and at 0.0 AivisSpeech and the translator are stopped.
 volume = 1.0
 
+# Her skin, by the id of its folder in skins: "claire" (ClaireChan's own) when empty, or a folder of %APPDATA%\ClaireChan\skins
+# or of an installed package. The Appearance menu of her tray sets it, and the change shows at once.
+skin = ""
+
 # Frame rate of her windows: "VSync" (the refresh rate of their screen), 10, 20, 24, 30, 48, 60, 75, 90, 120, 180, 240, 360 or 1000. The slider of her tray menu sets it.
 fps = "VSync"
 

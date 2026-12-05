@@ -21,7 +21,8 @@ from PySide6.QtGui import (
 )
 
 from clairechan.config import ROOT
-from clairechan.overlay.avatar import ASSETS, face
+from clairechan.overlay import skin as skins
+from clairechan.overlay.avatar import face
 from clairechan.overlay.effects import ACCENT
 
 # Constants
@@ -407,7 +408,7 @@ def title_card(painter: QPainter, sprite: str, tagline: str, footer: tuple[str, 
 	painter.fillRect(QRectF(0, 0, WIDTH, HEIGHT), glow)
 
 	rise = 60 * (1 - ease(appeared))
-	pixmap = QPixmap(str(ASSETS / f"{sprite}.png"))
+	pixmap = QPixmap(str(skins.current().path / f"{sprite}.png"))
 	height = 760.0
 	width = height * pixmap.width() / pixmap.height()
 	painter.drawPixmap(QRectF(1390 - width / 2, HEIGHT - height + rise, width, height), pixmap, QRectF(pixmap.rect()))
