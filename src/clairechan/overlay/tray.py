@@ -52,6 +52,11 @@ PAUSES: tuple[float, ...] = (3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 60.0)
 LANGUAGES: tuple[tuple[str, str], ...] = (("auto", "Detect"), ("en", "English"), ("fr", "French"))
 """ The values of `language` the menu offers, with their texts. """
 MODELS: tuple[tuple[str, str], ...] = (("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku"))
+WHISPER_MODELS: tuple[tuple[str, str], ...] = (
+	("auto", "Auto"), ("base", "Base"), ("small", "Small"), ("medium", "Medium"),
+	("large-v3-turbo", "Large v3 turbo"), ("large-v3", "Large v3"),
+)
+""" Whisper's models the Listening menu offers, read when she starts. """
 """ The models of the session and of its agent the menu offers, with their texts. """
 STYLES_TIMEOUT_S: float = 2.0
 """ How long AivisSpeech may take to list its voices, which it does only while it runs. """
@@ -163,11 +168,13 @@ class Tray(QSystemTrayIcon):
 	def listening(self, config: Config) -> list[list[Row]]:
 		language = config.language or "auto"
 		values, labels, index = offered(language, LANGUAGES)
+		models, model_labels, model_index = offered(config.whisper_model, WHISPER_MODELS)
 		return [[
 			Switch("Wake phrase", "\ue8f2", config.wake_phrase, lambda on: self.save("wake_phrase", on)),
 			Switch("Wake gate", "\ue7ba", config.wake_gate, lambda on: self.save("wake_gate", on)),
 			KeyPicker("Push to talk", "\ue720", config.push_to_talk, self.push_to_talk_changed.emit),
 			Choice("Language", "\ue774", labels, index, lambda picked: self.save("language", values[picked])),
+			Choice("Whisper model", "\ue950", model_labels, model_index, lambda picked: self.save("whisper_model", models[picked])),
 			Slider("Pause", "\ue916", notch(config.pause_s, PAUSES), self.pick_pause, texts(PAUSES, "s")),
 		]]
 

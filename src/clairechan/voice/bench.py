@@ -86,7 +86,9 @@ def whisper_pass(path: Path, config: Config) -> tuple[float, list[float]]:
 def spotter_pass(path: Path) -> list[float]:
 	clock = [0.0]
 	wakes: list[float] = []
-	deque(spot_wake(timed(recording(path), clock), lambda: wakes.append(clock[0])), maxlen=0)
+	keywords = Config.load().wake_keywords
+	frames = spot_wake(timed(recording(path), clock), lambda: wakes.append(clock[0]), keywords, lambda problems: print(*problems))
+	deque(frames, maxlen=0)
 	return wakes
 
 

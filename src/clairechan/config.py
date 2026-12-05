@@ -52,6 +52,10 @@ class Config:
 	wake_gate: bool
 	""" Whisper hears only what follows a wake phrase the small model spotted, as it always does without an NVIDIA GPU. """
 	wake: re.Pattern[str]
+	wake_keywords: tuple[str, ...]
+	""" The pronunciations of the wake phrase the small model spots, in its tokens, empty for those of "Hey Claire". """
+	whisper_model: str
+	""" Whisper's model as faster-whisper names it, "auto" for the one that suits the PC. """
 	pause_s: float
 	""" Silence after which a spoken request is sent. """
 	done: re.Pattern[str]
@@ -143,6 +147,8 @@ class Config:
 			language=None if values["language"] == "auto" else values["language"],
 			wake_gate=bool(values["wake_gate"]),
 			wake=re.compile(values["wake"], re.IGNORECASE),
+			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
+			whisper_model=str(values["whisper_model"]).strip() or "auto",
 			pause_s=float(values["pause_s"]),
 			done=re.compile(rf"\W*(?:\b(?:{values['done']})|[,.!?;:]\s*(?:{values['done_alone']}))\W*$", re.IGNORECASE),
 			done_alone=re.compile(rf"\W*(?:{values['done_alone']})\W*", re.IGNORECASE),

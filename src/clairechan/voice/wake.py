@@ -1,6 +1,7 @@
 """ The wake phrase spotted in the sound by a small model, so that a computer without an NVIDIA GPU runs Whisper only after it. """
 # Imports
 import io
+import logging
 import tarfile
 import urllib.request
 from collections.abc import Callable, Iterator
@@ -12,6 +13,7 @@ from clairechan.config import APP_DATA
 from clairechan.voice.audio import RATE, Audio
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 MODEL_URL: str = (
 	"https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2"
 )
@@ -26,13 +28,26 @@ PRONUNCIATIONS: tuple[str, ...] = (
 	"_HE Y _C LA I RE", "_HE Y _C LA IR", "_HE Y _C LA RE", "_HA Y _C LA IR",
 	"_HE _C LE R", "_E H _C LE R", "_A Y _C LE R", "_A _C LE R", "_A _C LA IR", "_HE _C LA IR",
 )
-""" "Hey Claire" in the model's tokens, as English and French speakers say it: a French "Hé Claire" sounds like "a cler" to it. """
+""" "Hey Claire" in the model's tokens, as English and French speakers say it: a French "Hé Claire" sounds like "a cler" to it.
+The config's `wake_keywords` replace them when it gives any.
+"""
 
 
 # Functions
-def spot_wake(frames: Iterator[Audio], woke: Callable[[], None]) -> Iterator[Audio]:
-	""" The frames passed on as they come, `woke` called as soon as one ends the wake phrase, before the sentence does. """
-	spotter = load_spotter()
+def spot_wake(
+	frames: Iterator[Audio], woke: Callable[[], None], keywords: tuple[str, ...] = (), told: Callable[[list[str]], None] | None = None,
+) -> Iterator[Audio]:
+	""" The frames passed on as they come, `woke` called as soon as one ends the wake phrase, before the sentence does.
+
+	The spotter listens for `keywords`, the pronunciations of the config, else for `PRONUNCIATIONS`,
+	and `told` gets what is wrong with them.
+	"""
+	spotter, problems = load_spotter(keywords)
+	for problem in problems:
+		LOG.warning("%s", problem)
+	if problems and told:
+		told(problems)
+
 	stream = spotter.create_stream()
 	for frame in frames:
 		stream.accept_waveform(RATE, frame)
@@ -44,16 +59,44 @@ def spot_wake(frames: Iterator[Audio], woke: Callable[[], None]) -> Iterator[Aud
 		yield frame
 
 
-def load_spotter() -> sherpa_onnx.KeywordSpotter:
-	""" The spotter, its model downloaded on the first call (18 MB, of which 5 MB are kept). """
+def load_spotter(keywords: tuple[str, ...] = ()) -> tuple[sherpa_onnx.KeywordSpotter, list[str]]:
+	""" The spotter of `keywords`, else of `PRONUNCIATIONS`, its model downloaded on the first call (18 MB, of which 5 MB are kept),
+	and what is wrong with the keywords left out.
+	"""
 	if not all((MODEL / name).exists() for name in FILES):
 		download_model()
-	keywords = MODEL / "keywords.txt"
-	keywords.write_text("\n".join(pronunciation.replace("_", WORD_START) for pronunciation in PRONUNCIATIONS), encoding="utf-8")
-	return sherpa_onnx.KeywordSpotter(
+	vocabulary = {line.split()[0] for line in (MODEL / "tokens.txt").read_text(encoding="utf-8").splitlines() if line.strip()}
+	lines, problems = keyword_lines(keywords or PRONUNCIATIONS, vocabulary)
+	if not lines:
+		lines, _ = keyword_lines(PRONUNCIATIONS, vocabulary)
+		problems.append("None of the wake keywords is left, so the spotter listens for \"Hey Claire\"")
+	file = MODEL / "keywords.txt"
+	file.write_text("\n".join(lines), encoding="utf-8")
+	spotter = sherpa_onnx.KeywordSpotter(
 		tokens=str(MODEL / "tokens.txt"), encoder=str(MODEL / f"encoder-{CHECKPOINT}"), decoder=str(MODEL / f"decoder-{CHECKPOINT}"),
-		joiner=str(MODEL / f"joiner-{CHECKPOINT}"), keywords_file=str(keywords), num_threads=1,
+		joiner=str(MODEL / f"joiner-{CHECKPOINT}"), keywords_file=str(file), num_threads=1,
 	)
+	return spotter, problems
+
+
+def keyword_lines(pronunciations: tuple[str, ...], vocabulary: set[str]) -> tuple[list[str], list[str]]:
+	""" The lines of the spotter's `keywords.txt` for `pronunciations`, each `_` made the mark of a word start,
+	and why each pronunciation holding a token the model lacks is left out.
+
+	>>> lines, problems = keyword_lines(("_HE Y", "_HE ZZ"), {WORD_START + "HE", "Y"})
+	>>> [line.replace(WORD_START, "_") for line in lines], problems
+	(['_HE Y'], ['The wake keyword "_HE ZZ" is left out: the spotter has no token ZZ'])
+	"""
+	lines: list[str] = []
+	problems: list[str] = []
+	for pronunciation in pronunciations:
+		tokens = pronunciation.replace("_", WORD_START).split()
+		if unknown := [token for token in tokens if token not in vocabulary]:
+			token = unknown[0].replace(WORD_START, "_")
+			problems.append(f"The wake keyword \"{pronunciation}\" is left out: the spotter has no token {token}")
+		elif tokens:
+			lines.append(" ".join(tokens))
+	return lines, problems
 
 
 def download_model() -> None:

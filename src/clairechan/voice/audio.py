@@ -16,6 +16,8 @@ import sounddevice as sd
 from faster_whisper import WhisperModel
 from faster_whisper.vad import get_vad_model
 
+from clairechan.config import Config
+
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 type Audio = np.ndarray[tuple[int], np.dtype[np.float32]]
@@ -30,6 +32,8 @@ VOICED_START: int = 8
 STALL_S: float = 2.0
 """ Seconds without a frame after which the microphone's stream is considered dead. """
 GPU: bool = ctranslate2.get_cuda_device_count() > 0
+AUTO_WHISPER: dict[bool, str] = {True: "large-v3-turbo", False: "small"}
+""" The model `whisper_model = "auto"` stands for, with an NVIDIA GPU or without one. """
 """ Whether an NVIDIA GPU runs Whisper. The CPU, 30 times slower, runs a smaller model, and only after the wake phrase. """
 
 
@@ -63,13 +67,26 @@ class Whisper(WhisperModel):
 # Functions
 @functools.cache
 def load_whisper() -> Whisper:
-	""" Whisper, shared by every caller and downloaded from Hugging Face on the first call: 1.6 GB on the GPU, 0.5 GB on the CPU.
+	""" Whisper of the config's `whisper_model`, shared by every caller and downloaded from Hugging Face on the first call:
+	1.6 GB for `large-v3-turbo` on the GPU, 0.5 GB for `small` on the CPU.
+	"""
+	model, device, compute_type = whisper_setup(Config.load().whisper_model)
+	return Whisper(model, device=device, compute_type=compute_type)
+
+
+def whisper_setup(name: str, *, gpu: bool | None = None) -> tuple[str, str, str]:
+	""" The model, device and compute type Whisper runs with for the config's `whisper_model`.
 
 	On the CPU, `small` takes 4 s a sentence where `large-v3-turbo` takes 20, and `base` mistakes French for other languages.
+
+	>>> whisper_setup("auto", gpu=True), whisper_setup("auto", gpu=False)
+	(('large-v3-turbo', 'cuda', 'int8_float16'), ('small', 'cpu', 'int8'))
+	>>> whisper_setup("medium", gpu=False)
+	('medium', 'cpu', 'int8')
 	"""
-	if GPU:
-		return Whisper("large-v3-turbo", device="cuda", compute_type="int8_float16")
-	return Whisper("small", device="cpu", compute_type="int8")
+	gpu = GPU if gpu is None else gpu
+	model = AUTO_WHISPER[gpu] if name in ("", "auto") else name
+	return (model, "cuda", "int8_float16") if gpu else (model, "cpu", "int8")
 
 
 def microphone() -> Iterator[Audio]:
