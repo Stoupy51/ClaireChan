@@ -17,7 +17,8 @@ from clairechan.claude_code import stream
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 from clairechan.hub.voice import HubVoice
-from clairechan.voice import japanese, speech
+from clairechan.voice import japanese
+from clairechan.voice.engines import aivisspeech
 from clairechan.voice.japanese import TRANSLATOR_PROMPT, Engine, Translator
 
 # Constants
@@ -91,11 +92,12 @@ def test_the_translator_is_started_and_spoken_to_as_before(tmp_path: Path, monke
 
 def test_the_pc_synthesizes_a_sentence_at_its_own_rate_with_its_vowels(monkeypatch: pytest.MonkeyPatch) -> None:
 	engine = FakeEngine()
-	monkeypatch.setattr(speech, "ENGINE_API", engine)
-	speech.synthesize.cache_clear()
-	timing, sound = speech.synthesize("おはよう。", 7)
-	assert [vowel for _at, vowel in timing] == ["o", "a", ""]
-	assert rate_of(sound) == speech.RATE
+	monkeypatch.setattr(aivisspeech, "ENGINE_API", engine)
+	aivisspeech.synthesize.cache_clear()
+	spoken = aivisspeech.AivisSpeech().synthesize("おはよう。", 7)
+	assert [vowel for _at, vowel in spoken.vowels] == ["o", "a", ""]
+	assert spoken.rate == aivisspeech.RATE
+	assert len(spoken.sound) == aivisspeech.RATE
 	paths = [path for path, _body in engine.requests]
 	assert paths == [f"/audio_query?{urllib.parse.urlencode({'text': 'おはよう。', 'speaker': 7})}", "/synthesis?speaker=7"]
 

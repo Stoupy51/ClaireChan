@@ -25,7 +25,7 @@ from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, launcher, matrix, parts, updater
+from clairechan import i18n, launcher, matrix, modules, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.changes import Changes, in_repository, reach_this_process
@@ -45,9 +45,10 @@ from clairechan.services import claude
 from clairechan.session import DENIED, HookServer, Session, StreamSession, forget_files
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
+from clairechan.voice.engines.base import Vowels
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
-from clairechan.voice.speech import Voice, Vowels
+from clairechan.voice.speech import Voice
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -261,6 +262,7 @@ class Core(QObject):
 				welcome = {"tools_url": self.tools.urls["child"], "terminal": self.engine.terminal, "phone": self.hub is not None}
 				PEER.send("welcome", **welcome)
 				self.face.on_hello()
+				self.tell_problems()
 			case "tools":
 				self.take_tools(fields, live=True)
 			case "type":
@@ -633,7 +635,14 @@ class Core(QObject):
 			return
 		self.listener.config = config
 		self.voice.volume = config.volume
+		self.voice.set_engine(config.voice_engine, config.voice_language, config.voice_style)
 		self.voice.switch(on=config.speaks, style=config.voice_style)
+		self.tell_problems()
+
+	def tell_problems(self) -> None:
+		""" Has her face tell what the core skipped, such as a voice engine that does not exist. """
+		if problems := modules.told():
+			PEER.send("module_problems", value=problems)
 
 
 # Functions
@@ -799,7 +808,8 @@ def run() -> None:
 	hooks = parts.part("hook_server", HookServer)(ask_first, sessions)
 	tools = parts.part("action_server", ActionServer)(PEER)
 	listener = parts.part("listener", Listener)(config)
-	voice = parts.part("voice", Voice)(config.voice_style if config.speaks else None, config.volume, listener.wait_for_user)
+	style = config.voice_style if config.speaks else None
+	voice = parts.part("voice", Voice)(style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language)
 	settings = HubSettings.load()
 	hub = parts.part("hub_link", HubLink)(token, settings.runners) if settings.url and (token := read_token()) else None
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)

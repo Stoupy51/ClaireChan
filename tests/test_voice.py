@@ -8,13 +8,12 @@ import subprocess
 import threading
 import time
 import urllib.error
-import wave
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar
+from typing import ClassVar, override
 from unittest.mock import Mock
 
 import numpy as np
@@ -29,6 +28,7 @@ from clairechan.i18n import tr
 from clairechan.voice import audio, diarization, listener as listener_module, meeting, speech as speech_module
 from clairechan.voice.audio import FRAME, RATE, Audio, Speech
 from clairechan.voice.diarization import Turn
+from clairechan.voice.engines import Spoken, Synthesizer
 from clairechan.voice.listener import SPELLING, Listener, transcribe
 from clairechan.voice.meeting import Meeting
 from clairechan.voice.speech import Voice
@@ -746,30 +746,44 @@ class Process:
 		self.killed = True
 
 
+class FakeSynthesizer(Synthesizer):
+	""" An engine that records being readied and stopped, and says each sentence as a fifth of a second of silence. """
+
+	def __init__(self, starting: Callable[[], None] = lambda: None) -> None:
+		self.starting = starting
+		self.readied: list[int] = []
+		self.stopped = 0
+
+	@override
+	def ready(self, style: int) -> None:
+		self.starting()
+		self.readied.append(style)
+
+	@override
+	def synthesize(self, text: str, style: int) -> Spoken:
+		return Spoken(np.zeros(4800, np.float32), 24000, ((0.0, "a"), (0.1, "")))
+
+	@override
+	def stop(self) -> None:
+		self.stopped += 1
+
+
 def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
 	voice = Voice(None, 1.0)
-	engine, translator = Process(), Process()
-	voice.engine, voice.translator.process = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
+	engine, translator = FakeSynthesizer(), Process()
+	voice.synthesizer, voice.translator.process = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
 	voice.on = True
 	voice.switch(on=False, style=1)
-	assert (engine.killed, translator.killed) == (True, True)
-	assert voice.engine is None
+	assert (engine.stopped, translator.killed) == (1, True)
 
 
-def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped() -> None:
 	voice = Voice(None, 1.0)
 	voice.on = True
-	engine = Process()
-
-	def start() -> Process:
-		voice.switch(on=False, style=1)
-		return engine
-
-	monkeypatch.setattr(speech_module.ENGINE_API, "answers", lambda: False)
-	monkeypatch.setattr(speech_module, "start_engine", start)
-	voice.ensure_engine()
-	assert engine.killed
-	assert voice.engine is None
+	voice.synthesizer = engine = FakeSynthesizer(lambda: voice.switch(on=False, style=1))
+	voice.ready_engine(1)
+	assert engine.readied == [1]
+	assert engine.stopped == 2
 
 
 def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -817,15 +831,6 @@ class Speaker:
 def speaking_voice(ears: Listener, monkeypatch: pytest.MonkeyPatch) -> tuple[Voice, threading.Event]:
 	""" Her voice on, waiting for `ears`, with the translator, the engine and the sound device replaced at their boundary. """
 	played = threading.Event()
-	wav = io.BytesIO()
-	with wave.open(wav, "wb") as file:
-		file.setnchannels(1)
-		file.setsampwidth(2)
-		file.setframerate(speech_module.RATE)
-		file.writeframes(bytes(speech_module.RATE // 5))
-
-	def synthesize(japanese: str, style: int) -> tuple[speech_module.Vowels, bytes]:
-		return ((0.0, "a"), (0.1, "")), wav.getvalue()
 
 	def speaker(**_settings: object) -> Speaker:
 		return Speaker(played)
@@ -834,10 +839,9 @@ def speaking_voice(ears: Listener, monkeypatch: pytest.MonkeyPatch) -> tuple[Voi
 		return "こんにちは。"
 
 	monkeypatch.setattr(speech_module, "spoken", spoken)
-	monkeypatch.setattr(speech_module, "synthesize", synthesize)
-	monkeypatch.setattr(speech_module.ENGINE_API, "answers", lambda: True)
 	monkeypatch.setattr(speech_module.sd, "OutputStream", speaker)
 	voice = Voice(None, 1.0, ears.wait_for_user)
+	voice.synthesizer = FakeSynthesizer()
 	voice.on = True
 	return voice, played
 

@@ -1,60 +1,35 @@
-""" Her voice: each line she says translated into spoken Japanese by Claude Haiku, then said by AivisSpeech with its vowels timed.
+""" Her voice: each line she says, translated into spoken Japanese by Claude Haiku for a Japanese engine, then said by the engine of
+the config's `voice_engine` (AivisSpeech by default, on the CPU, so that Whisper and games keep the GPU) with its vowels timed.
 
-The engine runs on the CPU, so that Whisper and games keep the GPU. It says a sentence in 3 s, and Haiku translates one in 1 to 2 s.
+AivisSpeech says a sentence in 3 s, and Haiku translates one in 1 to 2 s.
 """
 # Imports
-import bisect
-import functools
-import io
-import itertools
 import logging
-import os
 import queue
 import re
-import shutil
-import subprocess
 import threading
-import time
-import urllib.request
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import numpy as np
-import py7zr
 import sounddevice as sd
-import soundfile as sf
 import stouputils as stp
 from numpy.typing import NDArray
 from PySide6.QtCore import QObject, Signal
-from stouputils.typing import JsonDict
 
 from clairechan.parts import part
-from clairechan.voice.japanese import API, Engine, Translator, spoken
+from clairechan.voice import engines
+from clairechan.voice.engines import Spoken, Synthesizer
+from clairechan.voice.japanese import Translator, spoken, to_translate
 
 # Constants
-type Vowels = tuple[tuple[float, str], ...]
-""" The vowels of a spoken line, each with the second of its sound it starts at, and an empty one where the line ends. """
 LOG: logging.Logger = logging.getLogger("clairechan")
-ENGINE_URL: str = "https://github.com/Aivis-Project/AivisSpeech-Engine/releases/download/1.2.0/AivisSpeech-Engine-Windows-x64-1.2.0.7z.001"
-ENGINE: Path = Path(os.environ["LOCALAPPDATA"]) / "ClaireChan" / "aivisspeech"
-""" The engine unpacked (0.8 GB), kept out of the roaming `APP_DATA`. """
-RUN: Path = ENGINE / "Windows-x64" / "run.exe"
-MODEL_ID: str = "e9339137-2ae3-4d41-9394-fb757a7e61e6"
-""" Her voice on AivisHub: Mai, by MAHOPROGRAM, under the ACML 1.0 license, found at hub.aivis-project.com/aivm-models/. """
-MODEL_URL: str = f"https://api.aivis-project.com/v1/aivm-models/{MODEL_ID}/download?model_type=AIVMX"
-MODEL: Path = Path(os.environ["APPDATA"]) / "AivisSpeech-Engine" / "Models" / f"{MODEL_ID}.aivmx"
-""" Where the engine looks for the voices it offers. """
-STARTUP_S: float = 180.0
-""" The first start loads the speech models, which takes longer than the next ones. """
 SENTENCE: re.Pattern[str] = re.compile(r"[^。\uff01\uff1f!?\s][^。\uff01\uff1f!?]*[。\uff01\uff1f!?]*")
 """ A sentence of a Japanese line, ended by 。 or a full-width or plain ! or ?, synthesized on its own to be said sooner. """
-RATE: int = 24000
-""" Samples per second of the sound, played in one stream per line, its sentences following without reopening the device. """
-ENGINE_API: Engine = Engine(API)
-""" The engine her voice uses, started by the app when nothing answers there. """
-QUIET_SHARE: float = 0.1
-""" Loudness a silence counts for, as a share of the average one, so a pause still lasts a moment. """
+PLAIN_SENTENCE: re.Pattern[str] = re.compile(r"[^.!?\s][^.!?]*[.!?]*")
+""" A sentence of a line in another language, for an engine that says it as it is. """
+LANGUAGES: tuple[str, ...] = ("ja", "same")
+""" What `voice_language` takes: her lines translated into Japanese, or said as they are written. """
 
 CHUNK_S: float = 0.05
 """ Sound written at a time, so that `Voice.hush` cuts a line within that much. """
@@ -67,12 +42,17 @@ FADE_S: float = 0.2
 class Voice(QObject):
 	""" Says her lines one at a time, each translated on a thread of its own while the one before it is said on another. """
 	started = Signal(object)
-	""" The `Vowels` of the line her voice starts saying. """
+	""" The `Vowels` of the sentence her voice starts saying. """
 
-	def __init__(self, style: int | None, volume: float, wait_for_user: Callable[[], None] = lambda: None) -> None:
-		""" Readies the engine with the voice of `style` and the translator, or leaves them to her first line when None.
+	def __init__(
+		self, style: int | None, volume: float, wait_for_user: Callable[[], None] = lambda: None,
+		engine: str = "", language: str = "ja",
+	) -> None:
+		""" Readies the engine called `engine` with the voice of `style` and the translator,
+		or leaves them to her first line when `style` is None.
 
 		`wait_for_user` returns once the user is not talking to her: a line ready before then waits for it.
+		`language` is "ja" to say her lines in Japanese, translated first, or "same" to say them as they are.
 		"""
 		super().__init__()
 		self.volume = volume
@@ -80,18 +60,25 @@ class Voice(QObject):
 		self.wait_for_user = wait_for_user
 		self.lines: queue.Queue[tuple[str, int]] = queue.Queue()
 		self.translated_lines: queue.Queue[tuple[str, int, int]] = queue.Queue()
-		""" Lines in Japanese with their style and the `hushes` they came after, waiting for the line being said. """
+		""" Lines to say with their style and the `hushes` they came after, waiting for the line being said. """
 		self.hushes = 0
 		""" How many times she was hushed: a line from before the last time is dropped, translated or being said. """
-		self.engine: subprocess.Popen[bytes] | None = None
+		self.synthesizer: Synthesizer = engines.engine(engine)
+		self.engine_name = engine
+		self.language = language if language in LANGUAGES else "ja"
 		self.translator = part("translator", Translator)()
-		""" Translates a line said before in the same words again, whose sentences `synthesize` then keeps. """
+		""" Translates a line said before in the same words again, whose sentences the engine then keeps. """
 		self.on = style is not None
 		""" Whether her voice is on, as `switch` last left it. """
 		self.starting = threading.Lock()
 		""" Held while the engine starts, so that two threads never start two. """
 		threading.Thread(target=self.translate_lines, args=(style,), daemon=True).start()
 		threading.Thread(target=self.say_lines, daemon=True).start()
+
+	@property
+	def translates(self) -> bool:
+		""" Whether her lines go through the translator: a Japanese engine, and `language` "ja". """
+		return self.synthesizer.japanese and self.language == "ja"
 
 	def say(self, text: str, style: int) -> None:
 		""" Says the text in the engine's style, once the line before it is said. A line still waiting is dropped for it.
@@ -109,8 +96,7 @@ class Voice(QObject):
 		self.hushes += 1
 
 	def close(self) -> None:
-		if self.engine:
-			self.engine.kill()
+		self.synthesizer.stop()
 		self.translator.close()
 
 	def switch(self, *, on: bool, style: int) -> None:
@@ -125,31 +111,37 @@ class Voice(QObject):
 		self.hush()
 		self.stop_processes()
 
+	@stp.overridable
+	def set_engine(self, name: str, language: str, style: int) -> None:
+		""" Has her speak with the engine called `name` and in `language` from her next line, the line being said hushed. """
+		language = language if language in LANGUAGES else "ja"
+		if (name, language) == (self.engine_name, self.language):
+			return
+		self.hush()
+		self.stop_processes()
+		self.synthesizer = engines.engine(name)
+		self.engine_name, self.language = name, language
+		if self.on:
+			threading.Thread(target=self.ready_engine, args=(style,), daemon=True).start()
+
 	def stop_processes(self) -> None:
 		self.close()
-		self.engine = None
 
 	def ready_engine(self, style: int) -> None:
+		""" Readies the engine with the voice of `style`, and stops it again if she was switched off while it started. """
 		try:
-			self.ensure_engine()
-			if self.on:
-				ENGINE_API.initialize(style)
+			with self.starting:
+				self.synthesizer.ready(style)
+				if not self.on:
+					self.synthesizer.stop()
 		except Exception:
 			LOG.exception("Could not ready her voice")
-
-	def ensure_engine(self) -> None:
-		""" Starts the engine unless one answers, and stops it again if she was switched off while it started. """
-		with self.starting:
-			if not self.engine and not ENGINE_API.answers():
-				self.engine = start_engine()
-			if not self.on and self.engine:
-				self.engine.kill()
-				self.engine = None
 
 	def translate_lines(self, style: int | None) -> None:
 		if style is not None:
 			self.ready_engine(style)
-			self.translator.start()
+			if self.translates:
+				self.translator.start()
 			# Switched off while they started
 			if not self.on:
 				self.stop_processes()
@@ -161,110 +153,82 @@ class Voice(QObject):
 
 			hushes = self.hushes
 			try:
-				japanese = spoken(text, self.translator)
+				said = self.to_say(text)
 			except Exception:
 				LOG.exception("Could not translate: %s", text)
 				continue
-			if not japanese:
+			if not said:
 				LOG.warning("Not said, left untranslated: %s", text)
 			elif hushes != self.hushes:
-				LOG.info("Not said, hushed while translated: %s", japanese)
+				LOG.info("Not said, hushed while translated: %s", said)
 			else:
-				self.translated_lines.put((japanese, style, hushes))
+				self.translated_lines.put((said, style, hushes))
+
+	@stp.overridable
+	def to_say(self, text: str) -> str:
+		""" What she says of a line: in Japanese for a Japanese engine, translated when `language` asks for it,
+		else as it is written.
+		"""
+		if self.synthesizer.japanese:
+			return spoken(text, self.translator if self.language == "ja" else lambda _text: "")
+		return to_translate(text).strip()
 
 	def say_lines(self) -> None:
 		while True:
-			japanese, style, hushes = self.translated_lines.get()
+			said, style, hushes = self.translated_lines.get()
 			self.wait_for_user()
 			if not self.translated_lines.empty() or hushes != self.hushes:
-				LOG.info("Not said, hushed or replaced by a newer line: %s", japanese)
+				LOG.info("Not said, hushed or replaced by a newer line: %s", said)
 				continue
-			LOG.info("Said: %s", japanese)
+			LOG.info("Said: %s", said)
 			try:
-				self.speak(japanese, style, hushes)
+				self.speak(said, style, hushes)
 			except Exception:
-				LOG.exception("Could not say: %s", japanese)
+				LOG.exception("Could not say: %s", said)
 
-	def speak(self, japanese: str, style: int, hushes: int) -> None:
-		""" Says each sentence once it is synthesized, the next one being synthesized while it plays. """
-		self.ensure_engine()
+	def speak(self, text: str, style: int, hushes: int) -> None:
+		""" Says each sentence once it is synthesized, the next one being synthesized while it plays,
+		in one stream at the rate of the first.
+		"""
+		with self.starting:
+			self.synthesizer.ready(style)
 		if self.hushes != hushes:
 			return
-		chunk = round(CHUNK_S * RATE)
-		with (
-			ThreadPoolExecutor(max_workers=1) as synthesizer,
-			sd.OutputStream(samplerate=RATE, channels=1, dtype="float32") as stream,
-		):
-			for sentence in [synthesizer.submit(synthesize, text, style) for text in SENTENCE.findall(japanese)]:
-				timing, wav = sentence.result()
-				sound, _rate = sf.read(io.BytesIO(wav), dtype="float32")
-				self.started.emit(timing)
-				for start in range(0, len(sound), chunk):
-					if self.hushes != hushes:
-						fade = sound[start:start + round(FADE_S * RATE)]
-						stream.write(fade * np.linspace(1, 0, len(fade), dtype=np.float32) * np.float32(self.volume))
+		sentences = (SENTENCE if self.synthesizer.japanese else PLAIN_SENTENCE).findall(text)
+		with ThreadPoolExecutor(max_workers=1) as synthesizer:
+			pending = [synthesizer.submit(self.synthesizer.synthesize, sentence, style) for sentence in sentences]
+			if not pending:
+				return
+			first = pending[0].result()
+			with sd.OutputStream(samplerate=first.rate, channels=1, dtype="float32") as stream:
+				for future in pending:
+					if not self.play(future.result(), first.rate, stream, hushes):
 						synthesizer.shutdown(cancel_futures=True)
 						return
-					stream.write(sound[start:start + chunk] * np.float32(self.volume))
+
+	def play(self, sentence: Spoken, rate: int, stream: sd.OutputStream, hushes: int) -> bool:
+		""" Plays a sentence at `rate` on `stream`, False once she was hushed while saying it, its sound faded out. """
+		sound = resampled(sentence.sound, sentence.rate, rate)
+		chunk = round(CHUNK_S * rate)
+		self.started.emit(sentence.timed())
+		for start in range(0, len(sound), chunk):
+			if self.hushes != hushes:
+				fade = sound[start:start + round(FADE_S * rate)]
+				stream.write(fade * np.linspace(1, 0, len(fade), dtype=np.float32) * np.float32(self.volume))
+				return False
+			stream.write(sound[start:start + chunk] * np.float32(self.volume))
+		return True
 
 
 # Functions
-def vowels(query: JsonDict, sound: NDArray[np.float32]) -> Vowels:
-	""" When each vowel of an `audio_query` starts in a `sound` of the engine's rate, the pause after a phrase being one too.
+def resampled(sound: NDArray[np.float32], rate: int, target: int) -> NDArray[np.float32]:
+	""" The sound at `target` samples per second, by linear interpolation, as it is when it already is.
 
-	The engine does not tell how long each sound lasts, so the vowels share the sound between its silences by loudness.
-	Each takes the same amount of sound, so a quiet stretch passes quickly.
-
-	>>> query = {"prePhonemeLength": 0.1, "postPhonemeLength": 0.1, "accent_phrases": [
-	... 	{"moras": [{"vowel": "a"}, {"vowel": "N"}], "pause_mora": {"vowel": "pau"}},
-	... ]}
-	>>> vowels(query, np.ones(RATE))
-	((0.1, 'a'), (0.367, 'N'), (0.633, 'pau'), (0.9, ''))
-	>>> vowels(query, np.concatenate([np.ones(RATE // 2), np.zeros(RATE // 2)]))
-	((0.1, 'a'), (0.24, 'N'), (0.379, 'pau'), (0.9, ''))
+	>>> resampled(np.array([0.0, 1.0], np.float32), 2, 4).tolist()
+	[0.0, 0.3333333432674408, 0.6666666865348816, 1.0]
 	"""
-	moras = [
-		mora for phrase in query["accent_phrases"]
-		for mora in [*phrase["moras"], *([phrase["pause_mora"]] if phrase["pause_mora"] else [])]
-	]
-	start, end = query["prePhonemeLength"], len(sound) / RATE - query["postPhonemeLength"]
-	spoken = np.abs(sound[round(start * RATE):round(end * RATE)])
-	floor = float(spoken.mean()) * QUIET_SHARE
-	reached = list(itertools.accumulate(float(loudness) + floor for loudness in spoken))
-	starts = (start + bisect.bisect_left(reached, reached[-1] * i / len(moras)) / RATE for i in range(len(moras)))
-	return (*((round(at, 3), mora["vowel"]) for at, mora in zip(starts, moras, strict=True)), (round(end, 3), ""))
-
-
-@functools.lru_cache(maxsize=64)
-def synthesize(japanese: str, style: int) -> tuple[Vowels, bytes]:
-	""" The vowels and the WAV sound of the text said in the engine's style, kept for the sentences she says again. """
-	query = ENGINE_API.query(japanese, style, RATE)
-	wav = ENGINE_API.synthesis(query, style)
-	return vowels(query, sf.read(io.BytesIO(wav), dtype="float32")[0]), wav
-
-
-def start_engine() -> subprocess.Popen[bytes]:
-	""" The engine, installed first if needed, once it answers. """
-	if not (RUN.exists() and MODEL.exists()):
-		install_engine()
-	engine = subprocess.Popen(
-		[str(RUN), "--port", API.rsplit(":", 1)[-1]],
-		stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
-	)
-	deadline = time.monotonic() + STARTUP_S
-	while not ENGINE_API.answers() and time.monotonic() < deadline:
-		time.sleep(0.5)
-	return engine
-
-
-def install_engine() -> None:
-	""" Downloads the engine (0.2 GB) and unpacks it into `ENGINE`, then her voice (0.25 GB) into `MODEL`. """
-	package = ENGINE.with_suffix(".7z")
-	for url, path in ((ENGINE_URL, package), (MODEL_URL, MODEL)):
-		path.parent.mkdir(parents=True, exist_ok=True)
-		with urllib.request.urlopen(url) as response, path.open("wb") as file:
-			shutil.copyfileobj(response, file)
-	with py7zr.SevenZipFile(package) as archive:
-		archive.extractall(ENGINE)
-	package.unlink()
+	if rate == target or not len(sound):
+		return sound
+	length = max(1, round(len(sound) * target / rate))
+	return np.interp(np.linspace(0, len(sound) - 1, length), np.arange(len(sound)), sound).astype(np.float32)
 

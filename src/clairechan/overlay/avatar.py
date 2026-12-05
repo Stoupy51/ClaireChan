@@ -52,7 +52,7 @@ from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_W
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.parts import part
 from clairechan.report import Report
-from clairechan.voice.speech import Vowels
+from clairechan.voice.engines.base import Vowels
 
 # Constants
 SPRITE_HEIGHT: int = 400

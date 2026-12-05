@@ -23,7 +23,7 @@ from clairechan.overlay import avatar as avatar_module, markdown, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown
-from clairechan.voice.speech import Vowels
+from clairechan.voice.engines.base import Vowels
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

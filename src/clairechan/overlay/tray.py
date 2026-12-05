@@ -33,6 +33,7 @@ from clairechan.overlay import skin as skins, sounds
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
+from clairechan.voice import engines
 from clairechan.voice.japanese import API
 
 # Constants
@@ -52,6 +53,8 @@ PAUSES: tuple[float, ...] = (3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 60.0)
 LANGUAGES: tuple[tuple[str, str], ...] = (("auto", "Detect"), ("en", "English"), ("fr", "French"))
 """ The values of `language` the menu offers, with their texts. """
 MODELS: tuple[tuple[str, str], ...] = (("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku"))
+ENGINE_LABELS: dict[str, str] = {"aivisspeech": "AivisSpeech", "voicevox": "VOICEVOX", "windows": "Windows", "sapi": "Windows (SAPI)"}
+VOICE_LANGUAGES: tuple[tuple[str, str], ...] = (("ja", "Japanese"), ("same", "As written"))
 WHISPER_MODELS: tuple[tuple[str, str], ...] = (
 	("auto", "Auto"), ("base", "Base"), ("small", "Small"), ("medium", "Medium"),
 	("large-v3-turbo", "Large v3 turbo"), ("large-v3", "Large v3"),
@@ -157,9 +160,16 @@ class Tray(QSystemTrayIcon):
 	@stp.overridable
 	def voice(self, config: Config) -> list[list[Row]]:
 		sound_values, sound_labels, sound_index = offered(config.sounds or sounds.DEFAULT, tuple(sounds.available()))
+		names = tuple((name, ENGINE_LABELS.get(name, name)) for name in engines.names())
+		engine_values, engine_labels, engine_index = offered(config.voice_engine or engines.DEFAULT, names)
+		language_values, language_labels, language_index = offered(config.voice_language, VOICE_LANGUAGES)
 		return [[
 			Switch("Speak aloud", "\ue7f5", config.voice, lambda on: self.save("voice", on)),
 			Slider("Volume", "\ue767", config.volume, self.volume_changed.emit),
+			Choice("Engine", "\ue8d6", engine_labels, engine_index, lambda picked: self.save("voice_engine", engine_values[picked])),
+			Choice(
+				"Says", "\ue8c1", language_labels, language_index, lambda picked: self.save("voice_language", language_values[picked]),
+			),
 			self.voice_style,
 			Choice("Chimes", "\uea8f", sound_labels, sound_index, lambda picked: self.save("sounds", sound_values[picked])),
 		]]

@@ -10,7 +10,10 @@ import soundfile as sf
 from stouputils.typing import JsonDict
 
 from clairechan.overlay.sounds import RATE as CHIME_RATE
-from clairechan.voice.speech import API, ENGINE_API, SENTENCE, Vowels, synthesize
+from clairechan.voice.engines.aivisspeech import ENGINE_API, synthesize
+from clairechan.voice.engines.base import Vowels
+from clairechan.voice.japanese import API
+from clairechan.voice.speech import SENTENCE
 
 # Constants
 CLIPS: Path = Path(__file__).with_name("voice")
@@ -40,7 +43,7 @@ def clips(japanese: str, style: int) -> list[Clip]:
 		if name not in known:
 			if not ENGINE_API.answers():
 				raise SystemExit(f"Start AivisSpeech on {API}, as her voice does in the app, to synthesize: {sentence}")
-			vowels, wav = synthesize(sentence, style)
+			vowels, wav = synthesize(ENGINE_API, sentence, style)
 			CLIPS.mkdir(exist_ok=True)
 			(CLIPS / name).write_bytes(wav)
 			known[name] = {"sentence": sentence, "vowels": vowels}

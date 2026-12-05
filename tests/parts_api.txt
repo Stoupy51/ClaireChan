@@ -41,6 +41,8 @@ action_server: inheritable ActionServer
 listener: hook after_transcribe(self, text: str, language: str) -> str
 listener: inheritable Listener
 voice: inheritable Voice
+voice: overridable set_engine(self, name: str, language: str, style: int) -> None
+voice: overridable to_say(self, text: str) -> str
 translator: inheritable Translator
 hub_link: inheritable HubLink
 hub_bridge: inheritable HubBridge
