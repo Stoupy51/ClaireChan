@@ -834,7 +834,7 @@ def run() -> None:
 	for heard, kind in (
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
 		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
-		(listener.ears_broken, "ears_broken"),
+		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
 	):
 		heard.connect(partial(tell_face, kind))
 	for close in (core.close, voice.close, face.close, MEETING.close):

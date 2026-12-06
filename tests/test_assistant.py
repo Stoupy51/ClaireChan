@@ -459,3 +459,21 @@ def test_a_table_stays_a_table_once_her_voice_starts_saying_it(assistant: Assist
 	assistant.avatar.speak(((0.0, "a"), (0.5, "")))
 	assert assistant.avatar.bubble.text.strip() == "Chiffre\tLettre\n1\tA"
 
+
+
+def test_while_the_push_to_talk_keys_are_held_she_stays_whatever_the_session_does(assistant: Assistant) -> None:
+	freed: list[bool] = []
+	assistant.free.connect(lambda: freed.append(True))
+	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
+	assistant.on_hold()
+	assistant.on_hook(hook("Stop", last_assistant_message="Le projet est rangé."))
+	assistant.on_hook(hook("UserPromptSubmit", prompt="Une autre session a fini."))
+	assistant.long_task.timeout.emit()
+	assistant.dismiss.timeout.emit()
+	assert not assistant.pill.isVisible() and freed == []
+
+	assistant.on_release()
+	assert assistant.avatar.bubble.text == "One moment..."
+	assistant.dismiss.timeout.emit()
+	assert assistant.pill.isVisible()
+
