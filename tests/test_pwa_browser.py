@@ -35,12 +35,12 @@ const hello = {
 		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
 	],
 };
-const unreachable = location.search === "?unreachable";
+const closing = { "?unreachable": 1006, "?refused": 4401 }[location.search];
 window.WebSocket = class {
 	static OPEN = 1;
 	readyState = 1;
 	constructor() {
-		setTimeout(() => (unreachable ? this.onclose({ code: 1006 }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
+		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
 	send() {}
 	close() {}
@@ -52,7 +52,8 @@ setTimeout(() => {
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
-		errors: window.__errors, list: text("list"), consumption: text("consumption-body"), banner: text("offline"),
+		errors: window.__errors, list: text("list"), consumption: text("consumption-body"),
+		banner: text("offline"), pairing: text("pairing-error"),
 	});
 	document.body.append(report);
 }, 3000);
@@ -134,4 +135,10 @@ def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> No
 	report = report_of(tmp_path, "?unreachable")
 	assert report["errors"] == []
 	assert "unreachable" in report["banner"]
+
+
+def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?refused")
+	assert report["errors"] == []
+	assert "refused this device's token" in report["pairing"]
 

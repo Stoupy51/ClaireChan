@@ -190,10 +190,12 @@ const TEXT = {
 		heavyNote: "Above {0} tokens, each step reads it all again: going on in a new conversation costs less and resumes faster.",
 		heavyContext: "This conversation now carries {0} tokens of context: going on in a new one would cost less and resume faster.",
 		noUsage: "Nothing recorded over this period yet.",
-		usageFailed: "The consumption could not be loaded.",
+		usageFailed: "The consumption could not be loaded: {0}.",
+		hubDown: "the hub did not answer",
+		tokenRefused: "The hub refused this device's token: it was revoked or replaced. Get a new one with clairechan-hub pair.",
 		offline: "The hub is unreachable: this device keeps trying. Check that Tailscale or the VPN reaches it.",
 		removedConversation: "Deleted conversation",
-		loadFailed: "The conversation could not be loaded: open it again in a moment.",
+		loadFailed: "The conversation could not be loaded ({0}): open it again in a moment.",
 		fromAgent: "Message from an agent",
 		views: "Views",
 		conversation: "Conversation",
@@ -409,10 +411,12 @@ const TEXT = {
 		heavyNote: "Au-delà de {0} tokens, chaque étape relit tout : continuer dans une nouvelle conversation coûte moins et reprend plus vite.",
 		heavyContext: "Cette conversation porte maintenant {0} tokens de contexte : continuer dans une nouvelle coûterait moins et reprendrait plus vite.",
 		noUsage: "Rien d'enregistré sur cette période pour l'instant.",
-		usageFailed: "La consommation n'a pas pu être chargée.",
+		usageFailed: "La consommation n'a pas pu être chargée : {0}.",
+		hubDown: "le hub ne répond pas",
+		tokenRefused: "Le hub a refusé le jeton de cet appareil : il a été révoqué ou remplacé. Demande-en un nouveau avec clairechan-hub pair.",
 		offline: "Le hub est injoignable : cet appareil réessaie. Vérifie que Tailscale ou le VPN y accède.",
 		removedConversation: "Conversation supprimée",
-		loadFailed: "La conversation n'a pas pu être chargée : rouvre-la dans un instant.",
+		loadFailed: "La conversation n'a pas pu être chargée ({0}) : rouvre-la dans un instant.",
 		fromAgent: "Message d'un agent",
 		views: "Vues",
 		conversation: "Conversation",
@@ -513,7 +517,7 @@ const state = {
 	events: new Map(),
 	loaded: new Set(),
 	loading: new Map(),
-	unreachable: new Set(),
+	unreachable: new Map(),
 	busy: new Set(),
 	stick: true,
 	unread: new Set(),
@@ -993,7 +997,7 @@ function connect() {
 	socket.onmessage = (message) => receive(JSON.parse(message.data));
 	socket.onclose = (closing) => {
 		if (closing.code === 4401 && load(TOKEN_KEY) === token) {
-			forget();
+			forget(t("tokenRefused"));
 			return;
 		}
 		const wait = RETRY_MS[Math.min(state.failures++, RETRY_MS.length - 1)];
@@ -1015,7 +1019,7 @@ function send(message) {
 async function api(path, init = {}) {
 	const token = state.token;
 	const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
-	if (response.status === 401 && token === state.token) forget();
+	if (response.status === 401 && token === state.token) forget(t("tokenRefused"));
 	if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || String(response.status));
 	return response;
 }
@@ -1351,8 +1355,8 @@ async function showConsumption() {
 	const body = $("consumption-body");
 	try {
 		renderConsumption(await (await api(`/api/usage?days=${days}`)).json());
-	} catch {
-		body.replaceChildren(element("div", "alert", t("usageFailed")));
+	} catch (error) {
+		body.replaceChildren(element("div", "alert", t("usageFailed", reason(error))));
 	}
 }
 
@@ -1509,9 +1513,9 @@ async function history(id) {
 		const known = new Set(events.map((event) => event.id));
 		state.events.set(id, [...events, ...arrived.filter((event) => !event.id || !known.has(event.id))]);
 		state.loaded.add(id);
-	} catch {
+	} catch (error) {
 		if (state.loading.get(id) !== arrived) return;
-		state.unreachable.add(id);
+		state.unreachable.set(id, reason(error));
 	}
 	state.loading.delete(id);
 	if (id === state.current) renderThread();
@@ -2001,7 +2005,7 @@ function renderThread() {
 		face.src = "/static/icon-192.png";
 		face.alt = "";
 		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
-		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed")));
+		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed", state.unreachable.get(state.current))));
 		else empty.append(face, element("div", "", state.current ? waiting : t("whatAbout")));
 		if (!state.current) empty.append(machineCards());
 		thread.replaceChildren(empty);
@@ -2350,11 +2354,19 @@ async function transcribe() {
 	}
 }
 
-function forget() {
+// The token is dropped, and the pairing dialog opens, saying why when the hub refused it
+function forget(why = "") {
 	save(TOKEN_KEY, "");
 	state.token = "";
 	dropSocket();
+	$("pairing-error").textContent = why;
+	$("pairing-error").hidden = !why;
 	if (!$("pairing").open) $("pairing").showModal();
+}
+
+// What a failed call tells the user: the hub's own answer, or that it did not answer at all
+function reason(error) {
+	return error instanceof TypeError ? t("hubDown") : error.message;
 }
 
 function wire() {
