@@ -181,14 +181,14 @@ button:not(:disabled):active { transform: scale(0.97); }
 .busy { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-strong); }
 .busy::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
 .unread { padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.68rem; font-weight: 700; line-height: 16px; }
-.children { display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 40%; margin: 0 -4px; padding: 8px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.children { display: flex; flex-direction: column; gap: 0; flex: none; max-height: 40%; margin: 0 -4px; padding: 4px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .children:empty { display: none; }
 .section-head {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	padding: 6px 10px;
+	padding: 4px 10px;
 	border: 0;
 	border-radius: 8px;
 	background: transparent;
@@ -204,14 +204,19 @@ button:not(:disabled):active { transform: scale(0.97); }
 .section-head:hover { background: var(--raised); color: var(--text); }
 .section-head::after { content: ""; flex: none; margin-left: auto; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.2s var(--ease); }
 .section-head.open::after { transform: rotate(45deg); }
-.section-head > span { white-space: nowrap; }
+/* Within the drawer's width: the counts and the chevron keep their place, the section's name gives way */
+.section-head > span { flex: none; white-space: nowrap; }
+.section-head > .section-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .section-head .busy, .section-head .count, .section-head .unread { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .section-head .unread { font-weight: 700; }
 .child-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .item.child::before { background: oklch(from var(--child) l c h / 0.45); }
 .item.child.current::before { background: var(--child); }
-.item.child .label { display: flex; align-items: center; gap: 6px; color: var(--child-text); }
-.item.child .label .child-icon { color: var(--child); }
+/* One line per sister session: its name gives way to its time and its state's dot, the machine left to the tooltip */
+.item.child { flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 12px; }
+.item.child::before { top: 6px; bottom: 6px; }
+.item.child .label { flex: 1; min-width: 0; font-size: 0.86rem; color: var(--child-text); }
+.item.child .meta { flex: none; mask-image: none; }
 .child-state { display: inline-flex; align-items: center; gap: 5px; }
 .child-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .child-state.running { color: var(--accent-strong); }
