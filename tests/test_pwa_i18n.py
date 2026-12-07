@@ -69,8 +69,8 @@ def test_the_service_worker_words_a_permission_in_both_languages() -> None:
 	assert re.search(r'const SHELL = "claire-v\d+"', worker)
 
 
-def test_each_conversation_remembers_whether_its_context_panel_is_open() -> None:
-	""" The header's button opens the panel of the open conversation only, the device keeping it, and a page hides it. """
+def test_the_context_panel_is_open_by_default_where_it_fits_and_keeps_its_person_choice() -> None:
+	""" The header's button acts on the open conversation only, the device keeping the choice, and a page hides the panel. """
 	node = shutil.which("node")
 	if node is None:
 		pytest.skip("node is not installed")
@@ -82,24 +82,27 @@ const nodes = { context: { hidden: true }, "toggle-context": { setAttribute(name
 const $ = (id) => nodes[id];
 const saved = {};
 const save = (key, value) => { saved[key] = value; };
-const CONTEXT_KEY = "claire.context";
+const CONTEXT_KEY = "claire.context-choice";
+const ROOMY = { matches: true };
 let asked = 0;
 const refreshContext = () => { asked += 1; };
-const state = { current: "a", page: "", contextOpen: new Set() };
+const state = { current: "a", page: "", contextChoice: {} };
 const seen = [];
 const look = () => seen.push([nodes.context.hidden, nodes["toggle-context"]["aria-pressed"]]);
+placeContext(); look();
 toggleContext(); look();
 state.current = "b"; placeContext(); look();
 state.current = "a"; placeContext(); look();
-state.page = "consumption"; placeContext(); look();
-state.page = ""; toggleContext(); look();
+state.page = "consumption"; state.current = "b"; placeContext(); look();
+state.page = ""; ROOMY.matches = false; placeContext(); look();
+toggleContext(); look();
 console.log(JSON.stringify({ seen, saved, asked }));
 """
 	assert len(script.split("function ")) == 3
 	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
 	assert json.loads(result.stdout) == {
-		"seen": [[False, "true"], [True, "false"], [False, "true"], [True, "true"], [True, "false"]],
-		"saved": {"claire.context": "[]"},
+		"seen": [[False, "true"], [True, "false"], [False, "true"], [True, "false"], [True, "true"], [True, "false"], [False, "true"]],
+		"saved": {"claire.context-choice": '{"a":false,"b":true}'},
 		"asked": 1,
 	}
 

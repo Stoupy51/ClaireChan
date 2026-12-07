@@ -7,7 +7,7 @@ const PLACES_KEY = "claire.places";
 const ZONE_KEY = "claire.zone";
 const SECONDS_KEY = "claire.seconds";
 const LANG_KEY = "claire.lang";
-const CONTEXT_KEY = "claire.context";
+const CONTEXT_KEY = "claire.context-choice";
 const CHILDREN_KEY = "claire.children";
 const RETRY_MS = [1000, 2000, 5000, 10000];
 const MIN_RECORDING_MS = 400;
@@ -513,8 +513,8 @@ const state = {
 	keptWaiting: new Set(),
 	// The page that takes the place of the conversation: empty, settings or consumption
 	page: "",
-	// The conversations whose context panel is open on this device
-	contextOpen: new Set(JSON.parse(load(CONTEXT_KEY) || "[]")),
+	// Whether each conversation's context panel was opened or closed on this device, by its own choice
+	contextChoice: JSON.parse(load(CONTEXT_KEY) || "{}"),
 	// What last filled each conversation's context, as the hub told it
 	contexts: {},
 	// Whether the list shows the child sessions that ended, those running or open being always shown
@@ -1066,7 +1066,10 @@ function receive(message) {
 			state.events.delete(message.conversation);
 			state.loaded.delete(message.conversation);
 			state.loading.delete(message.conversation);
-			if (state.contextOpen.delete(message.conversation)) save(CONTEXT_KEY, JSON.stringify([...state.contextOpen]));
+			if (message.conversation in state.contextChoice) {
+				delete state.contextChoice[message.conversation];
+				save(CONTEXT_KEY, JSON.stringify(state.contextChoice));
+			}
 			if (state.current === message.conversation) open("");
 			else renderList();
 			break;
@@ -1167,7 +1170,9 @@ function showPage(page) {
 
 // Context: what fills the open conversation's context, beside it while its panel is open, asked again of its session as it opens
 
-const contextOpen = () => Boolean(state.current) && state.contextOpen.has(state.current);
+// Beside the conversation the panel is open until its person closes it, elsewhere it covers the conversation and waits to be opened
+const ROOMY = window.matchMedia("(min-width: 1101px)");
+const contextOpen = () => Boolean(state.current) && (state.contextChoice[state.current] ?? ROOMY.matches);
 
 function placeContext() {
 	const shown = contextOpen();
@@ -1178,8 +1183,8 @@ function placeContext() {
 // Opens or closes the open conversation's panel, which each conversation remembers on this device
 function toggleContext() {
 	if (!state.current) return;
-	if (!state.contextOpen.delete(state.current)) state.contextOpen.add(state.current);
-	save(CONTEXT_KEY, JSON.stringify([...state.contextOpen]));
+	state.contextChoice[state.current] = !contextOpen();
+	save(CONTEXT_KEY, JSON.stringify(state.contextChoice));
 	placeContext();
 	if (contextOpen()) refreshContext();
 }
@@ -2311,6 +2316,10 @@ function wire() {
 	$("close-consumption").onclick = () => showPage("");
 	$("toggle-context").onclick = toggleContext;
 	$("close-context").onclick = toggleContext;
+	ROOMY.addEventListener("change", () => {
+		placeContext();
+		if (contextOpen()) refreshContext();
+	});
 	const views = { "": () => showPage(""), consumption: showConsumption, settings: () => showSettings(true) };
 	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
 	for (const option of $("usage-span").options) option.textContent = t("lastDays", option.value);
