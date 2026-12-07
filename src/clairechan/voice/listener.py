@@ -5,6 +5,7 @@ import re
 import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import Future
 
 import numpy as np
 import stouputils as stp
@@ -12,7 +13,7 @@ from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
 from clairechan.characters import spelling
-from clairechan.config import FOLLOW_UP_S, Config
+from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
 from clairechan.voice.push_to_talk import POLL_S
@@ -53,6 +54,10 @@ class Listener(QObject):
 	""" What is wrong with the ears the config asks for, in English, one line per problem. """
 	held = Signal()
 	""" The push to talk keys went down: she listens until they are released. """
+	released = Signal()
+	""" The push to talk keys went up: she stops listening, and transcribes what they held. """
+	unheard = Signal()
+	""" Whisper did not transcribe what the push to talk keys held within `TRANSCRIBING_S`, so it was dropped. """
 
 	def __init__(self, config: Config) -> None:
 		super().__init__()
@@ -70,6 +75,8 @@ class Listener(QObject):
 		""" Sentences of the request being dictated. Both are touched only by the microphone thread. """
 		self.phrases: dict[str, re.Pattern[str]] = {}
 		""" The phrase of each action by its name, given by the process holding the actions: a request that is one is sent at once. """
+		self.whisper_lock = threading.Lock()
+		""" Held by the thread Whisper transcribes a sentence on, which the microphone thread waits for `TRANSCRIBING_S` at most. """
 
 	def run(self, frames: Iterator[Audio]) -> None:
 		whisper = load_whisper()
@@ -85,7 +92,11 @@ class Listener(QObject):
 			if not self.transcribes(speech):
 				continue
 			started = time.monotonic()
-			text, language, probability = transcribe(whisper, speech.audio, self.config.language, spelling(self.config.name))
+			# Waiting behind a sentence Whisper is stuck on would keep the push to talk keys from being read
+			if self.whisper_lock.locked() or (said := self.transcribed(whisper, speech.audio)) is None:
+				LOG.warning("Whisper is still busy, %.1f s of sound dropped", len(speech.audio) / RATE)
+				continue
+			text, language, probability = said
 			# Without its text: most of what the microphone hears is not said to her, and the log is kept for weeks
 			LOG.info(
 				"Transcribed %.1f s of %s (%.2f) in %.2f s, %s",
@@ -135,10 +146,16 @@ class Listener(QObject):
 	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
 		""" Sends what was said while the keys were held, or answers her permission request, and cancels when no voice was held. """
 		started = time.monotonic()
-		spelled = spelling(self.config.name)
-		said = transcribe(whisper, np.concatenate(spoken), self.config.language, spelled) if has_voice(spoken) else ("", "", 0.0)
+		held_s = len(spoken) * FRAME / RATE
+		LOG.info("Released the keys after %.1f s, transcribing", held_s)
+		self.released.emit()
+		said = self.transcribed(whisper, np.concatenate(spoken)) if has_voice(spoken) else ("", "", 0.0)
+		if said is None:
+			LOG.warning("Whisper did not transcribe the %.1f s held within %.0f s, dropped", held_s, TRANSCRIBING_S)
+			self.unheard.emit()
+			return
 		text, language, _ = said
-		LOG.info("Held the keys %.1f s, handled in %.2f s", len(spoken) * FRAME / RATE, time.monotonic() - started)
+		LOG.info("Held the keys %.1f s, handled in %.2f s", held_s, time.monotonic() - started)
 		i18n.heard = language
 		if not text.strip():
 			self.cancelled.emit()
@@ -146,6 +163,30 @@ class Listener(QObject):
 			self.answered.emit(verdict)
 		else:
 			self.heard.emit(text.strip())
+
+	def transcribed(self, whisper: Whisper, audio: Audio) -> tuple[str, str, float] | None:
+		""" What `transcribe` gives, run on a thread of its own, or None when it did not end within `TRANSCRIBING_S`.
+
+		The thread goes on until Whisper ends, as it cannot be stopped, and what it then gives is dropped.
+		"""
+		said: Future[tuple[str, str, float]] = Future()
+		language, spelled = self.config.language, spelling(self.config.name)
+
+		def run() -> None:
+			with self.whisper_lock:
+				if not said.set_running_or_notify_cancel():
+					return
+				try:
+					said.set_result(transcribe(whisper, audio, language, spelled))
+				except Exception as error:
+					said.set_exception(error)
+
+		threading.Thread(target=run, name="whisper", daemon=True).start()
+		try:
+			return said.result(TRANSCRIBING_S)
+		except TimeoutError:
+			said.cancel()
+			return None
 
 	def hear(self, text: str, language: str, *, ended: bool) -> None:
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """

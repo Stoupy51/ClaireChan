@@ -229,6 +229,38 @@ def test_with_the_wake_phrase_off_only_the_held_keys_speak_to_her_and_a_held_yes
 	assert answers == [True] and sent == []
 
 
+def test_releasing_the_keys_ends_listening_even_when_whisper_is_stuck_and_says_it_dropped_what_they_held(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	told: list[str] = []
+	voice.released.connect(lambda: told.append("released"))
+	voice.unheard.connect(lambda: told.append("unheard"))
+	frame: Audio = np.zeros(160, np.float32)
+	gpu_freed = threading.Event()
+
+	def stuck(*arguments: object) -> tuple[str, str, float]:
+		gpu_freed.wait()
+		return "trop tard", "fr", 1.0
+
+	def frames() -> Iterator[Audio]:
+		voice.holding.set()
+		yield frame
+		voice.holding.clear()
+		yield frame
+
+	monkeypatch.setattr(listener_module, "TRANSCRIBING_S", 0.05)
+	monkeypatch.setattr(listener_module, "transcribe", stuck)
+	monkeypatch.setattr(listener_module, "has_voice", voiced)
+	started = time.monotonic()
+	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
+	gpu_freed.set()
+	assert time.monotonic() - started < 1.0
+	assert told == ["released", "unheard"] and sent == []
+	assert voice.handled.is_set()
+
+
 def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)

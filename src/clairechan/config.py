@@ -46,6 +46,9 @@ SCREENSHOTS: Path = Path(QStandardPaths.writableLocation(QStandardPaths.Standard
 """ Where her screenshots go, a folder the session reads without asking. """
 FOLLOW_UP_S: float = 8.0
 """ How long a lone wake phrase keeps her listening for the command, and her on screen waiting for it. """
+TRANSCRIBING_S: float = 20.0
+""" How long she waits at most for Whisper to transcribe a sentence, which a GPU another program saturates keeps for minutes:
+past it she drops the sentence, and tells it when the push to talk keys held it. """
 CAPTURES: Path = APP_DATA / "captures"
 """ Where she draws the windows she looks at, a folder the session reads without asking. """
 

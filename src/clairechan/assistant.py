@@ -17,7 +17,7 @@ from stouputils.typing import JsonDict
 from clairechan import actions
 from clairechan.actions import screen as screen_actions, session as session_actions
 from clairechan.claude_code import REPORTS
-from clairechan.config import FOLLOW_UP_S, Config
+from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module, markdown, sounds
 from clairechan.report import Answer, Report
@@ -94,6 +94,8 @@ class Assistant(QObject):
 		self.busy = False
 		self.agents: set[str] = set()
 		self.asking = False
+		self.listening = False
+		""" Whether the push to talk keys are down: she stays on screen until their release, whatever the session does meanwhile. """
 		self.asked_tool: tuple[str, JsonDict] | None = None
 		""" Name and input of the tool waiting for permission: only its completion answers the request, others run alongside. """
 		self.compacting = False
@@ -148,8 +150,24 @@ class Assistant(QObject):
 		""" She listens as long as the push to talk keys stay down, so she does not leave after the usual wait. """
 		self.hush.emit()
 		avatar_module.chime("wake")
+		self.listening = True
 		self.appear("hello", bubble=tr("I'm listening...", "Je t'écoute..."))
 		self.dismiss.stop()
+
+	def on_release(self) -> None:
+		""" The push to talk keys went up: she stops listening at once, and leaves at the latest once Whisper had its time. """
+		self.listening = False
+		self.appear("thinking", bubble=tr("One moment...", "Un instant..."))
+		self.dismiss.start(round(TRANSCRIBING_S * 1000) + HEARD_MS)
+
+	def on_unheard(self) -> None:
+		""" Whisper did not transcribe what the keys held in time, most often as another program saturates the GPU. """
+		said = tr(
+			"I couldn't transcribe that in time, the graphics card seems busy: say it again in a moment.",
+			"Je n'ai pas pu transcrire à temps, la carte graphique a l'air occupée : redis-le-moi dans un instant.",
+		)
+		self.appear("sad", bubble=said)
+		self.dismiss.start(reading_ms(said))
 
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
@@ -656,8 +674,8 @@ class Assistant(QObject):
 		return bool(self.agents) and self.dismiss.isActive()
 
 	def shrink_unless_showing(self) -> None:
-		""" Gives way to the pill, but not while the bubble holds something she was asked for. """
-		if not self.dismiss.isActive():
+		""" Gives way to the pill, but not while the bubble holds something she was asked for, or while she listens. """
+		if not self.dismiss.isActive() and not self.listening:
 			self.shrink()
 
 	def shrink(self) -> None:
@@ -665,7 +683,9 @@ class Assistant(QObject):
 		self.pill.show_at(self.avatar.home() + QPoint(self.avatar.width(), self.avatar.height()))
 
 	def leave(self) -> None:
-		""" Out of the way once nothing needs her: the pill while work goes on, hidden otherwise. """
+		""" Out of the way once nothing needs her: the pill while work goes on, hidden otherwise, never while she listens. """
+		if self.listening:
+			return
 		if self.busy or self.agents:
 			self.shrink()
 			return
