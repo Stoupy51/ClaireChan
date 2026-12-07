@@ -152,6 +152,7 @@ const TEXT = {
 		toolFetch: "Fetch a web page",
 		toolSearch: "Search the web",
 		toolAgent: "Start an agent",
+		toolQuestions: "Ask you questions",
 		yes: "Yes",
 		no: "No",
 		account: "Account",
@@ -380,6 +381,7 @@ const TEXT = {
 		toolFetch: "Lire une page web",
 		toolSearch: "Chercher sur le web",
 		toolAgent: "Lancer un agent",
+		toolQuestions: "Te poser des questions",
 		yes: "Oui",
 		no: "Non",
 		account: "Compte",
@@ -1821,8 +1823,8 @@ function remove() {
 const READ_ONLY = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebSearch", "TodoWrite"]);
 const confirmed = (event) => READ_ONLY.has(event.tool) || window.confirm(t("allowConfirm", event.tool, summary(event.input)));
 
-function verdict(id, request, allowed) {
-	if (send({ kind: "verdict", conversation: id, request, allowed })) {
+function verdict(id, request, allowed, answers) {
+	if (send({ kind: "verdict", conversation: id, request, allowed, answers })) {
 		state.answered.add(`${id}/${request}`);
 		renderThread();
 	}
@@ -2280,6 +2282,7 @@ function renderAsk(event, last) {
 	const id = state.current;
 	const done = !last || state.answered.has(`${id}/${event.request}`);
 	const card = element("div", `ask${done ? " done" : ""}`);
+	if (event.detail?.questions?.length) return renderQuestions(card, event, done);
 	if (event.detail) card.append(...askDetail(event.detail));
 	else card.append(element("div", "what", t("asks", event.tool)), element("code", "", summary(event.input)));
 	if (!done) {
@@ -2290,6 +2293,53 @@ function renderAsk(event, last) {
 		yes.onclick = () => confirmed(event) && verdict(id, event.request, true);
 		no.onclick = () => verdict(id, event.request, false);
 		buttons.append(yes, no);
+		card.append(buttons);
+	}
+	return card;
+}
+
+// Claude's questions, an option a button: the picks reach it as the user's answers, the labels of a multiple choice
+// joined by commas as Claude Code joins them, and No refuses the call
+function renderQuestions(card, event, done) {
+	const id = state.current;
+	const { questions } = event.detail;
+	const picks = new Map();
+	const send = element("button", "yes", t("send"));
+	const no = element("button", "no", t("no"));
+	send.type = no.type = "button";
+	send.disabled = true;
+	send.onclick = () => verdict(id, event.request, true, Object.fromEntries(picks));
+	no.onclick = () => verdict(id, event.request, false);
+	card.append(element("div", "what", t("asks", t("toolQuestions"))));
+	for (const question of questions) {
+		const box = element("div", "argument question");
+		if (question.header) box.append(element("span", "label", question.header));
+		box.append(element("div", "text", question.question));
+		const chosen = new Set();
+		const options = question.options.map((option) => {
+			const button = element("button", "option");
+			button.type = "button";
+			button.disabled = done;
+			button.append(element("span", "", option.label));
+			if (option.description) button.append(element("small", "", option.description));
+			button.onclick = () => {
+				const on = !chosen.has(option.label);
+				if (!question.multiSelect) chosen.clear();
+				if (on) chosen.add(option.label);
+				else chosen.delete(option.label);
+				question.options.forEach((each, index) => options[index].classList.toggle("picked", chosen.has(each.label)));
+				if (chosen.size) picks.set(question.question, [...chosen].join(", "));
+				else picks.delete(question.question);
+				send.disabled = picks.size < questions.length;
+			};
+			return button;
+		});
+		box.append(...options);
+		card.append(box);
+	}
+	if (!done) {
+		const buttons = element("div", "buttons");
+		buttons.append(send, no);
 		card.append(buttons);
 	}
 	return card;
