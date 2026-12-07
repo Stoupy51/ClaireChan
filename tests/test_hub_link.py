@@ -160,6 +160,56 @@ def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
 	assert sent == []
 
 
+def test_a_phone_prompt_sent_while_she_rests_is_shown_once_even_a_picture_sent_alone(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	picture = {"type": "image/png", "data": "iVBO"}
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "", "images": [picture]})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="")) is False
+	hub.on_hook(conversation, hook("Stop", last_assistant_message="Je vois."))
+	wait_for_place(sent)
+	sent.clear()
+
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "C'est bon."})
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="C'est bon.")) is False
+	assert [message for message in sent if message.get("type") == "prompt"] == []
+	assert hub.from_hub["phone-1"] == []
+
+
+def test_a_phone_prompt_sent_during_a_turn_is_shown_once_when_the_turn_takes_it(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "", "images": [{"type": "image/png", "data": "iVBO"}]})
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=""))
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="Bash", tool_input={"command": "ls"}, tool_use_id="t1"))
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "Et les tiroirs aussi."})
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="Bash", tool_input={"command": "ls -a"}, tool_use_id="t2"))
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Et les tiroirs aussi.")) is False
+	assert core.sessions["phone-1"].sent == ["", "Et les tiroirs aussi."]
+	assert [message for message in sent if message.get("type") == "prompt"] == []
+
+
+def test_after_a_picture_sent_alone_her_own_prompts_still_reach_the_hub_apart_from_the_users(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	hub.on_message({"kind": "prompt", "conversation": conversation.id, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]})
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=""))
+	report = "La session petite sœur tests (c-1) a fini son tour : lis son rapport.md."
+	hub.expect(conversation, report, "child")
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
+	hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Lance les tests."))
+	prompts = [(message["text"], message.get("origin")) for message in sent if message.get("type") == "prompt"]
+	assert prompts == [(report, "child"), ("Lance les tests.", None)]
+
+
 def test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
 ) -> None:
