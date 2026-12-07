@@ -662,6 +662,15 @@ time.at {
 .pictures { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .pictures img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; cursor: zoom-in; background: var(--raised); }
 .msg.mine .pictures { justify-content: flex-end; }
+/* A spoken prompt Haiku corrected: a small mark, and what Whisper wrote above the prompt while it is pressed */
+.heard-mark {
+	display: block; margin: 6px 0 0 auto; padding: 0 7px; border: 1px solid var(--line); border-radius: 999px;
+	background: none; color: var(--muted); font: inherit; font-size: 0.72rem; line-height: 18px; cursor: pointer;
+}
+.heard-mark[aria-expanded="true"] { border-color: var(--accent-strong); color: var(--accent-strong); }
+.msg .heard { display: none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--muted); white-space: pre-wrap; }
+.msg.whisper .heard { display: block; }
+.heard .from { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 
 .msg pre { position: relative; }
 /* At the bottom right, on the line of the time, so that it never covers the text */

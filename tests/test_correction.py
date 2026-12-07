@@ -36,6 +36,7 @@ def test_a_misheard_word_is_corrected_before_the_request_is_sent(heard: tuple[Li
 	listener.add("Demande à Cubernetis de relire la PR.")
 	listener.send()
 	assert sent == ["Demande à Kubernetes de relire la PR."]
+	assert listener.corrector.heard_as("Demande à Kubernetes de relire la PR.") == "Demande à Cubernetis de relire la PR."
 
 
 def test_a_request_with_nothing_misheard_is_sent_as_it_is(heard: tuple[Listener, list[str]]) -> None:
@@ -43,6 +44,7 @@ def test_a_request_with_nothing_misheard_is_sent_as_it_is(heard: tuple[Listener,
 	listener.add("Quelle heure est-il ?")
 	listener.send()
 	assert sent == ["Quelle heure est-il ?"]
+	assert listener.corrector.heard_as("Quelle heure est-il ?") == ""
 
 
 @pytest.mark.parametrize("request_text", ["Cubernetis crash maintenant.", "Cubernetis slow maintenant."])
