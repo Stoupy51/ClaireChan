@@ -65,6 +65,7 @@ def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 	""" The user's data folders in the test's, empty, so that no skin or chime of the user's reaches a test. """
 	monkeypatch.setattr(modules, "USER_MODULES", tmp_path / "modules")
+	monkeypatch.setattr(skin, "ICONS", tmp_path / "icons")
 	skin.CURRENT.clear()
 	sounds.CURRENT.clear()
 	yield

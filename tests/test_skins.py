@@ -1,5 +1,6 @@
 """ Skins as data folders: what a skin.toml must tell, the poses a skin may lack, and a skin worn again as the config changes. """
 # Imports
+import struct
 from dataclasses import replace
 from pathlib import Path
 
@@ -48,6 +49,14 @@ def test_her_face_is_cropped_into_a_png_without_a_screen() -> None:
 	image = QImage.fromData(png)
 	assert png.startswith(b"\x89PNG")
 	assert (image.width(), image.height()) == (64, 64)
+
+
+def test_her_icon_is_her_face_in_a_disc_at_every_size_windows_shows() -> None:
+	ico = skins.icon_file(skins.current()).read_bytes()
+	entries = [struct.unpack_from("<II", ico, 6 + 16 * index + 8) for index in range(struct.unpack_from("<H", ico, 4)[0])]
+	images = [QImage.fromData(ico[offset:offset + length]) for length, offset in entries]
+	assert [image.width() for image in images] == [16, 32, 48, 256]
+	assert (images[-1].pixelColor(0, 0).alpha(), images[-1].pixelColor(128, 128).alpha()) == (0, 255)
 
 
 def test_a_skin_of_the_users_is_worn_and_listed_by_its_name() -> None:

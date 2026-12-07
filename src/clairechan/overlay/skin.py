@@ -17,14 +17,17 @@ A sprite is a PNG named after its pose, such as `idle.png`, `happy_blink.png` or
 A skin that breaks these rules is skipped, her face tells why, and she keeps the default one.
 """
 # Imports
+import itertools
+import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, Qt
-from PySide6.QtGui import QImage, QImageReader, QImageWriter
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRect, QRectF, Qt
+from PySide6.QtGui import QBrush, QImage, QImageReader, QImageWriter, QPainter
 from stouputils.typing import JsonDict
 
 from clairechan import modules
+from clairechan.config import APP_DATA
 
 # Constants
 DEFAULT: str = "claire"
@@ -34,6 +37,9 @@ CANVAS: tuple[int, int] = (850, 608)
 REQUIRED: tuple[str, ...] = ("idle", "idle_blink", "idle_talk_open")
 FACE: tuple[int, int, int, int] = (300, 160, 240, 240)
 """ Square around her face on the default skin's canvas. """
+ICON_SIZES: tuple[int, ...] = (16, 32, 48, 256)
+ICONS: Path = APP_DATA / "icons"
+""" Her skins' icons, which her processes, her shortcut and her entry in the volume mixer show. """
 
 
 # Classes
@@ -142,12 +148,54 @@ def available() -> list[tuple[str, str]]:
 
 def face_png(skin: Skin, size: int = 192) -> bytes:
 	""" Her face cropped from `idle` of `skin`, a PNG of `size` pixels a side, made without a screen, as the hub shows it. """
+	return png(face_image(skin, size))
+
+
+def icon(skin: Skin) -> bytes:
+	""" Her face cropped from `idle` of `skin` into a disc, an ICO of the `ICON_SIZES` that Windows and browsers take. """
+	images: list[bytes] = []
+	for size in ICON_SIZES:
+		disc = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+		disc.fill(Qt.GlobalColor.transparent)
+		painter = QPainter(disc)
+		painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+		painter.setPen(Qt.PenStyle.NoPen)
+		painter.setBrush(QBrush(face_image(skin, size)))
+		painter.drawEllipse(QRectF(0, 0, size, size))
+		painter.end()
+		images.append(png(disc))
+
+	header = struct.pack("<HHH", 0, 1, len(images))
+	offsets = itertools.accumulate((len(image) for image in images), initial=len(header) + 16 * len(images))
+	# A width or height of 0 means 256 in an ICO directory
+	entries = [struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(image), offset)
+		for size, image, offset in zip(ICON_SIZES, images, offsets, strict=False)]
+	return header + b"".join(entries) + b"".join(images)
+
+
+def icon_file(skin: Skin) -> Path:
+	""" The `icon` of `skin` in her `ICONS` folder, where Windows reads it, or the built-in one when it cannot be written. """
+	path = ICONS / f"{skin.id}.ico"
+	ico = icon(skin)
+	try:
+		if not path.exists() or path.read_bytes() != ico:
+			path.parent.mkdir(parents=True, exist_ok=True)
+			path.write_bytes(ico)
+	except OSError:
+		return modules.BUILT_IN / "claire.ico"
+	return path
+
+
+def face_image(skin: Skin, size: int) -> QImage:
 	image = QImage(str(skin.path / "idle.png")).copy(skin.face)
-	scaled = image.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+	return image.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
+
+
+def png(image: QImage) -> bytes:
 	data = QByteArray()
 	buffer = QBuffer(data)
 	buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-	QImageWriter(buffer, QByteArray(b"PNG")).write(scaled)
+	QImageWriter(buffer, QByteArray(b"PNG")).write(image)
 	return bytes(data.data())
 
 

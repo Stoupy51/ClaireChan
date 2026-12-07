@@ -19,7 +19,7 @@ from clairechan.actions import screen as screen_actions, session as session_acti
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.i18n import tr
-from clairechan.overlay import avatar as avatar_module, markdown, sounds
+from clairechan.overlay import avatar as avatar_module, markdown, skin, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown
@@ -188,9 +188,10 @@ class Assistant(QObject):
 			self.pill.set_zoom(config.avatar_zoom)
 		if "name" in changed:
 			self.avatar.bubble.name = config.name
-			mixer.name_session(config.name)
 		if "skin" in changed:
 			self.avatar.set_skin(config.skin)
+		if not {"name", "skin"}.isdisjoint(changed):
+			mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 		if "sounds" in changed:
 			sounds.use(config.sounds)
 			avatar_module.chime("done")
