@@ -1132,6 +1132,8 @@ def create_app(
 		if device := authorize(socket, "client"):
 			await hub.serve_client(socket, device)
 		else:
+			# Closed before the handshake, a browser would only see a failed connection and never learn that its token is refused
+			await socket.accept()
 			await socket.close(UNAUTHORIZED)
 
 	@app.websocket("/ws/runner")

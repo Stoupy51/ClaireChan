@@ -99,8 +99,9 @@ def test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in(store: Stor
 		with client.websocket_connect(f"/ws/client?token={phone}") as socket:
 			assert socket.receive_json()["kind"] == "hello"
 		for path, headers in (("/ws/client?token=wrong", {}), ("/ws/client", {"Authorization": f"Bearer {pc}"})):
-			with pytest.raises(WebSocketDisconnect), client.websocket_connect(path, headers=headers) as socket:
+			with pytest.raises(WebSocketDisconnect) as refused, client.websocket_connect(path, headers=headers) as socket:
 				socket.receive_json()
+			assert refused.value.code == 4401
 		assert client.get("/api/conversations/x/events").status_code == 401
 
 		device_id = next(device.id for device, _revoked in store.devices() if device.name == "phone")
