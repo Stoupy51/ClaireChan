@@ -165,6 +165,24 @@ def test_local_actions_skip_the_session(assistant: Assistant, monkeypatch: pytes
 	assert assistant.avatar.expression == "present"
 
 
+def test_a_corrected_request_shows_a_mark_that_turns_into_what_whisper_heard_and_back(assistant: Assistant) -> None:
+	sent = sent_by(assistant)
+	assistant.on_command("Demande à Kubernetes.", "Demande à Cubernetis.")
+	assert sent == ["Demande à Kubernetes."]
+	bubble = assistant.avatar.bubble
+	shown = [(bubble.text, bubble.document.toHtml())]
+	for _ in range(2):
+		assistant.on_heard_mark()
+		shown.append((bubble.text, bubble.document.toHtml()))
+	assert [avatar_module.HEARD_LINK in markup for _, markup in shown] == [True, True, True]
+	assert ["Demande à Cubernetis." in text for text, _ in shown] == [False, True, False]
+	assert all("Demande à Kubernetes." in text for text, _ in shown)
+	assert sent == ["Demande à Kubernetes."]
+
+	assistant.on_command("Demande à Kubernetes.")
+	assert avatar_module.HEARD_LINK not in bubble.document.toHtml()
+
+
 def test_stopping_a_headless_turn_without_agents_interrupts_it_rather_than_restarting(assistant: Assistant) -> None:
 	interrupts: list[bool] = []
 	restarts: list[bool] = []

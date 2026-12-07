@@ -112,6 +112,9 @@ const TEXT = {
 		copy: "Copy",
 		showMore: "Show more",
 		showLess: "Show less",
+		corrected: "corrected",
+		showHeard: "What Whisper heard",
+		heardAs: "Whisper heard",
 		copied: "Copied",
 		copyFailed: "Unable",
 		renamePrompt: "New name of the conversation",
@@ -337,6 +340,9 @@ const TEXT = {
 		copy: "Copier",
 		showMore: "Voir plus",
 		showLess: "Voir moins",
+		corrected: "corrigé",
+		showHeard: "Ce que Whisper a entendu",
+		heardAs: "Whisper a entendu",
 		copied: "Copié",
 		copyFailed: "Impossible",
 		renamePrompt: "Nouveau nom de la conversation",
@@ -2088,8 +2094,14 @@ function renderEvent(event, next, last) {
 				node.append(row);
 			}
 			const text = event.text || "";
+			if (event.heard) {
+				const heard = element("div", "heard");
+				heard.append(element("div", "from", t("heardAs")), element("div", "", event.heard));
+				node.append(heard);
+			}
 			node.append(rich(element("div", "fold"), text));
 			if (text.length > 720 || text.split("\n").length > 12) node.append(foldButton(node, event));
+			if (event.heard) node.append(heardMark(node, event));
 			return node;
 		}
 		case "said":
@@ -2120,6 +2132,24 @@ function foldButton(node, event) {
 	const show = () => {
 		node.classList.toggle("folded", !unfolded.get(key));
 		button.textContent = t(unfolded.get(key) ? "showLess" : "showMore");
+	};
+	button.onclick = () => {
+		unfolded.set(key, !unfolded.get(key));
+		show();
+	};
+	show();
+	return button;
+}
+
+// A spoken prompt Haiku corrected: its mark shows above it what Whisper wrote, until it is pressed again
+function heardMark(node, event) {
+	const key = `${state.current}:heard:${event.at}`;
+	const button = element("button", "heard-mark", t("corrected"));
+	button.type = "button";
+	button.title = t("showHeard");
+	const show = () => {
+		node.classList.toggle("whisper", Boolean(unfolded.get(key)));
+		button.setAttribute("aria-expanded", String(Boolean(unfolded.get(key))));
 	};
 	button.onclick = () => {
 		unfolded.set(key, !unfolded.get(key));

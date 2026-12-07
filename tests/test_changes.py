@@ -1,5 +1,7 @@
 """ The changes to the app's code, and which of its two processes they reach. """
 # Imports
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,4 +36,11 @@ def test_a_change_is_seen_until_applied_and_reaches_a_process_only_through_a_mod
 	assert [Path(path).name for path in loaded.edited()] == ["idle.png"]
 	assert changes.in_repository(loaded.edited()) == []
 	assert changes.in_repository([changes.__file__]) == ([changes.__file__] if changes.CLONE else [])
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="COM's thread mode exists only on Windows")
+def test_the_core_imports_in_a_fresh_process_as_the_launcher_starts_it() -> None:
+	""" An audio library imported before `voice.mixer` sets COM's thread mode first, and the app then fails to start. """
+	started = subprocess.run([sys.executable, "-c", "import clairechan.app"], capture_output=True, text=True, check=False)
+	assert started.returncode == 0, started.stderr[-2000:]
 

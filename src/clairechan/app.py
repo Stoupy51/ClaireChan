@@ -47,6 +47,7 @@ from clairechan.services import claude
 from clairechan.session import DENIED, HookServer, Session, StreamSession, forget_files
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
+from clairechan.voice.correction import Corrector
 from clairechan.voice.engines.base import Vowels
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
@@ -695,6 +696,11 @@ def tell_face(kind: str, value: object = None) -> None:
 	PEER.send(kind, value=value, language=i18n.heard)
 
 
+def tell_heard(corrector: Corrector, request: str) -> None:
+	""" Tells her face a request her ears heard, with what Whisper wrote of it when Haiku corrected it, empty otherwise. """
+	PEER.send("heard", value=request, language=i18n.heard, misheard=corrector.heard_as(request))
+
+
 def tell_settled(number: int) -> None:
 	""" Tells her face that the permission request it asks was answered on another device. """
 	PEER.send("settled", request=number)
@@ -842,11 +848,12 @@ def run() -> None:
 	face.gave_up.connect(partial(app.exit, 1))
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
-		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
-		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
+		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.cancelled, "cancelled"),
+		(listener.answered, "answered"), (listener.held, "held"),
 		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
 	):
 		heard.connect(partial(tell_face, kind))
+	listener.heard.connect(partial(tell_heard, listener.corrector))
 	for close in (core.close, voice.close, face.close, MEETING.close, listener.corrector.close):
 		app.aboutToQuit.connect(close)
 

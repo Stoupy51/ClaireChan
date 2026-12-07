@@ -48,6 +48,8 @@ class Corrector:
 		self.corrected = 0
 		self.recent: collections.deque[str] = collections.deque(maxlen=RECENT)
 		""" The last messages of the conversation her voice talks to, as "Who: text". """
+		self.misheard: collections.deque[tuple[str, str]] = collections.deque(maxlen=RECENT)
+		""" The last requests Haiku changed, each as it was sent and as Whisper wrote it. """
 		self.lock = threading.Lock()
 
 	def start(self) -> None:
@@ -67,7 +69,7 @@ class Corrector:
 
 	def __call__(self, text: str, glossary: Mapping[str, tuple[str, ...]]) -> str:
 		""" The request with the words Whisper misheard corrected, or as it is when Haiku fails, answers something longer
-		or takes over `CORRECTION_S`. The raw text goes to the log only. """
+		or takes over `CORRECTION_S`. `heard_as` keeps the raw text for those who show it. """
 		started = time.monotonic()
 		with self.lock:
 			try:
@@ -79,8 +81,14 @@ class Corrector:
 		if len(corrected) > LONGER * len(text):
 			corrected = text
 		LOG.info("Transcript checked in %.2f s%s", time.monotonic() - started, f", heard as: {text}" if corrected != text else "")
+		if corrected != text:
+			self.misheard.append((corrected, text))
 		self.remember("User", corrected)
 		return corrected
+
+	def heard_as(self, request: str) -> str:
+		""" What Whisper wrote of one of the last requests Haiku corrected, empty for any other request. """
+		return next((heard for sent, heard in reversed(self.misheard) if sent == request), "")
 
 	def ask(self, prompt: str) -> str:
 		""" Haiku's answer to `prompt`, in a conversation started again every `CORRECTIONS_PER_CONVERSATION` requests.
