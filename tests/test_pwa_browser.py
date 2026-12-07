@@ -30,12 +30,18 @@ window.addEventListener("unhandledrejection", (event) => window.__errors.push(St
 const hello = {
 	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
 	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
-	conversations: [{ id: "c1", title: "Missions", runner: "pc", updated: 2, session: "s1" }],
+	conversations: [
+		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
+		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
+	],
 };
+const unreachable = location.search === "?unreachable";
 window.WebSocket = class {
 	static OPEN = 1;
 	readyState = 1;
-	constructor() { setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100); }
+	constructor() {
+		setTimeout(() => (unreachable ? this.onclose({ code: 1006 }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
+	}
 	send() {}
 	close() {}
 };
@@ -45,7 +51,9 @@ setTimeout(() => {
 	const report = document.createElement("pre");
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
-	report.textContent = JSON.stringify({ errors: window.__errors, list: text("list"), consumption: text("consumption-body") });
+	report.textContent = JSON.stringify({
+		errors: window.__errors, list: text("list"), consumption: text("consumption-body"), banner: text("offline"),
+	});
 	document.body.append(report);
 }, 3000);
 """
@@ -67,7 +75,7 @@ def serve(usage: JsonDict) -> ThreadingHTTPServer:
 				body, kind = json.dumps(usage).encode(), "application/json"
 			elif self.path == "/mock.js":
 				body, kind = MOCK.encode(), "text/javascript"
-			elif self.path == "/":
+			elif self.path.split("?")[0] == "/":
 				page = (STATIC / "index.html").read_text(encoding="utf-8")
 				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
 			elif (file := STATIC / self.path.removeprefix("/static/")).is_file() and self.path.startswith("/static/"):
@@ -88,7 +96,8 @@ def serve(usage: JsonDict) -> ThreadingHTTPServer:
 	return server
 
 
-def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(tmp_path: Path) -> None:
+def report_of(tmp_path: Path, query: str = "") -> JsonDict:
+	""" What the page showed, in a browser that loaded it from a hub that holds a conversation and an agent's usage. """
 	store = Store(tmp_path / "hub.db")
 	store.save(Conversation(id="c1", title="Missions", session="s1"))
 	used: JsonDict = {
@@ -101,7 +110,7 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 		dumped = subprocess.run(
 			[
 				browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'profile'}",
-				"--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/",
+				"--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
 			],
 			capture_output=True, text=True, check=True, timeout=120,
 		).stdout
@@ -109,8 +118,20 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 		server.shutdown()
 	match = re.search(r'<pre id="report">(.*?)</pre>', dumped, re.DOTALL)
 	assert match, "the page never ran its scripts"
-	report: JsonDict = json.loads(html.unescape(match.group(1)))
+	return json.loads(html.unescape(match.group(1)))
+
+
+def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(tmp_path: Path) -> None:
+	report = report_of(tmp_path)
 	assert report["errors"] == []
 	assert "Missions" in report["list"]
+	assert "Sister sessions" in report["list"]
 	assert "claude-opus-5-5" in report["consumption"]
+	assert report["banner"] == ""
+
+
+def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?unreachable")
+	assert report["errors"] == []
+	assert "unreachable" in report["banner"]
 

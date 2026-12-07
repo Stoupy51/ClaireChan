@@ -186,7 +186,18 @@ button, input, textarea { font: inherit; color: inherit; }
 	font-size: 0.85rem;
 	text-align: center;
 }
-.composer[hidden], .readonly[hidden], .away[hidden] { display: none; }
+.composer[hidden], .readonly[hidden], .away[hidden], .offline[hidden] { display: none; }
+.offline {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 40;
+	padding: 6px 14px;
+	background: var(--panel);
+	border-bottom: 1px solid var(--line);
+	color: var(--danger);
+	font-size: 0.85rem;
+	text-align: center;
+}
 .away {
 	padding: 8px 14px;
 	border-top: 1px solid var(--line);

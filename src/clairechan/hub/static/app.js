@@ -191,6 +191,7 @@ const TEXT = {
 		heavyContext: "This conversation now carries {0} tokens of context: going on in a new one would cost less and resume faster.",
 		noUsage: "Nothing recorded over this period yet.",
 		usageFailed: "The consumption could not be loaded.",
+		offline: "The hub is unreachable: this device keeps trying. Check that Tailscale or the VPN reaches it.",
 		removedConversation: "Deleted conversation",
 		loadFailed: "The conversation could not be loaded: open it again in a moment.",
 		fromAgent: "Message from an agent",
@@ -409,6 +410,7 @@ const TEXT = {
 		heavyContext: "Cette conversation porte maintenant {0} tokens de contexte : continuer dans une nouvelle coûterait moins et reprendrait plus vite.",
 		noUsage: "Rien d'enregistré sur cette période pour l'instant.",
 		usageFailed: "La consommation n'a pas pu être chargée.",
+		offline: "Le hub est injoignable : cet appareil réessaie. Vérifie que Tailscale ou le VPN y accède.",
 		removedConversation: "Conversation supprimée",
 		loadFailed: "La conversation n'a pas pu être chargée : rouvre-la dans un instant.",
 		fromAgent: "Message d'un agent",
@@ -986,6 +988,7 @@ function connect() {
 	state.socket = socket;
 	socket.onopen = () => {
 		state.failures = 0;
+		$("offline").hidden = true;
 	};
 	socket.onmessage = (message) => receive(JSON.parse(message.data));
 	socket.onclose = (closing) => {
@@ -993,7 +996,10 @@ function connect() {
 			forget();
 			return;
 		}
-		state.retry = setTimeout(connect, RETRY_MS[Math.min(state.failures++, RETRY_MS.length - 1)]);
+		const wait = RETRY_MS[Math.min(state.failures++, RETRY_MS.length - 1)];
+		$("offline").hidden = state.failures < 2;
+		$("offline").textContent = t("offline");
+		state.retry = setTimeout(connect, wait);
 	};
 }
 
