@@ -152,7 +152,7 @@ def look_window(window: str) -> Picture:
 	hwnd = control.NativeWindowHandle
 	if windll.user32.IsIconic(hwnd):
 		raise RefusedError(tr("The window is minimized, so it draws nothing.", "La fenêtre est réduite, elle ne dessine rien."))
-	draw(hwnd)
+	draw(hwnd).save(str(CAPTURE))
 	return Picture(said=tr(f"Drawn in {CAPTURE}.", f"Dessinée dans {CAPTURE}."), path=CAPTURE)
 
 
@@ -297,19 +297,21 @@ def describe(element: IUIAutomationElement) -> str:
 	return f'{kind} "{name}"' + (f' = "{text}"' if text else "")
 
 
-def draw(hwnd: int) -> None:
-	""" Draws the window into `CAPTURE`, even behind other windows. """
+def draw(hwnd: int) -> QImage:
+	""" What the window shows, even behind other windows. """
 	rect = wintypes.RECT()
 	windll.user32.GetWindowRect(hwnd, ctypes.byref(rect))
-	screen = windll.user32.GetDC(0)
-	memory = windll.gdi32.CreateCompatibleDC(screen)
-	bitmap = windll.gdi32.CreateCompatibleBitmap(screen, rect.right - rect.left, rect.bottom - rect.top)
+	# Typed handles: `uiautomation` has some of these calls give 64-bit ones, which a bare int argument cannot take
+	screen = wintypes.HDC(windll.user32.GetDC(0))
+	memory = wintypes.HDC(windll.gdi32.CreateCompatibleDC(screen))
+	bitmap = wintypes.HBITMAP(windll.gdi32.CreateCompatibleBitmap(screen, rect.right - rect.left, rect.bottom - rect.top))
 	windll.gdi32.SelectObject(memory, bitmap)
 	windll.user32.PrintWindow(hwnd, memory, PW_RENDERFULLCONTENT)
-	QImage.fromHBITMAP(bitmap).save(str(CAPTURE))
+	image = QImage.fromHBITMAP(bitmap.value or 0)
 	windll.gdi32.DeleteObject(bitmap)
 	windll.gdi32.DeleteDC(memory)
 	windll.user32.ReleaseDC(0, screen)
+	return image
 
 
 def usable(element: str) -> Element:

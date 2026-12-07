@@ -21,7 +21,7 @@ from clairechan.phrases import match_phrase
 # Constants
 ENTRY_GROUP: str = "clairechan.actions"
 BUILT_IN: tuple[str, ...] = (
-	"screen", "meeting", "conversations", "session", "agents", "dream", "keys", "everyday", "desktop", "minecraft",
+	"screen", "meeting", "conversations", "session", "agents", "dream", "keys", "everyday", "desktop", "minecraft", "hidden",
 )
 """ The modules of the built-in groups, in the order their phrases are tried. They are not entry points, so that an install
 whose metadata predates a new group still has it. """

@@ -1,6 +1,13 @@
-""" Starts a program on a Windows desktop of its own, so none of its windows reaches the user's screen, focus or cursor. """
+""" Starts a program on a Windows desktop of its own, so none of its windows reaches the user's screen, focus or cursor.
+
+Run as a module, it starts the program of its arguments on a desktop no other program shares, and ends with it:
+`services.hidden_apps` looks at it and types into it by the number it prints.
+"""
 # Imports
 import ctypes
+import os
+import subprocess
+import sys
 import threading
 from ctypes import wintypes
 
@@ -42,11 +49,21 @@ class JobLimits(ctypes.Structure):
 
 
 # Functions
-def run(command_line: str, cwd: str) -> None:
-	""" Starts the command on the hidden desktop and returns at once.
+def main() -> None:
+	app = os.getpid()
+	print(f"hidden app {app}", flush=True)
+	run(subprocess.list2cmdline(sys.argv[1:]), os.getcwd(), desktop_name=app_desktop(app)).join()
+
+
+def app_desktop(app: int) -> str:
+	return f"clairechan_app_{app}"
+
+
+def run(command_line: str, cwd: str, desktop_name: str = DESKTOP_NAME) -> threading.Thread:
+	""" Starts the command on a hidden desktop and returns at once, with the thread that ends when the program does.
 
 	The process and everything it spawns sit in a job that pins them to idle priority: a JVM raises its own priority otherwise.
-	The desktop only lives while a handle is open, so a thread holds it until the process ends.
+	The desktop only lives while a handle is open, so that thread holds it.
 	"""
 	user32 = ctypes.WinDLL("user32", use_last_error=True)
 	kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -56,11 +73,11 @@ def run(command_line: str, cwd: str) -> None:
 	job = kernel32.CreateJobObjectW(None, None)
 	limits = JobLimits(LimitFlags=LIMIT_PRIORITY_CLASS, PriorityClass=IDLE_PRIORITY_CLASS)
 	kernel32.SetInformationJobObject(job, JOB_OBJECT_BASIC_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits))
-	desktop = user32.CreateDesktopW(DESKTOP_NAME, None, None, 0, GENERIC_ALL, None)
+	desktop = user32.CreateDesktopW(desktop_name, None, None, 0, GENERIC_ALL, None)
 	if not desktop:
 		raise ctypes.WinError(ctypes.get_last_error())
 
-	startup = StartupInfo(cb=ctypes.sizeof(StartupInfo), lpDesktop=f"WinSta0\\{DESKTOP_NAME}")
+	startup = StartupInfo(cb=ctypes.sizeof(StartupInfo), lpDesktop=f"WinSta0\\{desktop_name}")
 	process = ProcessInformation()
 	inherit_handles = False
 	created = kernel32.CreateProcessW(
@@ -77,5 +94,11 @@ def run(command_line: str, cwd: str) -> None:
 		user32.CloseDesktop(desktop)
 		kernel32.CloseHandle(job)
 
-	threading.Thread(target=hold_desktop, daemon=True).start()
+	holder = threading.Thread(target=hold_desktop, daemon=True)
+	holder.start()
+	return holder
+
+
+if __name__ == "__main__":
+	main()
 

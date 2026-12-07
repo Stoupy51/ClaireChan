@@ -2,6 +2,8 @@
 # Imports
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -9,6 +11,7 @@ from pathlib import Path
 from typing import Any, override
 
 import pytest
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
@@ -16,7 +19,8 @@ from clairechan import i18n
 from clairechan.actions import find, route
 from clairechan.agents import conversations
 from clairechan.claude_code import background, panels, transcripts
-from clairechan.services import agents, alarms, children, claude, hidden_desktop, minecraft, programs, weather
+from clairechan.report import Picture
+from clairechan.services import agents, alarms, children, claude, hidden_apps, hidden_desktop, minecraft, programs, weather
 from clairechan.services.alarms import ALARMS
 
 
@@ -181,6 +185,33 @@ def test_a_program_started_on_the_hidden_desktop_runs_to_the_end(tmp_path: Path)
 			break
 		time.sleep(0.1)
 	assert done.read_text().strip() == "ok"
+
+
+@pytest.mark.usefixtures("app")
+def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_closed(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(hidden_apps, "CAPTURES", tmp_path)
+	note = tmp_path / "note.txt"
+	note.write_text("")
+	command = [sys.executable, "-m", "clairechan.services.hidden_desktop", "notepad.exe", str(note)]
+	with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as launcher:
+		assert launcher.stdout
+		number = int(launcher.stdout.readline().split()[-1])
+		try:
+			deadline = time.monotonic() + 10
+			while not isinstance(shown := hidden_apps.screenshot(number), Picture):
+				assert time.monotonic() < deadline, shown
+				time.sleep(0.1)
+			picture = QImage(str(shown.path))
+
+			hidden_apps.click(number, picture.width() * 3 // 4, picture.height() * 3 // 4)
+			hidden_apps.write(number, "bonjour")
+			hidden_apps.press_keys(number, "ctrl+s")
+			assert note.read_text() == "bonjour"
+		finally:
+			assert hidden_apps.close(number) == "Closed."
+		launcher.wait(timeout=10)
 
 
 def test_the_agent_progress_tells_what_a_running_agent_and_a_finished_one_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
