@@ -64,6 +64,8 @@ setTimeout(() => {
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
 		banner: text("offline"), pairing: text("pairing-error"), card,
+		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
+		placeholder: document.getElementById("text").placeholder,
 	});
 	document.body.append(report);
 }, 3000);
@@ -143,10 +145,11 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	assert report["banner"] == ""
 
 
-def test_a_sister_sessions_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
+def test_a_sister_session_takes_text_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?child#conversation=child-1")
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
+	assert (report["composer"], report["placeholder"]) == ([False, True], "Write to the sister session")
 
 
 def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:

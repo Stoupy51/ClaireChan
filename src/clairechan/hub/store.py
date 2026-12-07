@@ -108,7 +108,7 @@ class Conversation:
 	pinned: bool = False
 	""" Whether the user put it on the server, which then keeps it while the PC is connected. """
 	child: str = ""
-	""" One of `CHILD_STATES` for a child session started in the background, which is read only, empty for a conversation. """
+	""" One of `CHILD_STATES` for a child session started in the background, empty for a conversation. """
 
 	def public(self) -> JsonDict:
 		""" What a client is told of it. """

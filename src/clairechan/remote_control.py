@@ -84,8 +84,7 @@ class RemoteSession(Session):
 		self.screen_lock = threading.Lock()
 		self.started.clear()
 		name = session_name(self.conversation.title)
-		# chcp 65001: without it the pseudo console feeds Claude Code accented letters in cp850
-		argv = ["cmd.exe", "/c", "chcp", "65001", ">nul", "&&", *session.COMMAND, "--remote-control", name, *options]
+		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
 		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
 		self.screen = pyte.Screen(COLUMNS, ROWS)
 		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """

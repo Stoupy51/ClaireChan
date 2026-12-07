@@ -893,7 +893,9 @@ def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: 
 		assert "max-age" in client.get("/").headers["strict-transport-security"]
 
 
-def test_a_child_session_of_the_pc_shows_among_the_conversations_read_only_with_what_it_did(store: Store, client: TestClient) -> None:
+def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(
+	store: Store, client: TestClient,
+) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running", "session": "s1"}
 	brief = {"kind": "prompt", "text": "Range la mémoire."}
@@ -908,7 +910,8 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_read_only_with_
 		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
 
 		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?"})
-		assert receive_until(user, "error")["text"] == "A sister session is read only."
+		typed = receive_until(on_pc, "child_prompt")
+		assert (typed["conversation"], typed["text"]) == ("child-ab12", "Et ensuite ?")
 		# Told again without anything new, it does not move up the list
 		on_pc.send_json({**child, "state": "done", "events": []})
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})

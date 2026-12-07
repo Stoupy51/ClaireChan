@@ -15,7 +15,7 @@ USAGE_PANEL: str = (
 	"Current session: 22% used · resets Oct 14, 1:30am (Europe/Paris)\n"
 	"Current week (all models): 27% used · resets Oct 19, 12am (Europe/Paris)\n"
 )
-HELP: str = " ".join(stream.FLAGS + terminal.FLAGS + background.FLAGS)
+HELP: str = " ".join((*stream.FLAGS, *terminal.FLAGS, *background.FLAGS, background.ATTACH_HELP))
 
 
 # Functions

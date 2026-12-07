@@ -34,6 +34,7 @@ const TEXT = {
 		attach: "Attach an image",
 		attachTitle: "Attach an image (or paste, or drag and drop images, files and folders)",
 		writeTo: "Write to Claire",
+		writeToChild: "Write to the sister session",
 		writeToTitle: "Write to Claire, paste an image, or hold the microphone to talk",
 		holdToTalk: "Hold to talk",
 		stop: "Stop",
@@ -242,8 +243,6 @@ const TEXT = {
 		childBrief: "Brief from Claire",
 		childPrompt: "Told to the sister session",
 		childFailedNote: "The sister session failed before its end: its report may be missing.",
-		childReadOnly: "Claire started this session in the background: it is read here, and answered from the PC.",
-		childReadOnlyError: "A sister session is read only.",
 	},
 	fr: {
 		assistant: "Assistant",
@@ -260,6 +259,7 @@ const TEXT = {
 		attach: "Joindre une image",
 		attachTitle: "Joindre une image (ou coller, ou glisser-déposer images, fichiers et dossiers)",
 		writeTo: "Écris à Claire",
+		writeToChild: "Écris à la session sœur",
 		writeToTitle: "Écris à Claire, colle une image, ou maintiens le micro pour parler",
 		holdToTalk: "Maintenir pour parler",
 		stop: "Arrêter",
@@ -468,8 +468,6 @@ const TEXT = {
 		childBrief: "Brief de Claire",
 		childPrompt: "Dit à la session sœur",
 		childFailedNote: "La session sœur a échoué avant la fin : son rapport peut manquer.",
-		childReadOnly: "Claire a lancé cette session en arrière-plan : on la lit ici, on lui répond depuis le PC.",
-		childReadOnlyError: "Une session sœur est en lecture seule.",
 	},
 };
 
@@ -500,7 +498,6 @@ const HUB_TEXTS = {
 	"No runner is connected.": "noRunner",
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
-	"A sister session is read only.": "childReadOnlyError",
 	"The PC is off: its tools can change only while it is connected.": "pcOff",
 };
 const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);
@@ -1556,7 +1553,7 @@ async function history(id) {
 
 function prompt(text) {
 	text = text.trim();
-	const images = state.attachments.map(({ type, data }) => ({ type, data }));
+	const images = isChild(state.current) ? [] : state.attachments.map(({ type, data }) => ({ type, data }));
 	if (!text && !images.length) return false;
 	const runner = state.current ? "" : state.picked || "";
 	if (!send({ kind: "prompt", conversation: state.current, text, images, runner })) {
@@ -1564,7 +1561,7 @@ function prompt(text) {
 		return false;
 	}
 	if (!state.current) state.pending = text;
-	clearAttachments();
+	if (images.length) clearAttachments();
 	toBottom();
 	return true;
 }
@@ -2005,8 +2002,9 @@ function renderBar() {
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	$("listen").hidden = !pc || conversation.id === state.voice;
 	$("unlisten").hidden = !pc || conversation.id !== state.voice;
-	$("composer").hidden = child;
-	$("readonly").hidden = !child;
+	// A sister session is typed into from a terminal, which takes text only
+	$("attach").hidden = child;
+	$("text").placeholder = t(child ? "writeToChild" : "writeTo");
 	const runner = conversation?.runner;
 	const away = Boolean(runner) && !child && !state.runners.includes(runner);
 	$("away").hidden = !away;

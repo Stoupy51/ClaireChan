@@ -83,6 +83,7 @@ def run(core: str) -> None:
 	ALARMS.resume()
 	CHILDREN.finished.connect(assistant.on_child_finished)
 	CHILDREN.changed.connect(tell_child)
+	CHILDREN.refused.connect(tell_refused)
 	CHILDREN.resume()
 	CHILDREN.keep_rescanning()
 
@@ -142,6 +143,10 @@ def tell_child(child: JsonDict) -> None:
 	PEER.send("child", **child)
 
 
+def tell_refused(child_id: str, why: str) -> None:
+	PEER.send("child_refused", id=child_id, text=why)
+
+
 def say(text: str, style: int) -> None:
 	PEER.send("say", text=text, style=style)
 
@@ -155,6 +160,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			CHILDREN.tools_url = fields["tools_url"]
 			assistant.terminal = fields["terminal"]
 			assistant.phone = fields.get("phone", False)
+		case "tell_child":
+			CHILDREN.tell(fields["id"], fields["text"])
 		case "hook":
 			assistant.on_hook(fields["event"])
 		case "permission":

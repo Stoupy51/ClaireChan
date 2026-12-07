@@ -1,4 +1,5 @@
-""" Child sessions started with `claude --bg`: the line it prints, and the list `claude agents` gives. """
+""" Child sessions started with `claude --bg`: the line it prints, the list `claude agents` gives,
+and the command that opens one in a terminal. """
 # Imports
 import json
 import re
@@ -18,6 +19,10 @@ ENDED: tuple[str, ...] = ("done", "failed", "stopped")
 """ The `state` of a background session that will not work again, the others being "working" and "blocked". """
 FLAGS: tuple[str, ...] = ("--bg", "--name", "--model", "--effort")
 """ The options of `claude --bg` the app passes, which `claude --help` must still list. """
+ATTACH: tuple[str, ...] = ("claude", "attach")
+""" Followed by a child's id, opens it in the terminal, which it keeps running without. """
+ATTACH_HELP: str = "attach <id"
+""" What `claude attach --help` says while the command exists. """
 
 
 # Functions

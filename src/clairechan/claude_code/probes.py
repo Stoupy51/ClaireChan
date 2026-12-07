@@ -66,6 +66,8 @@ def probe_background() -> str | None:
 	help_text = run("--help", creationflags=PROBE_FLAGS).stdout
 	if missing := stream.missing_flags(help_text, background.FLAGS):
 		return f"--help does not list {', '.join(missing)}"
+	if background.ATTACH_HELP not in run(*background.ATTACH[1:], "--help", creationflags=PROBE_FLAGS).stdout:
+		return "claude attach is gone"
 	return background.broken_rows(background.rows(PROBE_FLAGS))
 
 

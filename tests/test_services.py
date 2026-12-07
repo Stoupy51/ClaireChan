@@ -18,7 +18,7 @@ from stouputils.typing import JsonDict
 from clairechan import i18n
 from clairechan.actions import find, route
 from clairechan.agents import conversations
-from clairechan.claude_code import background, panels, transcripts
+from clairechan.claude_code import background, panels, terminal, transcripts
 from clairechan.report import Picture
 from clairechan.services import agents, alarms, children, claude, hidden_apps, hidden_desktop, minecraft, programs, weather
 from clairechan.services.alarms import ALARMS
@@ -212,6 +212,51 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 		finally:
 			assert hidden_apps.close(number) == "Closed."
 		launcher.wait(timeout=10)
+
+
+@pytest.mark.usefixtures("app")
+def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_permission_dialog(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	typed: list[str] = []
+	followed: list[str] = []
+	refused: list[str] = []
+
+	class Terminal:
+		def __init__(self) -> None:
+			self.output = [f"{terminal.RULE * 20}\r\n{terminal.PROMPT} "]
+
+		def read(self, size: int) -> str:
+			if self.output:
+				return self.output.pop()
+			raise EOFError
+
+		def write(self, text: str) -> None:
+			typed.append(text)
+
+		def close(self, *, force: bool) -> None:
+			pass
+
+	def sessions() -> dict[str, JsonDict]:
+		return {"ab12": {"name": "Rêve", "status": "idle"}, "cd34": {"name": "Tri", "status": "waiting"}}
+	def spawn(*_arguments: object, **_options: object) -> Terminal:
+		return Terminal()
+	def follow(_child_id: str, name: str, **_options: object) -> None:
+		followed.append(name)
+	def note(child_id: str, _why: str) -> None:
+		refused.append(child_id)
+
+	monkeypatch.setattr(background, "sessions", sessions)
+	monkeypatch.setattr(children.PtyProcess, "spawn", spawn)
+	monkeypatch.setattr(children, "SUBMIT_S", 0)
+	watched = children.Children()
+	monkeypatch.setattr(watched, "follow", follow)
+	watched.refused.connect(note)
+
+	watched.deliver("ab12", "Continue.\nMerci")
+	watched.deliver("cd34", "Oui")
+	assert typed == ["\x1b[200~Continue.\nMerci\x1b[201~", "\r"]
+	assert (followed, refused) == (["Rêve"], ["cd34"])
 
 
 def test_the_agent_progress_tells_what_a_running_agent_and_a_finished_one_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,16 +1,20 @@
-""" The child sessions she starts with `claude --bg`, which the user reads in their Code list, and the end of their work. """
+""" The child sessions she starts with `claude --bg`, which the user reads in their Code list and writes to from the hub,
+and the end of their work. """
 # Imports
 import json
 import logging
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
+import pyte
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
+from winpty import PtyProcess
 
 from clairechan.agents.events import shortened
-from clairechan.claude_code import PROBE_FLAGS, background, run, transcripts, trust
+from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, transcripts, trust
 from clairechan.config import APP_DATA, Config
 from clairechan.i18n import tr
 from clairechan.services import agents
@@ -22,6 +26,10 @@ SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
 RESCAN_S: int = 30
 """ How often every background session is read again, to follow those that work while nobody watches them. """
+ATTACH_S: float = 20.0
+""" How long a child's terminal has to draw its prompt box. """
+SUBMIT_S: float = 3.0
+""" How long the terminal stays open after Enter, so that the child takes the message. """
 WAITING: Path = APP_DATA / "children.json"
 """ Each child not done yet, by its id, with its `name` and whether it is `quiet`, for the face that starts again
 to keep watching them. An older file gives the name alone. """
@@ -33,6 +41,8 @@ class Children(QObject):
 	""" A child's turn ended, with its name and id. """
 	changed = Signal(dict)
 	""" What a child did since it was last told, as `News` tells it: the hub shows it among the conversations. """
+	refused = Signal(str, str)
+	""" A message did not reach a child, with the child's id and why. """
 
 	def __init__(self) -> None:
 		super().__init__()
@@ -69,6 +79,21 @@ class Children(QObject):
 			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
 			f"Session sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
 		)
+
+	def tell(self, child_id: str, text: str) -> None:
+		""" Types the user's message into the child, on a thread of its own, and has its turn watched. """
+		threading.Thread(target=self.deliver, args=(child_id, text), daemon=True).start()
+
+	def deliver(self, child_id: str, text: str) -> None:
+		row = background.sessions().get(child_id)
+		# Enter would answer the permission dialog of a child that waits for one
+		if row and row.get("status") != "waiting" and type_into(child_id, text):
+			self.follow(child_id, str(row.get("name") or child_id), quiet=True)
+			return
+		self.refused.emit(child_id, tr(
+			"Your message did not reach the sister session: it waits for a permission, or its terminal did not open.",
+			"Ton message n'a pas atteint la session sœur : elle attend une permission, ou son terminal ne s'est pas ouvert.",
+		))
 
 	def resume(self) -> None:
 		""" Watches again the children a previous run was waiting for. """
@@ -189,6 +214,33 @@ class News:
 		}
 		self.sent += len(events)
 		return told
+
+
+# Functions
+def type_into(child_id: str, text: str) -> bool:
+	""" Types the text into the child through a terminal nobody sees, closed once sent, and says whether it could. """
+	screen = pyte.Screen(200, 50)
+	output = pyte.Stream(screen)
+	ready = threading.Event()
+	argv = [*terminal.UTF8, *background.ATTACH, child_id]
+	pty = PtyProcess.spawn(argv, env=environment(), dimensions=(screen.lines, screen.columns))
+
+	def read() -> None:
+		# Read until it closes, so that the terminal never blocks on a full pipe
+		with suppress(EOFError, OSError):
+			while True:
+				output.feed(pty.read(4096))
+				if terminal.takes_input("\n".join(screen.display)):
+					ready.set()
+
+	threading.Thread(target=read, daemon=True).start()
+	if shown := ready.wait(ATTACH_S):
+		pty.write(terminal.PASTE.format(text))
+		time.sleep(terminal.PASTE_DELAY_MS / 1000)
+		pty.write("\r")
+		time.sleep(SUBMIT_S)
+	pty.close(force=True)
+	return shown
 
 
 # Constants

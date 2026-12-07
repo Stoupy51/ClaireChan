@@ -18,6 +18,7 @@ from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
 from clairechan.explorer import locate_shown
+from clairechan.link import PEER
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session
 
@@ -143,6 +144,8 @@ class HubBridge(QObject):
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
 				session.send(text, images_of(message))
+			case "child_prompt":
+				PEER.send("tell_child", id=conversation_id.removeprefix(CHILD_PREFIX), text=str(message["text"]))
 			case "verdict":
 				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
 			case "rename" if conversation := self.core.registry.get(conversation_id):
@@ -254,6 +257,9 @@ class HubBridge(QObject):
 		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
 		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:start] + events}
 		self.link.send("child", **message)
+
+	def on_child_refused(self, child: JsonDict) -> None:
+		self.link.tell(CHILD_PREFIX + str(child["id"]), "failed", text=str(child["text"]))
 
 	def on_renamed(self, conversation: Conversation) -> None:
 		self.link.send("adopt", conversation=conversation.id, title=conversation.title)

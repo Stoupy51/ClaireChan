@@ -10,10 +10,10 @@ It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the h
 `voice` (the conversation the PC's voice talks to), `error`,
 and `context` (`conversation`, the fields of `stream.breakdown` and `added`, the tokens gained since the measure before).
 A runner, named after its device (`pc`, `server`), is sent `prompt` (`conversation`, `session`, `account`, `text`, `history`),
-`verdict`, `rename`, `forget`, `context` and `focus` (the PC only).
+`verdict`, `rename`, `forget`, `context`, and `focus` and `child_prompt` (the PC only).
 It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
 `adopt`, `focus` and `child` (`conversation`, `title`, `state`, `session`, `cwd`, `start`, `events`):
-a child session it started in the background, which clients see among the conversations, read only, with the steps it gained.
+a child session it started in the background, which clients see among the conversations with the steps it gained, and write to.
 """
 # Imports
 import asyncio
@@ -329,7 +329,10 @@ class Hub:
 			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 		if conversation.child:
-			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "A sister session is read only."})
+			# Nothing is kept here: the message comes back with the child's steps, once the runner typed it
+			typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text}
+			if not await self.send_runner(conversation.runner, typed):
+				await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
 			return
 
 		runner = self.place(conversation)
@@ -471,7 +474,7 @@ class Hub:
 		await self.broadcast({"kind": "conversation", **conversation.public()})
 
 	async def on_child(self, runner: str, message: JsonDict) -> None:
-		""" Shows a child session a runner started in the background, read only: its name, whether it still works,
+		""" Shows a child session a runner started in the background: its name, whether it still works,
 		and its steps (`prompt`, `said`, `tool`, `reply`), the `events` that follow its `start` first ones.
 		The clients are sent the new steps as they come, or told to read its history again when it was rewritten. """
 		state, conversation_id = str(message.get("state") or ""), str(message.get("conversation") or "")
@@ -731,7 +734,7 @@ class Hub:
 			wait.cancel()
 
 	def speakable(self, conversation_id: str) -> bool:
-		""" Whether the PC's voice may talk to a conversation: one the hub has, a child session being read only. """
+		""" Whether the PC's voice may talk to a conversation: one the hub has, a child session taking typed messages only. """
 		conversation = self.store.conversation(conversation_id)
 		return conversation is not None and not conversation.child
 
