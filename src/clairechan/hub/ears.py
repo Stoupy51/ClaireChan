@@ -2,9 +2,12 @@
 # Imports
 import io
 import threading
+from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+
+from clairechan.voice.correction import Corrector, whisper_prompt
 
 # Constants
 MODEL: str = "small"
@@ -13,20 +16,41 @@ SPELLING: str = "Claire, question."
 """ Given to Whisper as the text before, so that it writes her name as it is spelled. """
 RATE: int = 16_000
 """ The sample rate Whisper hears at. """
+MAX_TERMS: int = 200
+""" Glossary terms the hub keeps, and mistakes of each, cut to `MAX_TERM` letters. """
+MAX_TERM: int = 80
 
 
 # Classes
 class Ears:
 	""" Whisper, loaded on the first recording, then kept, with one transcription at a time. """
 
-	def __init__(self) -> None:
+	def __init__(self, corrector: Corrector | None = None) -> None:
+		""" Corrects what Whisper misheard with `corrector` once the PC sends a glossary and asks for it. """
 		self.lock = threading.Lock()
 		self.model: Any = None
 		self.spelling = SPELLING
+		self.glossary: dict[str, tuple[str, ...]] = {}
+		self.corrector = corrector
+		self.correct = False
 
 	def rename(self, name: str) -> None:
 		""" Has Whisper spell her name `name`, as the PC told the hub. """
 		self.spelling = f"{name}, question."
+
+	def learn(self, glossary: Mapping[str, list[str]], *, correct: bool) -> None:
+		""" Takes the glossary the PC sent, its terms each with the ways Whisper misheard it, and whether Haiku corrects with it. """
+		self.glossary = {
+			str(term)[:MAX_TERM]: tuple(str(heard)[:MAX_TERM] for heard in mistakes[:MAX_TERMS])
+			for term, mistakes in list(glossary.items())[:MAX_TERMS]
+		}
+		self.correct = correct and bool(self.glossary)
+		if self.correct and self.corrector and not self.corrector.process:
+			self.corrector.start()
+
+	def heard_as(self, request: str) -> str:
+		""" What Whisper wrote of one of the last requests Haiku corrected, empty for any other request. """
+		return self.corrector.heard_as(request) if self.corrector else ""
 
 	def __call__(self, audio: bytes) -> tuple[str, str]:
 		""" The text and the language of a recording, in any format FFmpeg reads (Opus in WebM from a phone). """
@@ -36,11 +60,15 @@ class Ears:
 				from faster_whisper import WhisperModel
 
 				self.model = WhisperModel(MODEL, device="cpu", compute_type="int8")
+			tokenizer = self.model.hf_tokenizer
+			prompt = whisper_prompt(self.spelling, tuple(self.glossary), lambda text: len(tokenizer.encode(text).ids))
 			segments, info = self.model.transcribe(
-				samples, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=self.spelling,
+				samples, beam_size=1, vad_filter=True, condition_on_previous_text=False, initial_prompt=prompt,
 			)
 			text = " ".join(segment.text.strip() for segment in segments).strip()
-			return ("" if text.casefold().removeprefix("hey ") == self.spelling.casefold() else text), info.language
+		if not text or text.casefold().removeprefix("hey ") in (self.spelling.casefold(), prompt.casefold()):
+			return "", info.language
+		return (self.corrector(text, self.glossary) if self.correct and self.corrector else text), info.language
 
 
 # Functions

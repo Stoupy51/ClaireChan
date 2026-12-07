@@ -215,6 +215,8 @@ class Hub:
 		""" Her name and face as the PC last told them, which the phones show, empty for Claire's. """
 		self.renamed: list[Callable[[str], object]] = []
 		""" What is told her name as the PC changes it, such as the hub's ears and its translator. """
+		self.ears: object = None
+		""" The hub's ears, which take the PC's glossary and tell what Whisper wrote of a request Haiku corrected. """
 
 	@property
 	def matrix_file(self) -> Path:
@@ -238,6 +240,8 @@ class Hub:
 		self.appearance = {"name": name, "skin": skin, "face": face if kept else ""}
 		self.appearance_file.write_text(json.dumps(self.appearance), encoding="utf-8")
 		self.rename()
+		if callable(learn := getattr(self.ears, "learn", None)):
+			learn(message.get("glossary") or {}, correct=bool(message.get("correct")))
 		await self.broadcast({"kind": "appearance", "appearance": self.appearance})
 
 	@property
@@ -356,7 +360,7 @@ class Hub:
 		except ValueError:
 			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "A picture could not be read."})
 			return
-		fields: JsonDict = {"text": text, "images": names} if names else {"text": text}
+		fields: JsonDict = ({"text": text, "images": names} if names else {"text": text}) | self.heard(text)
 		number = self.store.add_event(conversation.id, "prompt", fields)
 		event = {"kind": "event", "conversation": conversation.id, "id": number, "type": "prompt", "at": time.time()}
 		await self.broadcast(event | fields)
@@ -366,6 +370,11 @@ class Hub:
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
+
+	def heard(self, prompt: str) -> JsonDict:
+		""" What Whisper wrote of a prompt said to the phone that Haiku corrected, as the `heard` field of its event. """
+		heard = heard_as(prompt) if callable(heard_as := getattr(self.ears, "heard_as", None)) else ""
+		return {"heard": heard} if heard else {}
 
 	async def wait_for_runner(self, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
 		""" Queues a prompt for the runner that holds the conversation while it is away, the clients told it is late after `grace`. """
@@ -1103,7 +1112,7 @@ def create_app(
 		return device_of(store, connection, role, allowed)
 
 	add_pages(app, hub)
-	ears = ears or Ears()
+	ears = hub.ears = ears or Ears()
 	hub.renamed.extend(renamed for listener in (ears, speaker) if callable(renamed := getattr(listener, "rename", None)))
 	add_ears(app, authorize, ears)
 	add_files(app, authorize, store)
