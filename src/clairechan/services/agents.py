@@ -11,9 +11,10 @@ from urllib.parse import urlparse
 from stouputils.typing import JsonDict
 
 from clairechan.agents import conversations
+from clairechan.agents.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.claude_code import SESSION_ID, transcripts
-from clairechan.config import APP_DATA
 from clairechan.i18n import tr
+from clairechan.link import PEER
 from clairechan.report import Report, Slice
 from clairechan.services import desktop
 
@@ -27,10 +28,6 @@ HANDBACK: str = "SubagentHandback"
 """ The tool an agent ends with, to hand its report back. """
 PERIOD_UNITS: dict[str, float] = {"mois": 30, "month": 30, "semaine": 7, "week": 7}
 """ Days in each unit a period is spoken in, which `period_days` looks for in its text. """
-USAGE_LOG: Path = APP_DATA / "usage.jsonl"
-""" One line per time an agent stopped, holding what it used since it started: the last line of an agent is its total. """
-KINDS: tuple[str, ...] = (*transcripts.CONTEXT_KINDS, "output_tokens")
-""" The token counts of a line of `USAGE_LOG`. """
 
 
 # Functions
@@ -96,6 +93,7 @@ def log_transcript(transcript: Path, agent: str, description: str, session: str)
 	}
 	with USAGE_LOG.open("a", encoding="utf-8") as log:
 		log.write(json.dumps(line) + "\n")
+	PEER.send("agents_logged")
 
 
 def period_days(period: str) -> float:
@@ -115,11 +113,7 @@ def usage(days: float = 1, *, by_conversation: bool = False) -> Report:
 	""" What the agents used over the last `days`, one slice per model, or per conversation, sized by the tokens it wrote. """
 	since = (datetime.now() - timedelta(days=days)).isoformat(timespec="seconds")
 	period = tr("last day", "dernier jour") if days == 1 else tr(f"last {days:g} days", f"{days:g} derniers jours")
-	totals: dict[str, JsonDict] = {}
-	for line in USAGE_LOG.read_text(encoding="utf-8").splitlines() if USAGE_LOG.exists() else []:
-		row: JsonDict = json.loads(line)
-		if row["time"] >= since:
-			totals[row["agent"]] = row
+	totals: dict[str, JsonDict] = {row["agent"]: row for row in last_lines(USAGE_LOG) if row["time"] >= since}
 
 	if not totals:
 		return Report(tr(f"No agent used anything in the {period}.", f"Aucun agent n'a rien consommé sur : {period}."), ())

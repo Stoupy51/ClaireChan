@@ -826,6 +826,8 @@ class Hub:
 			await self.on_matrix(message)
 		elif message.get("kind") == "appearance" and name == "pc":
 			await self.on_appearance(message)
+		elif message.get("kind") == "agents" and name == "pc":
+			self.store.set_agents(message["agents"])
 		elif message.get("kind") == "focus":
 			self.voice = str(message.get("conversation") or "")
 			await self.broadcast({"kind": "voice", "conversation": self.voice})

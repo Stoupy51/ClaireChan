@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS usage (
 	cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS usage_by_time ON usage (at);
+CREATE TABLE IF NOT EXISTS agents (
+	agent TEXT PRIMARY KEY, session TEXT NOT NULL, description TEXT NOT NULL, model TEXT NOT NULL, turns INTEGER NOT NULL,
+	peak_context INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	cache_write INTEGER NOT NULL, at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agents_by_time ON agents (at);
 """
 USAGE: tuple[str, ...] = ("input", "output", "cache_read", "cache_write", "cost", "duration_ms", "steps", "context")
 """ The numbers a turn's usage carries, as the runners tell them. """
@@ -47,6 +53,12 @@ TOTALS: str = (
 TOTAL_NAMES: tuple[str, ...] = (
 	"turns", "input", "output", "cache_read", "cache_write", "cost", "duration_ms", "steps", "peak_context",
 )
+AGENT_COLUMNS: tuple[str, ...] = (
+	"agent", "session", "description", "model", "turns", "peak_context", "input", "output", "cache_read", "cache_write", "at",
+)
+""" What the PC tells of a background agent, its last line of the usage log. """
+AGENT_TOTALS: str = "COUNT(*), SUM(turns), MAX(peak_context), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write)"
+AGENT_NAMES: tuple[str, ...] = ("agents", "turns", "peak_context", "input", "output", "cache_read", "cache_write")
 COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned, child"
 """ The columns of a conversation, in the order of `Conversation`'s fields. """
 ROLES: tuple[str, ...] = ("client", "runner", "terminal")
@@ -318,10 +330,8 @@ class Store:
 			self.db.execute(f"INSERT INTO usage ({columns}) VALUES ({', '.join('?' * len(row))})", row)
 
 	def usage(self, since: float) -> JsonDict:
-		""" What the turns since `since` used: in all, by day, by conversation with its last context, and by model and account. """
-		def totals(row: tuple[object, ...]) -> JsonDict:
-			return {name: value or 0 for name, value in zip(TOTAL_NAMES, row, strict=True)}
-
+		""" What the turns since `since` used: in all, by day, by conversation with its last context, and by model and account,
+		and what the background agents used. """
 		days = self.db.execute(
 			f"SELECT date(at, 'unixepoch', 'localtime') AS day, {TOTALS} FROM usage WHERE at >= ? GROUP BY day ORDER BY day",
 			(since,),
@@ -339,12 +349,49 @@ class Store:
 			(since,),
 		).fetchall()
 		return {
-			"total": totals(self.db.execute(f"SELECT {TOTALS} FROM usage WHERE at >= ?", (since,)).fetchone()),
-			"days": [{"day": row[0], **totals(row[1:])} for row in days],
+			"total": counted(TOTAL_NAMES, self.db.execute(f"SELECT {TOTALS} FROM usage WHERE at >= ?", (since,)).fetchone()),
+			"days": [{"day": row[0], **counted(TOTAL_NAMES, row[1:])} for row in days],
 			"conversations": [
-				{"id": row[0], "title": row[1], **totals(row[2:-1]), "context": row[-1] or 0} for row in conversations
+				{"id": row[0], "title": row[1], **counted(TOTAL_NAMES, row[2:-1]), "context": row[-1] or 0} for row in conversations
 			],
-			"models": [{"model": row[0], "account": row[1], "runner": row[2], **totals(row[3:])} for row in models],
+			"models": [
+				{"model": row[0], "account": row[1], "runner": row[2], **counted(TOTAL_NAMES, row[3:])} for row in models
+			],
+			"agents": self.agent_usage(since),
+		}
+
+	def set_agents(self, agents: list[JsonDict]) -> None:
+		""" Keeps what each background agent used, as the PC's log tells it: an agent told again takes its latest totals. """
+		rows = [(*(agent[name] for name in AGENT_COLUMNS),) for agent in agents]
+		with self.db:
+			self.db.executemany(
+				f"INSERT OR REPLACE INTO agents ({', '.join(AGENT_COLUMNS)}) VALUES ({', '.join('?' * len(AGENT_COLUMNS))})", rows,
+			)
+
+	def agent_usage(self, since: float) -> JsonDict:
+		""" What the background agents that stopped since `since` used: in all, by day, by model, by conversation or child session. """
+		order = "ORDER BY SUM(agents.cache_read) + SUM(agents.cache_write) + SUM(agents.input) DESC"
+		days = self.db.execute(
+			f"SELECT date(at, 'unixepoch', 'localtime') AS day, {AGENT_TOTALS} FROM agents WHERE at >= ? GROUP BY day ORDER BY day",
+			(since,),
+		).fetchall()
+		models = self.db.execute(
+			f"SELECT model, {AGENT_TOTALS} FROM agents WHERE at >= ? GROUP BY model {order}", (since,),
+		).fetchall()
+		sessions = self.db.execute(
+			"SELECT agents.session, COALESCE(MAX(conversations.id), ''), COALESCE(MAX(conversations.title), "
+			"(SELECT description FROM agents AS child WHERE child.agent = agents.session), ''), "
+			f"{AGENT_TOTALS} FROM agents LEFT JOIN conversations ON conversations.session = agents.session "
+			f"WHERE agents.at >= ? GROUP BY agents.session {order}",
+			(since,),
+		).fetchall()
+		return {
+			"total": counted(AGENT_NAMES, self.db.execute(f"SELECT {AGENT_TOTALS} FROM agents WHERE at >= ?", (since,)).fetchone()),
+			"days": [{"day": row[0], **counted(AGENT_NAMES, row[1:])} for row in days],
+			"models": [{"model": row[0], **counted(AGENT_NAMES, row[1:])} for row in models],
+			"conversations": [
+				{"session": row[0], "id": row[1], "title": row[2], **counted(AGENT_NAMES, row[3:])} for row in sessions
+			],
 		}
 
 	def handoff(self, conversation_id: str) -> str:
@@ -356,6 +403,15 @@ class Store:
 
 
 # Functions
+def counted(names: tuple[str, ...], row: tuple[object, ...]) -> JsonDict:
+	""" The sums of a row of totals under their names, a sum over nothing being 0.
+
+	>>> counted(("agents", "turns"), (2, None))
+	{'agents': 2, 'turns': 0}
+	"""
+	return {name: value or 0 for name, value in zip(names, row, strict=True)}
+
+
 def digest(token: str) -> str:
 	""" What is kept of a token: its SHA-256, enough for a random token of 256 bits. """
 	return hashlib.sha256(token.encode()).hexdigest()

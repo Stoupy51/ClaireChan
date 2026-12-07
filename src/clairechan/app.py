@@ -298,6 +298,9 @@ class Core(QObject):
 			case "child":
 				if self.hub:
 					self.hub.on_child(fields)
+			case "agents_logged":
+				if self.hub:
+					self.hub.tell_agent_usage()
 			case "free":
 				self.apply_when_free()
 			case "quit":

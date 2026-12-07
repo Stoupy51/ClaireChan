@@ -13,6 +13,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.agents import usage_log
 from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, effort, hooks, panels, stream, transcripts
@@ -215,7 +216,12 @@ class HubBridge(QObject):
 			self.link.send("child", **child)
 		self.tell_matrix()
 		self.tell_appearance()
+		self.tell_agent_usage()
 		self.on_focus()
+
+	def tell_agent_usage(self) -> None:
+		""" Sends the hub what each background agent used, which its consumption page shows with the turns of the conversations. """
+		self.link.send("agents", agents=usage_log.for_hub())
 
 	def tell_appearance(self) -> None:
 		""" Sends the hub her name and the face of her skin, which the phones show in place of Claire's. """

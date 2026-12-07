@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 from clairechan import hub_link
+from clairechan.agents import usage_log
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
 from clairechan.claude_code import HOME, stream, transcripts
@@ -494,6 +495,25 @@ def test_the_pc_sends_the_hub_its_tool_matrix_as_it_connects_and_sets_a_switch_t
 	assert core.switches == [("minecraft", False)]
 	link_bridge.tell_matrix()
 	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": []}
+
+
+def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+	link_bridge, _core, sent = bridge
+	monkeypatch.setattr(usage_log, "USAGE_LOG", tmp_path / "usage.jsonl")
+	line: JsonDict = {
+		"time": "2026-12-05T10:00:00", "agent": "a1", "description": "Review", "session": "s1", "model": "claude-opus-5-5", "turns": 3,
+		"peak_context": 900, "input_tokens": 5, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 20, "output_tokens": 7,
+	}
+	usage_log.USAGE_LOG.write_text(json.dumps(line) + "\n" + json.dumps(line | {"turns": 4}) + "\n", encoding="utf-8")
+	link_bridge.adopt_all()
+	told = next(message for message in sent if message["kind"] == "agents")
+	assert [(row["agent"], row["turns"], row["cache_read"], row["output"]) for row in told["agents"]] == [("a1", 4, 100, 7)]
+	with usage_log.USAGE_LOG.open("a", encoding="utf-8") as log:
+		log.write(json.dumps(line | {"agent": "a2"}) + "\n")
+	link_bridge.tell_agent_usage()
+	assert [row["agent"] for row in sent[-1]["agents"]] == ["a1", "a2"]
 
 
 def test_the_pc_tells_the_hub_her_name_and_face_as_it_connects(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:

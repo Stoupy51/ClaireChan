@@ -277,6 +277,11 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; color: var(--mute
 .usage-name:disabled { color: var(--muted); cursor: default; }
 .usage-details, .usage-context { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .usage-row.heavy .usage-context { color: var(--danger); font-weight: 600; }
+.table-wrap { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.data-table th { padding: 4px 8px; font-weight: 500; text-align: right; white-space: nowrap; color: var(--muted); }
+.data-table td { padding: 6px 8px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.data-table th:first-child, .data-table td:first-child { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .link { border: 0; background: none; padding: 0; text-align: left; color: var(--muted); text-decoration: underline; cursor: pointer; }
 
 /* The icons of the right side on a wide screen: the drawer's graph and settings buttons move there */

@@ -177,6 +177,14 @@ const TEXT = {
 		byDay: "By day",
 		byConversation: "By conversation",
 		byModel: "By model, account and machine",
+		backgroundAgents: "Background agents",
+		agentCount: "Agents",
+		largestContext: "Largest context",
+		agentsByDay: "Agents by day",
+		agentsByModel: "Agents by model",
+		agentsByConversation: "Agents by conversation or sister session",
+		modelName: "Model",
+		earlierAgents: "Before tracking by conversation",
 		context: "Context",
 		heavy: "heavy",
 		heavyNote: "Above {0} tokens, each step reads it all again: going on in a new conversation costs less and resumes faster.",
@@ -387,6 +395,14 @@ const TEXT = {
 		byDay: "Par jour",
 		byConversation: "Par conversation",
 		byModel: "Par modèle, compte et machine",
+		backgroundAgents: "Agents en arrière-plan",
+		agentCount: "Agents",
+		largestContext: "Plus grand contexte",
+		agentsByDay: "Agents par jour",
+		agentsByModel: "Agents par modèle",
+		agentsByConversation: "Agents par conversation ou session petite soeur",
+		modelName: "Modèle",
+		earlierAgents: "Avant le suivi par conversation",
 		context: "Contexte",
 		heavy: "chargé",
 		heavyNote: "Au-delà de {0} tokens, chaque étape relit tout : continuer dans une nouvelle conversation coûte moins et reprend plus vite.",
@@ -1363,13 +1379,20 @@ function bars(rows, label, size, shown) {
 	return rows.map((row) => gauge("bar-row", element("span", "bar-label", label(row)), size(row) / top, element("span", "bar-value", shown(row))));
 }
 
+const day = (row) => new Date(`${row.day}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+
 function renderConsumption(data) {
+	const turns = data.total.turns > 0;
+	const agents = data.agents.total.agents > 0;
+	$("consumption-body").replaceChildren(
+		...(turns ? turnCards(data) : []),
+		...(agents ? agentCards(data.agents) : []),
+		...(turns || agents ? [] : [element("div", "empty-note", t("noUsage"))]),
+	);
+}
+
+function turnCards(data) {
 	const total = data.total;
-	if (!total.turns) {
-		$("consumption-body").replaceChildren(element("div", "empty-note", t("noUsage")));
-		return;
-	}
-	const day = (row) => new Date(`${row.day}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
 	const heavy = (row) => row.context > data.heavy_context;
 	const conversations = data.conversations.map((row) => {
 		const line = element("div", `usage-row${heavy(row) ? " heavy" : ""}`);
@@ -1386,7 +1409,7 @@ function renderConsumption(data) {
 		[row.model || "?", row.account, machineName(row.runner)].filter(Boolean).join(" · "),
 		`${compact.format(read(row))} · ${dollars.format(row.cost)}`,
 	));
-	$("consumption-body").replaceChildren(
+	return [
 		card(t("inAll"),
 			figure(t("turns"), String(total.turns)),
 			figure(t("tokensRead"), compact.format(read(total))),
@@ -1399,7 +1422,53 @@ function renderConsumption(data) {
 		card(t("byDay"), ...bars(data.days, day, read, (row) => compact.format(read(row)))),
 		card(t("byConversation"), ...conversations, element("p", "card-note", t("heavyNote", compact.format(data.heavy_context)))),
 		card(t("byModel"), ...models),
-	);
+	];
+}
+
+// A table of numbers, its first column naming the row, which scrolls sideways where the screen is narrow
+function table(heads, rows) {
+	const line = (tag, cells) => {
+		const row = element("tr");
+		row.append(...cells.map((cell) => (cell instanceof Node ? cell : element(tag, "", String(cell)))));
+		return row;
+	};
+	const head = element("thead");
+	head.append(line("th", heads));
+	const body = element("tbody");
+	body.append(...rows.map((cells) => line("td", cells)));
+	const grid = element("table", "data-table");
+	grid.append(head, body);
+	const wrap = element("div", "table-wrap");
+	wrap.append(grid);
+	return wrap;
+}
+
+function agentCards(agents) {
+	const total = agents.total;
+	const heads = [t("agentCount"), t("turns"), t("largestContext"), t("tokensRead"), t("tokensWritten")];
+	const columns = (row) => [row.agents, row.turns, compact.format(row.peak_context), compact.format(read(row)), compact.format(row.output)];
+	const conversations = agents.conversations.map((row) => {
+		const link = element("button", "usage-name", row.title || (row.session ? row.session.slice(0, 8) : t("earlierAgents")));
+		link.type = "button";
+		if (row.id && state.conversations.has(row.id)) link.onclick = () => open(row.id);
+		else link.disabled = true;
+		const name = element("td");
+		name.append(link);
+		return [name, ...columns(row)];
+	});
+	return [
+		card(t("backgroundAgents"),
+			figure(t("agentCount"), String(total.agents)),
+			figure(t("turns"), String(total.turns)),
+			figure(t("largestContext"), compact.format(total.peak_context)),
+			figure(t("tokensRead"), compact.format(read(total))),
+			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
+			figure(t("tokensWritten"), compact.format(total.output)),
+		),
+		card(t("agentsByDay"), ...bars(agents.days, day, read, (row) => compact.format(read(row)))),
+		card(t("agentsByModel"), table([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
+		card(t("agentsByConversation"), table([t("conversation"), ...heads], conversations)),
+	];
 }
 
 const warned = new Set();

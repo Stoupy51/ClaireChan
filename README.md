@@ -300,7 +300,7 @@ On the phone, on a network the hub answers, `clairechan-hub pair phone --qr` pri
 A phone's token lasts `client_token_days` (30 by default in `hub.toml`, 0 for ever) since it was issued: the page renews it each day it is opened, the former one ending at once, so that only a phone left unused that long pairs again.
 Its settings' "Sign this device out" revokes its token on the hub. Runners and terminals keep theirs, in files of their user only, until revoked.
 
-Its chart button opens the consumption: what every turn of every machine used, kept by the hub from the end of each turn of Claude Code, over the last 7, 30 or 90 days. It shows the tokens read, from the cache or not, and written, their cost through the API (a way to compare on a subscription, not a bill), the working time, then the same by day, by conversation and by model, account and machine.
+Its chart button opens the consumption: what every turn of every machine used, kept by the hub from the end of each turn of Claude Code, over the last 7, 30 or 90 days. It shows the tokens read, from the cache or not, and written, their cost through the API (a way to compare on a subscription, not a bill), the working time, then the same by day, by conversation and by model, account and machine. Below, the background agents the PC's usage log holds: their count, turns and largest context, the tokens they read and wrote, by day, and in tables by model and by conversation or sister session.
 A conversation whose context passes 150,000 tokens is flagged there, and its thread says so once: each step reads it all again, so going on in a new conversation costs less and resumes faster.
 
 #### 🗣️ Her voice on the phone

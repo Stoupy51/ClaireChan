@@ -20,7 +20,7 @@ from stouputils.typing import JsonDict
 from clairechan.hub import server
 from clairechan.hub.ears import decode
 from clairechan.hub.server import Hub, create_app
-from clairechan.hub.store import Store, digest
+from clairechan.hub.store import Conversation, Store, digest
 
 
 # Functions
@@ -704,6 +704,32 @@ def test_a_runner_whose_socket_died_is_not_sent_to_and_the_clients_are_told(stor
 	hub.clients.add(cast(WebSocket, phone))
 	assert not asyncio.run(hub.send_runner("pc", {"kind": "verdict", "conversation": "c1"}))
 	assert phone.sent == [{"kind": "error", "conversation": "c1", "text": "The pc runner is unreachable."}]
+
+
+def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversation(store: Store) -> None:
+	store.save(Conversation(id="c1", title="Missions", session="s1"))
+	used: JsonDict = {
+		"description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900, "input": 5, "output": 7,
+		"cache_read": 100, "cache_write": 20, "at": time.time(),
+	}
+	store.set_agents([
+		{"agent": "a1", "session": "s1"} | used,
+		{"agent": "a2", "session": "s1"} | used | {"model": "claude-sonnet-5-5", "peak_context": 2000},
+		{"agent": "k1", "session": "k1"} | used | {"description": "Skills pack"},
+	])
+	store.set_agents([{"agent": "a1", "session": "s1"} | used | {"turns": 4}])
+	agents: JsonDict = store.usage(0)["agents"]
+	assert agents["total"] == {
+		"agents": 3, "turns": 10, "peak_context": 2000, "input": 15, "output": 21, "cache_read": 300, "cache_write": 60,
+	}
+	assert [(row["model"], row["agents"], row["turns"]) for row in agents["models"]] == [
+		("claude-opus-5-5", 2, 7), ("claude-sonnet-5-5", 1, 3),
+	]
+	assert [(row["session"], row["id"], row["title"], row["agents"]) for row in agents["conversations"]] == [
+		("s1", "c1", "Missions", 2), ("k1", "", "Skills pack", 1),
+	]
+	assert [row["agents"] for row in agents["days"]] == [3]
+	assert store.usage(time.time() + 10)["agents"]["total"]["agents"] == 0
 
 
 def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_queue_that_brings_it_back(
