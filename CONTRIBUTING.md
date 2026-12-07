@@ -3,7 +3,7 @@
 
 Thank you for helping her grow. This guide tells where a change goes, how ClaireChan is extended without touching its code, and what a pull request must pass.
 
-[README.md](README.md) says how to install and run her, [PLAN.md](PLAN.md) what is done and planned, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module.
+[README.md](README.md) says how to install and run her, [PLAN.md](PLAN.md) what is done and planned, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module.
 
 
 ## 🧪 Checks
@@ -23,11 +23,10 @@ Tests mock only I/O (network, key presses, the microphone), as `tests/test_servi
 
 ## ✏️ Code style
 
+[CODING.md](CODING.md) holds the rules every change follows: writing for the next reader, a small diff, comments and docstrings, typography, tests, and the Python conventions. On top of them:
+
 - Tabs, a line of at most 135 characters, and a `.py` file ends with two newlines.
-- Pyright in strict mode: every name is typed, and a `cast` beats an `# type: ignore`.
-- Docstrings say what a thing is for and what it gives back, never what the next line does; no comment restates the code.
 - Code, comments, docs, commits and pull requests are in English. Text she shows or says goes through `tr(english, french)` of `i18n.py`, never in one language alone.
-- Never write long dashes, arrows, curly quotes or an ellipsis character: three dots, a colon or a plain hyphen do.
 - A function stays under the complexity of 15 that `complexipy` checks: split it rather than raise the limit.
 - A new dependency is under a permissive or weak copyleft license (MIT, BSD, Apache-2.0, LGPL, MPL), never GPL or AGPL, and the README's *License* section names it when it is not permissive.
 - Commits are conventional, with a gitmoji after the colon: `feat(skins): ✨ Wear any skin folder with a skin.toml`.

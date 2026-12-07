@@ -48,7 +48,7 @@ Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so 
 
 All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.
 
-Code style: tabs, pyright strict, a `.py` file ends with two newlines, no comments that restate the code. Never write long dashes, arrows, curly quotes or an ellipsis character.
+Before writing or reviewing code, read `CODING.md`: its rules apply to every change, whoever writes it. Then tabs, and a `.py` file ends with two newlines.
 
 Do not commit or push: suggest a short conventional commit message with a gitmoji, and the user commits.
 
