@@ -190,6 +190,7 @@ const TEXT = {
 		heavyNote: "Above {0} tokens, each step reads it all again: going on in a new conversation costs less and resumes faster.",
 		heavyContext: "This conversation now carries {0} tokens of context: going on in a new one would cost less and resume faster.",
 		noUsage: "Nothing recorded over this period yet.",
+		peakDay: "Most on {1}: {0} tokens read.",
 		usageFailed: "The consumption could not be loaded: {0}.",
 		hubDown: "the hub did not answer",
 		tokenRefused: "The hub refused this device's token: it was revoked or replaced. Get a new one with clairechan-hub pair.",
@@ -411,6 +412,7 @@ const TEXT = {
 		heavyNote: "Au-delà de {0} tokens, chaque étape relit tout : continuer dans une nouvelle conversation coûte moins et reprend plus vite.",
 		heavyContext: "Cette conversation porte maintenant {0} tokens de contexte : continuer dans une nouvelle coûterait moins et reprendrait plus vite.",
 		noUsage: "Rien d'enregistré sur cette période pour l'instant.",
+		peakDay: "Le plus le {1} : {0} tokens lus.",
 		usageFailed: "La consommation n'a pas pu être chargée : {0}.",
 		hubDown: "le hub ne répond pas",
 		tokenRefused: "Le hub a refusé le jeton de cet appareil : il a été révoqué ou remplacé. Demande-en un nouveau avec clairechan-hub pair.",
@@ -1384,20 +1386,39 @@ function gauge(className, label, share, value, high = false) {
 	return line;
 }
 
-function bars(rows, label, size, shown) {
-	const top = Math.max(1, ...rows.map(size));
-	return rows.map((row) => gauge("bar-row", element("span", "bar-label", label(row)), size(row) / top, element("span", "bar-value", shown(row))));
+const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+
+// A column per day of the last `span`, days without use included, the hovered one saying its tokens read
+function dayChart(rows, span) {
+	const used = new Map(rows.map((row) => [row.day, read(row)]));
+	const noon = new Date();
+	noon.setHours(12, 0, 0, 0);
+	const days = Array.from({ length: span }, (_, index) => new Date(noon.getTime() - (span - 1 - index) * 86400000).toLocaleDateString("en-CA"));
+	const top = Math.max(1, ...used.values());
+	const columns = element("div", "day-columns");
+	columns.append(...days.map((iso) => {
+		const column = element("div", "day-column");
+		const fill = element("div", "fill");
+		fill.style.height = `${(100 * (used.get(iso) ?? 0)) / top}%`;
+		column.title = `${dayName(iso)} · ${compact.format(used.get(iso) ?? 0)}`;
+		column.append(fill);
+		return column;
+	}));
+	const axis = element("div", "day-axis");
+	axis.append(element("span", "", dayName(days[0])), element("span", "", dayName(days.at(-1))));
+	const peak = rows.reduce((best, row) => (read(row) > read(best) ? row : best), rows[0]);
+	return [columns, axis, element("p", "card-note", t("peakDay", compact.format(read(peak)), dayName(peak.day)))];
 }
 
-const day = (row) => new Date(`${row.day}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
-
+// The totals first, then the days, then the detail, so that the longest cards never push the totals down
 function renderConsumption(data) {
-	const turns = data.total.turns > 0;
-	const agents = data.agents.total.agents > 0;
+	const parts = [
+		data.total.turns > 0 && turnCards(data),
+		data.agents.total.agents > 0 && agentCards(data.agents, data.days_shown),
+	].filter(Boolean);
 	$("consumption-body").replaceChildren(
-		...(turns ? turnCards(data) : []),
-		...(agents ? agentCards(data.agents) : []),
-		...(turns || agents ? [] : [element("div", "empty-note", t("noUsage"))]),
+		...["totals", "days", "details"].flatMap((kind) => parts.flatMap((part) => part[kind])),
+		...(parts.length ? [] : [element("div", "empty-note", t("noUsage"))]),
 	);
 }
 
@@ -1419,8 +1440,8 @@ function turnCards(data) {
 		[row.model || "?", row.account, machineName(row.runner)].filter(Boolean).join(" · "),
 		`${compact.format(read(row))} · ${dollars.format(row.cost)}`,
 	));
-	return [
-		card(t("inAll"),
+	return {
+		totals: [card(t("inAll"),
 			figure(t("turns"), String(total.turns)),
 			figure(t("tokensRead"), compact.format(read(total))),
 			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
@@ -1428,11 +1449,10 @@ function turnCards(data) {
 			figure(t("apiCost"), dollars.format(total.cost), t("apiCostNote")),
 			figure(t("workTime"), hours(total.duration_ms)),
 			element("p", "card-note", t("apiCostNote")),
-		),
-		card(t("byDay"), ...bars(data.days, day, read, (row) => compact.format(read(row)))),
-		card(t("byConversation"), ...conversations, element("p", "card-note", t("heavyNote", compact.format(data.heavy_context)))),
-		card(t("byModel"), ...models),
-	];
+		), card(t("byModel"), ...models)],
+		days: [card(t("byDay"), ...dayChart(data.days, data.days_shown))],
+		details: [card(t("byConversation"), ...conversations, element("p", "card-note", t("heavyNote", compact.format(data.heavy_context))))],
+	};
 }
 
 // A table of numbers, its first column naming the row, which scrolls sideways where the screen is narrow
@@ -1453,7 +1473,7 @@ function dataTable(heads, rows) {
 	return wrap;
 }
 
-function agentCards(agents) {
+function agentCards(agents, span) {
 	const total = agents.total;
 	const heads = [t("agentCount"), t("turns"), t("largestContext"), t("tokensRead"), t("tokensWritten")];
 	const columns = (row) => [row.agents, row.turns, compact.format(row.peak_context), compact.format(read(row)), compact.format(row.output)];
@@ -1466,19 +1486,21 @@ function agentCards(agents) {
 		name.append(link);
 		return [name, ...columns(row)];
 	});
-	return [
-		card(t("backgroundAgents"),
+	return {
+		totals: [card(t("backgroundAgents"),
 			figure(t("agentCount"), String(total.agents)),
 			figure(t("turns"), String(total.turns)),
 			figure(t("largestContext"), compact.format(total.peak_context)),
 			figure(t("tokensRead"), compact.format(read(total))),
 			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
 			figure(t("tokensWritten"), compact.format(total.output)),
-		),
-		card(t("agentsByDay"), ...bars(agents.days, day, read, (row) => compact.format(read(row)))),
-		card(t("agentsByModel"), dataTable([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
-		card(t("agentsByConversation"), dataTable([t("conversation"), ...heads], conversations)),
-	];
+		)],
+		days: [card(t("agentsByDay"), ...dayChart(agents.days, span))],
+		details: [
+			card(t("agentsByModel"), dataTable([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
+			card(t("agentsByConversation"), dataTable([t("conversation"), ...heads], conversations)),
+		],
+	};
 }
 
 const warned = new Set();

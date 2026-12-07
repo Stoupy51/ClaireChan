@@ -256,9 +256,10 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	tray.setting_changed.connect(save)
 	menu = tray.menu
 	pages = {row.label: row for row, _ in menu.rows if isinstance(row, Submenu)}
-	assert list(pages) == ["Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "System"]
+	assert list(pages) == ["Session", "Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "Tools", "System"]
 	rows: dict[str, Row] = {}
-	for page in pages.values():
+	# The rows of Tools are the groups of the tool matrix, named by its data
+	for page in (page for label, page in pages.items() if label != "Tools"):
 		menu.unfold(page)
 		rows |= {row.label: row for row, _ in menu.chain()[-1].rows}
 		menu.unfold(None)

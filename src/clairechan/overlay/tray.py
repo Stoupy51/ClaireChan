@@ -63,6 +63,7 @@ WHISPER_MODELS: tuple[tuple[str, str], ...] = (
 """ The models of the session and of its agent the menu offers, with their texts. """
 HINTS: dict[str, str] = {
 	"Open the session": "Opens the conversation your voice talks to.",
+	"Session": "Your conversations, the context of the current one, and the usage of your plan and of the agents.",
 	"Conversations": "Lists your conversations, the one your voice talks to marked.",
 	"Session context": "How full the context window of the current conversation is.",
 	"Plan usage": "How much of your 5-hour window and of your week is used.",
@@ -98,6 +99,9 @@ HINTS: dict[str, str] = {
 	"Agent model": "The model of the agent that takes the complicated requests, in the background.",
 	"Commit her changes": "When she changes her own code, she commits it herself instead of leaving it for your review.",
 	"Shorter outputs (RTK)": "Shortens what shell commands print before the model reads it, which saves tokens. Needs RTK.",
+	"Tools": "Switches her tools and MCP servers on and off, by group.",
+	"Whole group": "Switches the whole group on or off. The switches under it are kept for when it is back on.",
+	"Its tools": "The tools of the row above, each switched on or off on its own.",
 	"Open the config": "Opens config.toml, which holds every setting.",
 	"View the log": "Opens her log, to see what went wrong.",
 	"Open the folder": "Opens the folder of her settings and data.",
@@ -166,10 +170,12 @@ class Tray(QSystemTrayIcon):
 		self.menu = part("menu", Menu)([
 			[
 				Entry("Open the session", "\ue8a7", self.open_session.emit),
-				Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
-				Entry("Session context", "\ue9d2", lambda: self.action_requested.emit("context")),
-				Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
-				Entry("Agent usage", "\ue9d9", lambda: self.action_requested.emit("agent_usage")),
+				Submenu("Session", "\ue9d2", [[
+					Entry("Conversations", "\ue8bd", lambda: self.action_requested.emit("conversations")),
+					Entry("Session context", "\ue9d2", lambda: self.action_requested.emit("context")),
+					Entry("Plan usage", "\uec4a", lambda: self.action_requested.emit("plan_usage")),
+					Entry("Agent usage", "\ue9d9", lambda: self.action_requested.emit("agent_usage")),
+				]]),
 			],
 			[
 				Submenu("Appearance", "\ue771", self.appearance(config)),
@@ -178,6 +184,7 @@ class Tray(QSystemTrayIcon):
 				Submenu("Meetings", "\ue716", self.meetings(config), self.find_devices),
 				Submenu("Controls", "\ue765", self.controls(config)),
 				Submenu("Agent", "\ue99a", self.agent(config)),
+				self.tools_menu,
 				Submenu("System", "\ue713", self.system()),
 			],
 			[Entry("Quit", "\ue7e8", self.quit_requested.emit)],
