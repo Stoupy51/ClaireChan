@@ -53,23 +53,20 @@ def question_markdown(question: Question, place: int, count: int) -> str:
 	<BLANKLINE>
 	1. **Red**: Warm
 	2. **Blue**
-	<BLANKLINE>
-	- **Other**: say "other", then your answer
-	- **Chat about this**: say "no"
+	3. **Other**: say "other", then your answer
+	4. **Chat about this**: say "no"
 	"""
 	heading = f"**{escaped(question['header'] or 'Question')}**" + (f" ({place}/{count})" if count > 1 else "")
-	options = [
-		f"{number}. **{escaped(option['label'])}**" + (f": {escaped(option['description'])}" if option["description"] else "")
-		for number, option in enumerate(question["options"], start=1)
+	choices = [
+		*((f"**{escaped(option['label'])}**", escaped(option["description"])) for option in question["options"]),
+		(f"**{tr('Other', 'Autre')}**", tr('say "other", then your answer', 'dis "autre", puis ta réponse')),
+		(f"**{tr('Chat about this', 'En discuter')}**", tr('say "no"', 'dis "non"')),
 	]
-	lines = [f"{heading}: {escaped(question['question'])}", "\n".join(options)]
+	listed = "\n".join(f"{number}. {label}" + (f": {said}" if said else "") for number, (label, said) in enumerate(choices, start=1))
+	lines = [f"{heading}: {escaped(question['question'])}", listed]
 	if question["multiSelect"]:
 		several = tr("Several answers allowed: say them in one sentence.", "Plusieurs réponses possibles : dis-les en une phrase.")
 		lines.append(f"*{several}*")
-	lines.append("\n".join((
-		f"- **{tr('Other', 'Autre')}**: {tr('say \"other\", then your answer', 'dis \"autre\", puis ta réponse')}",
-		f"- **{tr('Chat about this', 'En discuter')}**: {tr('say \"no\"', 'dis \"non\"')}",
-	)))
 	return "\n\n".join(lines)
 
 

@@ -273,19 +273,20 @@ def test_claudes_questions_are_answered_by_voice_one_after_the_other(assistant: 
 	say_it(assistant)
 	assistant.on_reply("Les tests et le lint.")
 	say_it(assistant)
-	assistant.on_reply("Autre.")
+	assistant.on_reply("La trois.")
 	say_it(assistant)
 	assistant.on_reply("Non, plutôt Claire Chan.")
 	assert answer.result() == {"Which color?": "Blue", "Which checks?": "Tests, Lint", "Which name?": "Non, plutôt Claire Chan."}
 	assert not assistant.asking
 
 
-def test_saying_no_to_claudes_questions_refuses_them_to_talk_them_over(assistant: Assistant) -> None:
+@pytest.mark.parametrize("said", ["Non.", "On en discute.", "La quatre."])
+def test_saying_no_to_claudes_questions_refuses_them_to_talk_them_over(assistant: Assistant, said: str) -> None:
 	answer: Future[Verdict] = Future()
 	question = {"question": "Which color?", "options": [{"label": "Red"}, {"label": "Blue"}]}
 	assistant.on_permission_request("AskUserQuestion", {"questions": [question]}, "", answer)
 	say_it(assistant)
-	assistant.on_reply("Non.")
+	assistant.on_reply(said)
 	assert answer.result() is False
 	assert assistant.avatar.bubble.text == "All right, let's talk it over."
 
