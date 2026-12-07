@@ -46,6 +46,11 @@ CODE_KEYS: frozenset[str] = frozenset({
 """ Arguments shown as code, in a monospace font that keeps their spacing. """
 QUESTION_TOOL: str = "AskUserQuestion"
 """ The tool whose call asks the user questions, answered by a pick among their options rather than by yes or no. """
+CHAT_ABOUT_IT: str = (
+	"The user wants to talk these questions over rather than pick an answer. "
+	"Ask them what they would like to clarify, then ask again if it still matters."
+)
+""" What a refused `QUESTION_TOOL` tells the model, as Claude Code's own "Chat about this" does. """
 FIRST_KEYS: tuple[str, ...] = (
 	"command", "file_path", "notebook_path", "path", "url", "recipient", "to", "user", "user_id", "channel", "channel_id",
 	"chat_id", "subject", "title", "query", "pattern",
@@ -161,6 +166,17 @@ def answered(tool_input: JsonDict, answers: Mapping[str, object]) -> JsonDict:
 	"""
 	asked = {question["question"] for question in questions_of(tool_input)}
 	return tool_input | {"answers": {text: str(label) for text, label in answers.items() if text in asked}}
+
+
+def refusal(tool_input: Mapping[str, object], reason: str) -> str:
+	""" What a call the user refused tells the model: `reason`, or `CHAT_ABOUT_IT` for the input of `QUESTION_TOOL`.
+
+	>>> refusal({"command": "ls"}, "No.")
+	'No.'
+	>>> refusal({"questions": []}, "No.") == CHAT_ABOUT_IT
+	True
+	"""
+	return CHAT_ABOUT_IT if isinstance(tool_input.get("questions"), list) else reason
 
 
 def split_name(tool: str) -> tuple[str, str]:

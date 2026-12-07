@@ -2,6 +2,7 @@
 # Imports
 import html
 import json
+import mimetypes
 import re
 import shutil
 import subprocess
@@ -23,6 +24,11 @@ BROWSERS: tuple[str, ...] = (
 )
 MODULE: str = '<script type="module"'
 MOCKED: str = '<script src="/mock.js"></script>'
+EVENTS: dict[str, list[JsonDict]] = {
+	"/api/conversations/child-1/events": [{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}],
+	"/api/conversations/c1/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
+}
+""" The history of each conversation the hub serves. """
 MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -48,6 +54,7 @@ window.WebSocket = class {
 	close() {}
 };
 localStorage.setItem("claire.token", "token");
+localStorage.setItem("claire.lang", "en");
 if (!["?new", "?dictated"].includes(location.search)) {
 	setTimeout(() => document.getElementById("open-consumption").click(), 800);
 }
@@ -123,6 +130,58 @@ setTimeout(() => {
 	document.body.append(report);
 }, 3000);
 """
+QUESTIONS_MOCK: str = """
+window.__errors = [];
+window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+const sent = [];
+const hello = {
+	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	conversations: [{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" }],
+};
+window.WebSocket = class {
+	static OPEN = 1;
+	readyState = 1;
+	constructor() {
+		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
+	}
+	send(data) {
+		sent.push(JSON.parse(data));
+	}
+	close() {}
+};
+for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
+const buttons = () => [...document.querySelectorAll(".ask button")].filter((button) => !button.hidden);
+const label = (button) => button.firstChild.textContent;
+const press = (named) => buttons().find((button) => label(button) === named).click();
+const type = (text) => {
+	const field = [...document.querySelectorAll(".other-answer")].find((each) => !each.hidden);
+	field.value = text;
+	field.dispatchEvent(new Event("input"));
+	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+};
+const steps = location.search.slice(1).split(",").map(decodeURIComponent);
+setTimeout(() => {
+	const shown = buttons().map(label);
+	try {
+		for (const step of steps) step.startsWith("type:") ? type(step.slice(5)) : press(step);
+	} catch (error) {
+		window.__errors.push(String(error));
+	}
+	const report = document.createElement("pre");
+	report.id = "report";
+	report.textContent = JSON.stringify({ errors: window.__errors, shown, verdicts: sent.filter((each) => each.kind === "verdict") });
+	document.body.append(report);
+}, 2500);
+"""
+COLOR: JsonDict = {
+	"header": "Color", "question": "Which color?", "multiSelect": False,
+	"options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}],
+}
+CHECKS: JsonDict = {
+	"header": "Checks", "question": "Which checks?", "multiSelect": True,
+	"options": [{"label": "Tests", "description": ""}, {"label": "Lint", "description": ""}],
+}
 
 
 # Functions
@@ -133,24 +192,20 @@ def browser() -> str:
 	return found
 
 
-def serve(usage: JsonDict) -> ThreadingHTTPServer:
-	""" A hub that serves the page, a mocked socket and the given usage, which the page reads as it would from the real one. """
+def serve(api: dict[str, object], mock: str) -> ThreadingHTTPServer:
+	""" A hub that serves the page, the `mock` script that stands in for its socket, and the JSON of `api`.
+	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub. """
 	class Hub(BaseHTTPRequestHandler):
 		def do_GET(self) -> None:
-			if self.path.startswith("/api/usage"):
-				body, kind = json.dumps(usage).encode(), "application/json"
-			elif self.path == "/api/conversations/child-1/events":
-				body, kind = json.dumps([{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}]).encode(), "application/json"
-			elif self.path == "/api/conversations/c1/events":
-				written = {"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}
-				body, kind = json.dumps([written]).encode(), "application/json"
+			if answer := next((value for path, value in api.items() if self.path.startswith(path)), None):
+				body, kind = json.dumps(answer).encode(), "application/json"
 			elif self.path == "/mock.js":
-				body, kind = MOCK.encode(), "text/javascript"
+				body, kind = mock.encode(), "text/javascript"
 			elif self.path.split("?")[0] == "/":
 				page = (STATIC / "index.html").read_text(encoding="utf-8")
 				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
 			elif (file := STATIC / self.path.removeprefix("/static/")).is_file() and self.path.startswith("/static/"):
-				body, kind = file.read_bytes(), "text/javascript" if file.suffix == ".js" else "application/octet-stream"
+				body, kind = file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream"
 			else:
 				self.send_error(404)
 				return
@@ -176,7 +231,12 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
 	}
 	store.set_agents([used])
-	server = serve(store.usage(0) | {"days_shown": 7, "heavy_context": 100_000})
+	usage = store.usage(0) | {"days_shown": 7, "heavy_context": 100_000}
+	return shown(tmp_path, serve({"/api/usage": usage, **EVENTS}, MOCK), query)
+
+
+def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
+	""" The report the mock script of `server` writes into the page, which a headless browser loads from it. """
 	try:
 		dumped = subprocess.run(
 			[
@@ -196,7 +256,7 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	report = report_of(tmp_path)
 	assert report["errors"] == []
 	assert "Missions" in report["list"]
-	assert "Sister sessions" in report["children"]
+	assert "SISTER SESSIONS" in report["children"]
 	assert "claude-opus-5-5" in report["consumption"]
 	assert report["banner"] == ""
 
@@ -258,4 +318,44 @@ def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?refused")
 	assert report["errors"] == []
 	assert "refused this device's token" in report["pairing"]
+
+
+def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
+	""" The buttons the card of a call asking `questions` shows, and the verdicts sent once the buttons and fields named by
+	`steps` are used, `type:<text>` typing an answer into the open field of Other. """
+	detail: JsonDict = {
+		"tool": "Ask you questions", "name": "AskUserQuestion", "server": "", "subtitle": "", "fields": [], "hidden": 0,
+	}
+	asked = {
+		"id": 1, "kind": "asked", "at": time.time(), "request": "r1", "tool": "AskUserQuestion", "input": {"questions": questions},
+		"detail": detail | {"questions": questions},
+	}
+	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked]}, QUESTIONS_MOCK), "?" + steps)
+
+
+def test_a_single_question_goes_at_the_first_touch_of_an_option(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Blue")
+	assert report["errors"] == []
+	assert report["shown"] == ["Red", "Blue", "Other", "Chat about this"]
+	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
+	assert report["verdicts"] == [verdict]
+
+
+def test_other_sends_the_answer_typed_in_its_field(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Other,type:Dark green")
+	assert report["verdicts"][0]["answers"] == {"Which color?": "Dark green"}
+
+
+def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this")
+	assert report["verdicts"][0]["allowed"] is False
+
+
+def test_several_questions_go_with_send_once_each_has_an_answer(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,Other,type:Docs,Send,Red,Send")
+	assert report["shown"] == ["Tests", "Lint", "Other", "Red", "Blue", "Other", "Send", "Chat about this"]
+	assert report["verdicts"] == [{
+		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
+		"answers": {"Which color?": "Red", "Which checks?": "Tests, Docs"},
+	}]
 

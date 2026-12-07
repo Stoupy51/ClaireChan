@@ -22,6 +22,7 @@ from winpty import PtyProcess
 
 from clairechan import session
 from clairechan.agents.conversations import folder_of
+from clairechan.agents.permission import refusal
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
 from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session, with_pictures
 
@@ -246,5 +247,5 @@ def settle(request: str, tool_input: JsonDict, allowed: bool | None) -> None:
 	Claude Code's dialog as it is. """
 	if answer := WAITING.pop(request, None):
 		with contextlib.suppress(InvalidStateError):
-			answer.set_result(hooks.permission_decision(allowed, REFUSED, tool_input))
+			answer.set_result(hooks.permission_decision(allowed, refusal(tool_input, REFUSED), tool_input))
 

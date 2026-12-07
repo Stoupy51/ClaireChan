@@ -154,6 +154,7 @@ Ce que montre Claire à chaque étape :
 - [x] Action "stop" : tue le tour en cours, ses agents et la file, puis relance la session sur la même conversation.
 - [x] Action "model" ("passe en Opus", `/model` tapé entre deux tours), aussi outil MCP.
 - [x] Permission à la voix : la demande `can_use_tool` de la session attend un "oui" ou "non" seul, puis l'app répond allow ou deny sur ses tuyaux. Mots dans la config (`allow`, `deny`).
+- [x] Questions d'`AskUserQuestion`, à la voix et sur le téléphone : les options, puis "Autre" (une réponse libre, rendue dans `answers` comme Claude Code le fait), puis "En discuter", qui refuse en demandant au modèle ce que l'utilisateur veut clarifier, comme "Chat about this". À la voix, une option par son nom ou son numéro, une question après l'autre (`services/questions.py`) ; sur le téléphone, une seule question à choix unique part au premier appui, sinon par "Envoyer".
 - [x] Choix de l'écran : "va sur l'écran 2" ou *Next screen* dans le menu, gardé comme sa place.
 
 ### 6. Applications connectées
