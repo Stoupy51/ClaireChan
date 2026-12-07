@@ -473,6 +473,17 @@ const TEXT = {
 
 // Her name as the PC last told it, in place of Claire's in every text, empty to keep Claire's
 let herName = "";
+// Her face as the PC last told it: the hub's `/face.png` until the page hears from it, Claire's own icon while the hub has none
+let herFace = "/face.png";
+
+// An image of her face, which follows the face the PC sends
+function faceImage(className = "") {
+	const face = element("img", className);
+	face.src = herFace;
+	face.alt = "";
+	face.dataset.herFace = "";
+	return face;
+}
 
 function t(key, ...values) {
 	const filled = (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
@@ -481,12 +492,13 @@ function t(key, ...values) {
 	return herName ? text.replaceAll("Claire", herName) : text;
 }
 
-// Her name and face as the PC sent them: the title, the drawer's head and every text follow
+// Her name and face as the PC sent them: the title, every image of her face and every text follow
 function applyAppearance(appearance) {
 	herName = appearance?.name || "";
+	herFace = appearance?.face || "/static/icon-192.png";
 	document.title = herName || "Claire";
 	document.getElementById("her-name").textContent = herName || "Claire";
-	document.getElementById("her-face").src = appearance?.face || "/static/icon-192.png";
+	for (const face of document.querySelectorAll("img[data-her-face]")) face.src = herFace;
 	translatePage();
 }
 
@@ -2036,9 +2048,7 @@ function renderThread() {
 	const events = state.current ? state.events.get(state.current) || [] : [];
 	if (!events.length && !isBusy(state.current)) {
 		const empty = element("div", "empty");
-		const face = element("img", "face");
-		face.src = "/static/icon-192.png";
-		face.alt = "";
+		const face = faceImage("face");
 		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
 		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed", state.unreachable.get(state.current))));
 		else empty.append(face, element("div", "", state.current ? waiting : t("whatAbout")));
@@ -2133,10 +2143,7 @@ function foldButton(node, event) {
 function written(event) {
 	const node = element("div", "msg written");
 	const label = element("div", "from");
-	const face = element("img");
-	face.src = "/static/icon-192.png";
-	face.alt = "";
-	label.append(face, element("span", "", t("fromChild")));
+	label.append(faceImage(), element("span", "", t("fromChild")));
 	node.append(label);
 	return rich(node, event.text || "");
 }

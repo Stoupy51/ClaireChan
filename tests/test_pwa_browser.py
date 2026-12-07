@@ -27,9 +27,10 @@ MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
 window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
 	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
-	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	appearance: { name: "Claire", face }, machines: { pc: "PC" },
 	conversations: [
 		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
 		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
@@ -66,6 +67,9 @@ setTimeout(() => {
 		banner: text("offline"), pairing: text("pairing-error"), card,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
+		faces: [...document.querySelectorAll("img[src]")].map(
+			(image) => `${image.closest("dialog, .drawer, .empty, .from")?.className} ${image.src}`,
+		),
 	});
 	document.body.append(report);
 }, 3000);
@@ -88,6 +92,9 @@ def serve(usage: JsonDict) -> ThreadingHTTPServer:
 				body, kind = json.dumps(usage).encode(), "application/json"
 			elif self.path == "/api/conversations/child-1/events":
 				body, kind = json.dumps([{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}]).encode(), "application/json"
+			elif self.path == "/api/conversations/c1/events":
+				written = {"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}
+				body, kind = json.dumps([written]).encode(), "application/json"
 			elif self.path == "/mock.js":
 				body, kind = MOCK.encode(), "text/javascript"
 			elif self.path.split("?")[0] == "/":
@@ -150,6 +157,20 @@ def test_a_sister_session_takes_text_and_its_brief_stays_open_while_its_steps_ar
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
 	assert (report["composer"], report["placeholder"]) == ([False, True], "Write to the sister session")
+
+
+def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:
+	sent = "data:image/png;base64,iVBORw0KGgo="
+	empty, written = report_of(tmp_path, "?face"), report_of(tmp_path, "?face#conversation=c1")
+	assert empty["errors"] == written["errors"] == []
+	assert {face.rsplit(" ", 1)[0] for face in empty["faces"]} >= {"drawer", "empty", ""}
+	assert {face.rsplit(" ", 1)[0] for face in written["faces"]} >= {"from"}
+	assert all(face.endswith(f" {sent}") for face in empty["faces"] + written["faces"])
+
+
+def test_her_images_keep_claire_s_icon_while_the_hub_has_no_face(tmp_path: Path) -> None:
+	faces = report_of(tmp_path)["faces"]
+	assert faces and all(face.endswith("/static/icon-192.png") for face in faces)
 
 
 def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:
