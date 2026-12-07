@@ -1984,15 +1984,20 @@ function conversationItem(conversation) {
 	const child = conversation.child ? ` child ${conversation.child}` : "";
 	const item = element("button", `item${child}${conversation.id === state.current ? " current" : ""}`);
 	item.type = "button";
-	const label = element("span", "label", title(conversation));
-	if (conversation.child) label.prepend(childIcon());
-	item.append(label);
+	item.append(element("span", "label", title(conversation)));
 	const meta = element("span", "meta");
 	meta.append(element("span", "", when(conversation.updated)));
-	if (conversation.runner) meta.append(machineBadge(conversation.runner));
-	if (conversation.id === state.voice) meta.append(voiceBadge());
-	if (conversation.child) meta.append(childState(conversation));
-	else if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
+	if (conversation.child) {
+		const status = t(CHILD_STATES[conversation.child] || "childDone");
+		const dot = element("span", `child-state ${conversation.child}`);
+		dot.setAttribute("aria-label", status);
+		meta.append(dot);
+		item.title = `${status} · ${machineName(conversation.runner || "pc")}`;
+	} else {
+		if (conversation.runner) meta.append(machineBadge(conversation.runner));
+		if (conversation.id === state.voice) meta.append(voiceBadge());
+		if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
+	}
 	if (state.unread.has(conversation.id)) meta.append(element("span", "unread", t("fresh")));
 	item.append(meta);
 	item.onclick = () => open(conversation.id);
@@ -2014,7 +2019,7 @@ function childSection(children) {
 	head.type = "button";
 	head.title = t("childSessionTitle");
 	head.setAttribute("aria-expanded", String(state.childrenOpen));
-	head.append(childIcon(), element("span", "", t("childSessions")));
+	head.append(childIcon(), element("span", "section-name", t("childSessions")));
 	if (running) head.append(element("span", "busy", t("childCount", running)));
 	if (hidden) head.append(element("span", "count", t("childHidden", hidden)));
 	if (folded.some((child) => state.unread.has(child.id))) head.append(element("span", "unread", t("fresh")));
