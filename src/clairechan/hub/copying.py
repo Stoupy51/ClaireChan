@@ -151,15 +151,12 @@ class Copying:
 		for name, size in sorted(self.copies.sizes(conversation.id).items()):
 			offset = held.get(name, 0)
 			offset = 0 if offset > size else offset
-			with (folder / name).open("rb") as file:
-				file.seek(offset)
-				while offset < size and (data := file.read(min(PIECE_BYTES, size - offset))):
-					yield {
-						"kind": kind, "conversation": conversation.id, "session": meta.get("session", ""),
-						"cwd": meta.get("cwd", "") if cwd is None else cwd, "file": name, "offset": offset,
-						"data": base64.b64encode(data).decode(), **({"restart": True} if offset == 0 and held.get(name) else {}),
-					}
-					offset += len(data)
+			for start, data in read_from(folder / name, offset, size):
+				yield {
+					"kind": kind, "conversation": conversation.id, "session": meta.get("session", ""),
+					"cwd": meta.get("cwd", "") if cwd is None else cwd, "file": name, "offset": start,
+					"data": base64.b64encode(data).decode(), **({"restart": True} if start == 0 and held.get(name) else {}),
+				}
 
 	# What a terminal session's turn used
 	async def terminal_turn_ended(self, conversation_id: str) -> None:
@@ -280,6 +277,19 @@ class Copying:
 
 
 # Functions
+def read_from(path: Path, offset: int, size: int) -> Iterator[tuple[int, bytes]]:
+	""" The pieces of a file of a copy from `offset` up to `size`, each with where it starts, none once the copy was deleted. """
+	try:
+		file = path.open("rb")
+	except FileNotFoundError:
+		return
+	with file:
+		file.seek(offset)
+		while offset < size and (data := file.read(min(PIECE_BYTES, size - offset))):
+			yield offset, data
+			offset += len(data)
+
+
 def first_context(transcript: Path) -> int:
 	""" What the first step of a conversation read: its system prompt, tools and memory, and its first prompt. """
 	with transcript.open("rb") as file:

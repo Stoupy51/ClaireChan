@@ -45,6 +45,9 @@ FILES: str = "files"
 PACK_AFTER_S: float = 86400.0
 """ How long a file of a copy stays as it is once it no longer grows, before it is compressed. """
 TIDY_EVERY_S: float = 3600.0
+DELETE_TRIES: int = 20
+DELETE_WAIT_S: float = 0.05
+""" How long a deletion waits before trying again, while Windows keeps a file of the copy open. """
 THREAD_MODE_BACKGROUND_BEGIN: int = 0x00010000
 """ What has a Windows thread run at the lowest priority, for the processor as for the disk. """
 
@@ -198,7 +201,11 @@ class Copies:
 	def meta(self, conversation: str) -> JsonDict:
 		""" What is known of a copy: `session`, `cwd`, `runner`, the `sizes` of its files and when it was last `updated`. """
 		path = self.folder(conversation) / META
-		return cast(JsonDict, json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {"sizes": {}}
+		try:
+			return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
+		except FileNotFoundError:
+			# No copy, or one deleted as it is read
+			return {"sizes": {}}
 
 	def conversations(self) -> list[str]:
 		""" The conversations this machine keeps a copy of. """
@@ -266,8 +273,16 @@ class Copies:
 		return path if path.is_file() else None
 
 	def delete(self, conversation: str) -> None:
+		""" Deletes a copy, trying again for a moment while Windows refuses to delete one of its files that is still open,
+		as an antivirus or a reader keeps a file just written. """
+		folder = self.folder(conversation)
 		with self.lock:
-			shutil.rmtree(self.folder(conversation), ignore_errors=True)
+			for _attempt in range(DELETE_TRIES):
+				shutil.rmtree(folder, ignore_errors=True)
+				if not folder.exists():
+					return
+				time.sleep(DELETE_WAIT_S)
+		LOG.warning("The copy of conversation %s could not be deleted", conversation[:8])
 
 	def tidy(self, days: float, total_bytes: float, now: float | None = None) -> None:
 		""" Compresses the files that stopped growing, deletes the copies idle for `days`, then those idle the longest

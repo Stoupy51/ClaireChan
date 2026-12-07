@@ -175,6 +175,14 @@ def hub_of(client: TestClient) -> Hub:
 	return cast(Hub, cast(FastAPI, client.app).state.hub)
 
 
+def wait_for_copy(client: TestClient, conversation: str, files: int) -> None:
+	""" Waits until the hub keeps `files` files of the copy of a conversation, the pieces a runner sent being written as they come. """
+	deadline = time.monotonic() + 5
+	while len(hub_of(client).copying.copies.sizes(conversation)) < files:
+		assert time.monotonic() < deadline, "The hub never kept the copy"
+		time.sleep(0.02)
+
+
 def test_the_hub_keeps_the_copy_of_what_a_runner_holds_passes_the_servers_on_to_the_pc_and_deletes_it_with_the_conversation(
 	store: Store, client: TestClient, tmp_path: Path,
 ) -> None:
@@ -188,6 +196,8 @@ def test_the_hub_keeps_the_copy_of_what_a_runner_holds_passes_the_servers_on_to_
 		copier.on_message(receive_until(on_server, "copies"))
 		for piece in copier.pieces(on_server_side.id, transcript):
 			on_server.send_json(piece)
+		# Else the PC gets the pieces both as they are relayed and from the copy it lacks
+		wait_for_copy(client, on_server_side.id, 2)
 		with runner(client, pc) as on_pc:
 			on_pc.send_json({"kind": "mirror", "held": {}})
 			relayed = receive_until(on_pc, "copy")
