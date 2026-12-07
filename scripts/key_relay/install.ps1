@@ -35,7 +35,9 @@ if (-not $Keys) {
 	$appData = if ($folders -and $folders.AppData) { $folders.AppData } else {
 		Join-Path (Get-CimInstance Win32_UserProfile -Filter "SID = '$sid'").LocalPath 'AppData\Roaming'
 	}
-	$config = Get-Content (Join-Path $appData 'ClaireChan\config.toml') -Raw
+	$environment = Get-ItemProperty "Registry::HKEY_USERS\$sid\Environment" -ErrorAction SilentlyContinue
+	$path = if ($environment -and $environment.CLAIRECHAN_CONFIG) { $environment.CLAIRECHAN_CONFIG } else { Join-Path $appData 'ClaireChan\config.toml' }
+	$config = Get-Content $path -Raw
 	$Keys = [regex]::Matches($config, '(?m)^(?:push_to_talk|close_key)\s*=\s*\[([^\]]*)\]') |
 		ForEach-Object { $_.Groups[1].Value -split ',' | Where-Object { $_.Trim() } | Select-Object -First 4 } |
 		ForEach-Object { [int]$_.Trim() }
