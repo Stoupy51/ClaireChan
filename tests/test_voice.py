@@ -98,6 +98,18 @@ def test_a_bare_yes_or_no_answers_a_permission_request_only_while_she_asks(monke
 	assert sent == []
 
 
+def test_every_sentence_said_while_she_asks_claudes_questions_goes_to_her_face(monkeypatch: pytest.MonkeyPatch) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	replies: list[str] = []
+	voice.replied.connect(replies.append)
+	voice.asking = voice.questions = True
+	voice.hear("Autre.", "fr", ended=True)
+	voice.hear("Un bleu un peu plus clair.", "fr", ended=True)
+	assert replies == ["Autre.", "Un bleu un peu plus clair."]
+	assert sent == []
+
+
 def test_a_request_is_sent_after_a_pause_or_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)

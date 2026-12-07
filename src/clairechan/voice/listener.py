@@ -53,6 +53,8 @@ class Listener(QObject):
 	cancelled = Signal()
 	answered = Signal(bool)
 	""" The user allowed (True) or refused (False) the permission request she is asking about. """
+	replied = Signal(str)
+	""" A sentence said while she asks Claude's questions, which her face matches against their options. """
 	ears_broken = Signal(list)
 	""" What is wrong with the ears the config asks for, in English, one line per problem. """
 	held = Signal()
@@ -80,6 +82,8 @@ class Listener(QObject):
 		self.awake_until = 0.0
 		self.asking = False
 		""" Set from the Qt thread while a permission request waits: a bare yes or no then answers it. """
+		self.questions = False
+		""" Set with `asking` when the request is Claude's questions: every sentence then goes to her face as a reply. """
 		self.request: list[str] = []
 		""" Sentences of the request being dictated. Both are touched only by the microphone thread. """
 		self.phrases: dict[str, re.Pattern[str]] = {}
@@ -198,9 +202,7 @@ class Listener(QObject):
 			self.dictation.end(text)
 		elif not text.strip():
 			self.cancelled.emit()
-		elif self.asking and (verdict := self.verdict(text.strip())) is not None:
-			self.answered.emit(verdict)
-		else:
+		elif not (self.asking and self.answer(text.strip())):
 			self.heard.emit(text.strip())
 
 	def transcribed(self, whisper: Whisper, audio: Audio) -> tuple[str, str, float] | None:
@@ -236,9 +238,8 @@ class Listener(QObject):
 		""" Acts on a sentence Whisper heard in `language`, which her lines then follow when the sentence was meant for her. """
 		if not (text := self.after_transcribe(text, language)):
 			return
-		if self.asking and ended and (verdict := self.verdict(text)) is not None:
+		if self.asking and ended and self.answer(text):
 			i18n.heard = language
-			self.answered.emit(verdict)
 			return
 
 		match = self.config.wake.match(text)
@@ -288,10 +289,16 @@ class Listener(QObject):
 		started = time.monotonic() - len(speech.audio) / RATE
 		return speech.ended and (self.asking or bool(self.request) or started < self.awake_until)
 
-	def verdict(self, text: str) -> bool | None:
-		if self.config.allow.fullmatch(text):
-			return True
-		return False if self.config.deny.fullmatch(text) else None
+	def answer(self, text: str) -> bool:
+		""" Gives her face the sentence as the answer to the permission request she asks about, and tells whether it is one:
+		any sentence for Claude's questions, else a bare yes or no. """
+		if self.questions:
+			self.replied.emit(text)
+		elif self.config.allow.fullmatch(text) or self.config.deny.fullmatch(text):
+			self.answered.emit(bool(self.config.allow.fullmatch(text)))
+		else:
+			return False
+		return True
 
 	def add(self, sentence: str) -> None:
 		self.request.append(sentence)
