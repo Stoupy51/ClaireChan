@@ -90,6 +90,11 @@ def test_the_translator_is_started_and_spoken_to_as_before(tmp_path: Path, monke
 	assert sent == [{"type": "user", "message": {"role": "user", "content": "<line>Bonjour</line>"}}] * 2
 
 
+def test_japanese_quotation_marks_are_not_said() -> None:
+	assert japanese.spoken("Bonjour", lambda _text: "「こんにちは」") == "こんにちは"
+	assert japanese.spoken("「ありがとう」『はい』", lambda _text: "unused") == "ありがとうはい"
+
+
 def test_the_pc_synthesizes_a_sentence_at_its_own_rate_with_its_vowels(monkeypatch: pytest.MonkeyPatch) -> None:
 	engine = FakeEngine()
 	monkeypatch.setattr(aivisspeech, "ENGINE_API", engine)
