@@ -153,8 +153,6 @@ const TEXT = {
 		toolSearch: "Search the web",
 		toolAgent: "Start an agent",
 		toolQuestions: "Ask you questions",
-		other: "Other",
-		otherAnswer: "Your answer",
 		chatAboutIt: "Chat about this",
 		yes: "Yes",
 		no: "No",
@@ -385,8 +383,6 @@ const TEXT = {
 		toolSearch: "Chercher sur le web",
 		toolAgent: "Lancer un agent",
 		toolQuestions: "Te poser des questions",
-		other: "Autre",
-		otherAnswer: "Ta réponse",
 		chatAboutIt: "En discuter",
 		yes: "Oui",
 		no: "Non",
@@ -2304,81 +2300,85 @@ function renderAsk(event, last) {
 	return card;
 }
 
-// Claude's questions: each option a button, then Other, which opens a field for the user's own answer, then Chat about this,
-// which refuses them to talk them over as Claude Code's own button does. A single question of a single choice goes at the
-// first touch of an option; otherwise Send goes once each question has an answer, the labels picked and the text of Other
-// joined by commas as Claude Code joins them
+// Claude's questions, each a list numbered as her bubble numbers it for the voice: its options, a field for an answer of the
+// user's own, then after the last question Chat about this, which refuses them to talk them over as Claude Code's own button
+// does. A touch only picks; Send, at the end, goes once each question has an answer or Chat about this is picked, the labels
+// picked and the text typed joined by commas as Claude Code joins them
 function renderQuestions(card, event, done) {
 	const id = state.current;
 	const { questions } = event.detail;
-	const atOnce = questions.length === 1 && !questions[0].multiSelect;
 	const answers = new Map();
-	const send = element("button", "yes", t("send"));
-	const chat = element("button", "no", t("chatAboutIt"));
-	send.type = chat.type = "button";
+	const updates = [];
+	let chatting = false;
+	const send = element("button", "yes send", t("send"));
+	send.type = "button";
 	send.disabled = true;
-	send.hidden = atOnce;
-	send.onclick = () => verdict(id, event.request, true, Object.fromEntries(answers));
-	chat.onclick = () => verdict(id, event.request, false);
+	send.onclick = () => verdict(id, event.request, !chatting, chatting ? undefined : Object.fromEntries(answers));
+	const chat = choice(questions.at(-1).options.length + 2, t("chatAboutIt"), "", done, () => {
+		chatting = !chatting;
+		updates.forEach((update) => update());
+	});
 	card.append(element("div", "what", t("asks", t("toolQuestions"))));
 	for (const question of questions) {
 		const box = element("div", "argument question");
 		if (question.header) box.append(element("span", "label", question.header));
 		box.append(element("div", "text", question.question));
 		const chosen = new Set();
-		const other = element("button", "option", t("other"));
-		const field = element("input", "other-answer");
+		const field = element("input", "typed");
 		field.type = "text";
-		field.placeholder = t("otherAnswer");
-		field.hidden = true;
+		field.placeholder = "...";
+		field.disabled = done;
 		const update = () => {
-			question.options.forEach((option, index) => options[index].classList.toggle("picked", chosen.has(option.label)));
-			other.classList.toggle("picked", !field.hidden);
-			const typed = field.hidden ? "" : field.value.trim();
+			question.options.forEach((option, place) => options[place].classList.toggle("picked", chosen.has(option.label)));
+			const typed = field.value.trim();
+			typing.classList.toggle("picked", Boolean(typed));
 			const said = [...question.options.map((option) => option.label).filter((label) => chosen.has(label)), ...(typed ? [typed] : [])];
 			if (said.length) answers.set(question.question, said.join(", "));
 			else answers.delete(question.question);
-			send.disabled = answers.size < questions.length;
-			if (atOnce) send.hidden = field.hidden;
+			chat.classList.toggle("picked", chatting);
+			send.disabled = !chatting && answers.size < questions.length;
 		};
-		const options = question.options.map((option) => {
-			const button = element("button", "option");
-			button.append(element("span", "", option.label));
-			if (option.description) button.append(element("small", "", option.description));
-			button.onclick = () => {
-				if (atOnce) return verdict(id, event.request, true, { [question.question]: option.label });
-				const on = !chosen.has(option.label);
-				if (!question.multiSelect) {
-					chosen.clear();
-					field.hidden = true;
-				}
-				if (on) chosen.add(option.label);
-				else chosen.delete(option.label);
-				update();
-			};
-			return button;
-		});
-		other.onclick = () => {
-			field.hidden = !field.hidden;
-			if (!field.hidden && !question.multiSelect) chosen.clear();
-			update();
-			field.focus();
+		const pick = () => {
+			chatting = false;
+			updates.forEach((each) => each());
 		};
-		field.oninput = update;
+		const options = question.options.map((option, place) => choice(place + 1, option.label, option.description, done, () => {
+			const on = !chosen.has(option.label);
+			if (!question.multiSelect) {
+				chosen.clear();
+				field.value = "";
+			}
+			if (on) chosen.add(option.label);
+			else chosen.delete(option.label);
+			pick();
+		}));
+		field.oninput = () => {
+			if (!question.multiSelect && field.value.trim()) chosen.clear();
+			pick();
+		};
 		field.onkeydown = (key) => key.key === "Enter" && !send.disabled && send.click();
-		for (const button of [...options, other]) {
-			button.type = "button";
-			button.disabled = done;
-		}
-		box.append(...options, other, field);
+		const typing = element("label", "option own-answer");
+		typing.append(element("span", "number", String(options.length + 1)), field);
+		box.append(...options, typing);
+		updates.push(update);
 		card.append(box);
 	}
-	if (!done) {
-		const buttons = element("div", "buttons");
-		buttons.append(send, chat);
-		card.append(buttons);
-	}
+	card.lastChild.append(chat);
+	if (!done) card.append(send);
 	return card;
+}
+
+// One numbered choice of a question: its number, then its label over its description
+function choice(number, label, description, done, onclick) {
+	const button = element("button", "option");
+	const body = element("span", "body");
+	body.append(element("span", "", label));
+	if (description) body.append(element("small", "", description));
+	button.append(element("span", "number", String(number)), body);
+	button.type = "button";
+	button.disabled = done;
+	button.onclick = onclick;
+	return button;
 }
 
 // The windows of an account's limits, by the names Claude Code gives them; another one shows its name made readable

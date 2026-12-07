@@ -24,7 +24,7 @@ from clairechan.overlay import avatar as avatar_module, markdown, skin, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown, question_markdown
-from clairechan.services.questions import CHAT, Questionnaire
+from clairechan.services.questions import Questionnaire
 from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 
@@ -464,7 +464,7 @@ class Assistant(QObject):
 		asked = self.questionnaire
 		if not (self.pending and asked) or time.monotonic() < self.answer_from:
 			return
-		if not asked.dictating and (self.config.deny.fullmatch(text) or CHAT.fullmatch(text)):
+		if asked.chats(text) or (not asked.dictating and self.config.deny.fullmatch(text)):
 			self.on_verdict(allowed=False)
 		elif not asked.hear(text):
 			LOG.info("Heard no answer to her question")

@@ -21,11 +21,11 @@ NUMBERS: dict[str, int] = {
 	word: number
 	for number, words in enumerate((
 		"1 un une one first premier premiere", "2 deux two second deuxieme seconde", "3 trois three third troisieme",
-		"4 quatre four fourth quatrieme",
+		"4 quatre four fourth quatrieme", "5 cinq five fifth cinquieme", "6 six sixth sixieme",
 	), start=1)
 	for word in words.split()
 }
-""" The words that name an option by its place, Claude Code offering four at most. """
+""" The words that name a choice by its place: Claude Code offers four options at most, then come Other and Chat about this. """
 
 
 # Classes
@@ -65,10 +65,23 @@ class Questionnaire:
 			else:
 				self.dictating = True
 			return True
-		if not (labels := picked(text, question)):
+		if labels := picked(text, question):
+			self.answers[question["question"]] = ", ".join(labels)
+			return True
+		self.dictating = places(text) == {len(question["options"]) + 1}
+		return self.dictating
+
+	def chats(self, text: str) -> bool:
+		""" Whether a sentence asks to talk the questions over: in words, or by the number that follows Other.
+
+		>>> asked = Questionnaire([
+		... 	{"header": "", "question": "", "multiSelect": False, "options": [{"label": "A", "description": ""}]}])
+		>>> asked.chats("On en discute."), asked.chats("La trois."), asked.chats("La deux.")
+		(True, True, False)
+		"""
+		if self.dictating:
 			return False
-		self.answers[question["question"]] = ", ".join(labels)
-		return True
+		return bool(CHAT.fullmatch(text)) or places(text) == {len(self.current["options"]) + 2}
 
 
 # Functions
@@ -88,9 +101,17 @@ def picked(text: str, question: Question) -> list[str]:
 	named = [label for label in labels if f" {folded(label)} " in said]
 	named = [label for label in named if not any(label != longer and folded(label) in folded(longer) for longer in named)]
 	if not named:
-		places = {NUMBERS[word] for word in said.split() if word in NUMBERS and NUMBERS[word] <= len(labels)}
-		named = [labels[place - 1] for place in sorted(places)]
+		named = [labels[place - 1] for place in sorted(places(text)) if place <= len(labels)]
 	return named if question["multiSelect"] or len(named) == 1 else []
+
+
+def places(text: str) -> set[int]:
+	""" The places of the choices a sentence names by their number.
+
+	>>> sorted(places("La 1 et la troisième, pas la cinquième."))
+	[1, 3, 5]
+	"""
+	return {NUMBERS[word] for word in folded(text).split() if word in NUMBERS}
 
 
 def folded(text: str) -> str:

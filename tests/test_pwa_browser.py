@@ -119,20 +119,21 @@ window.WebSocket = class {
 	close() {}
 };
 for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
-const buttons = () => [...document.querySelectorAll(".ask button")].filter((button) => !button.hidden);
-const label = (button) => button.firstChild.textContent;
-const press = (named) => buttons().find((button) => label(button) === named).click();
-const type = (text) => {
-	const field = [...document.querySelectorAll(".other-answer")].find((each) => !each.hidden);
+const choices = () => [...document.querySelectorAll(".ask .option, .ask .send")];
+const label = (node) => node.querySelector("input")?.placeholder ?? (node.querySelector(".body > span") ?? node).textContent;
+const named = (node) => [node.querySelector(".number")?.textContent, label(node)].filter(Boolean).join(" ");
+const press = (text) => choices().find((node) => label(node) === text).click();
+const type = (place, text) => {
+	const field = document.querySelectorAll(".ask .own-answer input")[place];
 	field.value = text;
 	field.dispatchEvent(new Event("input"));
 	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 };
 const steps = location.search.slice(1).split(",").map(decodeURIComponent);
 setTimeout(() => {
-	const shown = buttons().map(label);
+	const shown = choices().map(named);
 	try {
-		for (const step of steps) step.startsWith("type:") ? type(step.slice(5)) : press(step);
+		for (const step of steps) step.startsWith("type:") ? type(...step.slice(5).split(":")) : press(step);
 	} catch (error) {
 		window.__errors.push(String(error));
 	}
@@ -282,8 +283,8 @@ def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
 
 
 def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
-	""" The buttons the card of a call asking `questions` shows, and the verdicts sent once the buttons and fields named by
-	`steps` are used, `type:<text>` typing an answer into the open field of Other. """
+	""" The numbered choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
+	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
 	detail: JsonDict = {
 		"tool": "Ask you questions", "name": "AskUserQuestion", "server": "", "subtitle": "", "fields": [], "hidden": 0,
 	}
@@ -294,29 +295,29 @@ def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) 
 	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked]}, QUESTIONS_MOCK), "?" + steps)
 
 
-def test_a_single_question_goes_at_the_first_touch_of_an_option(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Blue")
+def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Send,Red,Blue,Send")
 	assert report["errors"] == []
-	assert report["shown"] == ["Red", "Blue", "Other", "Chat about this"]
+	assert report["shown"] == ["1 Red", "2 Blue", "3 ...", "4 Chat about this", "Send"]
 	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
 	assert report["verdicts"] == [verdict]
 
 
-def test_other_sends_the_answer_typed_in_its_field(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Other,type:Dark green")
+def test_the_answer_typed_in_the_field_goes_with_enter(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Red,type:0:Dark green")
 	assert report["verdicts"][0]["answers"] == {"Which color?": "Dark green"}
 
 
 def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this")
-	assert report["verdicts"][0]["allowed"] is False
+	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this,Send")
+	assert report["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
 
 
-def test_several_questions_go_with_send_once_each_has_an_answer(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,Other,type:Docs,Send,Red,Send")
-	assert report["shown"] == ["Tests", "Lint", "Other", "Red", "Blue", "Other", "Send", "Chat about this"]
+def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
+	assert report["shown"] == ["1 Tests", "2 Lint", "3 ...", "1 Red", "2 Blue", "3 ...", "4 Chat about this", "Send"]
 	assert report["verdicts"] == [{
 		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
-		"answers": {"Which color?": "Red", "Which checks?": "Tests, Docs"},
+		"answers": {"Which checks?": "Tests, Docs", "Which color?": "Red"},
 	}]
 

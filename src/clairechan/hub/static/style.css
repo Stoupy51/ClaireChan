@@ -566,6 +566,7 @@ time.at {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+	min-width: 0;
 }
 .ask .what { display: flex; align-items: baseline; gap: 10px; font-family: var(--display); font-size: 1.05rem; font-weight: 650; line-height: 1.3; text-wrap: balance; }
 .ask:not(.done) .what::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); animation: blink 1.6s infinite; }
@@ -585,13 +586,17 @@ time.at {
 .ask .no:hover { background: var(--line); }
 .ask .yes:disabled { opacity: 0.5; cursor: default; }
 .ask .question { gap: 6px; }
-.ask .option { flex: none; display: flex; flex-direction: column; gap: 2px; text-align: left; background: var(--raised); color: var(--text); }
+.ask .option { flex: none; display: flex; align-items: baseline; gap: 10px; min-width: 0; text-align: left; background: var(--raised); color: var(--text); }
+.ask .option .number { flex: none; min-width: 1.1em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ask .option .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ask .option small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .ask .option.picked { background: var(--accent); color: var(--on-accent); }
-.ask .option.picked small { color: inherit; opacity: 0.85; }
+.ask .option.picked small, .ask .option.picked .number { color: inherit; opacity: 0.85; }
 .ask .option:disabled { cursor: default; }
-.ask .other-answer { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.ask .other-answer[hidden], .ask .yes[hidden] { display: none; }
+.ask .own-answer { align-items: center; padding: 4px 6px 4px 14px; border-radius: 12px; font-weight: 600; cursor: text; }
+.ask .own-answer input { flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 9px; padding: 7px 8px; background: var(--panel); color: var(--text); }
+.ask .own-answer.picked input { background: var(--bg); }
+.ask .send { flex: none; width: 100%; }
 .ask.done { box-shadow: none; border-color: var(--line); background: var(--panel); opacity: 0.7; }
 .ask.done .what { font-size: 0.95rem; }
 
