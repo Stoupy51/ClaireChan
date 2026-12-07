@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from clairechan.agents.permission import Detail, Field, detail_of
+from clairechan.agents.permission import Detail, Field, Question, detail_of
 from clairechan.config import APP_DATA
 from clairechan.i18n import tr
 
@@ -39,6 +39,37 @@ def bubble_markdown(tool: str, tool_input: Mapping[str, object]) -> str:
 	lines.extend(field_markdown(field, field["preview"]) for field in detail["fields"])
 	if detail["hidden"] or any(field["full"] for field in detail["fields"]):
 		lines.append(f"[{tr('See all', 'Voir tout')}]({write_whole(tool, tool_input).as_uri()})")
+	return "\n\n".join(lines)
+
+
+def question_markdown(question: Question, place: int, count: int) -> str:
+	""" One of the `count` questions of a call, `place` from 1, for her bubble.
+	Its options come numbered, then what else the user may say, in the order the phone shows them.
+
+	>>> asked: Question = {"header": "Color", "question": "Which one?", "multiSelect": False, "options": [
+	... 	{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}]}
+	>>> print(question_markdown(asked, 2, 2))
+	**Color** (2/2): Which one?
+	<BLANKLINE>
+	1. **Red**: Warm
+	2. **Blue**
+	<BLANKLINE>
+	- **Other**: say "other", then your answer
+	- **Chat about this**: say "no"
+	"""
+	heading = f"**{escaped(question['header'] or 'Question')}**" + (f" ({place}/{count})" if count > 1 else "")
+	options = [
+		f"{number}. **{escaped(option['label'])}**" + (f": {escaped(option['description'])}" if option["description"] else "")
+		for number, option in enumerate(question["options"], start=1)
+	]
+	lines = [f"{heading}: {escaped(question['question'])}", "\n".join(options)]
+	if question["multiSelect"]:
+		several = tr("Several answers allowed: say them in one sentence.", "Plusieurs réponses possibles : dis-les en une phrase.")
+		lines.append(f"*{several}*")
+	lines.append("\n".join((
+		f"- **{tr('Other', 'Autre')}**: {tr('say \"other\", then your answer', 'dis \"autre\", puis ta réponse')}",
+		f"- **{tr('Chat about this', 'En discuter')}**: {tr('say \"no\"', 'dis \"non\"')}",
+	)))
 	return "\n\n".join(lines)
 
 

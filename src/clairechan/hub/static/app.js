@@ -153,6 +153,9 @@ const TEXT = {
 		toolSearch: "Search the web",
 		toolAgent: "Start an agent",
 		toolQuestions: "Ask you questions",
+		other: "Other",
+		otherAnswer: "Your answer",
+		chatAboutIt: "Chat about this",
 		yes: "Yes",
 		no: "No",
 		account: "Account",
@@ -382,6 +385,9 @@ const TEXT = {
 		toolSearch: "Chercher sur le web",
 		toolAgent: "Lancer un agent",
 		toolQuestions: "Te poser des questions",
+		other: "Autre",
+		otherAnswer: "Ta réponse",
+		chatAboutIt: "En discuter",
 		yes: "Oui",
 		no: "Non",
 		account: "Compte",
@@ -2298,48 +2304,78 @@ function renderAsk(event, last) {
 	return card;
 }
 
-// Claude's questions, an option a button: the picks reach it as the user's answers, the labels of a multiple choice
-// joined by commas as Claude Code joins them, and No refuses the call
+// Claude's questions: each option a button, then Other, which opens a field for the user's own answer, then Chat about this,
+// which refuses them to talk them over as Claude Code's own button does. A single question of a single choice goes at the
+// first touch of an option; otherwise Send goes once each question has an answer, the labels picked and the text of Other
+// joined by commas as Claude Code joins them
 function renderQuestions(card, event, done) {
 	const id = state.current;
 	const { questions } = event.detail;
-	const picks = new Map();
+	const atOnce = questions.length === 1 && !questions[0].multiSelect;
+	const answers = new Map();
 	const send = element("button", "yes", t("send"));
-	const no = element("button", "no", t("no"));
-	send.type = no.type = "button";
+	const chat = element("button", "no", t("chatAboutIt"));
+	send.type = chat.type = "button";
 	send.disabled = true;
-	send.onclick = () => verdict(id, event.request, true, Object.fromEntries(picks));
-	no.onclick = () => verdict(id, event.request, false);
+	send.hidden = atOnce;
+	send.onclick = () => verdict(id, event.request, true, Object.fromEntries(answers));
+	chat.onclick = () => verdict(id, event.request, false);
 	card.append(element("div", "what", t("asks", t("toolQuestions"))));
 	for (const question of questions) {
 		const box = element("div", "argument question");
 		if (question.header) box.append(element("span", "label", question.header));
 		box.append(element("div", "text", question.question));
 		const chosen = new Set();
+		const other = element("button", "option", t("other"));
+		const field = element("input", "other-answer");
+		field.type = "text";
+		field.placeholder = t("otherAnswer");
+		field.hidden = true;
+		const update = () => {
+			question.options.forEach((option, index) => options[index].classList.toggle("picked", chosen.has(option.label)));
+			other.classList.toggle("picked", !field.hidden);
+			const typed = field.hidden ? "" : field.value.trim();
+			const said = [...question.options.map((option) => option.label).filter((label) => chosen.has(label)), ...(typed ? [typed] : [])];
+			if (said.length) answers.set(question.question, said.join(", "));
+			else answers.delete(question.question);
+			send.disabled = answers.size < questions.length;
+			if (atOnce) send.hidden = field.hidden;
+		};
 		const options = question.options.map((option) => {
 			const button = element("button", "option");
-			button.type = "button";
-			button.disabled = done;
 			button.append(element("span", "", option.label));
 			if (option.description) button.append(element("small", "", option.description));
 			button.onclick = () => {
+				if (atOnce) return verdict(id, event.request, true, { [question.question]: option.label });
 				const on = !chosen.has(option.label);
-				if (!question.multiSelect) chosen.clear();
+				if (!question.multiSelect) {
+					chosen.clear();
+					field.hidden = true;
+				}
 				if (on) chosen.add(option.label);
 				else chosen.delete(option.label);
-				question.options.forEach((each, index) => options[index].classList.toggle("picked", chosen.has(each.label)));
-				if (chosen.size) picks.set(question.question, [...chosen].join(", "));
-				else picks.delete(question.question);
-				send.disabled = picks.size < questions.length;
+				update();
 			};
 			return button;
 		});
-		box.append(...options);
+		other.onclick = () => {
+			field.hidden = !field.hidden;
+			if (!field.hidden && !question.multiSelect) chosen.clear();
+			update();
+			field.focus();
+		};
+		field.oninput = update;
+		field.onkeydown = (key) => key.key === "Enter" && !send.disabled && send.click();
+		for (const button of [...options, other]) {
+			button.type = "button";
+			button.disabled = done;
+		}
+		box.append(...options, other, field);
 		card.append(box);
 	}
 	if (!done) {
 		const buttons = element("div", "buttons");
-		buttons.append(send, no);
+		buttons.append(send, chat);
 		card.append(buttons);
 	}
 	return card;

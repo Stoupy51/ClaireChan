@@ -26,6 +26,7 @@ from stouputils.typing import JsonDict
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, folder_of
 from clairechan.agents.events import PICTURES
+from clairechan.agents.permission import refusal
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
 from clairechan.config import APP_DATA, CAPTURES, ROOT, SCREENSHOTS, USER_CONFIG, Config
 
@@ -447,7 +448,7 @@ class StreamSession(Session):
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
-		reason = REFUSED if allowed is False else UNANSWERED
+		reason = refusal(tool_input, REFUSED) if allowed is False else UNANSWERED
 		self.write(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
 
 	def write(self, line: str) -> None:

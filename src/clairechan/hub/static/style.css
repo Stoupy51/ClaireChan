@@ -590,6 +590,8 @@ time.at {
 .ask .option.picked { background: var(--accent); color: var(--on-accent); }
 .ask .option.picked small { color: inherit; opacity: 0.85; }
 .ask .option:disabled { cursor: default; }
+.ask .other-answer { padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.ask .other-answer[hidden], .ask .yes[hidden] { display: none; }
 .ask.done { box-shadow: none; border-color: var(--line); background: var(--panel); opacity: 0.7; }
 .ask.done .what { font-size: 0.95rem; }
 

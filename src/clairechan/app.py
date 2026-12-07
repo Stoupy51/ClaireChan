@@ -287,10 +287,11 @@ class Core(QObject):
 				self.voice.volume = fields["value"]
 			case "asking":
 				self.listener.asking = fields["on"]
+				self.listener.questions = fields.get("questions", False)
 			case "cancel":
 				self.listener.cancel()
 			case "verdict":
-				self.on_verdict(fields["request"], fields["allowed"])
+				self.on_verdict(fields["request"], fields["allowed"], fields.get("answers"))
 			case "meeting":
 				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
 			case "child":
@@ -839,7 +840,7 @@ def run() -> None:
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
-		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
+		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.replied, "replied"), (listener.held, "held"),
 		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
 		(listener.typing, "typing"),
 	):

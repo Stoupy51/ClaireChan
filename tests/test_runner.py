@@ -12,6 +12,7 @@ import clairechan.runner.codex_process as codex_module
 import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
 from clairechan.agents.accounts import Account, Pool
+from clairechan.agents.permission import CHAT_ABOUT_IT
 from clairechan.runner.client import Runner, carry_out
 
 # Constants
@@ -118,6 +119,29 @@ def test_the_option_picked_on_the_phone_reaches_claude_as_the_answer_to_its_ques
 		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
 		answer = next(row for row in rows if row["type"] == "control_response")
 		assert answer["response"]["response"]["updatedInput"]["answers"] == answers
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_refusing_claudes_question_on_the_phone_tells_it_the_user_wants_to_talk_it_over(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "ask"})
+		await wait_for(hub, "asked")
+		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False})
+		await wait_for(hub, "reply")
+		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
+		answer = next(row for row in rows if row["type"] == "control_response")
+		assert answer["response"]["response"] == {"behavior": "deny", "message": CHAT_ABOUT_IT}
 		await runner.close()
 
 	asyncio.run(scenario())
