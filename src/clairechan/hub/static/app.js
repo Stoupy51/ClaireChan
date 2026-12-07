@@ -47,10 +47,7 @@ const TEXT = {
 		language: "Language",
 		deviceLanguage: "The device's",
 		seconds: "Show the seconds of the times",
-		measure: "Width of the text",
-		measureComfortable: "Comfortable, 75 characters a line",
-		measureWide: "Wide",
-		measureFull: "The whole window",
+		measure: "Characters a line",
 		reload: "Reload the page",
 		hub: "Hub",
 		address: "Address",
@@ -274,10 +271,7 @@ const TEXT = {
 		language: "Langue",
 		deviceLanguage: "Celle de l'appareil",
 		seconds: "Afficher les secondes des heures",
-		measure: "Largeur du texte",
-		measureComfortable: "Confortable, 75 caractères par ligne",
-		measureWide: "Large",
-		measureFull: "Toute la fenêtre",
+		measure: "Caractères par ligne",
 		reload: "Recharger la page",
 		hub: "Hub",
 		address: "Adresse",
@@ -2095,8 +2089,8 @@ function renderEvent(event, next, last) {
 			return rich(node, event.text || "");
 		}
 		case "said":
-			// The last text of a turn comes again as its reply
-			return next?.kind === "reply" && next.text === event.text ? null : rich(element("div", "msg interim"), event.text);
+			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
+			return next?.kind === "reply" && next.text ? null : rich(element("div", "msg interim"), event.text);
 		case "asked":
 			return renderAsk(event, last);
 		case "reply": {
@@ -2438,11 +2432,13 @@ function wire() {
 	$("forget").onclick = signOut;
 	zonePicker();
 	languagePicker();
-	// The thread's text keeps a line short enough to read, about 75 characters, unless this device widens it
-	$("measure").value = document.documentElement.dataset.measure = load(MEASURE_KEY);
+	// A line of text holds about 1.04 characters per ch, the width of a "0"; left empty, the stylesheet's 85 stand
+	const setMeasure = (characters) => document.documentElement.style.setProperty("--measure", characters ? `${characters / 1.04}ch` : "");
+	$("measure").value = load(MEASURE_KEY);
+	setMeasure(Number($("measure").value));
 	$("measure").onchange = () => {
 		save(MEASURE_KEY, $("measure").value);
-		document.documentElement.dataset.measure = $("measure").value;
+		setMeasure(Number($("measure").value));
 	};
 	$("seconds").checked = load(SECONDS_KEY) === "1";
 	$("seconds").onchange = () => {

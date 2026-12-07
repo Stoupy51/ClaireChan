@@ -9,8 +9,8 @@
 :root {
 	/* The height of every bar at the top of a column, so that their bottom borders make one line */
 	--bar-height: 64px;
-	/* The width of the thread's text, about 75 characters a line unless the settings widen it */
-	--measure: 72ch;
+	/* The width of the thread's text, about 85 characters a line unless the settings change it */
+	--measure: 82ch;
 	--bg: oklch(0.175 0.005 50);
 	--panel: oklch(0.2 0.006 50);
 	--raised: oklch(0.25 0.008 50);
@@ -21,7 +21,7 @@
 	--accent-strong: oklch(0.8 0.12 52);
 	--accent-soft: oklch(0.72 0.155 45 / 0.15);
 	--on-accent: oklch(0.2 0.03 40);
-	--mine: oklch(0.275 0.014 50);
+	--mine: oklch(0.29 0.004 60);
 	--mine-text: var(--text);
 	--danger: oklch(0.71 0.16 25);
 	--ok: oklch(0.78 0.14 152);
@@ -59,8 +59,6 @@
 	}
 }
 
-:root[data-measure="wide"] { --measure: 110ch; }
-:root[data-measure="full"] { --measure: 100%; }
 
 * { box-sizing: border-box; }
 
@@ -336,11 +334,17 @@ button:not(:disabled):active { transform: scale(0.97); }
 }
 .field select { flex: 0 1 auto; width: 15em; }
 .field select:hover, .span-picker:hover { border-color: var(--muted); }
+.field input[type="number"] { width: 7em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.9rem; }
 .hub-address { font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; }
-time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: normal; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+/* The time shows in the gap under its message while the pointer, or a tap on a phone, rests on it */
+.msg, .alert { position: relative; }
+time.at {
+	position: absolute; top: 100%; right: 0; left: 0; font-size: 0.68rem; line-height: 14px; font-style: normal; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums;
+	opacity: 0; pointer-events: none; transition: opacity 0.15s var(--ease);
+}
 .msg.hers time.at, .msg.interim time.at, .alert time.at { text-align: left; }
-.msg.hers time.at { padding-right: 64px; }
-.steps summary time.at, .steps li time.at { display: inline; margin: 0 0 0 auto; padding-left: 8px; }
+.steps summary time.at, .steps li time.at { position: static; display: inline; margin: 0 0 0 auto; padding-left: 8px; }
+:is(.msg, .alert, .steps summary, .steps li):is(:hover, :focus-within) > time.at { opacity: 1; }
 .span-picker { font-size: 0.85rem; }
 .figure { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 2px 0; color: var(--muted); }
 .figure strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
@@ -492,7 +496,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: norma
 .machines.cards input:checked + .env { color: var(--text); border-color: hsl(var(--hue) 62% 55%); background: hsl(var(--hue) 62% 55% / 0.1); box-shadow: 0 0 0 3px hsl(var(--hue) 62% 55% / 0.18); }
 .empty .face { width: 80px; height: 80px; display: block; margin: 0 auto 18px; box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent), 0 0 0 14px var(--accent-soft); }
 
-.msg { max-width: 100%; padding: 10px 14px; border-radius: var(--radius); overflow-wrap: anywhere; line-height: 1.6; }
+.msg { max-width: 100%; padding: 10px 16px; border-radius: 12px; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.5; }
 .msg p, .msg blockquote { white-space: pre-wrap; }
 .msg > :first-child { margin-top: 0; }
 .msg > :last-child { margin-bottom: 0; }
@@ -500,7 +504,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: norma
 .msg h3, .msg h4, .msg h5, .msg h6 { margin: 18px 0 6px; font-family: var(--display); font-size: 1.02rem; font-weight: 650; line-height: 1.3; letter-spacing: -0.005em; }
 .msg h3 { font-size: 1.15rem; }
 .msg ul, .msg ol { margin: 4px 0 10px; padding-left: 1.4em; }
-.msg li { margin: 3px 0; }
+.msg li { margin: 2px 0; }
 .msg li::marker { color: var(--muted); }
 .msg li > ul, .msg li > ol { margin: 2px 0; }
 .msg code { font-family: var(--mono); font-size: 0.86em; padding: 1px 5px; border-radius: 6px; background: var(--raised); }
@@ -516,8 +520,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: norma
 .msg tr:first-child > * { border-top: 0; }
 .msg th + th, .msg td + td { border-left: 1px solid var(--line); }
 .msg th { background: var(--panel); font-weight: 600; }
-.msg.mine { align-self: flex-end; max-width: min(85%, 560px); background: var(--mine); color: var(--mine-text); border-bottom-right-radius: 6px; }
-.msg.mine time.at { opacity: 0.85; }
+.msg.mine { align-self: flex-end; max-width: min(85%, 560px); background: var(--mine); color: var(--mine-text); }
 /* Her replies are the reading: text on the page, without a bubble */
 .msg.hers { align-self: stretch; padding: 2px 0; border-radius: 0; }
 .msg.agent { align-self: center; width: min(100%, 560px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; font-size: 0.85rem; }
@@ -531,7 +534,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: norma
 .msg.written { align-self: center; width: min(100%, 560px); font-size: 0.88rem; background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 6px 14px 14px 6px; }
 .msg.written .from { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--accent-strong); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
 .msg.written .from img { width: 16px; height: 16px; border-radius: 50%; }
-.msg.interim { align-self: flex-start; color: var(--muted); background: transparent; padding: 0; font-style: italic; }
+.msg.interim { align-self: flex-start; background: transparent; padding: 0; }
 .msg pre { margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--code); overflow-x: auto; white-space: pre; font-family: var(--mono); font-size: 0.84rem; line-height: 1.5; tab-size: 4; }
 .steps { align-self: flex-start; max-width: 100%; min-width: 0; font-size: 0.85rem; color: var(--muted); }
 .steps summary, .steps .step-line { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -640,7 +643,7 @@ time.at { display: block; margin-top: 4px; font-size: 0.68rem; font-style: norma
 .pictures img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; cursor: zoom-in; background: var(--raised); }
 .msg.mine .pictures { justify-content: flex-end; }
 
-.msg.hers, .msg pre { position: relative; }
+.msg pre { position: relative; }
 /* At the bottom right, on the line of the time, so that it never covers the text */
 .copy {
 	position: absolute; bottom: 4px; right: 0; border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px;

@@ -111,12 +111,8 @@
 					<label class="toggle"><input type="checkbox" id="seconds"> <span data-i18n="seconds">Show the seconds of the times</span></label>
 					<label class="field"><span data-i18n="timeZone">Time zone</span> <select id="zone"></select></label>
 					<label class="field"><span data-i18n="language">Language</span> <select id="language"></select></label>
-					<label class="field"><span data-i18n="measure">Width of the text</span>
-						<select id="measure">
-							<option value="" data-i18n="measureComfortable">Comfortable</option>
-							<option value="wide" data-i18n="measureWide">Wide</option>
-							<option value="full" data-i18n="measureFull">The whole window</option>
-						</select>
+					<label class="field"><span data-i18n="measure">Characters a line</span>
+						<input id="measure" type="number" min="30" max="500" step="5" inputmode="numeric" placeholder="85">
 					</label>
 				</section>
 				<section class="card">
