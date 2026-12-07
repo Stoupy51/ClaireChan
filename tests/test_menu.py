@@ -1,10 +1,10 @@
 """ Where the tray menu opens, what a click on it does, and how it closes. """
 # Imports
 import pytest
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
+from PySide6.QtGui import QCursor, QGuiApplication, QHelpEvent, QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolTip
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
@@ -13,8 +13,8 @@ from clairechan.overlay.avatar import Pill
 from clairechan.overlay.menu import (
 	MAX_OPTIONS,
 	SHOW_MS,
+	SUBMENU_MS,
 	WATCH_MS,
-	Back,
 	Checklist,
 	Choice,
 	Entry,
@@ -169,36 +169,51 @@ def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_a
 	assert shortcuts == [tuple(range(0x41, 0x41 + KEYS_PER_SLOT))]
 
 
-def test_a_submenu_shows_its_rows_under_a_row_leading_back_and_the_menu_opens_again_on_its_first_rows(
-	app: QApplication,
-) -> None:
+def hover(menu: Menu, point: QPoint) -> None:
+	""" Moves the cursor over `menu` with no button down, which `QTest.mouseMove` does not tell a window. """
+	local = point.toPointF()
+	none = Qt.MouseButton.NoButton
+	move = QMouseEvent(QEvent.Type.MouseMove, local, menu.mapToGlobal(local), none, none, Qt.KeyboardModifier.NoModifier)
+	QApplication.sendEvent(menu, move)
+
+
+def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_escape_closes_it(app: QApplication) -> None:
 	opened: list[bool] = []
-	sections: list[list[Row]] = [[Entry("Inner", "i", lambda: None)], [Entry("Other", "o", lambda: None)]]
-	inner = Submenu("Voice", "v", sections, lambda: opened.append(True))
-	menu = Menu([[Entry("Top", "t", lambda: None), inner], [Entry("Quit", "q", lambda: None)]])
+	ran: list[str] = []
+	language = Choice("Language", "l", ("English", "French", "German"), 0, lambda _: None)
+	inner = Submenu("Voice", "v", [[Entry("Inner", "i", lambda: ran.append("inner")), language]], lambda: opened.append(True))
+	menu = Menu([[Entry("Top", "t", lambda: None), inner]], hints={"Top": "What Top does."})
 	area = QGuiApplication.primaryScreen().availableGeometry()
-	menu.toggle_by(QRect(area.bottomRight() - QPoint(40, -4), QSize(20, 20)))
-	bottom = menu.geometry().bottom()
+	menu.toggle_by(QRect(QPoint(area.right() - 40, area.center().y()), QSize(20, 20)))
+	top_row, voice_row = (rect.center().toPoint() for _, rect in menu.rows)
+	QApplication.sendEvent(menu, QHelpEvent(QEvent.Type.ToolTip, top_row, menu.mapToGlobal(top_row)))
+	assert QToolTip.text() == "<qt>What Top does.</qt>"
 
-	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
-	assert (menu.path, opened) == ([inner], [True])
-	assert [type(row) for row, _ in menu.rows] == [Back, Entry, Entry]
-	assert menu.rows[0][0] == Back("Voice")
-	assert menu.geometry().bottom() == bottom
+	hover(menu, voice_row)
+	QTest.qWait(2 * SUBMENU_MS)
+	assert menu.flyout and menu.flyout.isVisible() and opened == [True]
+	paper = menu.flyout.box.translated(menu.flyout.pos().toPointF())
+	assert area.contains(paper.toRect())
+	assert paper.right() < menu.box.translated(menu.pos().toPointF()).left()
+	assert menu.flyout.rows[0][1].top() + menu.flyout.y() == menu.rows[1][1].top() + menu.y()
+
+	hover(menu, top_row)
+	QTest.qWait(2 * SUBMENU_MS)
+	assert menu.flyout is None
+
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=voice_row)
 	QTest.keyClick(menu, Qt.Key.Key_Escape)
-	assert menu.path == [] and menu.isVisible()
-	assert menu.rows[1][0] is inner
+	assert menu.flyout is None and menu.isVisible()
 
-	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
-	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[0][1].center().toPoint())
-	assert menu.path == []
-	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.rows[1][1].center().toPoint())
-	menu.close()
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=voice_row)
+	flyout = menu.chain()[-1]
+	QTest.mouseClick(flyout, Qt.MouseButton.LeftButton, pos=flyout.rows[0][1].center().toPoint())
+	assert ran == ["inner"] and menu.flyout is None
 	QTest.qWait(2 * SHOW_MS)
-	assert menu.path == [] and menu.rows[1][0] is inner
+	assert not menu.isVisible()
 
 
-def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls_and_the_paper_holds(app: QApplication) -> None:
+def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls(app: QApplication) -> None:
 	changes: list[tuple[int, ...]] = []
 	checklist = Checklist("Speakers", "s", tuple(f"Device {index}" for index in range(9)), {8}, changes.append)
 	menu = Menu([[checklist]])
@@ -207,8 +222,8 @@ def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls
 
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=row.center().toPoint())
 	assert menu.opened == (checklist, row) and menu.first == 9 - MAX_OPTIONS
-	boxes = option_rects(row, 9, menu.box, menu.first)
-	assert len(boxes) == MAX_OPTIONS and menu.box.contains(boxes[0].united(boxes[-1]))
+	boxes = option_rects(row, 9, menu.list_page(), menu.first)
+	assert len(boxes) == MAX_OPTIONS and menu.list_page().contains(boxes[0].united(boxes[-1]))
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=boxes[0].center().toPoint())
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=boxes[-1].center().toPoint())
 	assert changes == [(3, 8), (3,)]
@@ -216,13 +231,13 @@ def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls
 
 	menu.scroll_list(-10)
 	assert menu.first == 0
-	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=option_rects(row, 9, menu.box)[1].center().toPoint())
+	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=option_rects(row, 9, menu.list_page())[1].center().toPoint())
 	assert changes[-1] == (1, 3) and checklist.shown == "2 chosen"
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=QPoint(round(row.left()) + 4, round(menu.box.bottom()) - 4))
 	assert menu.opened is None and menu.isVisible()
 
 
-def test_the_tray_menu_holds_the_settings_in_submenus_none_taller_than_its_first_rows(
+def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
@@ -240,15 +255,14 @@ def test_the_tray_menu_holds_the_settings_in_submenus_none_taller_than_its_first
 
 	tray.setting_changed.connect(save)
 	menu = tray.menu
-	first = menu.box.height()
 	pages = {row.label: row for row, _ in menu.rows if isinstance(row, Submenu)}
 	assert list(pages) == ["Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "System"]
 	rows: dict[str, Row] = {}
 	for page in pages.values():
-		menu.enter(page)
-		assert menu.box.height() <= first, page.label
-		rows |= {row.label: row for row, _ in menu.rows}
-		menu.enter(None)
+		menu.unfold(page)
+		rows |= {row.label: row for row, _ in menu.chain()[-1].rows}
+		menu.unfold(None)
+	assert set(rows) - set(menu.hints) == set()
 
 	match rows["Microphones"], rows["Session model"], rows["Wake gate"], rows["Pause"]:
 		case Checklist() as microphones, Choice() as model, Switch() as gate, Slider() as pause:

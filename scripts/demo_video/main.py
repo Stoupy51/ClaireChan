@@ -255,6 +255,7 @@ class Studio:
 		self.assistant.send.connect(self.sent.append)
 		self.assistant.speak.connect(self.say)
 		self.tray = tray_module.Tray(config)
+		self.tray.menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 		self.tray.volume_changed.connect(partial(setattr, self, "volume"))
 		self.listener = Listener(config)
 		self.listener.phrases = PHRASES
@@ -399,15 +400,17 @@ class Studio:
 		""" Has the pointer click her tray icon, open the Voice submenu, drag its volume slider, and click away from the menu. """
 		menu = self.tray.menu
 		screen = QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))
-		corner = menu.place(TRAY_ICON.toRect(), screen).toPointF()
+		menu.area = screen
+		menu.move(menu.place(TRAY_ICON.toRect(), screen))
+		corner = menu.pos().toPointF()
 		voice, voice_row = next((row, rect) for row, rect in menu.rows if isinstance(row, Submenu) and row.label == "Voice")
 		entry = voice_row.center() + corner
-		menu.enter(voice)
-		corner = menu.place(TRAY_ICON.toRect(), screen).toPointF()
-		slider, row = next((row, rect) for row, rect in menu.rows if isinstance(row, Slider))
-		away = corner + QPointF(menu.box.left() - 160, menu.box.center().y())
-		menu.enter(None)
-		track = slider_track(row).translated(corner)
+		menu.unfold(voice)
+		flyout = menu.chain()[-1]
+		slider, row = next((row, rect) for row, rect in flyout.rows if isinstance(row, Slider))
+		track = slider_track(row).translated(flyout.pos().toPointF())
+		away = flyout.pos().toPointF() + QPointF(flyout.box.left() - 160, menu.box.center().y())
+		menu.unfold(None)
 		knob = QPointF(track.left() + track.width() * slider.value, track.center().y())
 		turned = QPointF(track.left() + track.width() * cue.volume, knob.y())
 		icon = TRAY_ICON.center()
@@ -457,16 +460,16 @@ class Studio:
 			self.send(QEvent.Type.MouseButtonRelease, point)
 		elif TRAY_ICON.contains(point):
 			menu = self.tray.menu
-			while menu.path:
-				menu.enter(None)
-			menu.anchor, menu.area = TRAY_ICON.toRect(), QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))
-			menu.move(menu.place(menu.anchor, menu.area))
+			menu.unfold(None)
+			menu.area = QRect(0, 0, WIDTH, round(HEIGHT - TASKBAR))
+			menu.move(menu.place(TRAY_ICON.toRect(), menu.area))
 			menu.appear.setDirection(QAbstractAnimation.Direction.Forward)
 			self.menu_since, self.menu_direction = Clock.seconds, QAbstractAnimation.Direction.Forward
 
 	def send(self, kind: QEvent.Type, point: QPointF) -> None:
-		""" Hands the menu the mouse event its popup gets with the pointer at `point` on the desktop. """
-		menu = self.tray.menu
+		""" Hands the menu, or the submenu under `point`, the mouse event it gets with the pointer there on the desktop. """
+		first = self.tray.menu
+		menu = next((m for m in reversed(first.chain()) if m.sliding or m.box.contains(point - m.pos().toPointF())), first)
 		button = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseMove else Qt.MouseButton.LeftButton
 		event = QMouseEvent(kind, point - menu.pos().toPointF(), point, button, button, Qt.KeyboardModifier.NoModifier)
 		hovered = menu.hovered
@@ -475,8 +478,6 @@ class Studio:
 				menu.mousePressEvent(event)
 			case QEvent.Type.MouseButtonRelease:
 				menu.mouseReleaseEvent(event)
-				# The menu is never shown, so a submenu it opens leaves its place to the video
-				menu.move(menu.place(menu.anchor, menu.area))
 			case _:
 				menu.mouseMoveEvent(event)
 		if menu.hovered != hovered:
@@ -493,6 +494,9 @@ class Studio:
 		elapsed = round(1000 * (now - self.menu_since))
 		closing = self.menu_direction == QAbstractAnimation.Direction.Backward
 		menu.appear.setCurrentTime(max(0, SHOW_MS - elapsed) if closing else min(SHOW_MS, elapsed))
+		for submenu in menu.chain()[1:]:
+			submenu.appear.setCurrentTime(SHOW_MS)
+
 		if menu.glide.state() == QAbstractAnimation.State.Running:
 			menu.glide.setCurrentTime(min(HOVER_MS, round(1000 * (now - self.glide_since))))
 		if closing and elapsed >= SHOW_MS:
@@ -580,8 +584,9 @@ class Studio:
 		if self.avatar.isVisible():
 			self.draw_her(painter, camera, hints)
 		if self.menu_since is not None:
-			painter.setTransform(QTransform().translate(self.tray.menu.x(), self.tray.menu.y()) * camera)
-			self.tray.menu.render(painter, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+			for menu in self.tray.menu.chain():
+				painter.setTransform(QTransform().translate(menu.x(), menu.y()) * camera)
+				menu.render(painter, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
 		self.draw_pointer(painter, camera)
 		painter.resetTransform()
 		self.draw_titles(painter)

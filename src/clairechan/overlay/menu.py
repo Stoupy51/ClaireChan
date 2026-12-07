@@ -1,7 +1,8 @@
-""" The menu of her tray icon, on the warm paper of her bubble, which slides out by the icon and fades away once a row is picked. """
+""" The menu of her tray icon, on the warm paper of her bubble, which slides out by the icon and fades away once a row is picked.
+Its submenus slide out beside it, and a row says what it does as the cursor stays on it. """
 # Imports
 import ctypes
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import override
 
@@ -25,6 +26,7 @@ from PySide6.QtGui import (
 	QCursor,
 	QFont,
 	QGuiApplication,
+	QHelpEvent,
 	QHideEvent,
 	QKeyEvent,
 	QLinearGradient,
@@ -33,9 +35,10 @@ from PySide6.QtGui import (
 	QPainterPath,
 	QPaintEvent,
 	QPen,
+	QRegion,
 	QWheelEvent,
 )
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QApplication, QToolTip, QWidget
 
 from clairechan.overlay.bubble import BUTTON_RADIUS, GOLD, INK, paint_button, paint_paper, paint_shadow, paint_tag, paint_twinkles
 from clairechan.overlay.effects import ACCENT
@@ -47,6 +50,12 @@ MARGIN: float = 22.0
 """ Room around the paper for its shadow, its name tag and its slide. """
 TOP: float = 18.0
 """ Room under the name tag straddling the top edge. """
+FLYOUT_TOP: float = 8.0
+""" Room above the first row of a submenu, which has no name tag. """
+BESIDE: float = 4.0
+""" Gap between the paper of a menu and the one of its submenu. """
+SUBMENU_MS: int = 150
+""" How long the cursor rests on a row before its submenu opens, or before another row closes the one open. """
 ROW: float = 34.0
 OPTION: float = 26.0
 """ Height of an option in the list of an open `Choice`. """
@@ -77,7 +86,6 @@ ERASERS: tuple[tuple[int, ...], ...] = ((0x08,), (0x2E,))
 """ Backspace or Delete pressed alone while a shortcut is recorded, which removes it. """
 CHEVRON_DOWN: str = "\ue70d"
 CHEVRON_RIGHT: str = "\ue76c"
-BACK: str = "\ue72b"
 CHECKED: str = "\ue73e"
 
 
@@ -179,7 +187,7 @@ class Checklist:
 
 @dataclass
 class Submenu:
-	""" A row that shows its own `sections` in the menu's place, under a row leading back. """
+	""" A row that shows its own `sections` in a menu beside this one. """
 	label: str
 	glyph: str
 	sections: list[list[Row]]
@@ -187,14 +195,7 @@ class Submenu:
 	""" Called before its rows show, to bring what they show up to date. """
 
 
-@dataclass(frozen=True)
-class Back:
-	""" The first row of a submenu, naming it, which leads back to the rows it was opened from. """
-	label: str
-	glyph: str = BACK
-
-
-type Row = Entry | Slider | Switch | KeyPicker | Choice | Checklist | Submenu | Back
+type Row = Entry | Slider | Switch | KeyPicker | Choice | Checklist | Submenu
 type Listed = Choice | Checklist
 """ A row whose click lists options under it. """
 
@@ -204,30 +205,42 @@ class Menu(QWidget):
 	""" A window of rows in sections, above her own, which closes on its cross, on Escape, and on a click anywhere else.
 
 	It is no Qt popup: Qt closes a popup when the app loses the focus, which an app opened from its tray icon never had.
+	A submenu is a menu of its own with an `owner`, which never takes the focus: the first menu handles the keys.
 	"""
 	closed = Signal()
 	""" The menu faded out. """
 
-	def __init__(self, sections: list[list[Row]]) -> None:
+	def __init__(self, sections: list[list[Row]], owner: Menu | None = None, hints: Mapping[str, str] | None = None) -> None:
 		flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
-		super().__init__(None, flags | Qt.WindowType.NoDropShadowWindowHint)
+		flags |= Qt.WindowType.NoDropShadowWindowHint
+		super().__init__(owner, flags | Qt.WindowType.WindowDoesNotAcceptFocus if owner else flags)
 		self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+		self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, on=owner is not None)
+		self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
+		self.setStyleSheet(
+			f"QToolTip {{ background: #fffdf9; color: {INK.name()}; border: 1px solid {ACCENT.name()}; padding: 4px 6px; }}"
+		)
 		self.setMouseTracking(True)
 		self.sections = sections
-		self.path: list[Submenu] = []
-		""" The submenus opened from the first rows down to the ones shown, empty while those first rows show. """
+		self.owner = owner
+		self.hints = hints or {}
+		""" What a row says as the cursor stays on it, by its label. """
+		self.unfolded: Submenu | None = None
+		self.flyout: Menu | None = None
+		""" The menu of the `unfolded` submenu, beside this one. """
+		self.rest = QTimer(self, interval=SUBMENU_MS, singleShot=True)
+		self.rest.timeout.connect(self.unfold_hovered)
 		self.rows: list[tuple[Row, QRectF]] = []
 		self.lines: list[float] = []
 		""" Heights of the lines between sections. """
 		self.box = QRectF()
 		self.cross = QPointF()
 		""" The center of its close button, straddling the top edge as her bubble's does. """
-		self.anchor = QRect()
 		self.area = QRect()
-		""" The icon the menu opened by, and the free part of its screen, where the menu goes again as a submenu resizes it. """
+		""" The free part of the screen the menu is on. """
 		self.lay_out()
-		self.rise = 1.0
-		""" Which way the menu slides in: 1 up out of an icon below it, -1 down out of one above it. """
+		self.offset = QPointF(0, SLIDE_PX)
+		""" Where the menu slides in from: toward the icon it opens by, or toward the menu a submenu opens beside. """
 		self.hovered: int | None = None
 		self.sliding: tuple[Slider, QRectF] | None = None
 		""" The slider being dragged, with its row. """
@@ -264,49 +277,79 @@ class Menu(QWidget):
 		self.flip.valueChanged.connect(self.update)
 
 	def lay_out(self) -> None:
-		""" Places the rows of the submenu shown, or the first rows, in sections, and sizes the paper and the window to them.
+		""" Places the rows in sections, and sizes the paper to them.
 
-		The paper also grows to hold the options of a row that has room for them neither under it nor above it.
+		The window leaves room above and below the paper for the longest list of its rows, which opens over its edge.
 		"""
-		sections = [[Back(self.path[-1].label)], *self.path[-1].sections] if self.path else self.sections
+		listed = [row for section in self.sections for row in section if isinstance(row, Choice | Checklist)]
+		room = max((min(len(row.options), MAX_OPTIONS) * OPTION for row in listed), default=0.0)
+		top = MARGIN + room
 		self.rows = []
 		self.lines = []
-		y = MARGIN + TOP
-		for index, section in enumerate(sections):
+		y = top + (FLYOUT_TOP if self.owner else TOP)
+		for index, section in enumerate(self.sections):
 			if index:
 				self.lines.append(y + GAP / 2)
 				y += GAP
 			for row in section:
 				self.rows.append((row, QRectF(MARGIN + 6, y, WIDTH - 12, ROW)))
 				y += ROW
-		bottom = y + 8
-		for row, rect in self.rows:
-			if isinstance(row, Choice | Checklist):
-				height = min(len(row.options), MAX_OPTIONS) * OPTION
-				if rect.top() - height < MARGIN + TOP:
-					bottom = max(bottom, rect.bottom() + height + 6)
-		self.box = QRectF(MARGIN, MARGIN, WIDTH, bottom - MARGIN)
+		self.box = QRectF(MARGIN, top, WIDTH, y + 8 - top)
 		self.cross = QPointF(self.box.right() - 6, self.box.top() + 2)
-		self.resize(round(WIDTH + 2 * MARGIN), round(self.box.bottom() + MARGIN))
+		self.resize(round(WIDTH + 2 * MARGIN), round(self.box.bottom() + room + MARGIN))
 
-	def enter(self, submenu: Submenu | None) -> None:
-		""" Shows the rows of `submenu`, or for None goes back to the rows the one shown was opened from.
-		The menu stays by its icon, growing or shrinking from the side away from it. """
+	def list_page(self) -> QRectF:
+		""" Where the list of a row may open: the window, within the free part of the screen. """
+		return QRectF(self.rect()).intersected(QRectF(self.area.translated(-self.pos())))
+
+	def clip(self) -> None:
+		""" Lets the clicks through the window, but on the paper, its margin and the open list, and never over the owner's paper. """
+		shown = QRegion(self.box.adjusted(-MARGIN, -MARGIN, MARGIN, MARGIN).toRect())
+		if self.opened:
+			boxes = option_rects(self.opened[1], len(self.opened[0].options), self.list_page(), self.first)
+			shown += QRegion(boxes[0].united(boxes[-1]).adjusted(-2, -2, 2, 2).toRect())
+		if self.owner:
+			shown -= QRegion(self.owner.box.translated((self.owner.pos() - self.pos()).toPointF()).toRect())
+		self.setMask(shown)
+
+	def unfold(self, submenu: Submenu | None) -> None:
+		""" Shows `submenu` beside its row, in place of the one open, or only closes that one for None. """
+		self.rest.stop()
+		if submenu is self.unfolded:
+			return
+		if self.flyout:
+			self.flyout.close()
+		self.unfolded, self.flyout = submenu, None
 		if submenu:
 			if submenu.opening:
 				submenu.opening()
-			self.path.append(submenu)
-		elif self.path:
-			self.path.pop()
-		self.stop_recording()
-		self.opened = None
-		self.hovered = None
-		self.glide.stop()
-		self.highlight = QRectF()
-		self.lay_out()
-		if self.isVisible():
-			self.move(self.place(self.anchor, self.area))
-		self.update()
+			self.flyout = type(self)(submenu.sections, self, self.hints)
+			row = next(rect for row, rect in self.rows if row is submenu)
+			self.flyout.show_beside(self.box.translated(self.pos().toPointF()), self.pos().y() + row.top(), self.area)
+
+	def show_beside(self, paper: QRectF, y: float, area: QRect) -> None:
+		""" Slides a submenu out of its owner's `paper`, on its left, or on its right without room there,
+		its first row level with `y` as far as `area` allows. All in screen pixels. """
+		self.area = area
+		to_left = paper.left() - BESIDE - WIDTH >= area.left() + 4
+		left = paper.left() - BESIDE - WIDTH if to_left else paper.right() + BESIDE
+		top = max(area.top() + 4, min(y - FLYOUT_TOP, area.bottom() - self.box.height() - 4))
+		self.offset = QPointF(SLIDE_PX if to_left else -SLIDE_PX, 0)
+		self.move(round(left - MARGIN), round(top - self.box.top()))
+		self.clip()
+		# A menu drawn off screen, as the demo video's, keeps its submenus off screen
+		off_screen = Qt.WidgetAttribute.WA_DontShowOnScreen
+		self.setAttribute(off_screen, on=self.first_menu().testAttribute(off_screen))
+		self.show()
+		self.raise_()
+		self.appear.start()
+
+	def chain(self) -> list[Menu]:
+		""" This menu and the submenus open from it, the furthest last. """
+		return [self, *(self.flyout.chain() if self.flyout else [])]
+
+	def first_menu(self) -> Menu:
+		return self.owner.first_menu() if self.owner else self
 
 	def toggle_by(self, anchor: QRect) -> None:
 		""" Slides the menu out of `anchor`, the icon's place on the screen, above it or below it when the top is too close.
@@ -316,9 +359,9 @@ class Menu(QWidget):
 		if self.isVisible():
 			self.close()
 			return
-		self.anchor = anchor
 		self.area = (QGuiApplication.screenAt(anchor.center()) or QGuiApplication.primaryScreen()).availableGeometry()
 		self.move(self.place(anchor, self.area))
+		self.clip()
 		self.show()
 		self.raise_()
 		self.activateWindow()
@@ -329,18 +372,20 @@ class Menu(QWidget):
 			self.appear.start()
 
 	def place(self, anchor: QRect, area: QRect) -> QPoint:
-		""" Where the menu goes by `anchor`, its paper kept inside `area`, the free part of a screen. It sets `rise`. """
+		""" Where the menu goes by `anchor`, its paper kept inside `area`, the free part of a screen. It sets `offset`. """
 		left = min(max(anchor.center().x() - WIDTH / 2, area.left() + 4), area.right() - WIDTH - 4)
 		top = anchor.top() - 8 - self.box.height()
-		self.rise = 1.0 if top >= area.top() else -1.0
-		if self.rise < 0:
+		above = top >= area.top()
+		self.offset = QPointF(0, SLIDE_PX if above else -SLIDE_PX)
+		if not above:
 			top = min(anchor.bottom() + 8, area.bottom() - self.box.height() - 4)
-		return QPoint(round(left - MARGIN), round(top - MARGIN))
+		return QPoint(round(left - MARGIN), round(top - self.box.top()))
 
 	@override
 	def closeEvent(self, event: QCloseEvent) -> None:
 		""" Fades the menu out instead of closing it at once. """
 		event.ignore()
+		self.unfold(None)
 		self.appear.setDirection(QAbstractAnimation.Direction.Backward)
 		if self.appear.state() != QAbstractAnimation.State.Running:
 			self.appear.start()
@@ -352,7 +397,8 @@ class Menu(QWidget):
 	def watch_mouse(self) -> None:
 		""" Closes the menu when a mouse button goes down away from it, on another app, on the desktop or on her. """
 		down = mouse_down()
-		if down and not self.mouse_was_down and not self.box.contains(self.mapFromGlobal(QCursor.pos().toPointF())):
+		cursor = QCursor.pos()
+		if down and not self.mouse_was_down and not any(menu.mask().contains(menu.mapFromGlobal(cursor)) for menu in self.chain()):
 			self.close()
 		self.mouse_was_down = down
 
@@ -382,19 +428,34 @@ class Menu(QWidget):
 
 	@override
 	def keyPressEvent(self, event: QKeyEvent) -> None:
-		if event.key() == Qt.Key.Key_Escape and not self.recording:
-			if self.opened:
-				self.opened = None
-				self.update()
-			elif self.path:
-				self.enter(None)
+		menu = self.chain()[-1]
+		if event.key() == Qt.Key.Key_Escape and not menu.recording:
+			if menu.opened:
+				menu.opened = None
+				menu.clip()
+				menu.update()
+			elif menu.owner:
+				menu.owner.unfold(None)
 			else:
 				self.close()
 
 	@override
 	def changeEvent(self, event: QEvent) -> None:
-		if event.type() == QEvent.Type.ActivationChange and self.isVisible() and not self.isActiveWindow():
+		lost = event.type() == QEvent.Type.ActivationChange and self.isVisible() and not self.owner and not self.isActiveWindow()
+		if lost and QApplication.activeWindow() not in self.chain():
 			self.close()
+
+	@override
+	def event(self, event: QEvent) -> bool:
+		""" Shows the hint of the row the cursor stays on. """
+		if not isinstance(event, QHelpEvent) or event.type() != QEvent.Type.ToolTip:
+			return super().event(event)
+		index = self.row_at(event.pos().toPointF())
+		if index is not None and not self.opened and (hint := self.hints.get(self.rows[index][0].label)):
+			QToolTip.showText(event.globalPos(), f"<qt>{hint}</qt>", self, self.rows[index][1].toRect())
+		else:
+			QToolTip.hideText()
+		return True
 
 	@override
 	def hideEvent(self, event: QHideEvent) -> None:
@@ -404,10 +465,11 @@ class Menu(QWidget):
 		self.sliding = None
 		self.opened = None
 		self.pressed = False
-		if self.path:
-			self.path.clear()
-			self.lay_out()
+		self.unfold(None)
+		QToolTip.hideText()
 		self.closed.emit()
+		if self.owner:
+			self.deleteLater()
 
 	@override
 	def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -423,15 +485,17 @@ class Menu(QWidget):
 
 	@override
 	def leaveEvent(self, event: QEvent) -> None:
+		""" Keeps the tint on the row of the open submenu, which the cursor may be on its way to. """
 		if not self.sliding:
-			self.hover(None)
+			self.hover(next((index for index, (row, _) in enumerate(self.rows) if row is self.unfolded), None))
 
 	@override
 	def mousePressEvent(self, event: QMouseEvent) -> None:
 		""" Drags a slider, or closes the menu on its cross or on its transparent margin. """
 		point = event.position()
-		if not self.box.contains(point) or (point - self.cross).manhattanLength() <= 1.4 * BUTTON_RADIUS:
-			self.close()
+		on_cross = not self.owner and (point - self.cross).manhattanLength() <= 1.4 * BUTTON_RADIUS
+		if on_cross or not (self.box.contains(point) or self.opened):
+			self.first_menu().close()
 			return
 		self.pressed = True
 		if self.opened:
@@ -456,7 +520,7 @@ class Menu(QWidget):
 		match self.rows[index][0] if index is not None else None:
 			case Entry() as entry:
 				entry.run()
-				self.close()
+				self.first_menu().close()
 			case Switch() as switch:
 				switch.on = not switch.on
 				switch.toggled(switch.on)
@@ -465,9 +529,7 @@ class Menu(QWidget):
 			case Choice() | Checklist() as listed:
 				self.open_list(listed)
 			case Submenu() as submenu:
-				self.enter(submenu)
-			case Back():
-				self.enter(None)
+				self.unfold(submenu)
 			case KeyPicker() as picker:
 				self.recording = picker
 				self.recorded = set()
@@ -491,6 +553,7 @@ class Menu(QWidget):
 		picked = listed.index if isinstance(listed, Choice) else min(listed.chosen, default=0)
 		self.first = 0
 		self.scroll_list(picked - MAX_OPTIONS + 1)
+		self.clip()
 		self.update()
 
 	def scroll_list(self, by: int) -> None:
@@ -502,7 +565,7 @@ class Menu(QWidget):
 	def pick(self, listed: Listed, row: QRectF, point: QPointF) -> None:
 		""" Picks the option of the open `listed` under `point` and closes its list, which a click anywhere else only closes.
 		The option of a checklist is checked or unchecked instead, its list staying open. """
-		boxes = option_rects(row, len(listed.options), self.box, self.first)
+		boxes = option_rects(row, len(listed.options), self.list_page(), self.first)
 		index = next((self.first + index for index, box in enumerate(boxes) if box.contains(point)), None)
 		match listed:
 			case Checklist() if index is not None:
@@ -516,16 +579,20 @@ class Menu(QWidget):
 			case _:
 				pass
 		self.opened = None
+		self.clip()
 		self.update()
 
 	def row_at(self, point: QPointF) -> int | None:
 		return next((index for index, (_, rect) in enumerate(self.rows) if rect.contains(point)), None)
 
 	def hover(self, index: int | None) -> None:
-		""" Glides the tint to the row at `index`, or takes it off for None. """
+		""" Glides the tint to the row at `index`, or takes it off for None. Its submenu follows once the cursor rests there. """
 		if index == self.hovered:
 			return
 		self.hovered = index
+		self.rest.stop()
+		if index is not None:
+			self.rest.start()
 		self.glide.stop()
 		if index is None or self.highlight.isEmpty():
 			self.highlight = QRectF() if index is None else self.rows[index][1]
@@ -534,6 +601,12 @@ class Menu(QWidget):
 		self.glide.setStartValue(self.highlight)
 		self.glide.setEndValue(self.rows[index][1])
 		self.glide.start()
+
+	def unfold_hovered(self) -> None:
+		""" Opens the submenu of the row hovered, or closes the one open, unless it is recording a shortcut. """
+		if self.hovered is not None and not self.chain()[-1].recording:
+			row = self.rows[self.hovered][0]
+			self.unfold(row if isinstance(row, Submenu) else None)
 
 	def on_glide(self, rect: QRectF) -> None:
 		self.highlight = rect
@@ -556,14 +629,15 @@ class Menu(QWidget):
 		painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
 		shown = float(self.appear.currentValue())
 		painter.setOpacity(shown)
-		painter.translate(0, self.rise * SLIDE_PX * (1 - shown))
+		painter.translate(self.offset * (1 - shown))
 		shape = QPainterPath()
 		shape.addRoundedRect(self.box, 16, 16)
 		paint_shadow(painter, shape)
 		paint_paper(painter, shape, self.box, now=0.0)
 		paint_twinkles(painter, self.box, now=0.0)
-		paint_tag(painter, self.box, now=0.0)
-		paint_button(painter, self.cross, hide=False)
+		if not self.owner:
+			paint_tag(painter, self.box, now=0.0)
+			paint_button(painter, self.cross, hide=False)
 
 		painter.setPen(QPen(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 45), 1))
 		for y in self.lines:
@@ -573,7 +647,7 @@ class Menu(QWidget):
 		for index, (row, rect) in enumerate(self.rows):
 			self.paint_row(painter, row, rect, hovered=index == self.hovered)
 		if self.opened:
-			paint_options(painter, *self.opened, self.box, self.first, self.mapFromGlobal(QCursor.pos().toPointF()))
+			paint_options(painter, *self.opened, self.list_page(), self.first, self.mapFromGlobal(QCursor.pos().toPointF()))
 
 	@stp.overridable
 	def paint_row(self, painter: QPainter, row: Row, rect: QRectF, *, hovered: bool) -> None:
@@ -581,7 +655,7 @@ class Menu(QWidget):
 		painter.setFont(QFont(ICONS, 11))
 		painter.drawText(QRectF(rect.left() + 6, rect.top(), 24, rect.height()), Qt.AlignmentFlag.AlignCenter, row.glyph)
 		painter.setPen(INK)
-		painter.setFont(QFont("Segoe UI", 10, QFont.Weight.DemiBold if isinstance(row, Back) else QFont.Weight.Normal))
+		painter.setFont(QFont("Segoe UI", 10))
 		painter.drawText(rect.adjusted(38, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, row.label)
 		match row:
 			case Slider():
@@ -606,7 +680,7 @@ class Menu(QWidget):
 				paint_value(painter, row.shown, rect, CHEVRON_DOWN, hovered=hovered)
 			case Submenu():
 				paint_value(painter, "", rect, CHEVRON_RIGHT, hovered=hovered)
-			case Entry() | Back():
+			case Entry():
 				pass
 
 

@@ -61,6 +61,49 @@ WHISPER_MODELS: tuple[tuple[str, str], ...] = (
 )
 """ Whisper's models the Listening menu offers, read when she starts. """
 """ The models of the session and of its agent the menu offers, with their texts. """
+HINTS: dict[str, str] = {
+	"Open the session": "Opens the conversation your voice talks to.",
+	"Conversations": "Lists your conversations, the one your voice talks to marked.",
+	"Session context": "How full the context window of the current conversation is.",
+	"Plan usage": "How much of your 5-hour window and of your week is used.",
+	"Agent usage": "Tokens the background agents used over the last day, by model.",
+	"Character": "Who she is: name, skin, chimes, voice, personality and wake phrase at once.",
+	"Skin": "Her drawings, in place of the character's.",
+	"Size": "How big she is on screen.",
+	"Text size": "Size of her speech bubble and its text.",
+	"Bubble width": "How far the bubble reaches left of her before a line wraps, in pixels.",
+	"Bubble height": "How tall its text gets before scrolling, in pixels.",
+	"Typing speed": "Letters per second her bubble types at.",
+	"Frame rate": "Frames per second of her windows. VSync follows the screen.",
+	"Next screen": "Moves her to the next screen.",
+	"Speak aloud": "Says her replies. Translating them takes a little of your plan's usage.",
+	"Volume": "How loud she is. At 0%, her voice processes stop once the menu closes.",
+	"Engine": "The program that turns her lines into sound.",
+	"Says": "Her lines translated into Japanese, or said as they are written.",
+	"Voice style": "Which voice of the engine she speaks with.",
+	"Chimes": "Sounds as she starts listening and as a reply ends.",
+	"Wake phrase": "Listens for her name. Off with push to talk keys set, only those keys reach her.",
+	"Wake gate": "On: a small model waits for her name before Whisper hears anything, which spares the graphics card. "
+		"Off: Whisper hears everything. Always on without an NVIDIA card.",
+	"Push to talk": "Keys to hold while you speak, without the wake phrase. Click, then press them.",
+	"Language": "Language of the speech recognition. Detect picks it on each sentence.",
+	"Whisper model": "Speech recognition model. Bigger hears better and takes more memory. Applies at her next start.",
+	"Pause": "Seconds of silence after which she sends what you said.",
+	"Microphones": "What a meeting transcription records. Default: the one of Windows.",
+	"Speakers": "What a meeting transcription records. Default: the one of Windows.",
+	"Name the voices": "Experimental. After a meeting, writes a copy that tells the voices apart.",
+	"Close key": "Keys that do what the cross of her bubble does, from any window.",
+	"On click": "What a click on her does.",
+	"Session model": "The model that answers your requests.",
+	"Agent model": "The model of the agent that takes the complicated requests, in the background.",
+	"Commit her changes": "When she changes her own code, she commits it herself instead of leaving it for your review.",
+	"Shorter outputs (RTK)": "Shortens what shell commands print before the model reads it, which saves tokens. Needs RTK.",
+	"Open the config": "Opens config.toml, which holds every setting.",
+	"View the log": "Opens her log, to see what went wrong.",
+	"Open the folder": "Opens the folder of her settings and data.",
+	"Start with Windows": "Starts her when you sign in.",
+}
+""" What each row of the menu says as the cursor stays on it, by its label. """
 STYLES_TIMEOUT_S: float = 2.0
 """ How long AivisSpeech may take to list its voices, which it does only while it runs. """
 RUN_KEY: str = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -138,7 +181,7 @@ class Tray(QSystemTrayIcon):
 				Submenu("System", "\ue713", self.system()),
 			],
 			[Entry("Quit", "\ue7e8", self.quit_requested.emit)],
-		])
+		], hints=HINTS)
 		self.activated.connect(self.on_activated)
 
 	@stp.overridable
@@ -307,7 +350,8 @@ class Tray(QSystemTrayIcon):
 		self.styles = styles if current[0] in dict(styles) else [current, *styles]
 		self.voice_style.options = tuple(text for _, text in self.styles)
 		self.voice_style.index = next(index for index, (style, _) in enumerate(self.styles) if style == current[0])
-		self.menu.update()
+		for menu in self.menu.chain():
+			menu.update()
 
 	def find_devices(self) -> None:
 		""" Lists the microphones and speakers Windows has now, checking those the config names, as the Meetings submenu opens. """

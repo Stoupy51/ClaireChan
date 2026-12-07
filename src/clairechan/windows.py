@@ -153,7 +153,7 @@ class Windows:
 		""" Does what the cross of her bubble does once per press of the close key, read from any window,
 		but not while her menu records a shortcut, which may be the close key itself. """
 		down = held(self.assistant.config.close_key, CLOSE_KEY_SLOT)
-		if down and not self.close_key_down and not self.tray.menu.recording:
+		if down and not self.close_key_down and not self.tray.menu.chain()[-1].recording:
 			self.avatar.closed.emit()
 		self.close_key_down = down
 
