@@ -1426,7 +1426,7 @@ function turnCards(data) {
 }
 
 // A table of numbers, its first column naming the row, which scrolls sideways where the screen is narrow
-function table(heads, rows) {
+function dataTable(heads, rows) {
 	const line = (tag, cells) => {
 		const row = element("tr");
 		row.append(...cells.map((cell) => (cell instanceof Node ? cell : element(tag, "", String(cell)))));
@@ -1466,8 +1466,8 @@ function agentCards(agents) {
 			figure(t("tokensWritten"), compact.format(total.output)),
 		),
 		card(t("agentsByDay"), ...bars(agents.days, day, read, (row) => compact.format(read(row)))),
-		card(t("agentsByModel"), table([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
-		card(t("agentsByConversation"), table([t("conversation"), ...heads], conversations)),
+		card(t("agentsByModel"), dataTable([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
+		card(t("agentsByConversation"), dataTable([t("conversation"), ...heads], conversations)),
 	];
 }
 

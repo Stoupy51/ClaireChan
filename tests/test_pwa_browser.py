@@ -1,0 +1,116 @@
+""" The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
+# Imports
+import html
+import json
+import re
+import shutil
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from stouputils.typing import JsonDict
+
+from clairechan.hub.store import Conversation, Store
+
+# Constants
+STATIC: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static"
+BROWSERS: tuple[str, ...] = (
+	"google-chrome", "chromium", "chromium-browser", "chrome", "msedge",
+	r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+)
+MODULE: str = '<script type="module"'
+MOCKED: str = '<script src="/mock.js"></script>'
+MOCK: str = """
+window.__errors = [];
+window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+const hello = {
+	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	conversations: [{ id: "c1", title: "Missions", runner: "pc", updated: 2, session: "s1" }],
+};
+window.WebSocket = class {
+	static OPEN = 1;
+	readyState = 1;
+	constructor() { setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100); }
+	send() {}
+	close() {}
+};
+localStorage.setItem("claire.token", "token");
+setTimeout(() => document.getElementById("open-consumption").click(), 800);
+setTimeout(() => {
+	const report = document.createElement("pre");
+	report.id = "report";
+	const text = (id) => document.getElementById(id).innerText;
+	report.textContent = JSON.stringify({ errors: window.__errors, list: text("list"), consumption: text("consumption-body") });
+	document.body.append(report);
+}, 3000);
+"""
+
+
+# Functions
+def browser() -> str:
+	found = next((path for name in BROWSERS if (path := shutil.which(name))), None)
+	if found is None:
+		pytest.skip("no Chrome or Edge is installed")
+	return found
+
+
+def serve(usage: JsonDict) -> ThreadingHTTPServer:
+	""" A hub that serves the page, a mocked socket and the given usage, which the page reads as it would from the real one. """
+	class Hub(BaseHTTPRequestHandler):
+		def do_GET(self) -> None:
+			if self.path.startswith("/api/usage"):
+				body, kind = json.dumps(usage).encode(), "application/json"
+			elif self.path == "/mock.js":
+				body, kind = MOCK.encode(), "text/javascript"
+			elif self.path == "/":
+				page = (STATIC / "index.html").read_text(encoding="utf-8")
+				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
+			elif (file := STATIC / self.path.removeprefix("/static/")).is_file() and self.path.startswith("/static/"):
+				body, kind = file.read_bytes(), "text/javascript" if file.suffix == ".js" else "application/octet-stream"
+			else:
+				self.send_error(404)
+				return
+			self.send_response(200)
+			self.send_header("Content-Type", kind)
+			self.end_headers()
+			self.wfile.write(body)
+
+		def log_message(self, format: str, *args: object) -> None:
+			pass
+
+	server = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+	threading.Thread(target=server.serve_forever, daemon=True).start()
+	return server
+
+
+def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(tmp_path: Path) -> None:
+	store = Store(tmp_path / "hub.db")
+	store.save(Conversation(id="c1", title="Missions", session="s1"))
+	used: JsonDict = {
+		"agent": "a1", "session": "s1", "description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900,
+		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
+	}
+	store.set_agents([used])
+	server = serve(store.usage(0) | {"days_shown": 7, "heavy_context": 100_000})
+	try:
+		dumped = subprocess.run(
+			[
+				browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'profile'}",
+				"--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/",
+			],
+			capture_output=True, text=True, check=True, timeout=120,
+		).stdout
+	finally:
+		server.shutdown()
+	match = re.search(r'<pre id="report">(.*?)</pre>', dumped, re.DOTALL)
+	assert match, "the page never ran its scripts"
+	report: JsonDict = json.loads(html.unescape(match.group(1)))
+	assert report["errors"] == []
+	assert "Missions" in report["list"]
+	assert "claude-opus-5-5" in report["consumption"]
+
