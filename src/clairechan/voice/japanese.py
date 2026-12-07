@@ -37,6 +37,7 @@ REASONING: re.Pattern[str] = re.compile(r"<reasoning>.*?</reasoning>", re.DOTALL
 """ What Haiku thinks in English before some translations, which the engine would spell out letter by letter. """
 LATIN: re.Pattern[str] = re.compile(r"[A-Za-zÀ-ÿ]")
 CODE: re.Pattern[str] = re.compile(r"```.*?```", re.DOTALL)
+QUOTES: re.Pattern[str] = re.compile("[「」『』]")
 
 
 # Classes
@@ -166,7 +167,8 @@ def to_translate(text: str) -> str:
 
 def spoken(text: str, translate: Callable[[str], str]) -> str:
 	""" The line as she says it in Japanese, translated unless it already is, empty when it has no kana left to say:
-	the engine spells out Latin letters, so a line Haiku left untranslated is not said. """
-	japanese = text if is_japanese(text) else translate(to_translate(text))
+	the engine spells out Latin letters, so a line Haiku left untranslated is not said. Japanese quotation marks are dropped:
+	the engine turns each into a silent mora at the start and a longer pause at the end. """
+	japanese = QUOTES.sub("", text if is_japanese(text) else translate(to_translate(text)))
 	return japanese if KANA.search(japanese) else ""
 
