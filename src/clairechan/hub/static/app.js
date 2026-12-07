@@ -109,6 +109,8 @@ const TEXT = {
 		uploadFailed: "{0} wasn't sent: {1}",
 		noFiles: "Files can only be dropped into a conversation on the PC or the server.",
 		copy: "Copy",
+		showMore: "Show more",
+		showLess: "Show less",
 		copied: "Copied",
 		copyFailed: "Unable",
 		renamePrompt: "New name of the conversation",
@@ -333,6 +335,8 @@ const TEXT = {
 		uploadFailed: "{0} n'a pas été envoyé : {1}",
 		noFiles: "On ne peut déposer de fichiers que dans une conversation sur le PC ou le serveur.",
 		copy: "Copier",
+		showMore: "Voir plus",
+		showLess: "Voir moins",
 		copied: "Copié",
 		copyFailed: "Impossible",
 		renamePrompt: "Nouveau nom de la conversation",
@@ -834,7 +838,7 @@ function describe(tool, input = {}) {
 	}
 }
 
-// A run of tool calls, folded into its last step and how many there were, unfolded on a tap
+// What the user unfolded, a run of tool calls or a long prompt, kept across renders of the thread
 const unfolded = new Set();
 
 // When an event happened, in the zone picked in the settings, else the device's own, which a browser that hides it gives as UTC
@@ -2085,7 +2089,10 @@ function renderEvent(event, next, last) {
 				row.append(...event.images.map(picture));
 				node.append(row);
 			}
-			return rich(node, event.text || "");
+			const text = event.text || "";
+			node.append(rich(element("div", "fold"), text));
+			if (text.length > 720 || text.split("\n").length > 12) node.append(foldButton(node, event));
+			return node;
 		}
 		case "said":
 			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
@@ -2105,6 +2112,24 @@ function renderEvent(event, next, last) {
 		default:
 			return null;
 	}
+}
+
+// A long prompt shows its first lines until the user unfolds it
+function foldButton(node, event) {
+	const key = `${state.current}:prompt:${event.at}`;
+	const button = element("button", "unfold");
+	button.type = "button";
+	const show = () => {
+		node.classList.toggle("folded", !unfolded.has(key));
+		button.textContent = t(unfolded.has(key) ? "showLess" : "showMore");
+	};
+	button.onclick = () => {
+		if (unfolded.has(key)) unfolded.delete(key);
+		else unfolded.add(key);
+		show();
+	};
+	show();
+	return button;
 }
 
 // A prompt the app wrote itself, such as the order to read a child session's report: neither the user's nor hers
