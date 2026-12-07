@@ -111,7 +111,7 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 		dumped = subprocess.run(
 			[
 				browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'profile'}",
-				"--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
+				"--lang=en-US", "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
 			],
 			capture_output=True, text=True, check=True, timeout=120,
 		).stdout
