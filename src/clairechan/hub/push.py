@@ -21,6 +21,8 @@ GONE: tuple[int, ...] = (404, 410)
 """ What a push service answers for a subscription that ended, such as a browser that removed the app. """
 TEXT_CHARS: int = 180
 """ The most of a reply a notification shows. """
+URGENCY: dict[str, str] = {"Urgency": "high"}
+""" Asks the push service to deliver at once: at the default urgency, Android holds a notification while the phone sleeps. """
 
 
 # Classes
@@ -55,7 +57,7 @@ class Pusher:
 		try:
 			webpush(
 				subscription, json.dumps(payload), vapid_private_key=self.vapid,
-				vapid_claims={"sub": self.contact}, ttl=3600, timeout=10,
+				vapid_claims={"sub": self.contact}, ttl=3600, timeout=10, headers=URGENCY,
 			)
 		except WebPushException as error:
 			status = error.response.status_code if error.response is not None else 0

@@ -16,4 +16,5 @@ def webpush(
 	*,
 	ttl: int = 0,
 	timeout: float | None = None,
+	headers: dict[str, str] | None = None,
 ) -> object: ...

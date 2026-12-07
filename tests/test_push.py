@@ -102,7 +102,7 @@ def test_the_hub_keeps_its_vapid_key_across_starts(tmp_path: Path) -> None:
 	("https://hub.example:8443", "https://hub.example"),
 	("mailto:admin@hub.example", "mailto:admin@hub.example"),
 ])
-def test_a_notification_is_signed_with_a_subject_py_vapid_accepts(
+def test_a_notification_is_signed_with_a_subject_py_vapid_accepts_and_sent_at_once(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, contact: str, sub: str,
 ) -> None:
 	""" py_vapid refuses an https subject with a port, which the hub's URL has: every push failed before sending. """
@@ -126,6 +126,7 @@ def test_a_notification_is_signed_with_a_subject_py_vapid_accepts(
 	claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=="))
 	assert claims["sub"] == sub
 	assert claims["aud"] == "https://fcm.googleapis.com"
+	assert headers[0]["Urgency"] == "high"
 
 
 def test_an_unreachable_push_service_does_not_end_the_subscription(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
