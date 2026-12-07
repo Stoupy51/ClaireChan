@@ -337,10 +337,7 @@ class Hub:
 			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 		if conversation.child:
-			# Nothing is kept here: the message comes back with the child's steps, once the runner typed it
-			typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text}
-			if not await self.send_runner(conversation.runner, typed):
-				await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
+			await self.prompt_child(conversation, text)
 			return
 
 		runner = self.place(conversation)
@@ -380,6 +377,13 @@ class Hub:
 			sent["notice"] = moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers)
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
+
+	async def prompt_child(self, conversation: Conversation, text: str) -> None:
+		""" Sends a message to a sister session through the runner that holds it.
+		Nothing is kept here: the message comes back with the child's steps, once the runner typed it. """
+		typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text}
+		if not await self.send_runner(conversation.runner, typed):
+			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
 
 	async def wait_for_runner(self, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
 		""" Queues a prompt for the runner that holds the conversation while it is away, the clients told it is late after `grace`. """
