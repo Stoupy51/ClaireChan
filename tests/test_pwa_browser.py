@@ -40,6 +40,7 @@ window.WebSocket = class {
 	static OPEN = 1;
 	readyState = 1;
 	constructor() {
+		window.__socket = this;
 		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
 	send() {}
@@ -47,13 +48,22 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 setTimeout(() => document.getElementById("open-consumption").click(), 800);
+// A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
+const card = [];
+const step = (id) => {
+	const message = { kind: "event", type: "tool", conversation: "child-1", id, tool: "Bash", input: { command: "ls" } };
+	window.__socket.onmessage({ data: JSON.stringify(message) });
+	card.push(document.querySelector("details.child-prompt")?.open);
+};
+const tap = () => document.querySelector("details.child-prompt summary")?.click();
+if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
 setTimeout(() => {
 	const report = document.createElement("pre");
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
-		banner: text("offline"), pairing: text("pairing-error"),
+		banner: text("offline"), pairing: text("pairing-error"), card,
 	});
 	document.body.append(report);
 }, 3000);
@@ -74,6 +84,8 @@ def serve(usage: JsonDict) -> ThreadingHTTPServer:
 		def do_GET(self) -> None:
 			if self.path.startswith("/api/usage"):
 				body, kind = json.dumps(usage).encode(), "application/json"
+			elif self.path == "/api/conversations/child-1/events":
+				body, kind = json.dumps([{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}]).encode(), "application/json"
 			elif self.path == "/mock.js":
 				body, kind = MOCK.encode(), "text/javascript"
 			elif self.path.split("?")[0] == "/":
@@ -129,6 +141,12 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	assert "Sister sessions" in report["children"]
 	assert "claude-opus-5-5" in report["consumption"]
 	assert report["banner"] == ""
+
+
+def test_a_sister_sessions_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?child#conversation=child-1")
+	assert report["errors"] == []
+	assert report["card"] == [True, True]
 
 
 def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:

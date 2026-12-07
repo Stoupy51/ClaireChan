@@ -838,8 +838,8 @@ function describe(tool, input = {}) {
 	}
 }
 
-// What the user unfolded, a run of tool calls or a long prompt, kept across renders of the thread
-const unfolded = new Set();
+// Whether each foldable block of the thread was last left open, kept across its renders
+const unfolded = new Map();
 
 // When an event happened, in the zone picked in the settings, else the device's own, which a browser that hides it gives as UTC
 function stamp(at) {
@@ -948,8 +948,8 @@ function recap(tools) {
 function steps(tools, results, live) {
 	const group = element("details", live ? "steps live" : "steps");
 	const key = `${state.current}:${tools[0].id}`;
-	group.open = unfolded.has(key);
-	group.ontoggle = () => (group.open ? unfolded.add(key) : unfolded.delete(key));
+	group.open = unfolded.get(key);
+	group.ontoggle = () => unfolded.set(key, group.open);
 	const outcomes = tools.map((tool) => (tool.use ? results.get(tool.use) : undefined));
 	const failed = outcomes.filter((result) => result?.failed).length;
 	const last = tools.at(-1);
@@ -2120,12 +2120,11 @@ function foldButton(node, event) {
 	const button = element("button", "unfold");
 	button.type = "button";
 	const show = () => {
-		node.classList.toggle("folded", !unfolded.has(key));
-		button.textContent = t(unfolded.has(key) ? "showLess" : "showMore");
+		node.classList.toggle("folded", !unfolded.get(key));
+		button.textContent = t(unfolded.get(key) ? "showLess" : "showMore");
 	};
 	button.onclick = () => {
-		if (unfolded.has(key)) unfolded.delete(key);
-		else unfolded.add(key);
+		unfolded.set(key, !unfolded.get(key));
 		show();
 	};
 	show();
@@ -2144,11 +2143,13 @@ function written(event) {
 	return rich(node, event.text || "");
 }
 
-// What Claire, or the user from the PC, told a child session: a card as another session's message is, folded once answered
+// What Claire, or the user from the PC, told a child session: a card as another session's message is, open when it is the last event
 function childPrompt(event, last) {
 	const first = state.events.get(state.current)?.find((item) => item.kind === "prompt") === event;
 	const node = element("details", "msg agent child-prompt");
-	node.open = last;
+	const key = `${state.current}:told:${event.at}`;
+	node.open = unfolded.get(key) ?? last;
+	node.ontoggle = () => unfolded.set(key, node.open);
 	node.append(element("summary", "", t(first ? "childBrief" : "childPrompt")));
 	return rich(node, event.text || "");
 }
