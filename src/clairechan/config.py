@@ -90,6 +90,10 @@ class Config:
 	""" The pronunciations of the wake phrase the small model spots, in its tokens, empty for those of her name. """
 	wake_variants: str
 	""" How Whisper writes her name besides the name itself, which the small model is told too when it derives the pronunciations. """
+	glossary: dict[str, tuple[str, ...]]
+	""" The user's own words, each with the ways Whisper misheard it. """
+	correct_transcripts: bool
+	""" Whether Claude Haiku corrects the words Whisper misheard in a request before it is sent. """
 	whisper_model: str
 	""" Whisper's model as faster-whisper names it, "auto" for the one that suits the PC. """
 	pause_s: float
@@ -198,6 +202,8 @@ class Config:
 			wake=re.compile(values["wake"], re.IGNORECASE),
 			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
 			wake_variants=str(values.get("wake_variants") or ""),
+			glossary=parse_glossary(values["glossary"]),
+			correct_transcripts=bool(values["correct_transcripts"]),
 			whisper_model=str(values["whisper_model"]).strip() or "auto",
 			pause_s=float(values["pause_s"]),
 			done=re.compile(rf"\W*(?:\b(?:{values['done']})|[,.!?;:]\s*(?:{values['done_alone']}))\W*$", re.IGNORECASE),
@@ -267,6 +273,16 @@ def former_default(line: str) -> bool:
 	except tomllib.TOMLDecodeError:
 		return False
 	return len(values) == 1 and any(values.get(key) == value for key, value in FORMER_DEFAULTS.items())
+
+
+def parse_glossary(lines: list[str]) -> dict[str, tuple[str, ...]]:
+	""" The terms of the glossary, each with the ways Whisper misheard it, listed after a colon.
+
+	>>> parse_glossary(["Kubernetes: Cubernetis, Kubernetis", "WireGuard", " "])
+	{'Kubernetes': ('Cubernetis', 'Kubernetis'), 'WireGuard': ()}
+	"""
+	terms = (str(line).partition(":") for line in lines if str(line).strip())
+	return {term.strip(): tuple(heard for heard in map(str.strip, mistakes.split(",")) if heard) for term, _, mistakes in terms}
 
 
 def bounded(value: float, low: int, high: int) -> int:

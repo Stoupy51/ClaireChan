@@ -490,7 +490,7 @@ class Core(QObject):
 		hook = event["hook_event_name"]
 		remote = self.hub.on_hook(conversation, event) if self.hub else False
 		if conversation_id == self.registry.focused:
-			PEER.send("hook", event=event)
+			self.on_focused_hook(event)
 		elif hook in ("Stop", "StopFailure") and not remote:
 			reply = event["last_assistant_message"] if hook == "Stop" else event["error"]
 			PEER.send("background", title=name(conversation), reply=reply or "", failed=hook == "StopFailure")
@@ -499,6 +499,13 @@ class Core(QObject):
 			self.on_rate_limit(session)
 		elif hook in ("Stop", "StopFailure") and self.changes_waiting and conversation_id != self.registry.focused:
 			self.apply_when_free()
+
+	def on_focused_hook(self, event: JsonDict) -> None:
+		""" Her face reacts to a hook event of the conversation her voice talks to, whose replies her ears keep for the
+		corrections of the next requests. """
+		PEER.send("hook", event=event)
+		if event["hook_event_name"] == "Stop":
+			self.listener.corrector.remember(self.listener.config.name, event["last_assistant_message"] or "")
 
 	def on_asked(self, session: Session, request: str, tool: str, tool_input: JsonDict) -> None:
 		self.asked_count += 1
@@ -846,7 +853,7 @@ def run() -> None:
 		(listener.typing, "typing"),
 	):
 		heard.connect(partial(tell_face, kind))
-	for close in (core.close, voice.close, face.close, MEETING.close):
+	for close in (core.close, voice.close, face.close, MEETING.close, listener.corrector.close):
 		app.aboutToQuit.connect(close)
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
