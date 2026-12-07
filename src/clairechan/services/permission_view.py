@@ -16,7 +16,7 @@ FRENCH_TOOLS: dict[str, str] = {
 	"Run a command": "Lancer une commande", "Run a PowerShell command": "Lancer une commande PowerShell",
 	"Edit a file": "Modifier un fichier", "Write a file": "Écrire un fichier", "Read a file": "Lire un fichier",
 	"Edit a notebook": "Modifier un notebook", "Fetch a web page": "Lire une page web", "Search the web": "Chercher sur le web",
-	"Start an agent": "Lancer un agent",
+	"Start an agent": "Lancer un agent", "Ask you questions": "Te poser des questions",
 }
 MARKDOWN_SIGNS: re.Pattern[str] = re.compile(r"([\\`*_\[\]<>#|~!])")
 

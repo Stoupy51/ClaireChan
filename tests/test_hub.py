@@ -322,8 +322,9 @@ def test_a_permission_asked_on_a_runner_is_answered_from_the_phone(store: Store,
 		asked: JsonDict = {"kind": "event", "conversation": conversation, "type": "asked", "request": "r1", "tool": "Bash"}
 		on_pc.send_json(asked)
 		assert receive_until(user, "event", "asked")["request"] == "r1"
-		user.send_json({"kind": "verdict", "conversation": conversation, "request": "r1", "allowed": True})
-		assert receive_until(on_pc, "verdict") == {"kind": "verdict", "conversation": conversation, "request": "r1", "allowed": True}
+		verdict = {"kind": "verdict", "conversation": conversation, "request": "r1", "allowed": True, "answers": {"Which?": "Red"}}
+		user.send_json(verdict)
+		assert receive_until(on_pc, "verdict") == verdict
 
 		events = client.get(f"/api/conversations/{conversation}/events", headers={"Authorization": f"Bearer {phone}"}).json()
 		assert [event["kind"] for event in events] == ["prompt", "asked"]

@@ -13,6 +13,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from stouputils.typing import JsonDict
 from websockets.exceptions import WebSocketException
 
 from clairechan.agents.accounts import Pool
@@ -90,7 +91,8 @@ class Runner:
 			case "prompt":
 				await self.prompt(conversation, message)
 			case "verdict" if process := self.processes.get(conversation):
-				await process.answer(str(message["request"]), bool(message["allowed"]))
+				answers = cast(JsonDict | None, message.get("answers"))
+				await process.answer(str(message["request"]), bool(message["allowed"]), answers=answers)
 			case "stop" if process := self.processes.get(conversation):
 				await process.stop()
 			case "context" if process := self.processes.get(conversation):

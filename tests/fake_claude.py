@@ -1,4 +1,5 @@
-""" Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "limit" hits the account's limits,
+""" Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "ask" asks a question,
+"limit" hits the account's limits,
 "work" runs until it is interrupted, "junk" writes lines that are not events before its answer, other prompts are answered.
 
 Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent,
@@ -51,6 +52,11 @@ def turn(text: str) -> None:
 		]
 		write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": calls}})
 		write({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": results}})
+	if text == "ask":
+		question = {"question": "Which color?", "header": "Color", "options": [{"label": "Red", "description": "Warm"}]}
+		request = {"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": {"questions": [question]}}
+		write({"type": "control_request", "request_id": "r1", "request": request})
+		return
 	if text.startswith("write "):
 		request = {"subtype": "can_use_tool", "tool_name": "Write", "input": {"file_path": text.removeprefix("write ")}}
 		write({"type": "control_request", "request_id": "r1", "request": request})
