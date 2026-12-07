@@ -117,6 +117,8 @@ class HubBridge(QObject):
 		""" The prompts said during each conversation's turn, by their number, kept until the turn's next step. """
 		self.written: dict[str, list[tuple[str, str]]] = {}
 		""" The prompts the app wrote itself into each conversation, with who wrote them, until their turn starts. """
+		self.saying: dict[str, str] = {}
+		""" What the messages still being written said so far, by their id. """
 		self.numbers = 0
 		self.limits_read: dict[str, float] = {}
 		""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name. """
@@ -281,6 +283,8 @@ class HubBridge(QObject):
 				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)
 			case "PostToolUse" | "PostToolUseFailure" if result := hooks.result_of(event):
 				self.link.tell(conversation.id, "result", **outcome_of(result))
+			case "MessageDisplay":
+				self.tell_said(conversation, event)
 			case "Stop":
 				session = self.core.session_of(conversation)
 				if session.terminal:
@@ -303,6 +307,14 @@ class HubBridge(QObject):
 			case _:
 				pass
 		return False
+
+	def tell_said(self, conversation: Conversation, event: JsonDict) -> None:
+		""" Tells the hub a text she wrote between two tool calls, once its last piece came. """
+		text = self.saying.pop(event["message_id"], "") + event["delta"]
+		if not event["final"]:
+			self.saying[event["message_id"]] = text
+		elif text.strip():
+			self.link.tell(conversation.id, "said", text=text.strip())
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
 		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,

@@ -241,6 +241,16 @@ def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_er
 	]
 
 
+def test_what_she_says_between_tool_calls_reaches_the_hub_once_each_message_is_written(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	hub.on_hook(conversation, hook("MessageDisplay", message_id="m1", delta="Je regarde ", final=False))
+	hub.on_hook(conversation, hook("MessageDisplay", message_id="m1", delta="le code.", final=True))
+	assert [(message["type"], message["text"]) for message in sent] == [("said", "Je regarde le code.")]
+
+
 def test_a_prompt_the_app_wrote_shows_on_the_hub_as_the_apps_and_the_next_one_as_the_users(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:
