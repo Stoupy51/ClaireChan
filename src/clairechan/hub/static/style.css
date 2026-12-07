@@ -179,7 +179,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .busy { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-strong); }
 .busy::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
 .unread { padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.68rem; font-weight: 700; line-height: 16px; }
-.children { display: flex; flex-direction: column; gap: 1px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); flex: none; }
+.children { display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 40%; margin: 0 -4px; padding: 8px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.children:empty { display: none; }
 .section-head {
 	display: flex;
 	align-items: center;

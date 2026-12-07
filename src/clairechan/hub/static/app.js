@@ -1962,7 +1962,7 @@ function childShown(child, open, current) {
 	return open || child.child === "running" || child.id === current;
 }
 
-// The child sessions come first, in a section of their own: those running or open always, those ended once unfolded
+// The child sessions sit under the conversations, at the foot of the drawer: those running or open always, those ended once unfolded
 function childSection(children) {
 	const running = children.filter((child) => child.child === "running").length;
 	const shown = (child) => childShown(child, state.childrenOpen, state.current);
@@ -1981,16 +1981,15 @@ function childSection(children) {
 		save(CHILDREN_KEY, state.childrenOpen ? "1" : "");
 		renderList();
 	};
-	const section = element("div", "children");
-	section.append(head, ...children.filter(shown).map(conversationItem));
-	return section;
+	return [head, ...children.filter(shown).map(conversationItem)];
 }
 
 function renderList() {
 	const sorted = [...state.conversations.values()].sort((a, b) => b.updated - a.updated);
 	const children = sorted.filter((conversation) => conversation.child);
 	const items = sorted.filter((conversation) => !conversation.child).map(conversationItem);
-	$("list").replaceChildren(...(children.length ? [childSection(children)] : []), ...items);
+	$("list").replaceChildren(...items);
+	$("children").replaceChildren(...(children.length ? childSection(children) : []));
 }
 
 function renderBar() {

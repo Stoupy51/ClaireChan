@@ -52,7 +52,7 @@ setTimeout(() => {
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
-		errors: window.__errors, list: text("list"), consumption: text("consumption-body"),
+		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
 		banner: text("offline"), pairing: text("pairing-error"),
 	});
 	document.body.append(report);
@@ -126,7 +126,7 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	report = report_of(tmp_path)
 	assert report["errors"] == []
 	assert "Missions" in report["list"]
-	assert "Sister sessions" in report["list"]
+	assert "Sister sessions" in report["children"]
 	assert "claude-opus-5-5" in report["consumption"]
 	assert report["banner"] == ""
 
