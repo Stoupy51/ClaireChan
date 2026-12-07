@@ -251,7 +251,7 @@ A turn that fails on the limits goes on with another account, its transcript cop
 
 ### 🔄 Updates
 
-With `update_branch = "main"` in her config (or `clairechan-setup --update-branch main`), the app checks that branch every hour, and 1 minute after it starts.
+With `update_branch = "main"` in her config (or `clairechan-setup --update-branch main`), the app checks that branch every minute.
 When this folder is on that branch, with no uncommitted change and no commit of its own, she runs `git fetch` then `git merge --ff-only`, and `uv sync` if `uv.lock` changed.
 She then reloads herself as for any change to her code: her face alone, or the whole app once her session is idle.
 In any other state (another branch, local changes, local commits, a remote that does not answer) she skips the update and writes one line in her log.
@@ -264,7 +264,7 @@ as long as `update_verify_signatures = true`, the default, in her config and in 
 An unsigned commit, or one signed by an unknown key, stops the update with one line in the log. `update_verify_signatures = false` turns the check off, which only a repository you alone can push to should do,
 with branch protection and two-factor authentication on GitHub.
 
-The hub does the same from `hub.toml`: `update_branch = "main"` (or `clairechan-setup --mode hub --update-branch main`) pulls hourly, installs the hub group's dependencies,
+The hub does the same from `hub.toml`: `update_branch = "main"` (or `clairechan-setup --mode hub --update-branch main`) pulls every minute, installs the hub group's dependencies,
 and restarts `clairechan-hub`, and `clairechan-runner` when it runs from the same folder. For that, the hub's folder on the server (`~/clairechan` in `deploy/clairechan-hub.service`) must be a git clone, such as `git clone <url> ~/clairechan`, with `origin` reachable without a password, a deploy key for example.
 
 ### 🛰️ Hub and runners

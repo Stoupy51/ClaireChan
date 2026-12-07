@@ -72,8 +72,6 @@ SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
 TIDY_MS: int = 5 * 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones. """
-FIRST_UPDATE_MS: int = 60_000
-""" How long after it started the app first checks the branch it follows, the next checks coming every `updater.CHECK_S`. """
 IDLE_CLOSE_S: float = 30 * 60.0
 """ How long the session of a conversation her voice no longer talks to may run nothing before it is closed. """
 CLAUDE_ONLY: tuple[str, ...] = ("claude",)
@@ -240,7 +238,6 @@ class Core(QObject):
 		self.follower = QTimer(self, interval=1000 * updater.CHECK_S)
 		self.follower.timeout.connect(self.follow_branch)
 		self.follower.start()
-		QTimer.singleShot(FIRST_UPDATE_MS, self.follow_branch)
 		self.focused()
 
 	def follow_branch(self) -> None:

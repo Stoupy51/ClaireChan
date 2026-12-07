@@ -71,7 +71,7 @@ class Choices:
 		""" The branch to follow: the one given, else the answer when asking, else the current one, empty for none. """
 		given: str | None = self.arguments.update_branch
 		if given is None and self.asking:
-			answer = ask("Follow a git branch to update herself every hour, such as main (empty: no)", current or "no")
+			answer = ask("Follow a git branch to update herself every minute, such as main (empty: no)", current or "no")
 			given = "" if answer.lower() in ("n", "no") else answer
 		return current if given is None else given.strip()
 
@@ -122,7 +122,7 @@ def parse() -> Choices:
 		parser.add_argument(switch, action=argparse.BooleanOptionalAction, help=f"{help_text} Kept as it is when not given.")
 	parser.add_argument(
 		"--update-branch", metavar="BRANCH",
-		help="The git branch to follow to update itself every hour, such as main, or an empty string to follow none. "
+		help="The git branch to follow to update itself every minute, such as main, or an empty string to follow none. "
 		"With --mode hub, the hub's folder follows it and restarts its service. Kept as it is when not given.",
 	)
 	arguments = parser.parse_args()

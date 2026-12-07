@@ -15,7 +15,7 @@ from clairechan.claude_code import NO_WINDOW
 
 # Constants
 LOG = logging.getLogger("clairechan.updater")
-CHECK_S: int = 3600
+CHECK_S: int = 60
 """ Seconds between two checks of the followed branch. """
 GIT_S: int = 20
 """ Seconds a local git command may take. """

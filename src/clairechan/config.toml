@@ -72,7 +72,7 @@ rtk = true
 # A change that stops her from loading or starting is put aside in git (stashed, or her commits reverted), and she tells you.
 commit_changes = false
 
-# A git branch of this repository to follow, such as "main": every hour she fetches it and, when this folder is on that branch
+# A git branch of this repository to follow, such as "main": every minute she fetches it and, when this folder is on that branch
 # with no local change and no commit of its own, fast-forwards it, installs the dependencies if uv.lock changed, and reloads herself once her session is idle.
 # On any other state she skips the update and writes one line in her log. A change that stops her from starting is put aside in git, and updates then wait for you.
 # "" turns it off, and she runs no git command.

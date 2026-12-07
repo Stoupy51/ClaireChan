@@ -127,7 +127,7 @@ class HubSettings:
 				lines += ["# Who push services may write to about the hub's notifications.", f'contact = "{self.contact}"']
 			if self.update_branch:
 				lines += [
-					"# The branch of this folder's git repository to follow: every hour the hub pulls it and restarts its service.",
+					"# The branch of this folder's git repository to follow: every minute the hub pulls it and restarts its service.",
 					f"update_branch = {quoted(self.update_branch)}",
 					"# Whether an update applies only commits whose signature git verifies with this machine's keys.",
 					f"update_verify_signatures = {str(self.update_verify_signatures).lower()}",
