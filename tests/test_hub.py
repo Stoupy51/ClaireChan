@@ -3,10 +3,12 @@
 import asyncio
 import base64
 import sqlite3
+import sys
 import time
 import wave
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import numpy as np
@@ -18,11 +20,16 @@ from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
-from clairechan.hub import server
-from clairechan.hub.ears import decode
+from clairechan.hub import ears as ears_module, server
+from clairechan.hub.ears import Ears, decode
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store, digest
 from clairechan.overlay import skin as skins
+from clairechan.voice import correction
+from clairechan.voice.correction import Corrector
+
+# Constants
+FAKE_CORRECTOR: Path = Path(__file__).with_name("fake_corrector.py")
 
 
 # Functions
@@ -1102,4 +1109,45 @@ def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face_in_a
 		corners = [disc.pixelColor(x, y).alpha() for x in (0, 255) for y in (0, 255)]
 		assert (disc.width(), corners, disc.pixelColor(128, 128).alpha()) == (256, [0, 0, 0, 0], 255)
 		assert heard.names[-1] == "Ana"
+
+
+class Whisper:
+	""" Stands in for Whisper's model, hearing the request it is given and keeping the prompt it is told. """
+
+	def __init__(self, said: str) -> None:
+		self.said, self.prompts = said, list[str]()
+		self.hf_tokenizer = SimpleNamespace(encode=lambda text: SimpleNamespace(ids=text.split()))  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType, reportUnknownArgumentType]
+
+	def transcribe(self, _samples: object, **options: str) -> tuple[list[SimpleNamespace], SimpleNamespace]:
+		self.prompts.append(options["initial_prompt"])
+		return [SimpleNamespace(text=self.said)], SimpleNamespace(language="fr")
+
+
+def test_a_request_said_to_the_phone_is_corrected_with_the_pcs_glossary_and_keeps_what_whisper_heard(
+	store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(correction.stream, "helper", lambda _prompt: [sys.executable, str(FAKE_CORRECTOR)])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+	monkeypatch.setattr(ears_module, "decode", lambda _audio: np.zeros(0, np.float32))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+	ears = Ears(corrector := Corrector())
+	ears.model = whisper = Whisper("Demande à Cubernetis de relire la PR.")
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	headers = {"Authorization": f"Bearer {phone}"}
+	try:
+		with TestClient(app, client=("127.0.0.1", 50000)) as client:
+			assert client.post("/api/transcribe", headers=headers, content=b"audio").json()["text"] == whisper.said
+			with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+				user.receive_json()
+				appearance = {"name": "Claire", "skin": "", "face": "", "glossary": {"Kubernetes": ["Cubernetis"]}, "correct": True}
+				on_pc.send_json({"kind": "appearance", **appearance})
+				receive_until(user, "appearance")
+				text = client.post("/api/transcribe", headers=headers, content=b"audio").json()["text"]
+				assert (text, whisper.prompts[-1]) == ("Demande à Kubernetes de relire la PR.", "Kubernetes. Claire, question.")
+				for said in (text, "Demande à Cubernetis de relire la PR."):
+					user.send_json({"kind": "prompt", "conversation": "", "text": said})
+					receive_until(on_pc, "prompt")
+				shown = [receive_until(user, "event", "prompt") for _ in range(2)]
+		assert [event.get("heard") for event in shown] == [whisper.said, None], "a typed prompt never shows a correction"
+	finally:
+		corrector.close()
 

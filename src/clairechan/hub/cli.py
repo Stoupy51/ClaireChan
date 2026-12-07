@@ -105,8 +105,10 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	which would write the tokens of browsers' WebSockets. """
 	import uvicorn
 
+	from clairechan.hub.ears import Ears
 	from clairechan.hub.push import Pusher
 	from clairechan.hub.server import MESSAGE_BYTES, create_app
+	from clairechan.voice.correction import Corrector
 
 	if settings.update_branch:
 		follow = (settings.update_branch, settings.update_verify_signatures)
@@ -114,8 +116,10 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	sockets = [listening for host in hosts if (listening := bound(host, port))]
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
+	ears = Ears(Corrector(env) if (env := claude_environment()) else None)
+	notifier = Pusher(settings.contact or settings.url)
 	config = uvicorn.Config(
-		create_app(store, settings.networks, notifier=Pusher(settings.contact or settings.url), speaker=speaker_of(settings)),
+		create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings)),
 		ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
 		access_log=False, log_level="warning", ws_ping_interval=20, ws_max_size=MESSAGE_BYTES,
 	)
@@ -145,16 +149,22 @@ def speaker_of(settings: HubSettings) -> Speaker | None:
 	""" Her voice when `hub.toml` turns it on, translating on the first Claude account of `accounts.toml`. """
 	if not settings.voice:
 		return None
-	from clairechan.agents.accounts import Pool
-	from clairechan.claude_code import environment
 	from clairechan.hub.voice import HubVoice
 	from clairechan.voice.japanese import Engine, Translator
 
-	account = next((account for account in Pool.load().accounts if account.engine == "claude"), None)
-	if account is None:
+	if (env := claude_environment()) is None:
 		logging.getLogger("clairechan.hub").warning("No voice: no Claude account in accounts.toml to translate with")
 		return None
-	return HubVoice(Engine(settings.voice_engine), settings.voice_style, Translator(environment(account.config, account.token)))
+	return HubVoice(Engine(settings.voice_engine), settings.voice_style, Translator(env))
+
+
+def claude_environment() -> dict[str, str] | None:
+	""" The environment of `claude` on the first Claude account of `accounts.toml`, None without one. """
+	from clairechan.agents.accounts import Pool
+	from clairechan.claude_code import environment
+
+	account = next((account for account in Pool.load().accounts if account.engine == "claude"), None)
+	return environment(account.config, account.token) if account else None
 
 
 def bound(host: str, port: int) -> socket.socket | None:
