@@ -3,7 +3,8 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-	<meta name="theme-color" content="#2b1812">
+	<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#1b1817" media="(prefers-color-scheme: dark)">
 	<title>Claire</title>
 	<link rel="manifest" href="/manifest.webmanifest">
 	<link rel="icon" href="/face.png">
@@ -25,7 +26,10 @@
 				</div>
 			</div>
 			<div class="drawer-actions">
-				<button class="new" id="new" type="button" data-i18n="newConversation">New conversation</button>
+				<button class="new" id="new" type="button">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+					<span data-i18n="newConversation">New conversation</span>
+				</button>
 				<button class="icon small gear" id="open-consumption" type="button" aria-label="Consumption" title="Consumption" data-i18n-aria-label="consumption" data-i18n-title="consumption">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
 				</button>
@@ -53,15 +57,23 @@
 				<button class="icon small" id="unlisten" type="button" aria-label="Detach the PC's assistant from it, which will open a new conversation" title="Detach the PC's assistant from it, which will open a new conversation" data-i18n-aria-label="unlisten" data-i18n-title="unlisten" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9l3-3a3 3 0 0 0-4.2-4.2L11 4.6M9 15l-3 3a3 3 0 0 0 4.2 4.2L13 19.4M4 4l16 16"/></svg>
 				</button>
-				<button class="icon small" id="rename" type="button" aria-label="Rename the conversation" data-i18n-aria-label="rename" hidden>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
-				</button>
 				<button class="icon small" id="toggle-context" type="button" aria-label="Context" title="Context" data-i18n-aria-label="context" data-i18n-title="context" aria-pressed="false" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>
 				</button>
-				<button class="icon small" id="delete" type="button" aria-label="Delete the conversation" data-i18n-aria-label="delete" hidden>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+				<button class="icon small" id="more" type="button" aria-label="More" data-i18n-aria-label="more" aria-haspopup="true" aria-expanded="false" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
 				</button>
+				<!-- Beside the other icons on a wide screen, a menu under the "..." button on a phone -->
+				<div class="more" id="more-menu">
+					<button class="icon small" id="rename" type="button" aria-label="Rename the conversation" data-i18n-aria-label="rename" hidden>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+						<span data-i18n="rename">Rename the conversation</span>
+					</button>
+					<button class="icon small" id="delete" type="button" aria-label="Delete the conversation" data-i18n-aria-label="delete" hidden>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+						<span data-i18n="delete">Delete the conversation</span>
+					</button>
+				</div>
 			</header>
 			<div class="thread" id="thread" aria-live="polite"></div>
 			<div class="readonly" id="readonly" data-i18n="childReadOnly" hidden>Claire started this session in the background: it is read here, and answered from the PC.</div>
@@ -99,6 +111,13 @@
 					<label class="toggle"><input type="checkbox" id="seconds"> <span data-i18n="seconds">Show the seconds of the times</span></label>
 					<label class="field"><span data-i18n="timeZone">Time zone</span> <select id="zone"></select></label>
 					<label class="field"><span data-i18n="language">Language</span> <select id="language"></select></label>
+					<label class="field"><span data-i18n="measure">Width of the text</span>
+						<select id="measure">
+							<option value="" data-i18n="measureComfortable">Comfortable</option>
+							<option value="wide" data-i18n="measureWide">Wide</option>
+							<option value="full" data-i18n="measureFull">The whole window</option>
+						</select>
+					</label>
 				</section>
 				<section class="card">
 					<h3 data-i18n="herTools">Her tools</h3>

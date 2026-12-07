@@ -6,6 +6,7 @@ const CURRENT_KEY = "claire.current";
 const PLACES_KEY = "claire.places";
 const ZONE_KEY = "claire.zone";
 const SECONDS_KEY = "claire.seconds";
+const MEASURE_KEY = "claire.measure";
 const LANG_KEY = "claire.lang";
 const CONTEXT_KEY = "claire.context-choice";
 const CHILDREN_KEY = "claire.children";
@@ -28,6 +29,7 @@ const TEXT = {
 		listen: "Attach the PC's assistant to it",
 		unlisten: "Detach the PC's assistant from it, which will open a new conversation",
 		rename: "Rename the conversation",
+		more: "More",
 		delete: "Delete the conversation",
 		attach: "Attach an image",
 		attachTitle: "Attach an image (or paste, or drag and drop images, files and folders)",
@@ -45,6 +47,10 @@ const TEXT = {
 		language: "Language",
 		deviceLanguage: "The device's",
 		seconds: "Show the seconds of the times",
+		measure: "Width of the text",
+		measureComfortable: "Comfortable, 75 characters a line",
+		measureWide: "Wide",
+		measureFull: "The whole window",
 		reload: "Reload the page",
 		hub: "Hub",
 		address: "Address",
@@ -250,6 +256,7 @@ const TEXT = {
 		listen: "Y attacher l'assistant du PC",
 		unlisten: "En détacher l'assistant du PC, qui ouvrira une nouvelle conversation",
 		rename: "Renommer la conversation",
+		more: "Plus",
 		delete: "Supprimer la conversation",
 		attach: "Joindre une image",
 		attachTitle: "Joindre une image (ou coller, ou glisser-déposer images, fichiers et dossiers)",
@@ -267,6 +274,10 @@ const TEXT = {
 		language: "Langue",
 		deviceLanguage: "Celle de l'appareil",
 		seconds: "Afficher les secondes des heures",
+		measure: "Largeur du texte",
+		measureComfortable: "Confortable, 75 caractères par ligne",
+		measureWide: "Large",
+		measureFull: "Toute la fenêtre",
 		reload: "Recharger la page",
 		hub: "Hub",
 		address: "Adresse",
@@ -468,7 +479,9 @@ const TEXT = {
 let herName = "";
 
 function t(key, ...values) {
-	const text = (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
+	const filled = (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
+	// French puts a space before a colon or a question mark, which must not start a line
+	const text = LANG === "fr" ? filled.replace(/ (?=[:;?!»])|(?<=«) /g, " ") : filled;
 	return herName ? text.replaceAll("Claire", herName) : text;
 }
 
@@ -1915,7 +1928,12 @@ function renderPlace(conversation) {
 	$("place").hidden = !place || !(place.cwd || place.branch);
 	if ($("place").hidden) return;
 	$("place").replaceChildren();
-	if (place.cwd) $("place").append(element("span", "folder", place.cwd));
+	if (place.cwd) {
+		// A narrow screen wraps the folder after one of its separators rather than inside a name
+		const folder = element("span", "folder");
+		folder.append(...place.cwd.split(/(?<=[\\/])/).flatMap((part) => [part, document.createElement("wbr")]));
+		$("place").append(folder);
+	}
 	if (place.branch) $("place").append(element("span", "branch", place.branch));
 }
 
@@ -1984,7 +2002,7 @@ function renderList() {
 function renderBar() {
 	const conversation = state.conversations.get(state.current);
 	$("title").textContent = title(conversation);
-	$("rename").hidden = $("delete").hidden = $("toggle-context").hidden = !conversation;
+	$("rename").hidden = $("delete").hidden = $("more").hidden = $("toggle-context").hidden = !conversation;
 	placeContext();
 	const child = Boolean(conversation?.child);
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
@@ -2409,9 +2427,23 @@ function wire() {
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.current });
 	$("unlisten").onclick = () => send({ kind: "voice", conversation: "" });
 	$("delete").onclick = remove;
+	$("more").onclick = (event) => {
+		event.stopPropagation();
+		$("more").setAttribute("aria-expanded", String($("more-menu").classList.toggle("open")));
+	};
+	document.addEventListener("click", () => {
+		$("more-menu").classList.remove("open");
+		$("more").setAttribute("aria-expanded", "false");
+	});
 	$("forget").onclick = signOut;
 	zonePicker();
 	languagePicker();
+	// The thread's text keeps a line short enough to read, about 75 characters, unless this device widens it
+	$("measure").value = document.documentElement.dataset.measure = load(MEASURE_KEY);
+	$("measure").onchange = () => {
+		save(MEASURE_KEY, $("measure").value);
+		document.documentElement.dataset.measure = $("measure").value;
+	};
 	$("seconds").checked = load(SECONDS_KEY) === "1";
 	$("seconds").onchange = () => {
 		save(SECONDS_KEY, $("seconds").checked ? "1" : "");
