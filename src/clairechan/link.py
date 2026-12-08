@@ -1,7 +1,9 @@
 """ The line between the app's two processes: one JSON message per line over a local socket, some of them asking for a reply. """
 # Imports
+import itertools
 import json
 import threading
+import time
 from concurrent.futures import Future
 
 from PySide6.QtCore import QObject, Signal
@@ -23,6 +25,8 @@ class Link(QObject):
 		self.waiting: list[bytes] = []
 		""" Lines sent while the other end is away, written once it is back. """
 		self.asked: dict[int, Future[JsonDict]] = {}
+		self.numbers = itertools.count(time.time_ns())
+		""" Never given twice, and out of the reach of the numbers of the process this one replaces, whose late replies may come. """
 		self.lock = threading.Lock()
 		self.outgoing.connect(self.write)
 
@@ -30,6 +34,7 @@ class Link(QObject):
 		""" Takes the socket of the other end, which may have started again, and writes what waited for it. """
 		self.socket = socket
 		socket.readyRead.connect(self.read)
+		socket.disconnected.connect(self.fail_asked)
 		for line in self.waiting:
 			socket.write(line)
 		self.waiting = []
@@ -41,10 +46,17 @@ class Link(QObject):
 		""" Sends a message whose reply is set on the future, which a thread other than the Qt one may wait for. """
 		answer: Future[JsonDict] = Future()
 		with self.lock:
-			number = max(self.asked, default=0) + 1
+			number = next(self.numbers)
 			self.asked[number] = answer
 		self.send(kind, ask=number, **fields)
 		return answer
+
+	def fail_asked(self) -> None:
+		""" The other end went away, with nobody left to answer what it was asked. """
+		with self.lock:
+			pending, self.asked = list(self.asked.values()), {}
+		for answer in pending:
+			answer.set_exception(ConnectionError("The other end went away"))
 
 	def reply(self, number: int, **fields: object) -> None:
 		self.send("reply", to=number, **fields)

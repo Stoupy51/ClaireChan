@@ -129,7 +129,7 @@ class ActionServer:
 		""" What the action answers, as the process that holds it writes it: its `content`, and `isError`. """
 		try:
 			return self.link.ask("tool", name=params["name"], arguments=params.get("arguments", {})).result(CALL_TIMEOUT_S)
-		except TimeoutError:
+		except (TimeoutError, ConnectionError):
 			return {"content": [{"type": "text", "text": f"{params['name']} did not answer"}], "isError": True}
 
 

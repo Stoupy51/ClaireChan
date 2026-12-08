@@ -740,7 +740,7 @@ def ask_first(tool: str, tool_input: JsonDict) -> str | None:
 		return None
 	try:
 		return PEER.ask("reason", tool=tool, input=tool_input).result(ASK_FIRST_S)["reason"]
-	except TimeoutError:
+	except (TimeoutError, ConnectionError):
 		return None
 
 
