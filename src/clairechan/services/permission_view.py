@@ -44,19 +44,19 @@ def bubble_markdown(tool: str, tool_input: Mapping[str, object]) -> str:
 
 def question_markdown(question: Question, place: int, count: int) -> str:
 	""" One of the `count` questions of a call, `place` from 1, for her bubble.
-	Its options come numbered in the phone's order, marked round for a single answer or square for several, then what else to say.
+	Its options come unnumbered in the phone's order, marked round for one answer or square for several, then what else to say.
 
 	>>> asked: Question = {"header": "Color", "question": "Which one?", "multiSelect": False, "options": [
 	... 	{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}]}
 	>>> print(question_markdown(asked, 2, 2))
 	**Color** (2/2): Which one?
 	<BLANKLINE>
-	1. ○ **Red**: Warm
-	2. ○ **Blue**
-	3. ○ **Other**: say "other", then your answer
-	4. **Chat about this**: say "no"
+	○ **Red**: Warm
+	○ **Blue**
+	○ **Other**: say "other", then your answer
+	**Chat about this**: say "no"
 	>>> print(question_markdown(asked | {"multiSelect": True}, 1, 1).splitlines()[2])
-	1. ☐ **Red**: Warm
+	☐ **Red**: Warm
 	"""
 	heading = f"**{escaped(question['header'] or 'Question')}**" + (f" ({place}/{count})" if count > 1 else "")
 	mark = "☐" if question["multiSelect"] else "○"
@@ -65,7 +65,7 @@ def question_markdown(question: Question, place: int, count: int) -> str:
 		(f"{mark} **{tr('Other', 'Autre')}**", tr('say "other", then your answer', 'dis "autre", puis ta réponse')),
 		(f"**{tr('Chat about this', 'En discuter')}**", tr('say "no"', 'dis "non"')),
 	]
-	listed = "\n".join(f"{number}. {label}" + (f": {said}" if said else "") for number, (label, said) in enumerate(choices, start=1))
+	listed = "\n".join(label + (f": {said}" if said else "") for label, said in choices)
 	lines = [f"{heading}: {escaped(question['question'])}", listed]
 	if question["multiSelect"]:
 		several = tr("Several answers allowed: say them in one sentence.", "Plusieurs réponses possibles : dis-les en une phrase.")
