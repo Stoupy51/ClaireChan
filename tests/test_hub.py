@@ -895,6 +895,75 @@ def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: 
 		assert "max-age" in client.get("/").headers["strict-transport-security"]
 
 
+def test_the_model_and_effort_picked_for_a_conversation_reach_its_runner_but_never_during_a_turn(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	store.save(Conversation(id="c1", title="Menu", runner="pc"))
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "model", "conversation": "c1", "model": "haiku", "effort": "high & calc"})
+		told = receive_until(on_pc, "model")
+		assert (told["model"], told["effort"]) == ("haiku", "")
+		assert receive_until(user, "conversation")["model"] == "haiku"
+
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Salut."})
+		sent = receive_until(on_pc, "prompt")
+		assert (sent["model"], sent["effort"]) == ("haiku", "")
+		receive_until(user, "conversation")
+
+		user.send_json({"kind": "model", "conversation": "c1", "model": "opus", "effort": "max"})
+		assert receive_until(user, "conversation")["model"] == "haiku"
+	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("haiku", "")]
+
+
+def test_a_new_conversation_takes_the_model_and_effort_its_first_prompt_names(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		first: JsonDict = {"kind": "prompt", "conversation": "", "text": "Salut.", "runner": "pc"}
+		user.send_json(first | {"model": "sonnet", "effort": "low"})
+		sent = receive_until(on_pc, "prompt")
+		assert (sent["model"], sent["effort"]) == ("sonnet", "low")
+	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("sonnet", "low")]
+
+
+def test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_again(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	brief: JsonDict = {"kind": "prompt", "text": "Lance les tests."}
+	typed: JsonDict = {"kind": "prompt", "text": "Regarde. (pictures: C:\\captures\\pasted-1.png)"}
+	picture: JsonDict = {"type": "image/png", "data": base64.b64encode(b"\x89PNG fake").decode()}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [brief]})
+		receive_until(user, "conversation")
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
+		receive_until(on_pc, "child_prompt")
+
+		on_pc.send_json({**child, "start": 1, "events": [dict(typed)]})
+		shown = receive_until(user, "event", "prompt")
+		[name] = shown["images"]
+		assert (store.images / name).read_bytes() == b"\x89PNG fake"
+
+		# The PC tells all its steps again each time it reconnects
+		on_pc.send_json({**child, "state": "done", "start": 0, "events": [brief, dict(typed)]})
+		assert receive_until(user, "conversation")["rewritten"] is False
+	assert [event.get("images") for event in store.events("child-ab12")] == [None, [name]]
+
+
+def test_a_database_of_before_gets_the_model_and_effort_of_its_conversations_left_to_the_default(tmp_path: Path) -> None:
+	path = tmp_path / "hub.db"
+	old = sqlite3.connect(path)
+	old.execute(
+		"CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, "
+		"account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, "
+		"child TEXT NOT NULL DEFAULT '')",
+	)
+	old.execute("INSERT INTO conversations (id, title, runner, session, account, updated) VALUES ('c1', 'Menu', 'pc', '', '', 1)")
+	old.commit()
+	old.close()
+	store = Store(path)
+	assert [(entry.title, entry.model, entry.effort) for entry in store.conversations()] == [("Menu", "", "")]
+
+
 def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(
 	store: Store, client: TestClient,
 ) -> None:
@@ -911,9 +980,10 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 		events = client.get("/api/conversations/child-ab12/events", headers={"Authorization": f"Bearer {phone}"}).json()
 		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
 
-		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?"})
+		picture: JsonDict = {"type": "image/png", "data": "iVBO"}
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": [picture]})
 		typed = receive_until(on_pc, "child_prompt")
-		assert (typed["conversation"], typed["text"]) == ("child-ab12", "Et ensuite ?")
+		assert (typed["conversation"], typed["text"], typed["images"]) == ("child-ab12", "Et ensuite ?", [picture])
 		# Told again without anything new, it does not move up the list
 		on_pc.send_json({**child, "state": "done", "events": []})
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})

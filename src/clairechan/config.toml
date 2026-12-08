@@ -130,6 +130,7 @@ skin = ""
 fps = "VSync"
 
 # Keys to hold while you speak to her, without the wake phrase: she listens from the press and sends what you said on the release.
+# Held with Ctrl as well, what you said is typed where the keyboard focus is instead of being sent.
 # Windows virtual key codes, such as [17, 130] for Ctrl + F19. "Push to talk" in her tray menu records them as you press them.
 push_to_talk = []
 

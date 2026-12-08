@@ -16,6 +16,7 @@ from clairechan.characters import spelling
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
+from clairechan.voice.dictation import type_text
 from clairechan.voice.push_to_talk import POLL_S
 from clairechan.voice.wake import spot_wake
 
@@ -58,6 +59,8 @@ class Listener(QObject):
 	""" The push to talk keys went up: she stops listening, and transcribes what they held. """
 	unheard = Signal()
 	""" Whisper did not transcribe what the push to talk keys held within `TRANSCRIBING_S`, so it was dropped. """
+	typed = Signal()
+	""" What the keys held with Ctrl was typed into the focused window. """
 
 	def __init__(self, config: Config) -> None:
 		super().__init__()
@@ -65,6 +68,8 @@ class Listener(QObject):
 		self.loaded = threading.Event()
 		self.holding = threading.Event()
 		""" Set while the push to talk keys are down, by the thread that watches them. """
+		self.ctrl_held = threading.Event()
+		""" Set by that thread once Ctrl is held with them: what they hold is then typed, and not said to her. """
 		self.handled = threading.Event()
 		""" Cleared as the push to talk keys go down, and set again once the microphone thread handled what they held. """
 		self.handled.set()
@@ -144,7 +149,10 @@ class Listener(QObject):
 				yield frame
 
 	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
-		""" Sends what was said while the keys were held, or answers her permission request, and cancels when no voice was held. """
+		""" Sends what was said while the keys were held, types it when Ctrl was held too, or answers her permission request.
+
+		It cancels when no voice was held.
+		"""
 		started = time.monotonic()
 		held_s = len(spoken) * FRAME / RATE
 		LOG.info("Released the keys after %.1f s, transcribing", held_s)
@@ -159,6 +167,9 @@ class Listener(QObject):
 		i18n.heard = language
 		if not text.strip():
 			self.cancelled.emit()
+		elif self.ctrl_held.is_set():
+			type_text(f"{text.strip()} ")
+			self.typed.emit()
 		elif self.asking and (verdict := self.verdict(text.strip())) is not None:
 			self.answered.emit(verdict)
 		else:

@@ -39,7 +39,7 @@ FACE: tuple[int, int, int, int] = (300, 160, 240, 240)
 """ Square around her face on the default skin's canvas. """
 ICON_SIZES: tuple[int, ...] = (16, 32, 48, 256)
 ICONS: Path = APP_DATA / "icons"
-""" Her skins' icons, which her processes, her shortcut and her entry in the volume mixer show. """
+""" Her skins' icons, which her processes and her entry in the volume mixer show. """
 
 
 # Classes

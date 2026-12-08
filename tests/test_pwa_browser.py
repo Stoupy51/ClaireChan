@@ -44,11 +44,22 @@ window.WebSocket = class {
 		window.__socket = this;
 		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
-	send() {}
+	send(line) { (window.__sent ??= []).push(JSON.parse(line)); }
 	close() {}
 };
 localStorage.setItem("claire.token", "token");
-setTimeout(() => document.getElementById("open-consumption").click(), 800);
+if (location.search !== "?new") setTimeout(() => document.getElementById("open-consumption").click(), 800);
+if (location.search === "?new") setTimeout(() => {
+	const model = document.querySelector("#where select");
+	model.value = "haiku";
+	model.onchange();
+	document.getElementById("text").value = "Salut";
+	document.getElementById("composer").requestSubmit();
+}, 1000);
+if (location.search === "?pictured") setTimeout(() => {
+	const message = { kind: "event", type: "prompt", conversation: "child-1", id: 2, images: ["a.png"], at: 2 };
+	window.__socket.onmessage({ data: JSON.stringify({ ...message, text: "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)" }) });
+}, 1500);
 // A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
 const card = [];
 const step = (id) => {
@@ -67,7 +78,13 @@ setTimeout(() => {
 		banner: text("offline"), pairing: text("pairing-error"), card,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
-		faces: [...document.querySelectorAll("img[src]")].map(
+		pickers:[...document.querySelectorAll("#where select")].map((select) => [...select.options].map((option) => option.value)),
+		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
+		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
+			node.querySelectorAll(".pictures > *").length,
+			node.querySelector("p")?.textContent,
+		]),
+		faces:[...document.querySelectorAll("img[src]")].map(
 			(image) => `${image.closest("dialog, .drawer, .empty, .from")?.className} ${image.src}`,
 		),
 	});
@@ -152,11 +169,30 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	assert report["banner"] == ""
 
 
-def test_a_sister_session_takes_text_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
+def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?child#conversation=child-1")
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
-	assert (report["composer"], report["placeholder"]) == ([False, True], "Write to the sister session")
+	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
+
+
+def test_a_conversation_offers_to_pick_its_model_and_effort(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "#conversation=c1")
+	assert report["errors"] == []
+	assert report["pickers"] == [["", "opus", "sonnet", "fable", "haiku"], ["", "low", "medium", "high", "xhigh", "max"]]
+
+
+def test_a_new_conversation_sends_the_picked_model_with_its_first_prompt(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?new")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
+		"model": "haiku", "effort": ""}]
+
+
+def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?pictured#conversation=child-1")
+	assert report["errors"] == []
+	assert report["pictured"] == [1, "Regarde."]
 
 
 def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:

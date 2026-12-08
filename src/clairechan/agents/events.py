@@ -16,6 +16,8 @@ COMPACTED: str = "Conversation compacted."
 """ What the hub shows of a `/compact` asked for, which ends without a reply of the model. """
 INPUT_CHARS: int = 300
 """ The most of a tool's input told to the hub, which only shows what the tool works on. """
+PICTURES: str = "(pictures: "
+""" What precedes the files of its pictures at the end of a prompt typed into a terminal. """
 
 
 # Functions

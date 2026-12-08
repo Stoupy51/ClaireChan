@@ -74,6 +74,30 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 	asyncio.run(scenario())
 
 
+def test_a_conversation_runs_with_the_model_and_effort_picked_on_the_hub_and_starts_again_once_they_change(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		for model, effort in (("", ""), ("haiku", "high"), ("haiku", "high")):
+			hub.sent.clear()
+			prompt: dict[str, object] = {"kind": "prompt", "conversation": "c1", "text": "bonjour"}
+			await runner.handle(prompt | {"model": model, "effort": effort})
+			await wait_for(hub, "reply")
+		assert (await wait_for(hub, "place"))["effort"] == "high"
+		await runner.close()
+
+	asyncio.run(scenario())
+	starts = [json.loads(line) for line in (tmp_path / "seen.argv").read_text(encoding="utf-8").splitlines()]
+	picked = [{name: argv[argv.index(name) + 1] for name in ("--model", "--effort") if name in argv} for argv in starts]
+	assert picked == [{"--model": "sonnet"}, {"--model": "haiku", "--effort": "high"}]
+
+
 def test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_context(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

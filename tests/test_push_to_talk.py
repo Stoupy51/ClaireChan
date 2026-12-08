@@ -3,6 +3,7 @@
 import ctypes
 import logging
 import mmap
+import threading
 from collections.abc import Iterator
 
 import pytest
@@ -10,6 +11,8 @@ import pytest
 from clairechan.voice import push_to_talk
 from clairechan.voice.push_to_talk import (
 	CLOSE_KEY_SLOT,
+	CTRL,
+	DOWN,
 	KEYS_PER_SLOT,
 	PRESSED,
 	PUSH_TO_TALK_SLOT,
@@ -18,6 +21,7 @@ from clairechan.voice.push_to_talk import (
 	TICK,
 	held,
 	kernel32,
+	watch,
 )
 
 
@@ -95,7 +99,41 @@ def test_a_key_the_relay_has_not_read_yet_or_a_relay_that_stopped_holds_nothing(
 	assert push_to_talk.relay_state().view is None
 
 
-@pytest.mark.skipif(bool(ctypes.windll.shell32.IsUserAnAdmin()), reason="a state made elevated is owned by the administrators")
+def ctrl_marks(shortcut: tuple[int, ...], polls: list[set[int]], monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+	""" Whether `watch` has Ctrl marked after each of its polls, each given the keys down then. """
+	ctrl_held = threading.Event()
+	marks: list[bool] = []
+	remaining = iter(polls)
+	down = next(remaining)
+
+	def key_state(key: int) -> int:
+		return DOWN if key in down else 0
+
+	def next_poll(_seconds: float) -> None:
+		nonlocal down
+		marks.append(ctrl_held.is_set())
+		down = next(remaining)
+
+	def pressed() -> None:
+		pass
+
+	monkeypatch.setattr(ctypes.windll.user32, "GetAsyncKeyState", key_state)
+	monkeypatch.setattr(push_to_talk.time, "sleep", next_poll)
+	with pytest.raises(StopIteration):
+		watch(lambda: shortcut, threading.Event(), ctrl_held, pressed)
+	return marks
+
+
+def test_ctrl_joining_the_keys_marks_that_press_until_the_next_one(mappings: None, monkeypatch: pytest.MonkeyPatch) -> None:
+	polls = [{129}, {129, CTRL}, {129}, set[int](), {129}, set[int]()]
+	assert ctrl_marks((129,), polls, monkeypatch) == [False, True, True, True, False, False]
+
+
+def test_a_shortcut_that_holds_ctrl_itself_is_never_marked(mappings: None, monkeypatch: pytest.MonkeyPatch) -> None:
+	assert ctrl_marks((CTRL, 130), [{CTRL, 130}, set[int]()], monkeypatch) == [False, False]
+
+
+@pytest.mark.skipif(bool(ctypes.windll.shell32.IsUserAnAdmin()),reason="a state made elevated is owned by the administrators")
 def test_a_state_no_administrator_owns_relays_nothing_and_is_told_once(mappings: None, caplog: pytest.LogCaptureFixture) -> None:
 	squatted = mmap.mmap(-1, STATE_SIZE, tagname=push_to_talk.STATE_MAPPING)
 	held((65,), PUSH_TO_TALK_SLOT)

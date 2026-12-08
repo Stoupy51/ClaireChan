@@ -169,6 +169,11 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 
+	def on_typed(self) -> None:
+		""" What the keys held went to the focused window: she has nothing to show. """
+		self.dismiss.stop()
+		self.leave()
+
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
 		self.appear("idle", bubble=tr(f'"{text}" Say "{english_hint}" to send.', f"« {text} » Dis « {french_hint} » pour envoyer."))

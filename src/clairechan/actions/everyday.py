@@ -1,5 +1,8 @@
-""" Everyday help: a timer and the weather. """
+""" Everyday help: a timer, the weather and a Google search. """
 # Imports
+import webbrowser
+from urllib.parse import quote_plus
+
 from clairechan.actions.base import Action, Group, Parameter
 from clairechan.i18n import tr
 from clairechan.services import weather
@@ -8,7 +11,7 @@ from clairechan.services.alarms import ALARMS
 # Constants
 UNITS: dict[str, int] = {"s": 1, "m": 60, "h": 3600}
 """ Seconds in a unit of time, by its first letter. """
-GROUP: Group = Group("everyday", "Timers and weather")
+GROUP: Group = Group("everyday", "Timers, weather and search")
 ACTIONS: list[Action] = [
 	Action(
 		name="timer",
@@ -30,6 +33,14 @@ ACTIONS: list[Action] = [
 		run=lambda arguments: forecast(arguments.get("city") or ""),
 		parameters={"city": Parameter("Name of the city.", required=True)},
 	),
+	Action(
+		name="google",
+		description="Searches Google in the user's default browser.",
+		# As Whisper may spell "Google" in either language
+		phrases=r"g(?:o+|ou)gle[\s,.:;!?]+(?P<query>.+)",
+		run=lambda arguments: google(arguments.get("query") or ""),
+		spoken_only=True,
+	),
 ]
 
 
@@ -42,6 +53,11 @@ def set_timer(amount: str, unit: str, label: str) -> str:
 	minutes, secs = divmod(rest, 60)
 	duration = " ".join(f"{value} {name}" for value, name in ((hours, "h"), (minutes, "min"), (secs, "s")) if value) or "0 s"
 	return tr(f"{duration} timer started.", f"Minuteur de {duration} lancé.")
+
+
+def google(query: str) -> str:
+	webbrowser.open(f"https://www.google.com/search?q={quote_plus(query)}")
+	return tr(f"Searching Google for: {query}", f"Je cherche sur Google : {query}")
 
 
 def forecast(city: str) -> str:

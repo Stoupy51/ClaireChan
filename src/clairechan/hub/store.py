@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS conversations (
 	id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL,
 	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
-	child TEXT NOT NULL DEFAULT ''
+	child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL
@@ -59,7 +59,7 @@ AGENT_COLUMNS: tuple[str, ...] = (
 """ What the PC tells of a background agent, its last line of the usage log. """
 AGENT_TOTALS: str = "COUNT(*), SUM(turns), MAX(peak_context), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write)"
 AGENT_NAMES: tuple[str, ...] = ("agents", "turns", "peak_context", "input", "output", "cache_read", "cache_write")
-COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned, child"
+COLUMNS: str = "id, title, runner, session, account, updated, cwd, pinned, child, model, effort"
 """ The columns of a conversation, in the order of `Conversation`'s fields. """
 ROLES: tuple[str, ...] = ("client", "runner", "terminal")
 """ What a device may do: talk to the conversations, run them, or, for a terminal's `claire`, post its hooks and past sessions. """
@@ -109,12 +109,16 @@ class Conversation:
 	""" Whether the user put it on the server, which then keeps it while the PC is connected. """
 	child: str = ""
 	""" One of `CHILD_STATES` for a child session started in the background, empty for a conversation. """
+	model: str = ""
+	effort: str = ""
+	""" Both as the user picked them, empty for the default of the machine that runs it. """
 
 	def public(self) -> JsonDict:
 		""" What a client is told of it. """
 		return {
 			"id": self.id, "title": self.title, "runner": self.runner, "account": self.account,
 			"updated": self.updated, "cwd": self.cwd, "session": self.session, "child": self.child,
+			"model": self.model, "effort": self.effort,
 		}
 
 
@@ -148,6 +152,10 @@ class Store:
 		if held and "child" not in held:
 			with self.db:
 				self.db.execute("ALTER TABLE conversations ADD COLUMN child TEXT NOT NULL DEFAULT ''")
+		if held and "model" not in held:
+			with self.db:
+				self.db.execute("ALTER TABLE conversations ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+				self.db.execute("ALTER TABLE conversations ADD COLUMN effort TEXT NOT NULL DEFAULT ''")
 
 	def pair(self, name: str, role: str) -> str:
 		""" A new device's token, shown once: only its digest is kept.
@@ -202,12 +210,13 @@ class Store:
 		fields = (
 			conversation.title, conversation.runner, conversation.session,
 			conversation.account, conversation.updated, conversation.cwd, conversation.pinned, conversation.child,
+			conversation.model, conversation.effort,
 		)
 		with self.db:
 			self.db.execute(
-				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+				f"INSERT INTO conversations ({COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
 				"ON CONFLICT (id) DO UPDATE SET title = ?, runner = ?, session = ?, account = ?, updated = ?, cwd = ?, pinned = ?, "
-				"child = ?",
+				"child = ?, model = ?, effort = ?",
 				(conversation.id, *fields, *fields),
 			)
 

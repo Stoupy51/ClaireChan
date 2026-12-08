@@ -185,6 +185,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_release()
 		case "unheard":
 			assistant.on_unheard()
+		case "typed":
+			assistant.on_typed()
 		case "dictated":
 			assistant.on_dictation(fields["value"])
 		case "heard":

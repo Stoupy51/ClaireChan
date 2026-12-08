@@ -1,7 +1,8 @@
 """ Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "limit" hits the account's limits,
 "work" runs until it is interrupted, "junk" writes lines that are not events before its answer, other prompts are answered.
 
-Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent.
+Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent,
+and the options of each start to the same file with the suffix `.argv`.
 """
 # Imports
 import json
@@ -61,6 +62,8 @@ def turn(text: str) -> None:
 
 
 def main() -> None:
+	with SEEN.with_suffix(".argv").open("a", encoding="utf-8") as starts:
+		starts.write(json.dumps(sys.argv[2:]) + "\n")
 	for line in sys.stdin:
 		with SEEN.open("a", encoding="utf-8") as seen:
 			seen.write(line)
