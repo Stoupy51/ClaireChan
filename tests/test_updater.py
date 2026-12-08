@@ -3,15 +3,24 @@
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from clairechan import launcher, updater
+from clairechan.hub import cli
+from clairechan.hub.settings import HubSettings
+from clairechan.hub.store import Store
 from clairechan.updater import git, update
 
 # Constants
 SYNC: tuple[str, ...] = (sys.executable, "-c", "open('synced', 'w').write('yes')")
 """ Stands for `uv sync`: leaves a file in the folder it ran in. """
+
+
+# Classes
+class RestartedError(Exception):
+	""" Stands for systemd stopping the hub to start it again. """
 
 
 # Functions
@@ -132,6 +141,32 @@ def test_new_dependencies_wait_for_the_app_to_be_closed_where_it_holds_its_venv(
 	assert not update(local, "master", SYNC, verify=False)
 	assert not (local / "uv.lock").exists()
 	assert not (local / "synced").exists()
+
+
+def test_a_hub_whose_code_does_not_load_still_pulls_its_fix_and_restarts(
+	local: Path, author: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	""" A change that breaks the import of the hub's server must not keep the hub from pulling the change that fixes it. """
+	restarted: list[str] = []
+
+	def systemctl(command: list[str], *, check: bool) -> None:
+		restarted.append(command[-1])
+		if command[2] == "restart":
+			raise RestartedError
+
+	def check_at_once(seconds: float) -> None:
+		""" Stands for the wait between two checks of the branch. """
+
+	publish(author, "fix")
+	monkeypatch.setitem(sys.modules, "clairechan.hub.server", None)
+	monkeypatch.setattr(cli, "ROOT", local)
+	monkeypatch.setattr(cli, "subprocess", SimpleNamespace(run=systemctl))
+	monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=check_at_once))
+	settings = HubSettings(update_branch="master", update_verify_signatures=False)
+	with pytest.raises(RestartedError):
+		cli.serve_hub(Store(tmp_path / "hub.db", 0), settings, ["127.0.0.1"], 0, tmp_path)
+	assert (local / "fix").exists()
+	assert restarted == [cli.RUNNER_SERVICE, cli.SERVICE]
 
 
 def test_unsigned_commits_are_not_pulled_unless_signatures_are_not_verified(local: Path, author: Path) -> None:

@@ -9,7 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from clairechan import updater
 from clairechan.config import APP_DATA, ROOT
@@ -102,25 +102,33 @@ def show_qr(link: str) -> None:
 
 def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, tls: Path) -> None:
 	""" Runs the hub until it is stopped, on each address that exists now, without an access log,
-	which would write the tokens of browsers' WebSockets. """
+	which would write the tokens of browsers' WebSockets. While a change keeps its code from loading,
+	it only follows its branch, so that the fix still reaches it. """
 	import uvicorn
 
-	from clairechan.hub.ears import Ears
-	from clairechan.hub.push import Pusher
-	from clairechan.hub.server import MESSAGE_BYTES, create_app
-	from clairechan.voice.correction import Corrector
+	follow = (settings.update_branch, settings.update_verify_signatures)
+	try:
+		from clairechan.hub.ears import Ears
+		from clairechan.hub.push import Pusher
+		from clairechan.hub.server import MESSAGE_BYTES, create_app
+		from clairechan.voice.correction import Corrector
+
+		ears = Ears(Corrector(env) if (env := claude_environment()) else None)
+		notifier = Pusher(settings.contact or settings.url)
+		app = create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings))
+	except Exception:
+		if not settings.update_branch:
+			raise
+		logging.getLogger("clairechan.hub").exception("The hub does not start: following %s for a fix", settings.update_branch)
+		follow_branch(*follow)
 
 	if settings.update_branch:
-		follow = (settings.update_branch, settings.update_verify_signatures)
 		threading.Thread(target=follow_branch, args=follow, daemon=True).start()
 	sockets = [listening for host in hosts if (listening := bound(host, port))]
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
-	ears = Ears(Corrector(env) if (env := claude_environment()) else None)
-	notifier = Pusher(settings.contact or settings.url)
 	config = uvicorn.Config(
-		create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings)),
-		ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
+		app, ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
 		access_log=False, log_level="warning", ws_ping_interval=20, ws_max_size=MESSAGE_BYTES,
 	)
 	uvicorn.Server(config).run(sockets=sockets)
@@ -134,9 +142,9 @@ def exit_after(pid: int) -> None:
 	os._exit(0)
 
 
-def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> None:
+def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> NoReturn:
 	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
-	and restarts the hub's service when it brought new commits. """
+	and restarts the hub's service when it brought new commits, which ends this process. """
 	while True:
 		time.sleep(interval_s)
 		if updater.update(ROOT, branch, HUB_SYNC, verify=verify):
