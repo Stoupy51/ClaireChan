@@ -2314,7 +2314,7 @@ function renderAsk(event, last) {
 	return card;
 }
 
-// Claude's questions, each a list numbered as her bubble numbers it for the voice: its options, a field for an answer of the
+// Claude's questions, each a list in the order her bubble numbers it for the voice: its options, a field for an answer of the
 // user's own, then after the last question Chat about this, which refuses them to talk them over as Claude Code's own button
 // does. A touch only picks: in a question with a single answer, the choice touched, the field included, is the only one
 // picked, and Chat about this unpicks every other choice of the card. Send, at the end, goes once each question has an answer
@@ -2336,7 +2336,7 @@ function renderQuestions(card, event, done) {
 	const send = element("button", "yes send", t("send"));
 	send.type = "button";
 	send.onclick = () => verdict(id, event.request, !draft.chatting, draft.chatting ? undefined : answers());
-	const chat = choice(questions.at(-1).options.length + 2, t("chatAboutIt"), "", done, () => {
+	const chat = choice(t("chatAboutIt"), "", done, () => {
 		draft.chatting = !draft.chatting;
 		if (draft.chatting) for (const pick of draft.picks) {
 			pick.chosen.clear();
@@ -2351,19 +2351,20 @@ function renderQuestions(card, event, done) {
 		send.disabled = !draft.chatting && Object.keys(answers()).length < questions.length;
 	});
 	refresh();
+	chat.classList.add("talk");
 	card.lastChild.append(chat);
 	if (!done) card.append(send);
 	return card;
 }
 
-// One question of a card: its numbered options, then the field of the user's own answer, which a touch or a key picks.
-// Each wears the mark of a form, round for a single answer and square for several. Enter in the field presses Send, and any
+// One question of a card: its options, then the field of the user's own answer, which a touch or a key picks. Each wears
+// the mark of a form, round for a single answer and square for several, where her bubble shows a number to say. Enter in the field presses Send, and any
 // other key types, the handler never cancelling it
 function questionBox(question, draft, pick, keep, done, send, refresh, updates) {
 	const box = element("div", `argument question ${question.multiSelect ? "several" : "single"}`);
 	if (question.header) box.append(element("span", "label", question.header));
 	box.append(element("div", "text", question.question));
-	const options = question.options.map((option, place) => choice(place + 1, option.label, option.description, done, () => {
+	const options = question.options.map((option) => choice(option.label, option.description, done, () => {
 		const on = !pick.chosen.has(option.label);
 		if (!question.multiSelect) {
 			pick.chosen.clear();
@@ -2395,8 +2396,7 @@ function questionBox(question, draft, pick, keep, done, send, refresh, updates) 
 		if (key.key === "Enter" && !send.disabled) send.click();
 	};
 	const typing = element("label", "option own-answer");
-	typing.append(element("span", "number", String(options.length + 1)), field);
-	for (const row of [...options, typing]) row.querySelector(".number").after(element("span", "mark"));
+	typing.append(element("span", "mark"), field);
 	box.append(...options, typing);
 	updates.push(() => {
 		question.options.forEach((option, place) => options[place].classList.toggle("picked", pick.chosen.has(option.label)));
@@ -2405,13 +2405,14 @@ function questionBox(question, draft, pick, keep, done, send, refresh, updates) 
 	return box;
 }
 
-// One numbered choice of a question: its number, then its label over its description
-function choice(number, label, description, done, onclick) {
+// One choice of a question: its mark, then its label over its description. Chat about this hides its mark, so that its label
+// still lines up with those of the answers
+function choice(label, description, done, onclick) {
 	const button = element("button", "option");
 	const body = element("span", "body");
 	body.append(element("span", "", label));
 	if (description) body.append(element("small", "", description));
-	button.append(element("span", "number", String(number)), body);
+	button.append(element("span", "mark"), body);
 	button.type = "button";
 	button.disabled = done;
 	button.onclick = onclick;

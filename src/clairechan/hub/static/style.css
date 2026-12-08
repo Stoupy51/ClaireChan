@@ -587,14 +587,14 @@ time.at {
 .ask .yes:disabled { opacity: 0.5; cursor: default; }
 .ask .question { gap: 6px; }
 .ask .option { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; background: var(--raised); color: var(--text); }
-.ask .option .number { flex: none; min-width: 1.1em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ask .option .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .ask .option small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
 .ask .option.picked { background: var(--accent); color: var(--on-accent); }
-.ask .option.picked small, .ask .option.picked .number { color: inherit; opacity: 0.85; }
+.ask .option.picked small { color: inherit; opacity: 0.85; }
 .ask .option:disabled { cursor: default; }
 .ask .mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 50%; }
 .ask .several .mark { border-radius: 4px; }
+.ask .talk .mark { visibility: hidden; }
 .ask .picked .mark { border-color: currentColor; background: currentColor; }
 .ask .single .picked .mark { box-shadow: inset 0 0 0 3px var(--accent); }
 .ask .several .picked .mark::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
