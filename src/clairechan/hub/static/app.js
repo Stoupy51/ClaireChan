@@ -2362,9 +2362,10 @@ function renderQuestions(card, event, done) {
 }
 
 // One question of a card: its numbered options, then the field of the user's own answer, which a touch or a key picks.
-// Enter in the field presses Send, and any other key types, the handler never cancelling it
+// Each wears the mark of a form, round for a single answer and square for several. Enter in the field presses Send, and any
+// other key types, the handler never cancelling it
 function questionBox(question, draft, pick, keep, done, send, refresh, updates) {
-	const box = element("div", "argument question");
+	const box = element("div", `argument question ${question.multiSelect ? "several" : "single"}`);
 	if (question.header) box.append(element("span", "label", question.header));
 	box.append(element("div", "text", question.question));
 	const options = question.options.map((option, place) => choice(place + 1, option.label, option.description, done, () => {
@@ -2400,6 +2401,7 @@ function questionBox(question, draft, pick, keep, done, send, refresh, updates) 
 	};
 	const typing = element("label", "option own-answer");
 	typing.append(element("span", "number", String(options.length + 1)), field);
+	for (const row of [...options, typing]) row.querySelector(".number").after(element("span", "mark"));
 	box.append(...options, typing);
 	updates.push(() => {
 		question.options.forEach((option, place) => options[place].classList.toggle("picked", pick.chosen.has(option.label)));
