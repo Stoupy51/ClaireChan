@@ -9,6 +9,8 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+import msgspec
+
 from clairechan.agents.accounts import DEFAULT
 from clairechan.claude_code import HOME, SESSION_ID, Choice
 from clairechan.config import APP_DATA
@@ -74,9 +76,9 @@ class Registry:
 		""" Reads the conversations of the file. One that cannot be read is kept aside, as `.broken`, and the app starts anew. """
 		try:
 			saved = json.loads(self.file.read_text(encoding="utf-8"))
-			self.conversations = [Conversation(**entry) for entry in saved["conversations"]]
+			self.conversations = [msgspec.convert(entry, Conversation) for entry in saved["conversations"]]
 			self.focused = str(saved["focused"])
-		except (OSError, ValueError, KeyError, TypeError):
+		except (OSError, ValueError, KeyError, TypeError, msgspec.ValidationError):
 			broken = self.file.with_suffix(".broken")
 			LOG.exception("Cannot read %s, kept aside as %s: starting with a new conversation", self.file, broken.name)
 			self.file.replace(broken)
@@ -202,7 +204,7 @@ def names_by_session() -> dict[str, str]:
 		saved = json.loads(FILE.read_text(encoding="utf-8"))["conversations"]
 	except (OSError, ValueError, KeyError):
 		return {}
-	return {entry["session"]: name(Conversation(**entry)) for entry in saved if entry.get("session")}
+	return {entry["session"]: name(msgspec.convert(entry, Conversation)) for entry in saved if entry.get("session")}
 
 
 def folder_of(cwd: str) -> Path:

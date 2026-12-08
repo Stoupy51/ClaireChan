@@ -146,12 +146,24 @@ def test_the_accounts_are_read_from_their_file_or_default_to_the_one_of_claude_c
 	assert claude_code.environment(Path("C:/claude-pro"))[claude_code.CONFIG_VAR] == str(Path("C:/claude-pro"))
 
 
+def test_a_key_a_newer_version_wrote_does_not_set_the_conversations_aside(tmp_path: Path) -> None:
+	file = tmp_path / "conversations.json"
+	file.write_text(
+		'{"focused": "b", "conversations": [{"id": "a", "colour": "blue"}, {"id": "b", "title": "two", "colour": "red"}]}',
+		encoding="utf-8",
+	)
+	registry = Registry(file, tmp_path / "session_id")
+	assert [conversation.id for conversation in registry.conversations] == ["a", "b"]
+	assert registry.current().title == "two"
+	assert not (tmp_path / "conversations.broken").exists()
+
+
 def test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app(tmp_path: Path) -> None:
 	file = tmp_path / "conversations.json"
-	file.write_text('{"focused": "a", "conversations": [{"id": "a", "colour": "blue"}]}', encoding="utf-8")
+	file.write_text('{"focused": "a", "conversations": [{"id": 5}]}', encoding="utf-8")
 	registry = Registry(file, tmp_path / "session_id")
 	assert len(registry.conversations) == 1
-	assert registry.current().id != "a"
+	assert registry.current().id != "5"
 	assert (tmp_path / "conversations.broken").exists()
 
 	accounts = tmp_path / "accounts.toml"
