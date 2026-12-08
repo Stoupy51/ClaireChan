@@ -36,15 +36,20 @@ class Input(ctypes.Structure):
 
 @dataclass
 class Dictation:
-	""" What a dictation typed so far, out of the transcriptions of its growing sound. The microphone thread fills it.
+	""" What a dictation typed so far, out of the transcriptions of the phrase being said, whose sound grows until a pause.
+	The microphone thread fills it.
 
-	With `correct`, the words wait for the end of their sentence, which is corrected and typed on a thread of its own,
+	With `correct`, the words wait for the end of their sentence or phrase, which is corrected and typed on a thread of its own,
 	so that the microphone never waits for Haiku.
 	"""
 	correct: Callable[[str], str] | None = None
 	""" Gives a sentence back with the words Whisper misheard corrected, or as it is. """
 	pending: Future[tuple[str, str, float]] | None = None
 	""" The transcription running while the keys are still held. """
+	closes_at: int | None = None
+	""" The frame the pending transcription's sound ends on when a pause ends the phrase there, None while it only types along. """
+	start: int = 0
+	""" The first frame of the phrase being said: the sound before it is typed for good. """
 	sent: int = 0
 	""" How many frames of sound there were when it was last looked at. """
 	voiced: bool = False
@@ -55,6 +60,15 @@ class Dictation:
 	""" How many words are typed, or handed to be corrected and typed, which are never taken back. """
 	typist: ThreadPoolExecutor | None = None
 	""" The thread that corrects and types the sentences one after the other, started with the first one. """
+
+	def take(self, text: str) -> None:
+		""" Types what the pending transcription heard, moving on to the next phrase when it heard a whole one. """
+		if self.closes_at is None:
+			self.hear(text)
+		else:
+			self.end(text)
+			self.start, self.voiced = self.closes_at, False
+		self.pending = self.closes_at = None
 
 	def hear(self, text: str) -> None:
 		""" Types the new words that this transcription and the one before agree on, but their last, which the sound may cut,
@@ -67,8 +81,13 @@ class Dictation:
 		self.type_words(words[self.typed:agreed])
 
 	def end(self, text: str) -> None:
-		""" Types what the transcription of the whole sound holds past the words already typed, and returns once it is typed. """
+		""" Types what the transcription of the whole phrase holds past the words already typed, and starts the next phrase. """
 		self.type_words(text.split()[self.typed:])
+		self.heard, self.typed = [], 0
+
+	def finish(self, text: str) -> None:
+		""" Ends the last phrase, on release, and returns once every phrase is typed. """
+		self.end(text)
 		if self.typist:
 			self.typist.shutdown()
 

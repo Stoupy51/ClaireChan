@@ -88,7 +88,7 @@ def test_a_corrected_dictation_types_each_sentence_once_ended_then_the_rest_on_r
 	spoken.hear("Ouvre Cubernetis. Puis ferme")
 	spoken.hear("Ouvre Cubernetis. Puis ferme le")
 	assert spoken.typed == 2
-	spoken.end("Ouvre Cubernetis. Puis ferme Cubernetis.")
+	spoken.finish("Ouvre Cubernetis. Puis ferme Cubernetis.")
 	assert typed == ["Ouvre Kubernetes. ", "Puis ferme Kubernetes. "]
 	assert sent == []
 	# A dictation goes to another window, never into the conversation's messages
@@ -112,7 +112,7 @@ def test_a_failed_correction_types_the_dictation_as_heard(heard: tuple[Listener,
 	listener, _ = heard
 	listener.config = dataclasses.replace(listener.config, correct_dictation=True)
 	spoken = listener.new_dictation()
-	spoken.end("Cubernetis crash maintenant.")
+	spoken.finish("Cubernetis crash maintenant.")
 	assert typed == ["Cubernetis crash maintenant. "]
 
 

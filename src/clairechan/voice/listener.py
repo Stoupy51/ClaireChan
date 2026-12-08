@@ -5,7 +5,7 @@ import re
 import threading
 import time
 from collections.abc import Iterator
-from concurrent.futures import Future
+from concurrent.futures import Future, wait
 
 import numpy as np
 import stouputils as stp
@@ -37,6 +37,8 @@ HANDLING_S: float = 30.0
 so that ears that stopped, or that still load Whisper, never keep her quiet. """
 LIVE_FRAMES: int = 16
 """ New sound (0.5 s) past which a dictation still held is transcribed again. """
+DICTATION_PROMPT: str = "Claude, Claude Code, Opus, Sonnet, Haiku, Claire."
+""" Given to Whisper as the sentence before a dictated phrase, so that it spells these names this way. """
 
 
 # Classes
@@ -170,16 +172,19 @@ class Listener(QObject):
 		if live.pending:
 			if not live.pending.done():
 				return
-			live.hear(live.pending.result()[0])
-			live.pending = None
+			live.take(live.pending.result()[0])
 		if len(spoken) - live.sent < LIVE_FRAMES:
 			return
 
 		live.sent = len(spoken)
 		# Searched in the recent sound only, as the keys may be held long in silence before a word
-		live.voiced = live.voiced or has_voice(spoken[-2 * LIVE_FRAMES:])
-		if live.voiced:
-			live.pending = self.transcribing(whisper, np.concatenate(spoken))
+		talking = has_voice(spoken[-2 * LIVE_FRAMES:])
+		live.voiced = live.voiced or talking
+		if not live.voiced:
+			return
+		# Whisper hears a phrase faster and drops less of it than the whole dictation, so a pause of a second ends one
+		live.closes_at = None if talking else len(spoken)
+		live.pending = self.transcribing(whisper, np.concatenate(spoken[live.start:]), DICTATION_PROMPT)
 
 	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
 		""" Sends what was said while the keys were held or answers her permission request, cancelling when no voice was held.
@@ -193,7 +198,15 @@ class Listener(QObject):
 		if not dictating:
 			self.released.emit()
 
-		said =self.transcribed(whisper, np.concatenate(spoken)) if has_voice(spoken) else ("", "", 0.0)
+		live = self.dictation
+		if dictating and live.pending and live.closes_at is not None:
+			# The phrase a pause ended is typed before the one the release ends
+			wait([live.pending], TRANSCRIBING_S)
+			if live.pending.done():
+				live.take(live.pending.result()[0])
+		heard = spoken[live.start:] if dictating else spoken
+		spelled = DICTATION_PROMPT if dictating else ""
+		said = self.transcribed(whisper, np.concatenate(heard), spelled) if has_voice(heard) else ("", "", 0.0)
 		if said is None:
 			LOG.warning("Whisper did not transcribe the %.1f s held within %.0f s, dropped", held_s, TRANSCRIBING_S)
 			self.unheard.emit()
@@ -203,30 +216,32 @@ class Listener(QObject):
 		LOG.info("Held the keys %.1f s, handled in %.2f s", held_s, time.monotonic() - started)
 		i18n.heard = language
 		if dictating:
-			self.dictation.end(text)
+			self.dictation.finish(text)
 		elif not text.strip():
 			self.cancelled.emit()
 		elif not (self.asking and self.answer(text.strip())):
 			self.heard.emit(self.corrected(text.strip()))
 
-	def transcribed(self, whisper: Whisper, audio: Audio) -> tuple[str, str, float] | None:
-		""" What `transcribe` gives, or None when it did not end within `TRANSCRIBING_S`.
+	def transcribed(self, whisper: Whisper, audio: Audio, spelled: str = "") -> tuple[str, str, float] | None:
+		""" What `transcribing` gives, or None when it did not end within `TRANSCRIBING_S`.
 
 		The thread goes on until Whisper ends, as it cannot be stopped, and what it then gives is dropped.
 		"""
-		said = self.transcribing(whisper, audio)
+		said = self.transcribing(whisper, audio, spelled)
 		try:
 			return said.result(TRANSCRIBING_S)
 		except TimeoutError:
 			said.cancel()
 			return None
 
-	def transcribing(self, whisper: Whisper, audio: Audio) -> Future[tuple[str, str, float]]:
-		""" `transcribe` started on a thread of its own, one sentence at a time. """
+	def transcribing(self, whisper: Whisper, audio: Audio, spelled: str = "") -> Future[tuple[str, str, float]]:
+		""" `transcribe` started on a thread of its own, one sentence at a time, Whisper told `spelled` before it,
+		or how her name is spelled. """
 		said: Future[tuple[str, str, float]] = Future()
 		language = self.config.language
 		spelled = whisper_prompt(
-			spelling(self.config.name), tuple(self.config.glossary), lambda text: len(whisper.hf_tokenizer.encode(text).ids),
+			spelled or spelling(self.config.name), tuple(self.config.glossary),
+			lambda text: len(whisper.hf_tokenizer.encode(text).ids),
 		)
 
 		def run() -> None:
