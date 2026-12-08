@@ -124,6 +124,14 @@ def test_a_request_that_starts_with_google_is_searched_in_the_browser_and_not_se
 	assert len(opened) == 2
 
 
+def test_her_goodbye_stays_up_while_the_conversation_is_compacted_before_quitting(assistant: Assistant) -> None:
+	assistant.on_quitting(180)
+	assistant.on_hook(hook("PreCompact", trigger="manual", custom_instructions=None))
+	assistant.on_hook(hook("PostCompact", trigger="manual", compact_summary="Résumé"))
+	assert assistant.avatar.bubble.text == "Closing... I compact our conversation first, 3 min at most."
+	assert not assistant.avatar.vanishing
+
+
 def test_she_reads_and_fills_the_clipboard(assistant: Assistant) -> None:
 	assert copy_to_clipboard("git push --force-with-lease") == "Copied, ready to paste."
 	assert read_clipboard() == "git push --force-with-lease"
