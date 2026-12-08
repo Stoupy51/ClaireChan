@@ -452,6 +452,15 @@ def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answer
 	assert sent == ["monte le son"]
 
 
+def test_a_dictation_never_brings_her_and_sends_her_away_when_ctrl_joins_the_keys_late(assistant: Assistant) -> None:
+	assistant.on_typing()
+	assert not assistant.avatar.isVisible()
+
+	assistant.on_hold()
+	assistant.on_typing()
+	assert not assistant.listening and assistant.avatar.vanishing
+
+
 def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:
 	sent = sent_by(assistant)
 	assistant.on_hook(hook("UserPromptSubmit", prompt="prépare un plan"))

@@ -1,16 +1,21 @@
-""" Dictation: what the user said, typed where the keyboard focus is, as characters of their own whatever the keyboard layout. """
+""" Dictation: what the user says, typed where the keyboard focus is, as characters of their own whatever the keyboard layout. """
 # Imports
 import ctypes
-import time
+import itertools
+from concurrent.futures import Future
 from ctypes import wintypes
+from dataclasses import dataclass, field
 
-from clairechan.voice.push_to_talk import POLL_S, ctrl_down
+from clairechan.voice.push_to_talk import CTRL, CTRL_KEYS, DOWN
 
 # Constants
 INPUT_KEYBOARD: int = 1
+KEYEVENTF_EXTENDEDKEY: int = 0x1
+""" Tells the right Ctrl from the left one. """
 KEYEVENTF_KEYUP: int = 0x2
 KEYEVENTF_UNICODE: int = 0x4
 """ The event types a character rather than a key, given as one UTF-16 unit in `wScan`. """
+RIGHT_CTRL: int = 0xA3
 
 
 # Classes
@@ -26,16 +31,54 @@ class Input(ctypes.Structure):
 	_fields_ = [("type", wintypes.DWORD), ("ki", KeyboardInput), ("padding", ctypes.c_ubyte * 8)]
 
 
+@dataclass
+class Dictation:
+	""" What a dictation typed so far, out of the transcriptions of its growing sound. The microphone thread fills it. """
+	pending: Future[tuple[str, str, float]] | None = None
+	""" The transcription running while the keys are still held. """
+	sent: int = 0
+	""" How many frames of sound there were when it was last looked at. """
+	voiced: bool = False
+	""" Whether a voice was found in it, without which Whisper is left alone. """
+	heard: list[str] = field(default_factory=list[str])
+	""" The words of the transcription before, but its last one. """
+	typed: int = 0
+	""" How many words are typed, which are never taken back. """
+
+	def hear(self, text: str) -> None:
+		""" Types the new words that this transcription and the one before agree on, but their last, which the sound may cut. """
+		words = text.split()[:-1]
+		agreed = len(list(itertools.takewhile(lambda pair: pair[0] == pair[1], zip(self.heard, words, strict=False))))
+		self.heard = words
+		self.type_words(words[self.typed:agreed])
+
+	def end(self, text: str) -> None:
+		""" Types what the transcription of the whole sound holds past the words already typed. """
+		self.type_words(text.split()[self.typed:])
+
+	def type_words(self, words: list[str]) -> None:
+		if words:
+			type_text(f"{' '.join(words)} ")
+			self.typed += len(words)
+
+
 # Functions
 def type_text(text: str) -> None:
-	""" Types `text` into the focused window, once Ctrl is up: held, it would turn the characters into shortcuts. """
-	while ctrl_down():
-		time.sleep(POLL_S)
+	""" Types `text` into the focused window.
 
+	A Ctrl held would turn the characters into shortcuts, so it is lifted and put back around them,
+	in a single `SendInput`, which lets no other input in between.
+	"""
+	held = [key for key in CTRL_KEYS - {CTRL} if ctypes.windll.user32.GetAsyncKeyState(key) & DOWN]
+	sides = [(key, KEYEVENTF_EXTENDEDKEY if key == RIGHT_CTRL else 0) for key in held]
 	events = [
-		Input(INPUT_KEYBOARD, KeyboardInput(wScan=unit, dwFlags=flags))
-		for unit in memoryview(text.encode("utf-16-le")).cast("H")
-		for flags in (KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+		*(Input(INPUT_KEYBOARD, KeyboardInput(wVk=key, dwFlags=flags | KEYEVENTF_KEYUP)) for key, flags in sides),
+		*(
+			Input(INPUT_KEYBOARD, KeyboardInput(wScan=unit, dwFlags=flags))
+			for unit in memoryview(text.encode("utf-16-le")).cast("H")
+			for flags in (KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)
+		),
+		*(Input(INPUT_KEYBOARD, KeyboardInput(wVk=key, dwFlags=flags)) for key, flags in sides),
 	]
 	ctypes.windll.user32.SendInput(len(events), (Input * len(events))(*events), ctypes.sizeof(Input))
 

@@ -839,7 +839,7 @@ def run() -> None:
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
 		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
 		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
-		(listener.typed, "typed"),
+		(listener.typing, "typing"),
 	):
 		heard.connect(partial(tell_face, kind))
 	for close in (core.close, voice.close, face.close, MEETING.close):

@@ -264,36 +264,46 @@ def test_releasing_the_keys_ends_listening_even_when_whisper_is_stuck_and_says_i
 	assert voice.handled.is_set()
 
 
-def test_what_the_keys_held_with_ctrl_is_typed_with_its_accents_once_ctrl_is_up_and_not_said_to_her(
-	monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_dictation_is_typed_as_it_is_spoken_with_ctrl_lifted_and_never_said_to_her(monkeypatch: pytest.MonkeyPatch) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)
 	voice.asking = True
 	told: list[str] = []
 	voice.answered.connect(lambda: told.append("answered"))
-	voice.typed.connect(lambda: told.append("typed"))
-	said = "Oui, ça a été très drôle à Noël 🎄"
+	voice.released.connect(lambda: told.append("released"))
+	voice.cancelled.connect(lambda: told.append("cancelled"))
+	# Whisper's successive hearings of a growing sound, the last one of the whole of it
+	hearings = iter([
+		" Oui, ça.", " Oui, ça a été", " Oui, ça a été drôle à", " Oui, ça a été drôle à Noël", " Oui, ça a été drôle à Noël 🎄 ",
+	])
 	frame: Audio = np.zeros(160, np.float32)
-	ctrl = iter([0x8000, 0x8000])
+	right_ctrl = 0xA3
 	typed: list[str] = []
+	typed_while_held: list[str] = []
 
 	def send_input(count: int, events: ctypes.Array[Input], size: int) -> int:
 		assert size == 40, "SendInput refuses any size but that of INPUT"
-		units = array("H", [event.ki.wScan for event in events[:count] if not event.ki.dwFlags & KEYEVENTF_KEYUP])
-		typed.append(f"{units.tobytes().decode('utf-16-le')} after Ctrl went up: {next(ctrl, None) is None}")
+		lift, *characters, put_back = events[:count]
+		assert (lift.ki.wVk, put_back.ki.wVk) == (right_ctrl, right_ctrl), "Ctrl must be lifted around the characters"
+		assert lift.ki.dwFlags & KEYEVENTF_KEYUP and not put_back.ki.dwFlags & KEYEVENTF_KEYUP
+		units = array("H", [event.ki.wScan for event in characters if not event.ki.dwFlags & KEYEVENTF_KEYUP])
+		typed.append(units.tobytes().decode("utf-16-le"))
 		return count
 
-	def key_state(_key: int) -> int:
-		return next(ctrl, 0)
+	def key_state(key: int) -> int:
+		return 0x8000 if key == right_ctrl else 0
 
 	def transcribe(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
-		return f" {said} ", "fr", 1.0
+		return next(hearings), "fr", 1.0
 
 	def frames() -> Iterator[Audio]:
 		voice.holding.set()
 		voice.ctrl_held.set()
-		yield frame
+		for _ in range(4):
+			yield frame
+			if voice.dictation.pending:
+				voice.dictation.pending.result(5)
+		typed_while_held.extend(typed)
 		voice.holding.clear()
 		yield frame
 
@@ -301,10 +311,12 @@ def test_what_the_keys_held_with_ctrl_is_typed_with_its_accents_once_ctrl_is_up_
 	monkeypatch.setattr(ctypes.windll.user32, "GetAsyncKeyState", key_state)
 	monkeypatch.setattr(listener_module, "transcribe", transcribe)
 	monkeypatch.setattr(listener_module, "has_voice", voiced)
+	monkeypatch.setattr(listener_module, "LIVE_FRAMES", 1)
 	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
-	# A space ends what is typed, so that the next dictation does not stick to it
-	assert typed == [f"{said + ' '} after Ctrl went up: True"]
-	assert told == ["typed"] and sent == []
+	# Two hearings agree on the first words, which are typed before the keys are released, the rest once they are
+	assert typed_while_held == ["Oui, ", "ça a "]
+	assert typed[len(typed_while_held):] == ["été drôle à Noël 🎄 "]
+	assert told == [] and sent == []
 
 
 def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:

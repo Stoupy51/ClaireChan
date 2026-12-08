@@ -99,8 +99,10 @@ def test_a_key_the_relay_has_not_read_yet_or_a_relay_that_stopped_holds_nothing(
 	assert push_to_talk.relay_state().view is None
 
 
-def ctrl_marks(shortcut: tuple[int, ...], polls: list[set[int]], monkeypatch: pytest.MonkeyPatch) -> list[bool]:
-	""" Whether `watch` has Ctrl marked after each of its polls, each given the keys down then. """
+def ctrl_marks(
+	shortcut: tuple[int, ...], polls: list[set[int]], monkeypatch: pytest.MonkeyPatch,
+) -> tuple[list[bool], list[bool]]:
+	""" Whether `watch` has Ctrl marked after each of its polls, each given the keys down then, and at each of its calls. """
 	ctrl_held = threading.Event()
 	marks: list[bool] = []
 	remaining = iter(polls)
@@ -114,23 +116,32 @@ def ctrl_marks(shortcut: tuple[int, ...], polls: list[set[int]], monkeypatch: py
 		marks.append(ctrl_held.is_set())
 		down = next(remaining)
 
+	calls: list[bool] = []
+
 	def pressed() -> None:
-		pass
+		calls.append(ctrl_held.is_set())
 
 	monkeypatch.setattr(ctypes.windll.user32, "GetAsyncKeyState", key_state)
 	monkeypatch.setattr(push_to_talk.time, "sleep", next_poll)
 	with pytest.raises(StopIteration):
 		watch(lambda: shortcut, threading.Event(), ctrl_held, pressed)
-	return marks
+	return marks, calls
 
 
 def test_ctrl_joining_the_keys_marks_that_press_until_the_next_one(mappings: None, monkeypatch: pytest.MonkeyPatch) -> None:
 	polls = [{129}, {129, CTRL}, {129}, set[int](), {129}, set[int]()]
-	assert ctrl_marks((129,), polls, monkeypatch) == [False, True, True, True, False, False]
+	marks, calls = ctrl_marks((129,), polls, monkeypatch)
+	assert marks == [False, True, True, True, False, False]
+	# The press, Ctrl joining it, then the next press
+	assert calls == [False, True, False]
+
+
+def test_ctrl_held_before_the_keys_marks_their_press_at_once(mappings: None, monkeypatch: pytest.MonkeyPatch) -> None:
+	assert ctrl_marks((129,), [{129, CTRL}, {129, CTRL}, set[int]()], monkeypatch)[1] == [True]
 
 
 def test_a_shortcut_that_holds_ctrl_itself_is_never_marked(mappings: None, monkeypatch: pytest.MonkeyPatch) -> None:
-	assert ctrl_marks((CTRL, 130), [{CTRL, 130}, set[int]()], monkeypatch) == [False, False]
+	assert ctrl_marks((CTRL, 130), [{CTRL, 130}, set[int]()], monkeypatch)[0] == [False, False]
 
 
 @pytest.mark.skipif(bool(ctypes.windll.shell32.IsUserAnAdmin()),reason="a state made elevated is owned by the administrators")

@@ -169,10 +169,12 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 
-	def on_typed(self) -> None:
-		""" What the keys held went to the focused window: she has nothing to show. """
-		self.dismiss.stop()
-		self.leave()
+	def on_typing(self) -> None:
+		""" The keys type what is said: she stops talking, and steps aside if their press had brought her before Ctrl joined. """
+		self.hush.emit()
+		if self.listening:
+			self.listening = False
+			self.leave()
 
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
