@@ -2,6 +2,7 @@
 # Imports
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,6 +34,18 @@ class Hub:
 
 	def types(self) -> list[object]:
 		return [message["type"] for message in self.sent]
+
+
+class Stubborn(engine_module.Engine[str]):
+	""" An agent that ignores SIGTERM, telling that it does so on its first line. """
+	name = "stubborn"
+	ready: asyncio.Event
+
+	def parse(self, line: str) -> list[str]:
+		return [line]
+
+	async def on_message(self, message: str) -> None:
+		self.ready.set()
 
 
 # Functions
@@ -408,6 +421,31 @@ def test_a_forgotten_conversation_leaves_nothing_behind(tmp_path: Path) -> None:
 		runner.told.add("c1")
 		await runner.handle({"kind": "forget", "conversation": "c1"})
 		assert (runner.turns, runner.told) == ({}, set())
+
+	asyncio.run(scenario())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM and process groups are POSIX ones")
+def test_an_agent_that_ignores_sigterm_is_killed_after_the_time_given_instead_of_freezing_the_runner(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(engine_module, "HOME", tmp_path)
+	monkeypatch.setattr(engine_module, "STOP_WAIT_S", 0.2)
+	program = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(600)"
+
+	async def told(kind: str, fields: dict[str, object]) -> None:
+		return None
+
+	async def scenario() -> None:
+		agent = Stubborn("c1", "", Account("perso"), "sonnet", "pc", told)
+		agent.ready = asyncio.Event()
+		await agent.launch((sys.executable, "-c", program), dict(os.environ), errors=False)
+		process = agent.process
+		assert process
+		async with asyncio.timeout(WAIT_S):
+			await agent.ready.wait()
+			await agent.close()
+		assert process.returncode and process.returncode < 0
 
 	asyncio.run(scenario())
 

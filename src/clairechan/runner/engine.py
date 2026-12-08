@@ -29,6 +29,8 @@ PROMPT: str = (
 )
 ANSWER_WAIT_S: float = 60.0
 """ How long a permission request waits for the user's verdict before it is refused, as her own sessions do. """
+STOP_WAIT_S: float = 5.0
+""" How long an agent has to end after SIGTERM before it is killed. """
 REFUSED: str = "The user refused it."
 UNANSWERED: str = "The user gave no answer in time."
 STOPPED_REASON: str = "The user stopped the turn."
@@ -178,5 +180,9 @@ class Engine[Message]:
 			await kill.wait()
 		else:
 			os.killpg(process.pid, signal.SIGTERM)
+			try:
+				await asyncio.wait_for(process.wait(), STOP_WAIT_S)
+			except TimeoutError:
+				os.killpg(process.pid, signal.SIGKILL)
 		await process.wait()
 
