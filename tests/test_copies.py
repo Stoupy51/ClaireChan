@@ -285,6 +285,28 @@ def test_a_move_whose_copy_the_machine_left_while_sending_it_goes_on_from_the_hi
 		assert not receive_until(user, "event", "moved")["whole"]
 
 
+def test_a_move_asks_nothing_of_the_machine_it_leaves_when_the_hubs_copy_is_up_to_date(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "pc", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	copier = Copier(Rules())
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server), runner(client, pc) as on_pc:
+		copier.on_message(receive_until(on_pc, "copies"))
+		for piece in copier.pieces(conversation.id, transcript_of(tmp_path / "projects")):
+			on_pc.send_json(piece)
+		wait_for_copy(client, conversation.id, 2)
+		user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
+		asked: list[str] = []
+		while (kind := on_pc.receive_json()["kind"]) != "forget":
+			asked.append(kind)
+		assert "copy_wanted" not in asked
+		assert receive_until(user, "event", "moved")["whole"]
+
+
 def test_a_machine_away_past_the_takeover_delay_while_prompts_wait_has_the_hub_suggest_resuming_elsewhere(
 	store: Store, client: TestClient,
 ) -> None:

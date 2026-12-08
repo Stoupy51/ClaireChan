@@ -219,10 +219,10 @@ class Copying:
 	# Moving a conversation with its copy
 	async def carry(self, conversation: Conversation, runner: str, cwd: str) -> JsonDict | None:
 		""" Gives the machine a conversation moves to the copy of its session, brought up to date first by the machine that held it
-		when it is connected, and returns what the `moved` event tells: None when there is no whole copy to give,
-		the new machine then being told the history. """
+		when it is connected and the copy lacks something. Returns what the `moved` event tells:
+		None when there is no whole copy to give, the new machine then being told the history. """
 		before = conversation.runner
-		if before in self.hub.runners and before != runner:
+		if before in self.hub.runners and before != runner and not self.complete(conversation):
 			self.fresh[conversation.id] = asyncio.Event()
 			await self.hub.send_runner(before, {"kind": "copy_wanted", "conversation": conversation.id})
 			with contextlib.suppress(TimeoutError):
