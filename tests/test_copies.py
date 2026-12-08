@@ -310,6 +310,44 @@ def test_a_move_asks_nothing_of_the_machine_it_leaves_when_the_hubs_copy_is_up_t
 		assert receive_until(user, "event", "moved")["whole"]
 
 
+def test_a_conversation_the_pc_takes_back_by_being_spoken_to_has_its_copy_started_over_from_the_pcs_files(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "server", "s1"
+	store.save(conversation)
+	own = tmp_path / "pc" / "s1.jsonl"
+	own.parent.mkdir()
+	own.write_text(entry("user", message={"content": "Refais le menu, le pied et le reste. " * 30}) + "\n", encoding="utf-8")
+	server_copier, pc_copier = Copier(Rules()), Copier(Rules())
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+		server_copier.on_message(receive_until(on_server, "copies"))
+		for piece in server_copier.pieces(conversation.id, transcript_of(tmp_path / "server")):
+			on_server.send_json(piece)
+		wait_for_copy(client, conversation.id, 2)
+		with runner(client, pc) as on_pc:
+			# The pieces of a conversation the PC does not hold yet are dropped, but its copier counts them as held
+			pc_copier.on_message(receive_until(on_pc, "copies"))
+			for piece in pc_copier.pieces(conversation.id, own):
+				on_pc.send_json(piece)
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Et le pied ?"})
+			receive_until(user, "event", "prompt")
+			with own.open("a", encoding="utf-8") as file:
+				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
+			for piece in pc_copier.pieces(conversation.id, own):
+				on_pc.send_json(piece)
+			pc_copier.on_message(receive_until(on_pc, "copied"))
+			for piece in pc_copier.pieces(conversation.id, own):
+				on_pc.send_json(piece)
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
+			receive_until(user, "event", "said")
+	keeper = hub_of(client).copying.copies
+	copy = keeper.transcript(conversation.id)
+	assert copy and copy.read_bytes() == own.read_bytes()
+	assert list(keeper.sizes(conversation.id)) == ["s1.jsonl"]
+
+
 def test_a_machine_away_past_the_takeover_delay_while_prompts_wait_has_the_hub_suggest_resuming_elsewhere(
 	store: Store, client: TestClient,
 ) -> None:

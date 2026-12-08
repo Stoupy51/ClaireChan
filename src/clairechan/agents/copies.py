@@ -6,6 +6,8 @@ The machine that holds a conversation sends after each turn what its session's f
 in pieces under the WebSockets' message size.
 The keeper answers `copied` (`conversation`, `file`, `size`) when a piece does not follow what it holds,
 and the sender goes on from there.
+A copy holds the files of one machine, the last one that sent it a piece or the one it was given to with its conversation:
+the pieces of another machine start it over.
 It tells the sizes it holds of a machine's conversations each time that machine connects (`copies`: `held`).
 A conversation the rules keep on its machine is never sent, and `uncopy` has the keeper delete what it held of it.
 """
@@ -200,8 +202,8 @@ class Copies:
 		return self.root / conversation
 
 	def meta(self, conversation: str) -> JsonDict:
-		""" What is known of a copy: `session`, `cwd`, `runner`, the `sizes` of its files, those `cut` short of the size
-		their sender read, and when it was last `updated`. """
+		""" What is known of a copy: `session`, `cwd`, the `runner` whose files it holds, the `sizes` of its files,
+		those `cut` short of the size their sender read, and when it was last `updated`. """
 		path = self.folder(conversation) / META
 		try:
 			return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
@@ -225,7 +227,7 @@ class Copies:
 
 	def write(self, runner: str, message: JsonDict) -> int | None:
 		""" Adds a piece of a `copy` message to a copy, and returns None, or the size the copy holds of that file
-		when the piece does not follow it, so that the sender goes on from there.
+		when the piece does not follow it, so that the sender goes on from there: 0 while it holds another machine's files.
 
 		Raises:
 			ValueError: The message names no conversation or file a copy may hold.
@@ -236,7 +238,9 @@ class Copies:
 		folder = self.folder(conversation)
 		data, offset = base64.b64decode(str(message["data"])), int(message["offset"])
 		with self.lock:
-			meta = self.meta(conversation)
+			meta: JsonDict = self.meta(conversation)
+			if meta.get("runner", runner) != runner:
+				meta = {"sizes": {}}
 			sizes = cast(dict[str, int], meta["sizes"])
 			held = sizes.get(name, 0)
 			if offset != held and not (offset == 0 and message.get("restart")):
@@ -255,6 +259,16 @@ class Copies:
 			meta |= {"session": session, "cwd": cwd, "runner": runner, "sizes": sizes, "cut": cut, "updated": time.time()}
 			write_private(folder / META, json.dumps(meta))
 		return None
+
+	def hand(self, conversation: str, runner: str) -> bool:
+		""" Has a whole copy, none of its files cut short, follow its conversation to `runner`, which goes on from it,
+		and says whether it did. """
+		with self.lock:
+			meta = self.meta(conversation)
+			if not meta["sizes"] or meta.get("cut"):
+				return False
+			write_private(self.folder(conversation) / META, json.dumps(meta | {"runner": runner}))
+		return True
 
 	def files(self, conversation: str) -> Path | None:
 		""" The folder of a copy's files, laid out as `transcripts.session_files` names them, each unpacked, None without a copy. """

@@ -228,7 +228,8 @@ class Copying:
 			with contextlib.suppress(TimeoutError):
 				await asyncio.wait_for(self.fresh[conversation.id].wait(), FRESH_WAIT_S)
 			self.fresh.pop(conversation.id, None)
-		if not self.complete(conversation):
+		# Handed over before it is read, so that no late piece of the machine it leaves gets into what is given
+		if not self.complete(conversation) or not await asyncio.to_thread(self.copies.hand, conversation.id, runner):
 			return None
 
 		for piece in await asyncio.to_thread(list, self.pieces(conversation, {}, "carry", cwd)):
