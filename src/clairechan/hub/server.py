@@ -132,7 +132,7 @@ TERMINAL: str = "-terminal"
 """ The end of the name of a terminal's device, such as `pc-terminal`, the rest being its machine. """
 FIELDS: dict[str, type] = {
 	"conversation": str, "text": str, "title": str, "request": str, "runner": str, "allowed": bool, "images": list, "items": list,
-	"path": str, "on": bool, "revision": int, "model": str, "effort": str,
+	"answers": dict, "path": str, "on": bool, "revision": int, "model": str, "effort": str,
 }
 """ The type of each field of a client's message, when it has it. """
 UNPICKED: Choice = Choice()
@@ -503,10 +503,10 @@ class Hub:
 				await self.send_runner(name, self.listing())
 		return added
 
-	async def verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
+	async def verdict(self, conversation_id: str, request: str, allowed: bool, answers: JsonDict | None) -> None:
 		conversation = self.store.conversation(conversation_id)
 		if conversation:
-			message = {"kind": "verdict", "conversation": conversation_id, "request": request, "allowed": allowed}
+			message = {"kind": "verdict", "conversation": conversation_id, "request": request, "allowed": allowed, "answers": answers}
 			await self.send_runner(conversation.runner, message)
 
 	async def adopt(self, runner: str, message: JsonDict) -> None:
@@ -763,7 +763,7 @@ class Hub:
 				self.store.delete(conversation.id)
 				await self.broadcast({"kind": "deleted", "conversation": conversation.id})
 			case "verdict":
-				await self.verdict(message["conversation"], message["request"], bool(message["allowed"]))
+				await self.verdict(message["conversation"], message["request"], bool(message["allowed"]), message.get("answers"))
 			case "move" if (conversation := self.store.conversation(message["conversation"])) and message.get("runner"):
 				await self.move(conversation, str(message["runner"]))
 			case "context" if conversation := self.store.conversation(message["conversation"]):

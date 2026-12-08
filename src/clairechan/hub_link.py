@@ -82,7 +82,7 @@ class Core(Protocol):
 
 	def session_of(self, conversation: Conversation) -> Session: ...
 
-	def on_verdict(self, number: int, allowed: bool | None) -> None: ...
+	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None: ...
 
 	def forget(self, conversation_id: str) -> None: ...
 
@@ -153,7 +153,7 @@ class HubBridge(QObject):
 			case "model" if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
 			case "verdict":
-				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
+				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]), message.get("answers"))
 			case "rename" if conversation := self.core.registry.get(conversation_id):
 				conversation.title = str(message["title"])
 				self.core.registry.save()
@@ -204,11 +204,11 @@ class HubBridge(QObject):
 		if (session := self.core.sessions.get(conversation_id)) and session.alive:
 			session.measure()
 
-	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
+	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: JsonDict | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
 		for number, (session, asked, _tool_input) in list(self.core.permissions.items()):
 			if session.conversation.id == conversation_id and asked == request:
-				self.core.on_verdict(number, allowed)
+				self.core.on_verdict(number, allowed, answers)
 				self.settled.emit(number)
 
 	def others(self) -> list[JsonDict]:

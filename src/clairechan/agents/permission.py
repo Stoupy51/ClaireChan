@@ -5,7 +5,9 @@ show the same detail, which needs neither Qt nor the user's language. """
 import json
 import re
 from collections.abc import Mapping
-from typing import TypedDict
+from typing import TypedDict, cast
+
+from stouputils.typing import JsonDict
 
 # Constants
 PREVIEW_CHARS: int = 240
@@ -38,8 +40,17 @@ SECRET_ASSIGNED: re.Pattern[str] = re.compile(
 )
 """ A secret given its name in a command or a text: `password=...`, `--token ...`, `"api_key": "..."`, `Bearer ...`. """
 URL_CREDENTIALS: re.Pattern[str] = re.compile(r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^/\s:@]+):[^/\s@]+@", re.IGNORECASE)
-CODE_KEYS: frozenset[str] = frozenset({"command", "code", "script", "query", "sql", "pattern", "old_string", "new_string"})
+CODE_KEYS: frozenset[str] = frozenset({
+	"command", "code", "script", "query", "sql", "pattern", "old_string", "new_string", "file_path", "notebook_path", "path",
+})
 """ Arguments shown as code, in a monospace font that keeps their spacing. """
+QUESTION_TOOL: str = "AskUserQuestion"
+""" The tool whose call asks the user questions, answered by a pick among their options rather than by yes or no. """
+CHAT_ABOUT_IT: str = (
+	"The user wants to talk these questions over rather than pick an answer. "
+	"Ask them what they would like to clarify, then ask again if it still matters."
+)
+""" What a refused `QUESTION_TOOL` tells the model, as Claude Code's own "Chat about this" does. """
 FIRST_KEYS: tuple[str, ...] = (
 	"command", "file_path", "notebook_path", "path", "url", "recipient", "to", "user", "user_id", "channel", "channel_id",
 	"chat_id", "subject", "title", "query", "pattern",
@@ -51,6 +62,7 @@ TOOL_NAMES: dict[str, str] = {
 	"Bash": "Run a command", "PowerShell": "Run a PowerShell command", "Edit": "Edit a file", "MultiEdit": "Edit a file",
 	"Write": "Write a file", "Read": "Read a file", "NotebookEdit": "Edit a notebook", "WebFetch": "Fetch a web page",
 	"WebSearch": "Search the web", "Agent": "Start an agent", "Task": "Start an agent",
+	"AskUserQuestion": "Ask you questions",
 }
 """ The built-in tools by what they do, which the bubble and the PWA translate. """
 
@@ -63,6 +75,19 @@ class Field(TypedDict):
 	preview: str
 	full: str
 	code: bool
+
+
+class Option(TypedDict):
+	label: str
+	description: str
+
+
+class Question(TypedDict):
+	""" One question of `QUESTION_TOOL`, with Claude Code's own keys, which the PWA shows with a button per option. """
+	header: str
+	question: str
+	multiSelect: bool
+	options: list[Option]
 
 
 class Detail(TypedDict):
@@ -78,6 +103,8 @@ class Detail(TypedDict):
 	fields: list[Field]
 	hidden: int
 	""" How many more arguments the call has than it shows. """
+	questions: list[Question]
+	""" What `QUESTION_TOOL` asks, empty for any other tool. """
 
 
 # Functions
@@ -89,7 +116,18 @@ def detail_of(tool: str, tool_input: Mapping[str, object], limit: int = MAX_FIEL
 	('Send message', 'chat', [('Recipient', 'Alice'), ('Text', 'Hello')])
 	>>> detail_of("Bash", {"command": "git status", "description": "Show status"})["subtitle"]
 	'Show status'
+	>>> asked = {"header": "Color", "question": "Which one?", "options": [{"label": "Red", "description": "Warm"}]}
+	>>> print(detail_of(QUESTION_TOOL, {"questions": [asked]})["fields"][0]["preview"])
+	Which one?
+	- Red: Warm
 	"""
+	if tool == QUESTION_TOOL and (questions := questions_of(tool_input)):
+		fields = [question_field(question) for question in questions]
+		return {
+			"tool": TOOL_NAMES[tool], "name": tool, "server": "", "subtitle": "", "fields": fields, "hidden": 0,
+			"questions": questions,
+		}
+
 	server, name = split_name(tool)
 	shown = [key for key in tool_input if key not in HIDDEN_KEYS or server]
 	shown.sort(key=lambda key: FIRST_KEYS.index(key) if key in FIRST_KEYS else len(FIRST_KEYS))
@@ -97,7 +135,48 @@ def detail_of(tool: str, tool_input: Mapping[str, object], limit: int = MAX_FIEL
 	return {
 		"tool": TOOL_NAMES.get(tool) or readable(name), "name": tool, "server": server, "subtitle": subtitle,
 		"fields": [field_of(key, tool_input[key]) for key in shown[:limit]], "hidden": max(0, len(shown) - limit),
+		"questions": [],
 	}
+
+
+def questions_of(tool_input: Mapping[str, object]) -> list[Question]:
+	asked = cast(list[JsonDict], tool_input.get("questions") or [])
+	return [{
+		"header": str(question.get("header") or ""), "question": str(question.get("question") or ""),
+		"multiSelect": bool(question.get("multiSelect")),
+		"options": [
+			{"label": str(option.get("label") or ""), "description": str(option.get("description") or "")}
+			for option in cast(list[JsonDict], question.get("options") or [])
+		],
+	} for question in asked]
+
+
+def question_field(question: Question) -> Field:
+	""" A question as one argument, for what shows only arguments, such as her bubble: its text, then an option a line. """
+	lines = [question["question"], *(f"- {option['label']}: {option['description']}" for option in question["options"])]
+	return {"key": "questions", "label": question["header"] or "Question", "preview": "\n".join(lines), "full": "", "code": False}
+
+
+def answered(tool_input: JsonDict, answers: Mapping[str, object]) -> JsonDict:
+	""" The input `QUESTION_TOOL` runs with once the user picked, which Claude Code gives the model as the user's answers:
+	one per question by its text, the labels picked of a multiple choice joined by commas. Any other answer is dropped.
+
+	>>> answered({"questions": [{"question": "Which one?"}]}, {"Which one?": "Red", "Unasked": "Blue"})["answers"]
+	{'Which one?': 'Red'}
+	"""
+	asked = {question["question"] for question in questions_of(tool_input)}
+	return tool_input | {"answers": {text: str(label) for text, label in answers.items() if text in asked}}
+
+
+def refusal(tool_input: Mapping[str, object], reason: str) -> str:
+	""" What a call the user refused tells the model: `reason`, or `CHAT_ABOUT_IT` for the input of `QUESTION_TOOL`.
+
+	>>> refusal({"command": "ls"}, "No.")
+	'No.'
+	>>> refusal({"questions": []}, "No.") == CHAT_ABOUT_IT
+	True
+	"""
+	return CHAT_ABOUT_IT if isinstance(tool_input.get("questions"), list) else reason
 
 
 def split_name(tool: str) -> tuple[str, str]:
@@ -137,12 +216,17 @@ def field_of(key: str, value: object) -> Field:
 	'********'
 	>>> field_of("count", 3)["preview"]
 	'3'
+	>>> field = field_of("edits", {"old": "a"})
+	>>> field["preview"].splitlines(), field["code"]
+	(['{', '  "old": "a"', '}'], True)
 	"""
-	text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+	nested = isinstance(value, dict | list)
+	text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2 if nested else None)
 	text = MASK if SECRET_KEY.search(key) and text else mask_text(text)
 	preview = cut(text)
 	whole = text[:FULL_CHARS] + ("..." if len(text) > FULL_CHARS else "")
-	return {"key": key, "label": readable(key), "preview": preview, "full": whole if preview != text else "", "code": key in CODE_KEYS}
+	code = key in CODE_KEYS or nested
+	return {"key": key, "label": readable(key), "preview": preview, "full": whole if preview != text else "", "code": code}
 
 
 def cut(text: str) -> str:

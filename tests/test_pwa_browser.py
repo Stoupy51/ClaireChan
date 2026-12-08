@@ -2,16 +2,22 @@
 # Imports
 import html
 import json
+import mimetypes
 import re
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
+from urllib.request import urlopen
 
 import pytest
 from stouputils.typing import JsonDict
+from websockets.sync.client import ClientConnection, connect
 
 from clairechan.hub.store import Conversation, Store
 
@@ -23,6 +29,11 @@ BROWSERS: tuple[str, ...] = (
 )
 MODULE: str = '<script type="module"'
 MOCKED: str = '<script src="/mock.js"></script>'
+EVENTS: dict[str, list[JsonDict]] = {
+	"/api/conversations/child-1/events": [{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}],
+	"/api/conversations/c1/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
+}
+""" The history of each conversation the hub serves. """
 MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -48,6 +59,7 @@ window.WebSocket = class {
 	close() {}
 };
 localStorage.setItem("claire.token", "token");
+localStorage.setItem("claire.lang", "en");
 if (!["?new", "?dictated"].includes(location.search)) {
 	setTimeout(() => document.getElementById("open-consumption").click(), 800);
 }
@@ -123,6 +135,64 @@ setTimeout(() => {
 	document.body.append(report);
 }, 3000);
 """
+QUESTIONS_MOCK: str = """
+window.__errors = [];
+window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+const sent = [];
+const hello = {
+	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	conversations: [{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" }],
+};
+window.WebSocket = class {
+	static OPEN = 1;
+	readyState = 1;
+	constructor() {
+		window.__socket = this;
+		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
+	}
+	send(data) {
+		sent.push(JSON.parse(data));
+		window.__sent = sent;
+	}
+	close() {}
+};
+for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
+// An image that loads scrolls the thread to its bottom, which moves a choice between the press and the release of the mouse
+const loaded = new Set();
+for (const kind of ["load", "error"]) document.addEventListener(kind, (event) => loaded.add(event.target), true);
+const settled = () => document.fonts.status === "loaded" && [...document.images].every((image) => !image.src || loaded.has(image));
+const choices = () => [...document.querySelectorAll(".ask .option, .ask .send")];
+const label = (node) => node.querySelector("input")?.placeholder ?? (node.querySelector(".body > span") ?? node).textContent;
+const press = (text) => choices().find((node) => label(node) === text).click();
+const type = (place, text) => {
+	const field = document.querySelectorAll(".ask .own-answer input")[place];
+	field.value = text;
+	field.dispatchEvent(new Event("input"));
+	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+};
+const steps = location.search.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
+setTimeout(() => {
+	const shown = choices().map(label);
+	try {
+		for (const step of steps) step.startsWith("type:") ? type(...step.slice(5).split(":")) : press(step);
+	} catch (error) {
+		window.__errors.push(String(error));
+	}
+	const report = document.createElement("pre");
+	report.id = "report";
+	report.textContent = JSON.stringify({ errors: window.__errors, shown, verdicts: sent.filter((each) => each.kind === "verdict") });
+	document.body.append(report);
+}, 2500);
+"""
+COLOR: JsonDict = {
+	"header": "Color", "question": "Which color?", "multiSelect": False,
+	"options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}],
+}
+CHECKS: JsonDict = {
+	"header": "Checks", "question": "Which checks?", "multiSelect": True,
+	"options": [{"label": "Tests", "description": ""}, {"label": "Lint", "description": ""}],
+}
 
 
 # Functions
@@ -133,24 +203,20 @@ def browser() -> str:
 	return found
 
 
-def serve(usage: JsonDict) -> ThreadingHTTPServer:
-	""" A hub that serves the page, a mocked socket and the given usage, which the page reads as it would from the real one. """
+def serve(api: dict[str, object], mock: str) -> ThreadingHTTPServer:
+	""" A hub that serves the page, the `mock` script that stands in for its socket, and the JSON of `api`.
+	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub. """
 	class Hub(BaseHTTPRequestHandler):
 		def do_GET(self) -> None:
-			if self.path.startswith("/api/usage"):
-				body, kind = json.dumps(usage).encode(), "application/json"
-			elif self.path == "/api/conversations/child-1/events":
-				body, kind = json.dumps([{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}]).encode(), "application/json"
-			elif self.path == "/api/conversations/c1/events":
-				written = {"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}
-				body, kind = json.dumps([written]).encode(), "application/json"
+			if answer := next((value for path, value in api.items() if self.path.startswith(path)), None):
+				body, kind = json.dumps(answer).encode(), "application/json"
 			elif self.path == "/mock.js":
-				body, kind = MOCK.encode(), "text/javascript"
+				body, kind = mock.encode(), "text/javascript"
 			elif self.path.split("?")[0] == "/":
 				page = (STATIC / "index.html").read_text(encoding="utf-8")
 				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
 			elif (file := STATIC / self.path.removeprefix("/static/")).is_file() and self.path.startswith("/static/"):
-				body, kind = file.read_bytes(), "text/javascript" if file.suffix == ".js" else "application/octet-stream"
+				body, kind = file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream"
 			else:
 				self.send_error(404)
 				return
@@ -176,7 +242,12 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
 	}
 	store.set_agents([used])
-	server = serve(store.usage(0) | {"days_shown": 7, "heavy_context": 100_000})
+	usage = store.usage(0) | {"days_shown": 7, "heavy_context": 100_000}
+	return shown(tmp_path, serve({"/api/usage": usage, **EVENTS}, MOCK), query)
+
+
+def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
+	""" The report the mock script of `server` writes into the page, which a headless browser loads from it. """
 	try:
 		dumped = subprocess.run(
 			[
@@ -196,7 +267,7 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	report = report_of(tmp_path)
 	assert report["errors"] == []
 	assert "Missions" in report["list"]
-	assert "Sister sessions" in report["children"]
+	assert "SISTER SESSIONS" in report["children"]
 	assert "claude-opus-5-5" in report["consumption"]
 	assert report["banner"] == ""
 
@@ -258,4 +329,263 @@ def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?refused")
 	assert report["errors"] == []
 	assert "refused this device's token" in report["pairing"]
+
+
+def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
+	""" The labels of the choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
+	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
+	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
+
+
+def asked(questions: list[JsonDict]) -> JsonDict:
+	""" The event of a call to AskUserQuestion waiting for the user, as the hub sends it. """
+	detail: JsonDict = {
+		"tool": "Ask you questions", "name": "AskUserQuestion", "server": "", "subtitle": "", "fields": [], "hidden": 0,
+	}
+	return {
+		"id": 1, "kind": "asked", "at": time.time(), "request": "r1", "tool": "AskUserQuestion", "input": {"questions": questions},
+		"detail": detail | {"questions": questions},
+	}
+
+
+def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Send,Red,Blue,Send")
+	assert report["errors"] == []
+	assert report["shown"] == ["Red", "Blue", "...", "Chat about this", "Send"]
+	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
+	assert report["verdicts"] == [verdict]
+
+
+def test_the_answer_typed_in_the_field_goes_with_enter(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Red,type:0:Dark green")
+	assert report["verdicts"][0]["answers"] == {"Which color?": "Dark green"}
+
+
+def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this,Send")
+	assert report["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
+
+
+def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
+	assert report["shown"] == ["Tests", "Lint", "...", "Red", "Blue", "...", "Chat about this", "Send"]
+	assert report["verdicts"] == [{
+		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
+		"answers": {"Which checks?": "Tests, Docs", "Which color?": "Red"},
+	}]
+
+
+class Gestures:
+	""" A card of questions in a headless Chrome, driven over its DevTools protocol as a user drives it: a tap of a finger on
+	a phone (`touch`) or a click of the mouse, and keys pressed one by one, so that what cancels a touch or a key fails here. """
+
+	def __init__(self, socket: ClientConnection, touch: bool) -> None:
+		self.socket, self.touch, self.sent = socket, touch, 0
+
+	def call(self, method: str, params: JsonDict | None = None) -> JsonDict:
+		self.sent += 1
+		self.socket.send(json.dumps({"id": self.sent, "method": method, "params": params or {}}))
+		while (message := json.loads(self.socket.recv(timeout=30))).get("id") != self.sent:
+			pass  # An event of the page, not the answer
+		assert "error" not in message, message
+		return message["result"]
+
+	def run(self, script: str) -> Any:
+		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True, "awaitPromise": True})
+		assert "exceptionDetails" not in result, result
+		return result["result"].get("value")
+
+	def tap(self, text: str, place: int = 0, on_mark: bool = False) -> None:
+		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its mark. """
+		x, y = self.run(f"""(() => {{
+			const node = choices().filter((each) => label(each) === {json.dumps(text)})[{place}];
+			node.scrollIntoView({{ block: "center" }});
+			const box = ({json.dumps(on_mark)} ? node.querySelector(".mark") : node).getBoundingClientRect();
+			return [box.x + box.width / 2, box.y + box.height / 2];
+		}})()""")
+		if self.touch:
+			self.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+			self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+		else:
+			for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+				self.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+		time.sleep(0.3)
+
+	def type(self, text: str) -> None:
+		""" Types `text` where the focus is: a key of the PC's keyboard per letter, or as a phone's keyboard composes it. """
+		for letter in text:
+			if self.touch:
+				self.call("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Unidentified", "windowsVirtualKeyCode": 229})
+				self.call("Input.insertText", {"text": letter})
+			else:
+				self.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": letter, "text": letter, "unmodifiedText": letter})
+			self.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": letter})
+
+	def enter(self) -> None:
+		keys: JsonDict = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+		self.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r"} | keys)
+		self.call("Input.dispatchKeyEvent", {"type": "keyUp"} | keys)
+		time.sleep(0.3)
+
+	def rerender(self) -> None:
+		""" A message of the hub that draws the thread again, the card with it. """
+		self.run('window.__socket.onmessage({ data: JSON.stringify({ kind: "queue", conversation: "c1", items: [] }) })')
+		time.sleep(0.2)
+
+	def state(self) -> JsonDict:
+		""" The labels of the choices picked, the text of each field, whether one has the focus, and what was sent. """
+		return self.run("""({
+			picked: [...document.querySelectorAll(".ask .picked")].map(label),
+			typed: [...document.querySelectorAll(".ask .own-answer input")].map((field) => field.value),
+			focused: document.activeElement?.matches(".ask .own-answer input") ?? false,
+			sendable: !document.querySelector(".ask .send")?.disabled,
+			verdicts: (window.__sent || []).filter((each) => each.kind === "verdict"),
+			errors: window.__errors,
+		})""")
+
+
+@contextmanager
+def gestures_on_the_card(tmp_path: Path, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
+	""" The card of a call asking `questions`, in a Chrome that emulates a phone and its touch screen when `touch`. """
+	server = serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK)
+	profile = tmp_path / "profile"
+	chrome = subprocess.Popen([
+		browser(), "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
+		"--lang=en-US", "--remote-debugging-port=0", "about:blank",
+	])
+	try:
+		port = until(lambda: devtools_port(profile))
+		with urlopen(f"http://127.0.0.1:{port}/json/list") as answer:
+			page = next(target for target in json.load(answer) if target["type"] == "page")
+		with connect(page["webSocketDebuggerUrl"], max_size=None) as socket:
+			driver = Gestures(socket, touch)
+			if touch:
+				phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+				driver.call("Emulation.setDeviceMetricsOverride", phone)
+				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+			driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
+			until(lambda: driver.run('document.querySelectorAll(".ask .option").length && settled()'))
+			# The thread's ResizeObserver scrolls it too, at the next frame
+			driver.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+			yield driver
+	finally:
+		chrome.kill()
+		chrome.wait(timeout=30)
+		server.shutdown()
+
+
+def devtools_port(profile: Path) -> str:
+	""" The port Chrome's DevTools listen on, or "" until Chrome has written it into `profile`, which Windows refuses to read
+	while Chrome writes it. """
+	try:
+		lines = (profile / "DevToolsActivePort").read_text().splitlines()
+	except OSError:
+		return ""
+	return lines[0] if len(lines) > 1 else ""
+
+
+def until(check: Callable[[], Any], seconds: float = 30) -> Any:
+	""" The first true value of `check`, tried again until `seconds` have passed. """
+	deadline = time.monotonic() + seconds
+	while not (value := check()):
+		assert time.monotonic() < deadline, "the page never got there"
+		time.sleep(0.1)
+	return value
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(tmp_path: Path, touch: bool) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch) as card:
+		card.tap("Blue")
+		assert card.state()["picked"] == ["Blue"]
+		card.tap("...")
+		assert (card.state()["picked"], card.state()["focused"]) == (["..."], True)
+		card.type("Dark green")
+		assert (card.state()["typed"], card.state()["sendable"]) == (["Dark green"], True)
+		card.tap("Chat about this")
+		assert card.state()["picked"] == ["Chat about this"]
+		card.tap("...", on_mark=True)
+		assert (card.state()["picked"], card.state()["typed"]) == (["..."], ["Dark green"])
+		card.tap("Red")
+		assert card.state()["picked"] == ["Red"]
+		card.tap("...")
+		card.tap("Send")
+		state = card.state()
+	assert state["errors"] == []
+	assert state["verdicts"] == [{
+		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Dark green"},
+	}]
+
+
+def test_enter_in_the_field_sends_what_the_keyboard_typed(tmp_path: Path) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch=False) as card:
+		card.tap("Red")
+		card.tap("...")
+		card.type("Gold")
+		card.enter()
+		state = card.state()
+	assert state["verdicts"][0]["answers"] == {"Which color?": "Gold"}
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path: Path, touch: bool) -> None:
+	with gestures_on_the_card(tmp_path, [CHECKS], touch) as card:
+		card.tap("Tests")
+		card.tap("Lint")
+		card.tap("...")
+		card.type("Docs")
+		assert card.state()["picked"] == ["Tests", "Lint", "..."]
+		card.tap("Chat about this")
+		assert card.state()["picked"] == ["Chat about this"]
+		card.tap("Tests")
+		card.tap("...")
+		assert card.state()["picked"] == ["Tests", "..."]
+		card.tap("Send")
+		state = card.state()
+	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
+
+
+def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(tmp_path: Path) -> None:
+	""" The mark opens the row in a column of its own, in the middle of the row, description included.
+	Chat about this hides its mark, so that its label lines up with the labels of the answers. """
+	with gestures_on_the_card(tmp_path, [COLOR, CHECKS], touch=True) as card:
+		card.tap("Blue")
+		card.tap("Tests")
+		card.tap("Lint")
+		marks = card.run("""choices().map((node) => {
+			const mark = node.querySelector(".mark");
+			if (!mark) return [label(node)];
+			if (getComputedStyle(mark).visibility === "hidden") return [label(node), "hidden", node.firstElementChild === mark];
+			const style = getComputedStyle(mark);
+			const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)";
+			const ticked = getComputedStyle(mark, "::after").content !== "none";
+			const first = node.firstElementChild === mark;
+			return [label(node), style.borderRadius === "50%" ? "round" : "square", filled, ticked, first];
+		})""")
+		offsets = card.run("""(() => {
+			const box = (node) => node.getBoundingClientRect();
+			const middle = (node) => box(node).y + box(node).height / 2;
+			const marked = choices().filter((node) => node.querySelector(".mark") && !node.matches(".talk"));
+			const centred = marked.map((row) => middle(row.querySelector(".mark")) - middle(row));
+			const column = box(marked[0].querySelector(".mark")).x;
+			const labels = box(marked[0].querySelector(".body")).x;
+			const texts = [...document.querySelectorAll(".ask .option .body")].map((body) => box(body).x - labels);
+			return [...centred, ...marked.map((row) => box(row.querySelector(".mark")).x - column), ...texts].map(Math.abs);
+		})()""")
+	assert max(offsets) <= 1, offsets
+	assert marks == [
+		["Red", "round", False, False, True], ["Blue", "round", True, False, True], ["...", "round", False, False, True],
+		["Tests", "square", True, True, True], ["Lint", "square", True, True, True], ["...", "square", False, False, True],
+		["Chat about this", "hidden", True], ["Send"],
+	]
+
+
+def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path: Path) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch=True) as card:
+		card.tap("...")
+		card.type("Dar")
+		card.rerender()
+		card.type("k")
+		state = card.state()
+	assert (state["picked"], state["typed"], state["focused"]) == (["..."], ["Dark"], True)
 

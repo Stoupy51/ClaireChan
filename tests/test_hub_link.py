@@ -64,7 +64,7 @@ class FakeCore:
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
 
-	def on_verdict(self, number: int, allowed: bool | None) -> None:
+	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None:
 		self.verdicts.append((number, allowed))
 		self.permissions.pop(number, None)
 

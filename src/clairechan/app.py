@@ -29,6 +29,7 @@ from stouputils.typing import JsonDict
 from clairechan import i18n, launcher, matrix, modules, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
+from clairechan.agents.permission import answered
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
@@ -286,10 +287,11 @@ class Core(QObject):
 				self.voice.volume = fields["value"]
 			case "asking":
 				self.listener.asking = fields["on"]
+				self.listener.questions = fields.get("questions", False)
 			case "cancel":
 				self.listener.cancel()
 			case "verdict":
-				self.on_verdict(fields["request"], fields["allowed"])
+				self.on_verdict(fields["request"], fields["allowed"], fields.get("answers"))
 			case "meeting":
 				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
 			case "child":
@@ -507,15 +509,16 @@ class Core(QObject):
 		if self.hub:
 			self.hub.on_asked(session.conversation, request, tool, tool_input)
 
-	def on_verdict(self, number: int, allowed: bool | None) -> None:
-		""" Gives the session that waits the user's answer: True, False, or None when they gave none.
-		With the hub, a request her voice got no answer to waits for the phone instead, which answers it or not. """
+	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None:
+		""" Gives the session that waits the user's answer: True, False, or None when they gave none, with the `answers`
+		picked on the phone for a question. With the hub, a request her voice got no answer to waits for the phone instead,
+		which answers it or not. """
 		if allowed is None and self.hub and number in self.permissions:
 			LOG.info("Permission %s unanswered by voice, left to the phone", number)
 			return
 		if pending := self.permissions.pop(number, None):
 			session, request, tool_input = pending
-			session.answer(request, tool_input, allowed)
+			session.answer(request, answered(tool_input, answers) if answers else tool_input, allowed)
 
 	def on_expired(self, session: Session, request: str) -> None:
 		""" Has her face stop asking a permission request that its session left to Claude Code's dialog, unanswered by voice. """
@@ -838,7 +841,7 @@ def run() -> None:
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
 		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
-		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
+		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.replied, "replied"), (listener.held, "held"),
 		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
 		(listener.typing, "typing"),
 	):

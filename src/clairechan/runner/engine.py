@@ -10,8 +10,11 @@ import sys
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
+from stouputils.typing import JsonDict
+
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import folder_of
+from clairechan.agents.permission import answered, refusal
 from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
 
 # Constants
@@ -94,13 +97,15 @@ class Engine[Message]:
 		except (OSError, ConnectionError) as error:
 			LOG.warning("%s (%s): the refusal was not sent (%s)", self.name, self.conversation[:8], error)
 
-	async def answer(self, request: str, allowed: bool, reason: str = REFUSED) -> None:
-		""" Answers a permission request that still waits, the `reason` of a refusal told to the model. """
+	async def answer(self, request: str, allowed: bool, reason: str = "", answers: JsonDict | None = None) -> None:
+		""" Answers a permission request that still waits, the `reason` of a refusal told to the model, the user's own when
+		empty, the `answers` of a question given to it with the tool's input. """
 		if expiry := self.expiries.pop(request, None):
 			expiry.cancel()
 		tool_input = self.asked.pop(request, None)
 		if tool_input is not None:
-			await self.write(self.verdict(request, tool_input, allowed, reason))
+			reason = reason or refusal(tool_input, REFUSED)
+			await self.write(self.verdict(request, answered(tool_input, answers) if answers else tool_input, allowed, reason))
 
 	async def refuse_all(self) -> None:
 		""" Refuses the permission requests that wait, as a turn stops. """
