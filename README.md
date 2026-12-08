@@ -124,7 +124,7 @@ Optional, once:
 uv run clairechan
 ```
 
-The app starts in the background and keeps running until you quit it from her tray icon. Your conversations with her, which you start, name and switch between by voice, run side by side, and she starts on the one you last talked to.
+The app starts in the background and keeps running until you quit it from her tray icon. She then says goodbye and stays on screen until the app has quit, which takes up to 3 minutes when she first compacts a long conversation. Your conversations with her, which you start, name and switch between by voice, run side by side, and she starts on the one you last talked to.
 By default (`remote_control = true` in her config), each is a Claude Code session with Remote Control (`claude --remote-control`) in a hidden terminal in her folder, named ClaireChan followed by the conversation's title in claude.ai's list and the Claude app, which notifies your phone when it waits for you. The app prints the link of the first one and your plan usage once ready. A session stays in claude.ai's list after you quit, and the app resumes it on its next start.
 With `remote_control = false`, for a plan without Remote Control, each conversation is a headless Claude Code (`claude --print`) instead.
 Say *"Hey Claire, ..."*: she shows up as soon as she hears it, shows the sentence she understood, then what the session does and its answer.

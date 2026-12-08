@@ -223,6 +223,7 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			CHILDREN.denied = fields["denied"]
 		case "quitting":
 			windows.tray.hide()
+			assistant.on_quitting(fields["compacting_s"])
 		case _:
 			LOG.warning("Unknown message from the core: %s", kind)
 

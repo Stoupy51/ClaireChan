@@ -121,6 +121,8 @@ class Assistant(QObject):
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.restart_pending = False
+		self.quitting = False
+		""" Whether the app is quitting: she keeps her goodbye up, whatever the session still does. """
 		self.quiet: set[str] = set()
 		""" Settings changed from her menu and not reread yet, whose change she does not tell, the menu showing it already. """
 		self.activity = ""
@@ -342,6 +344,8 @@ class Assistant(QObject):
 		self.restart.emit()
 
 	def on_hook(self, event: JsonDict) -> None:
+		if self.quitting:
+			return
 		self.idle_timer.start()
 		match event["hook_event_name"]:
 			case "UserPromptSubmit":
@@ -616,6 +620,16 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 		self.say_aloud(said)
+
+	def on_quitting(self, compacting_s: int) -> None:
+		""" The app quits once the conversation is compacted, within `compacting_s`, at once when it is 0: she shows it until then. """
+		self.quitting = True
+		self.dismiss.stop()
+		said = tr(
+			f"Closing... I compact our conversation first, {compacting_s // 60} min at most.",
+			f"Je me ferme... Je compacte d'abord notre conversation, {compacting_s // 60} min au plus.",
+		) if compacting_s else tr("Closing... Bye!", "Je me ferme... À bientôt !")
+		self.appear("hello", bubble=said)
 
 	def say_aloud(self, text: str) -> None:
 		if self.config.voice:
