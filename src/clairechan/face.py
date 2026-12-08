@@ -20,9 +20,10 @@ from stouputils.typing import JsonDict
 
 from clairechan import actions, i18n, matrix, modules, parts
 from clairechan.assistant import Assistant, Verdict
-from clairechan.config import APP_DATA, USER_CONFIG, Config
+from clairechan.config import USER_CONFIG, Config
 from clairechan.link import PEER
 from clairechan.overlay import skin
+from clairechan.paths import APP_DATA
 from clairechan.report import Answer
 from clairechan.services import desktop
 from clairechan.services.alarms import ALARMS

@@ -8,7 +8,7 @@ from pathlib import Path
 import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 PENDING: Path = APP_DATA / "alarms.json"

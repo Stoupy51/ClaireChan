@@ -19,7 +19,8 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from clairechan.config import APP_DATA, FOLLOW_UP_S, Config
+from clairechan.config import FOLLOW_UP_S, Config
+from clairechan.paths import APP_DATA
 from clairechan.voice.audio import FRAME, RATE, Audio, load_whisper, microphone, utterances
 from clairechan.voice.listener import SPELLING, transcribe
 from clairechan.voice.wake import spot_wake

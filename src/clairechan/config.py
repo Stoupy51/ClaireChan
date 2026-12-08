@@ -13,6 +13,9 @@ from typing import Self
 
 from PySide6.QtCore import QStandardPaths
 
+from clairechan import characters
+from clairechan.paths import APP_DATA
+
 
 def user_config() -> Path:
 	""" The user's config: the file `CLAIRECHAN_CONFIG` names, else `config.toml` in `APP_DATA`.
@@ -29,12 +32,6 @@ def user_config() -> Path:
 
 
 # Constants
-ROOT: Path = Path(__file__).resolve().parents[2]
-""" The ClaireChan repository, which the app runs from, or the folder above the package when it is installed as a dependency. """
-CLONE: bool = (ROOT / ".git").exists()
-""" Whether the app runs from a git clone, which it then updates and where it puts aside a change that broke it. """
-APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
-""" Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
 USER_CONFIG: Path = user_config()
 FORMER_DEFAULTS: dict[str, object] = {
@@ -56,9 +53,6 @@ BUBBLE_WIDTHS: tuple[int, int] = (200, 4000)
 """ Bounds of `bubble_width`: narrower, a line would hold a word or two. """
 BUBBLE_HEIGHTS: tuple[int, int] = (60, 3000)
 """ Bounds of `bubble_height`: lower, it would show a line or two. """
-LOG_FILE: Path = APP_DATA / "clairechan.log"
-CRASH_FILE: Path = APP_DATA / "crash.log"
-""" Where a crash in native code writes the stack of each thread, which `LOG_FILE` cannot catch. """
 SCREENSHOTS: Path = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)) / "Screenshots"
 """ Where her screenshots go, a folder the session reads without asking. """
 FOLLOW_UP_S: float = 8.0
@@ -66,8 +60,6 @@ FOLLOW_UP_S: float = 8.0
 TRANSCRIBING_S: float = 20.0
 """ How long she waits at most for Whisper to transcribe a sentence, which a GPU another program saturates keeps for minutes:
 past it she drops the sentence, and tells it when the push to talk keys held it. """
-CAPTURES: Path = APP_DATA / "captures"
-""" Where she draws the windows she looks at, a folder the session reads without asking. """
 
 
 # Classes
@@ -188,9 +180,6 @@ class Config:
 		if not USER_CONFIG.exists():
 			USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
 			shutil.copyfile(DEFAULTS, USER_CONFIG)
-		# Characters are data folders found by `modules`, which reads `APP_DATA` from here
-		from clairechan import characters
-
 		migrate(USER_CONFIG)
 		values = tomllib.loads(DEFAULTS.read_text(encoding="utf-8")) | tomllib.loads(USER_CONFIG.read_text(encoding="utf-8"))
 		values = characters.load(str(values["character"]).strip()).layered(values)

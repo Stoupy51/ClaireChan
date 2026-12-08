@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from stouputils.typing import JsonDict, is_generic_instance
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 SETTINGS: Path = APP_DATA / "hub.toml"

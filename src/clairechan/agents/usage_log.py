@@ -8,7 +8,7 @@ from pathlib import Path
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import transcripts
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 USAGE_LOG: Path = APP_DATA / "usage.jsonl"

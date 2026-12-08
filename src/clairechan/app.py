@@ -33,7 +33,7 @@ from clairechan.agents.copies import Rules
 from clairechan.agents.permission import answered
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
-from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
+from clairechan.config import USER_CONFIG, Config
 from clairechan.console import enable_colors
 from clairechan.hub import service
 from clairechan.hub.settings import HubSettings
@@ -43,6 +43,7 @@ from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
 from clairechan.mcp import ActionServer
 from clairechan.overlay import skin
+from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE, ROOT
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
 from clairechan.services import claude

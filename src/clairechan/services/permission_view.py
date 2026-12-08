@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from clairechan.agents.permission import Detail, Field, Question, detail_of
-from clairechan.config import APP_DATA
 from clairechan.i18n import tr
+from clairechan.paths import APP_DATA
 
 # Constants
 WHOLE_FILE: Path = APP_DATA / "permission.txt"

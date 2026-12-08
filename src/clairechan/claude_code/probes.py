@@ -22,7 +22,7 @@ from clairechan.claude_code import (
 	trust,
 )
 from clairechan.claude_code.terminal import FLAGS as TERMINAL_FLAGS
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 VERSION_FILE: Path = APP_DATA / "claude_version"

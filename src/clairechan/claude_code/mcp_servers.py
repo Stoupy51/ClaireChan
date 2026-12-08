@@ -17,7 +17,7 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import trust
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 KNOWN: Path = APP_DATA / "mcp_servers.json"

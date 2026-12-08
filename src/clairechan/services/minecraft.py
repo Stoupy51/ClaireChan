@@ -9,8 +9,8 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.config import APP_DATA, ROOT
 from clairechan.i18n import tr
+from clairechan.paths import APP_DATA, ROOT
 from clairechan.report import Answer, Picture
 from clairechan.services import hidden_desktop
 

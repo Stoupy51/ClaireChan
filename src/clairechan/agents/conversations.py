@@ -14,8 +14,8 @@ import stouputils as stp
 
 from clairechan.agents.accounts import DEFAULT
 from clairechan.claude_code import HOME, SESSION_ID, Choice
-from clairechan.config import APP_DATA
 from clairechan.i18n import tr
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

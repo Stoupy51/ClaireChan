@@ -20,10 +20,10 @@ from PySide6.QtGui import (
 	QRadialGradient,
 )
 
-from clairechan.config import ROOT
 from clairechan.overlay import skin as skins
 from clairechan.overlay.avatar import face
 from clairechan.overlay.effects import ACCENT
+from clairechan.paths import ROOT
 
 # Constants
 WIDTH: int = 1920

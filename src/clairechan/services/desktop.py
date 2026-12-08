@@ -22,8 +22,9 @@ import comtypes.client
 import uiautomation as auto
 from PySide6.QtGui import QImage
 
-from clairechan.config import CAPTURES, Config
+from clairechan.config import Config
 from clairechan.i18n import tr
+from clairechan.paths import CAPTURES
 from clairechan.report import Picture
 
 if TYPE_CHECKING:

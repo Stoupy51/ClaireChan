@@ -74,11 +74,12 @@ import clairechan.voice.listener
 from clairechan import i18n
 from clairechan.actions import PHRASES
 from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, ROOT, Config
+from clairechan.config import DEFAULTS, Config
 from clairechan.overlay import avatar as avatar_module, sounds, tray as tray_module
 from clairechan.overlay.avatar import LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
 from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
 from clairechan.overlay.sounds import RATE as CHIME_RATE
+from clairechan.paths import ROOT
 from clairechan.voice.listener import Listener
 
 # Constants

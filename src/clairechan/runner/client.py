@@ -23,8 +23,8 @@ from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.handoff import handoff
 from clairechan.claude_code import Choice, transcripts
 from clairechan.claude_code.stream import Image
-from clairechan.config import APP_DATA
 from clairechan.hub.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA
 from clairechan.runner.codex_process import CodexProcess
 from clairechan.runner.engine import Engine
 from clairechan.runner.process import Process

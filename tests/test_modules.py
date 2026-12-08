@@ -9,8 +9,8 @@ from types import SimpleNamespace
 import pytest
 
 from clairechan import modules, updater
-from clairechan.config import ROOT
 from clairechan.modules import find, folders, located, told
+from clairechan.paths import ROOT
 
 
 # Functions

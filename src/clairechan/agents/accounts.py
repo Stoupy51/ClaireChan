@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from clairechan.claude_code import CONFIG
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

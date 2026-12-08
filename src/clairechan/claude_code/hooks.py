@@ -7,7 +7,7 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 SEEN: Path = APP_DATA / "hook_payloads.json"

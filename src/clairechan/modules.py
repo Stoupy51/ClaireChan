@@ -19,7 +19,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

@@ -18,12 +18,10 @@ from stouputils.typing import JsonDict
 
 from clairechan import actions, characters
 from clairechan.config import (
-	APP_DATA,
 	BUBBLE_HEIGHT_CHOICES,
 	BUBBLE_WIDTH_CHOICES,
 	CLICK_CHOICES,
 	FPS_CHOICES,
-	LOG_FILE,
 	USER_CONFIG,
 	ZOOM_CHOICES,
 	Config,
@@ -33,6 +31,7 @@ from clairechan.overlay import skin as skins, sounds
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
+from clairechan.paths import APP_DATA, LOG_FILE
 from clairechan.voice import engines
 from clairechan.voice.japanese import API
 

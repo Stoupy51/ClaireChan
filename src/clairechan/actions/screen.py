@@ -5,8 +5,9 @@ from datetime import datetime
 from PySide6.QtGui import QGuiApplication
 
 from clairechan.actions.base import Action, Group, Parameter
-from clairechan.config import CAPTURES, SCREENSHOTS
+from clairechan.config import SCREENSHOTS
 from clairechan.i18n import tr
+from clairechan.paths import CAPTURES
 from clairechan.report import Answer, Picture
 
 # Constants

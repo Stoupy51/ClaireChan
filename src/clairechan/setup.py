@@ -26,9 +26,10 @@ from clairechan import config
 from clairechan.agents import accounts
 from clairechan.agents.accounts import DEFAULT, Pool
 from clairechan.claude_code import HOME, trust
-from clairechan.config import APP_DATA, Config, save_setting
+from clairechan.config import Config, save_setting
 from clairechan.console import enable_colors
 from clairechan.hub.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA
 
 # Constants
 MODES: dict[str, str] = {

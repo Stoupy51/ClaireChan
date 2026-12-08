@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
 from clairechan import updater
-from clairechan.config import APP_DATA, ROOT
 from clairechan.hub.settings import SETTINGS, HubSettings
 from clairechan.hub.store import EXPIRING, ROLES, Device, Store
+from clairechan.paths import APP_DATA, ROOT
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Speaker

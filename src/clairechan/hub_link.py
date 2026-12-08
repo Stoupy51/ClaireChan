@@ -22,9 +22,9 @@ from clairechan.agents.conversations import Conversation, Registry, folder_of
 from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
-from clairechan.config import APP_DATA
 from clairechan.explorer import locate_shown
 from clairechan.link import PEER
+from clairechan.paths import APP_DATA
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session, with_pictures
 

@@ -30,7 +30,7 @@ from typing import cast
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import mcp_servers
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 FILE: Path = APP_DATA / "tools.toml"

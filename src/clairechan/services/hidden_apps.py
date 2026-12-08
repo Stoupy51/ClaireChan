@@ -14,8 +14,8 @@ from pathlib import Path
 import stouputils as stp
 from PySide6.QtGui import QImage, QPainter
 
-from clairechan.config import CAPTURES
 from clairechan.i18n import tr
+from clairechan.paths import CAPTURES
 from clairechan.report import Answer, Picture
 from clairechan.services import desktop, hidden_desktop
 

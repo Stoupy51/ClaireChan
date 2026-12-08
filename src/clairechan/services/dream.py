@@ -15,8 +15,8 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import PROJECTS
-from clairechan.config import APP_DATA
 from clairechan.i18n import tr
+from clairechan.paths import APP_DATA
 from clairechan.services.children import CHILDREN
 
 # Constants

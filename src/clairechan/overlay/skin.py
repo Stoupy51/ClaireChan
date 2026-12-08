@@ -27,7 +27,7 @@ from PySide6.QtGui import QBrush, QImage, QImageReader, QImageWriter, QPainter
 from stouputils.typing import JsonDict
 
 from clairechan import modules
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 DEFAULT: str = "claire"

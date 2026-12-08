@@ -10,8 +10,8 @@ from contextlib import suppress
 from pathlib import Path
 
 from clairechan import launcher
-from clairechan.config import CLONE, ROOT
 from clairechan.modules import BUILT_IN, MANIFESTS, USER_MODULES
+from clairechan.paths import CLONE, ROOT
 
 # Constants
 PACKAGE: Path = Path(__file__).parent

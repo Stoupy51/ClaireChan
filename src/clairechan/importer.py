@@ -16,8 +16,8 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
 from clairechan.claude_code import HOME, PROJECTS, transcripts
-from clairechan.config import APP_DATA
 from clairechan.hub.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA
 
 # Constants
 TOKEN_FILE: Path = APP_DATA / "terminal.token"

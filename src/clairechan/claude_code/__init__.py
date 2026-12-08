@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 CONFIG: Path = Path.home() / ".claude"

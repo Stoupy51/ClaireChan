@@ -7,7 +7,7 @@ import subprocess
 from pathlib import PureWindowsPath
 
 from clairechan.claude_code import NO_WINDOW
-from clairechan.config import APP_DATA, ROOT
+from clairechan.paths import APP_DATA, ROOT
 
 # Constants
 RUNNER: str = "clairechan-runner wsl"

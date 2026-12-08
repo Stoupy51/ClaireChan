@@ -9,8 +9,8 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 
 from clairechan.claude_code import NO_WINDOW
-from clairechan.config import APP_DATA
 from clairechan.hub.settings import HubSettings
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG_FILE: Path = APP_DATA / "hub.log"
