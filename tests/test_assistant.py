@@ -265,6 +265,7 @@ def test_claudes_questions_are_answered_by_voice_one_after_the_other(assistant: 
 	assert asking == [True]
 	shown = 'Color (1/3): Which color?\n○ Red\n○ Blue\n○ Other: say "other", then your answer\nChat about this: say "no"'
 	assert assistant.avatar.bubble.text == shown
+	assert not any(line[:1].isdigit() for line in str(assistant.avatar.bubble.source).splitlines())
 
 	say_it(assistant)
 	assistant.on_reply("Je ne sais pas.")
