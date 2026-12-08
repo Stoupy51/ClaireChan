@@ -116,7 +116,7 @@ class Runner:
 				await process.stop()
 			case "context" if process := self.processes.get(conversation):
 				await process.measure()
-			case "close" | "forget":
+			case "forget":
 				await self.forget(conversation)
 			case "conversations":
 				entries = cast(list[dict[str, object]], message.get("conversations") or [])

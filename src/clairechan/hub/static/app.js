@@ -1194,7 +1194,7 @@ function receive(message) {
 function onChild(message, before) {
 	if (message.rewritten && state.loaded.has(message.id)) {
 		state.loaded.delete(message.id);
-		if (message.id === state.current) history(message.id);
+		if (message.id === state.current) loadHistory(message.id);
 		else state.events.delete(message.id);
 	}
 	if (message.child !== "running") state.busy.delete(message.id);
@@ -1285,19 +1285,19 @@ const CATEGORY_ORDER = [
 const rank = (row) => (CATEGORY_ORDER.includes(row.id) ? CATEGORY_ORDER.indexOf(row.id) : row.kind === "used" ? 7.5 : 99);
 const categoryName = (row) => TEXT[LANG][`category_${row.id}`] ?? row.name;
 const percents = new Intl.NumberFormat(LOCALE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const share = (tokens, window) => percents.format(tokens / Math.max(1, window));
+const share = (tokens, total) => percents.format(tokens / Math.max(1, total));
 
 function refreshContext() {
 	renderContext();
 	send({ kind: "context", conversation: state.current });
 }
 
-function contextRow(row, window) {
+function contextRow(row, total) {
 	const line = element("div", "context-row");
 	const swatch = element("span", "swatch");
 	swatch.style.background = CATEGORY_COLORS[row.id] || "var(--muted)";
 	// A deferred row stays out of the window: a short line stands for its share
-	const shown = row.kind === "deferred" ? element("span", "context-share none") : element("span", "context-share", share(row.tokens, window));
+	const shown = row.kind === "deferred" ? element("span", "context-share none") : element("span", "context-share", share(row.tokens, total));
 	line.append(swatch, element("span", "", categoryName(row)), element("span", "context-value", compact.format(row.tokens)), shown);
 	return line;
 }
@@ -1577,11 +1577,11 @@ async function open(id) {
 	closeDrawer();
 	renderAll();
 	if (contextOpen()) refreshContext();
-	if (id && !state.loaded.has(id) && !state.loading.has(id)) await history(id);
+	if (id && !state.loaded.has(id) && !state.loading.has(id)) await loadHistory(id);
 }
 
 // A conversation's history, and the events that came while it was fetched, which a new hello or its deletion drops
-async function history(id) {
+async function loadHistory(id) {
 	const arrived = [];
 	state.loading.set(id, arrived);
 	state.unreachable.delete(id);
@@ -2502,9 +2502,9 @@ const WINDOWS = {
 	"seven_day_opus": "weekOpus",
 	"seven_day_sonnet": "weekSonnet",
 };
-function windowName(window) {
-	if (WINDOWS[window]) return t(WINDOWS[window]);
-	const words = window.replaceAll("_", " ");
+function windowName(period) {
+	if (WINDOWS[period]) return t(WINDOWS[period]);
+	const words = period.replaceAll("_", " ");
 	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
@@ -2514,9 +2514,9 @@ function renderUsage() {
 	box.replaceChildren(...accounts.map(([name, limits]) => {
 		const block = element("div");
 		block.append(element("div", "account-name", name || t("account")));
-		for (const [window, used] of Object.entries(limits.used)) {
+		for (const [period, used] of Object.entries(limits.used)) {
 			const percent = element("span", "", `${Math.round(used * 100)} %`);
-			block.append(gauge("meter", element("span", "", windowName(window)), used, percent, used >= 0.9));
+			block.append(gauge("meter", element("span", "", windowName(period)), used, percent, used >= 0.9));
 		}
 		return block;
 	}));

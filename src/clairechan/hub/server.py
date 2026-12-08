@@ -1,6 +1,6 @@
 """ The hub's web server: the clients (her PWA, her PC) and the runners connect over WebSockets, from the VPN or the home network.
 
-A client sends `prompt` (`conversation`, empty for a new one, and `text`), `new` (`title`), `rename`, `delete`, `verdict`,
+A client sends `prompt` (`conversation`, empty for a new one, and `text`), `rename`, `delete`, `verdict`,
 `move` (`conversation`, `runner`), which hands a conversation to another machine, `voice`, which has the PC's voice talk to one,
 `context` (`conversation`), which asks what fills its context,
 and `speak` (`conversation`, empty for none), the conversation whose replies it says aloud: the hub readies their Japanese sound,
@@ -117,7 +117,7 @@ MAX_FACE: int = 400_000
 FACE_URL: str = "data:image/png;base64,"
 ICON_URL: str = "data:image/x-icon;base64,"
 REQUIRED: dict[str, tuple[str, ...]] = {
-	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
+	"prompt": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
 	"voice": ("conversation",), "context": ("conversation",), "locate": ("request", "items"), "matrix_set": ("path", "on"),
 	"model": ("conversation",),
@@ -780,9 +780,6 @@ class Hub:
 				self.stopping.add(conversation.id)
 			case "model" if conversation := self.store.conversation(message["conversation"]):
 				await self.choose_model(conversation, message)
-			case "new":
-				conversation = self.store.create(message.get("title") or "")
-				await self.broadcast({"kind": "conversation", **conversation.public()})
 			case "rename" if conversation := self.store.conversation(message["conversation"]):
 				conversation.title = message["title"].strip()
 				self.store.save(conversation)
