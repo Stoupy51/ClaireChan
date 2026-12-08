@@ -160,7 +160,6 @@ window.WebSocket = class {
 for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
 const choices = () => [...document.querySelectorAll(".ask .option, .ask .send")];
 const label = (node) => node.querySelector("input")?.placeholder ?? (node.querySelector(".body > span") ?? node).textContent;
-const named = (node) => [node.querySelector(".number")?.textContent, label(node)].filter(Boolean).join(" ");
 const press = (text) => choices().find((node) => label(node) === text).click();
 const type = (place, text) => {
 	const field = document.querySelectorAll(".ask .own-answer input")[place];
@@ -170,7 +169,7 @@ const type = (place, text) => {
 };
 const steps = location.search.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
 setTimeout(() => {
-	const shown = choices().map(named);
+	const shown = choices().map(label);
 	try {
 		for (const step of steps) step.startsWith("type:") ? type(...step.slice(5).split(":")) : press(step);
 	} catch (error) {
@@ -329,7 +328,7 @@ def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
 
 
 def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
-	""" The numbered choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
+	""" The labels of the choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
 	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
 	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
 
@@ -348,7 +347,7 @@ def asked(questions: list[JsonDict]) -> JsonDict:
 def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
 	report = answered_on_the_card(tmp_path, [COLOR], "Send,Red,Blue,Send")
 	assert report["errors"] == []
-	assert report["shown"] == ["1 Red", "2 Blue", "3 ...", "4 Chat about this", "Send"]
+	assert report["shown"] == ["Red", "Blue", "...", "Chat about this", "Send"]
 	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
 	assert report["verdicts"] == [verdict]
 
@@ -365,7 +364,7 @@ def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
 
 def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
 	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
-	assert report["shown"] == ["1 Tests", "2 Lint", "3 ...", "1 Red", "2 Blue", "3 ...", "4 Chat about this", "Send"]
+	assert report["shown"] == ["Tests", "Lint", "...", "Red", "Blue", "...", "Chat about this", "Send"]
 	assert report["verdicts"] == [{
 		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
 		"answers": {"Which checks?": "Tests, Docs", "Which color?": "Red"},
@@ -392,12 +391,12 @@ class Gestures:
 		assert "exceptionDetails" not in result, result
 		return result["result"].get("value")
 
-	def tap(self, text: str, place: int = 0, on_number: bool = False) -> None:
-		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its number. """
+	def tap(self, text: str, place: int = 0, on_mark: bool = False) -> None:
+		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its mark. """
 		x, y = self.run(f"""(() => {{
 			const node = choices().filter((each) => label(each) === {json.dumps(text)})[{place}];
 			node.scrollIntoView({{ block: "center" }});
-			const box = ({json.dumps(on_number)} ? node.querySelector(".number") : node).getBoundingClientRect();
+			const box = ({json.dumps(on_mark)} ? node.querySelector(".mark") : node).getBoundingClientRect();
 			return [box.x + box.width / 2, box.y + box.height / 2];
 		}})()""")
 		if self.touch:
@@ -430,9 +429,9 @@ class Gestures:
 		time.sleep(0.2)
 
 	def state(self) -> JsonDict:
-		""" The choices picked, by number and label, the text of each field, whether one has the focus, and what was sent. """
+		""" The labels of the choices picked, the text of each field, whether one has the focus, and what was sent. """
 		return self.run("""({
-			picked: [...document.querySelectorAll(".ask .picked")].map(named),
+			picked: [...document.querySelectorAll(".ask .picked")].map(label),
 			typed: [...document.querySelectorAll(".ask .own-answer input")].map((field) => field.value),
 			focused: document.activeElement?.matches(".ask .own-answer input") ?? false,
 			sendable: !document.querySelector(".ask .send")?.disabled,
@@ -482,17 +481,17 @@ def until(check: Callable[[], Any], seconds: float = 30) -> Any:
 def test_a_single_answer_keeps_one_choice_picked_the_field_included(tmp_path: Path, touch: bool) -> None:
 	with gestures_on_the_card(tmp_path, [COLOR], touch) as card:
 		card.tap("Blue")
-		assert card.state()["picked"] == ["2 Blue"]
+		assert card.state()["picked"] == ["Blue"]
 		card.tap("...")
-		assert (card.state()["picked"], card.state()["focused"]) == (["3 ..."], True)
+		assert (card.state()["picked"], card.state()["focused"]) == (["..."], True)
 		card.type("Dark green")
 		assert (card.state()["typed"], card.state()["sendable"]) == (["Dark green"], True)
 		card.tap("Chat about this")
-		assert card.state()["picked"] == ["4 Chat about this"]
-		card.tap("...", on_number=True)
-		assert (card.state()["picked"], card.state()["typed"]) == (["3 ..."], ["Dark green"])
+		assert card.state()["picked"] == ["Chat about this"]
+		card.tap("...", on_mark=True)
+		assert (card.state()["picked"], card.state()["typed"]) == (["..."], ["Dark green"])
 		card.tap("Red")
-		assert card.state()["picked"] == ["1 Red"]
+		assert card.state()["picked"] == ["Red"]
 		card.tap("...")
 		card.tap("Send")
 		state = card.state()
@@ -519,44 +518,49 @@ def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path
 		card.tap("Lint")
 		card.tap("...")
 		card.type("Docs")
-		assert card.state()["picked"] == ["1 Tests", "2 Lint", "3 ..."]
+		assert card.state()["picked"] == ["Tests", "Lint", "..."]
 		card.tap("Chat about this")
-		assert card.state()["picked"] == ["4 Chat about this"]
+		assert card.state()["picked"] == ["Chat about this"]
 		card.tap("Tests")
 		card.tap("...")
-		assert card.state()["picked"] == ["1 Tests", "3 ..."]
+		assert card.state()["picked"] == ["Tests", "..."]
 		card.tap("Send")
 		state = card.state()
 	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
 
 
 def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(tmp_path: Path) -> None:
-	""" Its number and its mark sit in the middle of the row, description included, and Chat about this lines up with them. """
+	""" The mark opens the row in a column of its own, in the middle of the row, description included.
+	Chat about this hides its mark, so that its label lines up with the labels of the answers. """
 	with gestures_on_the_card(tmp_path, [COLOR, CHECKS], touch=True) as card:
 		card.tap("Blue")
 		card.tap("Tests")
 		card.tap("Lint")
 		marks = card.run("""choices().map((node) => {
 			const mark = node.querySelector(".mark");
-			if (!mark) return [named(node)];
+			if (!mark) return [label(node)];
+			if (getComputedStyle(mark).visibility === "hidden") return [label(node), "hidden", node.firstElementChild === mark];
 			const style = getComputedStyle(mark);
 			const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)";
 			const ticked = getComputedStyle(mark, "::after").content !== "none";
-			return [named(node), style.borderRadius === "50%" ? "round" : "square", filled, ticked];
+			const first = node.firstElementChild === mark;
+			return [label(node), style.borderRadius === "50%" ? "round" : "square", filled, ticked, first];
 		})""")
 		offsets = card.run("""(() => {
-			const middle = (node) => { const box = node.getBoundingClientRect(); return box.y + box.height / 2; };
-			const marked = choices().filter((node) => node.querySelector(".mark"));
-			const parts = marked.flatMap((row) => [".number", ".mark"].map((part) => middle(row.querySelector(part)) - middle(row)));
-			const column = marked[0].querySelector(".mark").getBoundingClientRect().x;
-			const chat = choices().find((node) => label(node) === "Chat about this").querySelector(".body");
-			return [...parts, chat.getBoundingClientRect().x - column].map(Math.abs);
+			const box = (node) => node.getBoundingClientRect();
+			const middle = (node) => box(node).y + box(node).height / 2;
+			const marked = choices().filter((node) => node.querySelector(".mark") && !node.matches(".talk"));
+			const centred = marked.map((row) => middle(row.querySelector(".mark")) - middle(row));
+			const column = box(marked[0].querySelector(".mark")).x;
+			const labels = box(marked[0].querySelector(".body")).x;
+			const texts = [...document.querySelectorAll(".ask .option .body")].map((body) => box(body).x - labels);
+			return [...centred, ...marked.map((row) => box(row.querySelector(".mark")).x - column), ...texts].map(Math.abs);
 		})()""")
 	assert max(offsets) <= 1, offsets
 	assert marks == [
-		["1 Red", "round", False, False], ["2 Blue", "round", True, False], ["3 ...", "round", False, False],
-		["1 Tests", "square", True, True], ["2 Lint", "square", True, True], ["3 ...", "square", False, False],
-		["4 Chat about this"], ["Send"],
+		["Red", "round", False, False, True], ["Blue", "round", True, False, True], ["...", "round", False, False, True],
+		["Tests", "square", True, True, True], ["Lint", "square", True, True, True], ["...", "square", False, False, True],
+		["Chat about this", "hidden", True], ["Send"],
 	]
 
 
@@ -567,5 +571,5 @@ def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path:
 		card.rerender()
 		card.type("k")
 		state = card.state()
-	assert (state["picked"], state["typed"], state["focused"]) == (["3 ..."], ["Dark"], True)
+	assert (state["picked"], state["typed"], state["focused"]) == (["..."], ["Dark"], True)
 

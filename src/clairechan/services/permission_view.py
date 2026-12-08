@@ -44,7 +44,7 @@ def bubble_markdown(tool: str, tool_input: Mapping[str, object]) -> str:
 
 def question_markdown(question: Question, place: int, count: int) -> str:
 	""" One of the `count` questions of a call, `place` from 1, for her bubble.
-	Its options come numbered as on the phone, marked round for a single answer or square for several, then what else to say.
+	Its options come numbered in the phone's order, marked round for a single answer or square for several, then what else to say.
 
 	>>> asked: Question = {"header": "Color", "question": "Which one?", "multiSelect": False, "options": [
 	... 	{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}]}
