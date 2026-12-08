@@ -8,11 +8,16 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
+from urllib.request import urlopen
 
 import pytest
 from stouputils.typing import JsonDict
+from websockets.sync.client import ClientConnection, connect
 
 from clairechan.hub.store import Conversation, Store
 
@@ -143,10 +148,12 @@ window.WebSocket = class {
 	static OPEN = 1;
 	readyState = 1;
 	constructor() {
+		window.__socket = this;
 		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
 	}
 	send(data) {
 		sent.push(JSON.parse(data));
+		window.__sent = sent;
 	}
 	close() {}
 };
@@ -161,7 +168,7 @@ const type = (place, text) => {
 	field.dispatchEvent(new Event("input"));
 	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 };
-const steps = location.search.slice(1).split(",").map(decodeURIComponent);
+const steps = location.search.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
 setTimeout(() => {
 	const shown = choices().map(named);
 	try {
@@ -324,14 +331,18 @@ def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
 def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
 	""" The numbered choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
 	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
+	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
+
+
+def asked(questions: list[JsonDict]) -> JsonDict:
+	""" The event of a call to AskUserQuestion waiting for the user, as the hub sends it. """
 	detail: JsonDict = {
 		"tool": "Ask you questions", "name": "AskUserQuestion", "server": "", "subtitle": "", "fields": [], "hidden": 0,
 	}
-	asked = {
+	return {
 		"id": 1, "kind": "asked", "at": time.time(), "request": "r1", "tool": "AskUserQuestion", "input": {"questions": questions},
 		"detail": detail | {"questions": questions},
 	}
-	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked]}, QUESTIONS_MOCK), "?" + steps)
 
 
 def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
@@ -359,4 +370,172 @@ def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
 		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
 		"answers": {"Which checks?": "Tests, Docs", "Which color?": "Red"},
 	}]
+
+
+class Gestures:
+	""" A card of questions in a headless Chrome, driven over its DevTools protocol as a user drives it: a tap of a finger on
+	a phone (`touch`) or a click of the mouse, and keys pressed one by one, so that what cancels a touch or a key fails here. """
+
+	def __init__(self, socket: ClientConnection, touch: bool) -> None:
+		self.socket, self.touch, self.sent = socket, touch, 0
+
+	def call(self, method: str, params: JsonDict | None = None) -> JsonDict:
+		self.sent += 1
+		self.socket.send(json.dumps({"id": self.sent, "method": method, "params": params or {}}))
+		while (message := json.loads(self.socket.recv(timeout=30))).get("id") != self.sent:
+			pass  # An event of the page, not the answer
+		assert "error" not in message, message
+		return message["result"]
+
+	def run(self, script: str) -> Any:
+		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True})
+		assert "exceptionDetails" not in result, result
+		return result["result"].get("value")
+
+	def tap(self, text: str, place: int = 0, on_number: bool = False) -> None:
+		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its number. """
+		x, y = self.run(f"""(() => {{
+			const node = choices().filter((each) => label(each) === {json.dumps(text)})[{place}];
+			node.scrollIntoView({{ block: "center" }});
+			const box = ({json.dumps(on_number)} ? node.querySelector(".number") : node).getBoundingClientRect();
+			return [box.x + box.width / 2, box.y + box.height / 2];
+		}})()""")
+		if self.touch:
+			self.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+			self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+		else:
+			for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
+				self.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+		time.sleep(0.3)
+
+	def type(self, text: str) -> None:
+		""" Types `text` where the focus is: a key of the PC's keyboard per letter, or as a phone's keyboard composes it. """
+		for letter in text:
+			if self.touch:
+				self.call("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Unidentified", "windowsVirtualKeyCode": 229})
+				self.call("Input.insertText", {"text": letter})
+			else:
+				self.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": letter, "text": letter, "unmodifiedText": letter})
+			self.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": letter})
+
+	def enter(self) -> None:
+		keys: JsonDict = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+		self.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r"} | keys)
+		self.call("Input.dispatchKeyEvent", {"type": "keyUp"} | keys)
+		time.sleep(0.3)
+
+	def rerender(self) -> None:
+		""" A message of the hub that draws the thread again, the card with it. """
+		self.run('window.__socket.onmessage({ data: JSON.stringify({ kind: "queue", conversation: "c1", items: [] }) })')
+		time.sleep(0.2)
+
+	def state(self) -> JsonDict:
+		""" The choices picked, by number and label, the text of each field, whether one has the focus, and what was sent. """
+		return self.run("""({
+			picked: [...document.querySelectorAll(".ask .picked")].map(named),
+			typed: [...document.querySelectorAll(".ask .own-answer input")].map((field) => field.value),
+			focused: document.activeElement?.matches(".ask .own-answer input") ?? false,
+			sendable: !document.querySelector(".ask .send")?.disabled,
+			verdicts: (window.__sent || []).filter((each) => each.kind === "verdict"),
+			errors: window.__errors,
+		})""")
+
+
+@contextmanager
+def gestures_on_the_card(tmp_path: Path, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
+	""" The card of a call asking `questions`, in a Chrome that emulates a phone and its touch screen when `touch`. """
+	server = serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK)
+	profile = tmp_path / "profile"
+	chrome = subprocess.Popen([
+		browser(), "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
+		"--lang=en-US", "--remote-debugging-port=0", "about:blank",
+	])
+	try:
+		port = until(lambda: (profile / "DevToolsActivePort").is_file() and (profile / "DevToolsActivePort").read_text().split()[0])
+		with urlopen(f"http://127.0.0.1:{port}/json/list") as answer:
+			page = next(target for target in json.load(answer) if target["type"] == "page")
+		with connect(page["webSocketDebuggerUrl"], max_size=None) as socket:
+			driver = Gestures(socket, touch)
+			if touch:
+				phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+				driver.call("Emulation.setDeviceMetricsOverride", phone)
+				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+			driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
+			until(lambda: driver.run('document.querySelectorAll(".ask .option").length'))
+			yield driver
+	finally:
+		chrome.kill()
+		chrome.wait(timeout=30)
+		server.shutdown()
+
+
+def until(check: Callable[[], Any], seconds: float = 30) -> Any:
+	""" The first true value of `check`, tried again until `seconds` have passed. """
+	deadline = time.monotonic() + seconds
+	while not (value := check()):
+		assert time.monotonic() < deadline, "the page never got there"
+		time.sleep(0.1)
+	return value
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(tmp_path: Path, touch: bool) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch) as card:
+		card.tap("Blue")
+		assert card.state()["picked"] == ["2 Blue"]
+		card.tap("...")
+		assert (card.state()["picked"], card.state()["focused"]) == (["3 ..."], True)
+		card.type("Dark green")
+		assert (card.state()["typed"], card.state()["sendable"]) == (["Dark green"], True)
+		card.tap("Chat about this")
+		assert card.state()["picked"] == ["4 Chat about this"]
+		card.tap("...", on_number=True)
+		assert (card.state()["picked"], card.state()["typed"]) == (["3 ..."], ["Dark green"])
+		card.tap("Red")
+		assert card.state()["picked"] == ["1 Red"]
+		card.tap("...")
+		card.tap("Send")
+		state = card.state()
+	assert state["errors"] == []
+	assert state["verdicts"] == [{
+		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Dark green"},
+	}]
+
+
+def test_enter_in_the_field_sends_what_the_keyboard_typed(tmp_path: Path) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch=False) as card:
+		card.tap("Red")
+		card.tap("...")
+		card.type("Gold")
+		card.enter()
+		state = card.state()
+	assert state["verdicts"][0]["answers"] == {"Which color?": "Gold"}
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path: Path, touch: bool) -> None:
+	with gestures_on_the_card(tmp_path, [CHECKS], touch) as card:
+		card.tap("Tests")
+		card.tap("Lint")
+		card.tap("...")
+		card.type("Docs")
+		assert card.state()["picked"] == ["1 Tests", "2 Lint", "3 ..."]
+		card.tap("Chat about this")
+		assert card.state()["picked"] == ["4 Chat about this"]
+		card.tap("Tests")
+		card.tap("...")
+		assert card.state()["picked"] == ["1 Tests", "3 ..."]
+		card.tap("Send")
+		state = card.state()
+	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
+
+
+def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path: Path) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR], touch=True) as card:
+		card.tap("...")
+		card.type("Dar")
+		card.rerender()
+		card.type("k")
+		state = card.state()
+	assert (state["picked"], state["typed"], state["focused"]) == (["3 ..."], ["Dark"], True)
 
