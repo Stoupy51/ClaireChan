@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from PySide6.QtGui import QImage
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
@@ -21,6 +22,7 @@ from clairechan.hub import server
 from clairechan.hub.ears import decode
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store, digest
+from clairechan.overlay import skin as skins
 
 
 # Functions
@@ -1003,11 +1005,11 @@ class SpellingEars:
 		self.names.append(name)
 
 
-def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face(store: Store, tmp_path: Path) -> None:
+def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face_in_a_disc(store: Store, tmp_path: Path) -> None:
 	heard = SpellingEars()
 	app = create_app(store, ["127.0.0.0/8"], heard, machines=tmp_path / "machines.toml")
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
-	png, ico = b"\x89PNG\r\n\x1a\nAna", b"\x00\x00\x01\x00Ana"
+	png, ico = b"\x89PNG\r\n\x1a\nAna", skins.icon(skins.current())
 	with TestClient(app, client=("127.0.0.1", 50000)) as client:
 		assert client.get("/manifest.webmanifest").json()["short_name"] == "Claire"
 		assert client.get("/face.png").content.startswith(b"\x89PNG")
@@ -1021,8 +1023,12 @@ def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face(stor
 			assert "icon" not in receive_until(user, "appearance")["appearance"]
 		assert client.get("/favicon.ico").content == ico
 		manifest = client.get("/manifest.webmanifest").json()
-		assert (manifest["name"], manifest["icons"][0]["src"]) == ("Ana", "/face.png")
+		assert manifest["name"] == "Ana"
+		assert manifest["icons"] == [{"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any"}]
 		assert "with Ana" in manifest["description"]
 		assert client.get("/face.png").content == png
+		disc = QImage.fromData(client.get("/icon.png").content)
+		corners = [disc.pixelColor(x, y).alpha() for x in (0, 255) for y in (0, 255)]
+		assert (disc.width(), corners, disc.pixelColor(128, 128).alpha()) == (256, [0, 0, 0, 0], 255)
 		assert heard.names[-1] == "Ana"
 

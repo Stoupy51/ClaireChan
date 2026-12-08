@@ -24,6 +24,7 @@ import ipaddress
 import json
 import logging
 import re
+import struct
 import time
 import tomllib
 from collections.abc import Awaitable, Callable, Iterable
@@ -250,12 +251,21 @@ class Hub:
 			self.icon_file.write_bytes(ico)
 		else:
 			self.icon_file.unlink(missing_ok=True)
+		if disc := largest_png(ico):
+			self.disc_file.write_bytes(disc)
+		else:
+			self.disc_file.unlink(missing_ok=True)
 		await self.broadcast({"kind": "appearance", "appearance": self.appearance})
 
 	@property
 	def icon_file(self) -> Path:
 		""" Her face in a disc as the PC last sent it, an ICO the PWA's favicon shows. """
 		return self.store.path.with_name("icon.ico")
+
+	@property
+	def disc_file(self) -> Path:
+		""" The largest image of `icon_file`, her face in a disc on a transparent ground, an installed PWA's icon. """
+		return self.store.path.with_name("icon.png")
 
 	@property
 	def name(self) -> str:
@@ -280,13 +290,15 @@ class Hub:
 			return None
 
 	def manifest(self) -> JsonDict:
-		""" The PWA's manifest, with her name and face once the PC told them, which an install takes as its name and icon. """
+		""" The PWA's manifest, with her name and round icon once the PC told them, which an install takes as its name and icon. """
 		manifest: JsonDict = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
 		name = self.name
 		manifest["name"] = manifest["short_name"] = name
 		manifest["description"] = str(manifest["description"]).replace(DEFAULT_TITLE, name)
-		if self.face():
-			manifest["icons"] = [{"src": "/face.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}]
+		if self.disc_file.exists():
+			# A PNG's width is the first field of its IHDR chunk, right after the signature
+			size = int.from_bytes(self.disc_file.read_bytes()[16:20], "big")
+			manifest["icons"] = [{"src": "/icon.png", "sizes": f"{size}x{size}", "type": "image/png", "purpose": "any"}]
 		return manifest
 
 	async def set_switch(self, message: JsonDict) -> None:
@@ -1194,9 +1206,22 @@ def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, 
 		return Response(status_code=204)
 
 
+def largest_png(ico: bytes) -> bytes:
+	""" The largest image of an ICO when it is a PNG, as `skin.icon` writes them all, else nothing. """
+	try:
+		count = struct.unpack_from("<H", ico, 4)[0]
+		entries = [struct.unpack_from("<BBBBHHII", ico, 6 + 16 * index) for index in range(count)]
+	except struct.error:
+		return b""
+	# A width of 0 means 256 in an ICO directory
+	*_, length, offset = max(entries, key=lambda entry: entry[0] or 256, default=(0, 0))
+	image = ico[offset:offset + length]
+	return image if image.startswith(b"\x89PNG\r\n\x1a\n") else b""
+
+
 def add_pages(app: FastAPI, hub: Hub) -> None:
 	""" Serves the PWA, with headers that let its page run only its own files and talk only to the hub.
-	Its manifest and its icons `/face.png` and `/favicon.ico` take her name and face once the PC told them. """
+	Its manifest and its icons `/face.png`, `/icon.png` and `/favicon.ico` take her name and face once the PC told them. """
 	app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 	@app.middleware("http")
@@ -1224,6 +1249,12 @@ def add_pages(app: FastAPI, hub: Hub) -> None:
 		if not hub.icon_file.exists():
 			return await face()
 		return FileResponse(hub.icon_file, media_type="image/x-icon", headers={"Cache-Control": "no-cache"})
+
+	@app.get("/icon.png")
+	async def disc() -> Response:
+		if not hub.disc_file.exists():
+			return await face()
+		return FileResponse(hub.disc_file, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 	@app.get("/sw.js")
 	async def service_worker() -> FileResponse:
