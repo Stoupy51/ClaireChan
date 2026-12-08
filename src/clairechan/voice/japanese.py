@@ -2,6 +2,7 @@
 so that the PC's voice and the hub on the server say them the same way. """
 # Imports
 import json
+import logging
 import re
 import subprocess
 import tempfile
@@ -16,6 +17,7 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import NO_WINDOW, environment, stream
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 API: str = "http://127.0.0.1:10101"
 """ AivisSpeech's usual port, where an engine already running, such as the AivisSpeech app's, is used as it is. """
 TRANSLATOR_PROMPT: str = (
@@ -79,14 +81,22 @@ class Translator:
 				return self.translations[text]
 			if not self.process or self.process.poll() is not None or self.translated >= LINES_PER_TRANSLATOR:
 				self.restart()
-			assert self.process and self.process.stdin and self.process.stdout
-			self.process.stdin.write(stream.prompt(f"<line>{text}</line>"))
-			self.process.stdin.flush()
-			self.translated += 1
-			japanese = REASONING.sub("", stream.result_of(self.process.stdout)).strip()
+			japanese = self.ask(text)
+			# A conversation that drifted keeps answering without translating, where a fresh one translates the same line
+			if not KANA.search(japanese):
+				LOG.warning("Translator answered without kana, asked again in a fresh conversation: %s", japanese[:200])
+				self.restart()
+				japanese = self.ask(text)
 			if KANA.search(japanese):
 				self.translations[text] = japanese
 			return japanese
+
+	def ask(self, text: str) -> str:
+		assert self.process and self.process.stdin and self.process.stdout
+		self.process.stdin.write(stream.prompt(f"<line>{text}</line>"))
+		self.process.stdin.flush()
+		self.translated += 1
+		return REASONING.sub("", stream.result_of(self.process.stdout)).strip()
 
 	def rename(self, name: str) -> None:
 		""" Translates the lines of the character called `name` from the next one, in a fresh conversation. """
