@@ -1,15 +1,32 @@
 """ User settings: the defaults shipped next to this module, overridden by the keys set in the user's copy. """
 # Imports
+import contextlib
 import datetime
 import os
 import re
 import shutil
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
 from PySide6.QtCore import QStandardPaths
+
+
+def user_config() -> Path:
+	""" The user's config: the file `CLAIRECHAN_CONFIG` names, else `config.toml` in `APP_DATA`.
+	On Windows the variable is also read from the registry, since the launcher started before `setx` set it passes its own environment
+	to every app it starts again.
+	"""
+	path = os.environ.get("CLAIRECHAN_CONFIG")
+	if not path and sys.platform == "win32":
+		import winreg
+
+		with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+			path = str(winreg.QueryValueEx(key, "CLAIRECHAN_CONFIG")[0])
+	return Path(path) if path else APP_DATA / "config.toml"
+
 
 # Constants
 ROOT: Path = Path(__file__).resolve().parents[2]
@@ -19,7 +36,7 @@ CLONE: bool = (ROOT / ".git").exists()
 APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
 """ Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
-USER_CONFIG: Path = APP_DATA / "config.toml"
+USER_CONFIG: Path = user_config()
 FORMER_DEFAULTS: dict[str, object] = {
 	"voice_style": 1431611904,
 	"wake": r"^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)",
@@ -163,7 +180,7 @@ class Config:
 	def load(cls) -> Self:
 		""" The settings, after copying the defaults to `USER_CONFIG` on the first run so the user has a file to edit. """
 		if not USER_CONFIG.exists():
-			APP_DATA.mkdir(parents=True, exist_ok=True)
+			USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
 			shutil.copyfile(DEFAULTS, USER_CONFIG)
 		# Characters are data folders found by `modules`, which reads `APP_DATA` from here
 		from clairechan import characters
