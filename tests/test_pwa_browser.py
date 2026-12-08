@@ -531,6 +531,7 @@ def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path
 
 
 def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(tmp_path: Path) -> None:
+	""" Its number and its mark sit in the middle of the row, description included, and Chat about this lines up with them. """
 	with gestures_on_the_card(tmp_path, [COLOR, CHECKS], touch=True) as card:
 		card.tap("Blue")
 		card.tap("Tests")
@@ -543,6 +544,15 @@ def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_seve
 			const ticked = getComputedStyle(mark, "::after").content !== "none";
 			return [named(node), style.borderRadius === "50%" ? "round" : "square", filled, ticked];
 		})""")
+		offsets = card.run("""(() => {
+			const middle = (node) => { const box = node.getBoundingClientRect(); return box.y + box.height / 2; };
+			const marked = choices().filter((node) => node.querySelector(".mark"));
+			const parts = marked.flatMap((row) => [".number", ".mark"].map((part) => middle(row.querySelector(part)) - middle(row)));
+			const column = marked[0].querySelector(".mark").getBoundingClientRect().x;
+			const chat = choices().find((node) => label(node) === "Chat about this").querySelector(".body");
+			return [...parts, chat.getBoundingClientRect().x - column].map(Math.abs);
+		})()""")
+	assert max(offsets) <= 1, offsets
 	assert marks == [
 		["1 Red", "round", False, False], ["2 Blue", "round", True, False], ["3 ...", "round", False, False],
 		["1 Tests", "square", True, True], ["2 Lint", "square", True, True], ["3 ...", "square", False, False],
