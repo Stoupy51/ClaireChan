@@ -113,7 +113,7 @@ class Copying:
 			return
 		if runner != PC and PC in self.hub.runners:
 			await self.hub.send_runner(PC, {**message, "kind": "copy"})
-		if event := self.fresh.get(conversation.id):
+		if (event := self.fresh.get(conversation.id)) and self.complete(conversation):
 			event.set()
 		if conversation.id in self.turns and message["file"] == f"{message.get('session')}.jsonl":
 			await self.measure_turn(conversation, final=False)
@@ -154,7 +154,7 @@ class Copying:
 			for start, data in read_from(folder / name, offset, size):
 				yield {
 					"kind": kind, "conversation": conversation.id, "session": meta.get("session", ""),
-					"cwd": meta.get("cwd", "") if cwd is None else cwd, "file": name, "offset": start,
+					"cwd": meta.get("cwd", "") if cwd is None else cwd, "file": name, "offset": start, "size": size,
 					"data": base64.b64encode(data).decode(), **({"restart": True} if start == 0 and held.get(name) else {}),
 				}
 
@@ -243,9 +243,10 @@ class Copying:
 		return {"session": session, "from": before, "runner": runner, "folder": cwd, "servers": servers}
 
 	def complete(self, conversation: Conversation) -> bool:
-		""" Whether the copy holds the conversation up to its last reply, as far as the hub knows when it ended. """
+		""" Whether the copy holds the conversation up to its last reply, as far as the hub knows when it ended,
+		with none of its files cut short. """
 		meta = self.copies.meta(conversation.id)
-		if not meta.get("sizes") or not meta.get("session"):
+		if not meta.get("sizes") or not meta.get("session") or meta.get("cut"):
 			return False
 		replies = [event for event in self.hub.store.events(conversation.id) if event["kind"] in ("reply", "failed")]
 		return not replies or float(meta.get("updated") or 0) >= float(replies[-1]["at"]) - 1

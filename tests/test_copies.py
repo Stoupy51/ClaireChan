@@ -20,6 +20,7 @@ from stouputils.typing import JsonDict
 from clairechan.agents import copies
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.copies import Copier, Copies, Rules
+from clairechan.hub import copying
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Store
 from clairechan.runner.client import Runner
@@ -105,7 +106,7 @@ def test_a_conversation_is_copied_once_then_only_what_it_gained_and_whole_again_
 
 def test_a_piece_that_does_not_follow_the_copy_is_refused_with_the_size_it_holds_and_never_starts_it_over(tmp_path: Path) -> None:
 	keeper = Copies(tmp_path / "copies")
-	piece: JsonDict = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "data": encoded(b"ab\n")}
+	piece: JsonDict = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 3, "data": encoded(b"ab\n")}
 	assert keeper.write("pc", piece) is None
 	assert keeper.write("pc", piece | {"offset": 9}) == 3
 	assert keeper.write("pc", piece) == 3
@@ -152,8 +153,8 @@ def test_a_conversation_that_calls_a_private_tool_is_no_longer_copied_and_its_co
 def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_long_or_past_the_room_given(tmp_path: Path) -> None:
 	keeper = Copies(tmp_path / "copies")
 	for conversation in ("old", "c1", "c2"):
-		piece = {"conversation": conversation, "session": "s", "file": "s.jsonl", "offset": 0, "data": encoded(b"x" * 1000)}
-		keeper.write("pc", piece)
+		piece = {"conversation": conversation, "session": "s", "file": "s.jsonl", "offset": 0, "size": 1000}
+		keeper.write("pc", piece | {"data": encoded(b"x" * 1000)})
 	meta = keeper.meta("old") | {"updated": time.time() - 40 * 86400}
 	(tmp_path / "copies" / "old" / "copy.json").write_text(json.dumps(meta), encoding="utf-8")
 	stale = tmp_path / "copies" / "c1" / "files" / "s.jsonl"
@@ -263,6 +264,27 @@ def test_a_conversation_moved_with_its_whole_copy_resumes_there_told_what_did_no
 		assert "goes on here, on server" in prompt["notice"] and "clairechan" in prompt["notice"]
 
 
+def test_a_move_whose_copy_the_machine_left_while_sending_it_goes_on_from_the_history_only(
+	store: Store, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(copies, "PIECE_BYTES", 100)
+	monkeypatch.setattr(copying, "FRESH_WAIT_S", 0.5)
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "pc", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	transcript = transcript_of(tmp_path / "projects")
+	copier = Copier(Rules())
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server):
+		with runner(client, pc) as on_pc:
+			copier.on_message(receive_until(on_pc, "copies"))
+			user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
+			receive_until(on_pc, "copy_wanted")
+			on_pc.send_json(next(copier.pieces(conversation.id, transcript)))
+		assert not receive_until(user, "event", "moved")["whole"]
+
+
 def test_a_machine_away_past_the_takeover_delay_while_prompts_wait_has_the_hub_suggest_resuming_elsewhere(
 	store: Store, client: TestClient,
 ) -> None:
@@ -282,7 +304,8 @@ def test_a_runner_puts_a_conversation_that_moves_to_it_where_its_session_resumes
 	machine = Runner("server", "opus", Pool([account]), carried=tmp_path / "carried")
 	data = base64.b64encode(b'{"type":"user"}\n').decode()
 	async def carry() -> None:
-		await machine.handle({"kind": "carry", "conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "data": data})
+		piece = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 16, "data": data}
+		await machine.handle({"kind": "carry", **piece})
 		await machine.handle({"kind": "carried", "conversation": "c1", "session": "s1", "cwd": "", "account": "claude_pro"})
 	asyncio.run(carry())
 	placed = list((tmp_path / "account" / "projects").glob("*/s1.jsonl"))

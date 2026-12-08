@@ -2,7 +2,8 @@
 its conversations: never by git, the transcripts being large and holding what the sessions read.
 
 The machine that holds a conversation sends after each turn what its session's files gained (`copy`: `conversation`, `session`,
-`cwd`, `file`, `offset`, `data` in base64, `restart` when the file shrank), in pieces under the WebSockets' message size.
+`cwd`, `file`, `offset`, `size` of the whole file as the sender read it, `data` in base64, `restart` when the file shrank),
+in pieces under the WebSockets' message size.
 The keeper answers `copied` (`conversation`, `file`, `size`) when a piece does not follow what it holds,
 and the sender goes on from there.
 It tells the sizes it holds of a machine's conversations each time that machine connects (`copies`: `held`).
@@ -179,7 +180,7 @@ class Copier:
 			while held < size and (data := file.read(min(PIECE_BYTES, size - held))):
 				yield {
 					"kind": "copy", "conversation": conversation, "session": session, "cwd": cwd, "file": name, "offset": held,
-					"data": base64.b64encode(data).decode(), **({"restart": True} if restart and not held else {}),
+					"size": size, "data": base64.b64encode(data).decode(), **({"restart": True} if restart and not held else {}),
 				}
 				held += len(data)
 				sent.sizes[name] = held
@@ -199,7 +200,8 @@ class Copies:
 		return self.root / conversation
 
 	def meta(self, conversation: str) -> JsonDict:
-		""" What is known of a copy: `session`, `cwd`, `runner`, the `sizes` of its files and when it was last `updated`. """
+		""" What is known of a copy: `session`, `cwd`, `runner`, the `sizes` of its files, those `cut` short of the size
+		their sender read, and when it was last `updated`. """
 		path = self.folder(conversation) / META
 		try:
 			return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
@@ -239,15 +241,18 @@ class Copies:
 			held = sizes.get(name, 0)
 			if offset != held and not (offset == 0 and message.get("restart")):
 				return held
+
 			path = folder / FILES / name
 			private_folder(path.parent)
 			unpack(path)
 			flags = os.O_WRONLY | os.O_CREAT | getattr(os, "O_BINARY", 0) | (os.O_TRUNC if offset == 0 else os.O_APPEND)
 			with os.fdopen(os.open(path, flags, 0o600), "wb") as file:
 				file.write(data)
+
 			sizes[name] = offset + len(data)
+			cut = [file for file in meta.get("cut", []) if file != name] + ([name] if sizes[name] < int(message["size"]) else [])
 			session, cwd = (str(message.get(key) or meta.get(key) or "") for key in ("session", "cwd"))
-			meta |= {"session": session, "cwd": cwd, "runner": runner, "sizes": sizes, "updated": time.time()}
+			meta |= {"session": session, "cwd": cwd, "runner": runner, "sizes": sizes, "cut": cut, "updated": time.time()}
 			write_private(folder / META, json.dumps(meta))
 		return None
 
