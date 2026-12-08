@@ -767,11 +767,12 @@ def restart(change: str) -> None:
 
 def shut_down(core: Core) -> None:
 	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
-	PEER.send("quitting")
 	session = core.sessions.get(core.registry.focused)
 	if not session or session.busy or not session.compact():
+		PEER.send("quitting", compacting_s=0)
 		QCoreApplication.quit()
 		return
+	PEER.send("quitting", compacting_s=COMPACT_TIMEOUT_MS // 1000)
 	session.compacted.connect(QCoreApplication.quit)
 	QTimer.singleShot(COMPACT_TIMEOUT_MS, QCoreApplication.quit)
 
