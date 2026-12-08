@@ -2448,13 +2448,24 @@ async function transcribe() {
 	try {
 		const response = await api("/api/transcribe", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
 		const heard = (await response.json()).text;
-		if (heard) prompt(heard);
+		if (heard) write(heard);
 		else notice(t("heardNothing"));
 	} catch {
 		notice(t("transcriptionFailed"));
 	} finally {
 		$("mic").classList.remove("working");
 	}
+}
+
+// A dictation goes where the cursor is, between spaces, to be corrected and sent by hand
+function write(heard) {
+	const text = $("text");
+	const { selectionStart: start, selectionEnd: end, value } = text;
+	const before = start && !/\s/.test(value[start - 1]) ? " " : "";
+	const after = end < value.length && !/\s/.test(value[end]) ? " " : "";
+	text.setRangeText(before + heard + after, start, end, "end");
+	text.focus();
+	grow();
 }
 
 // The token is dropped, and the pairing dialog opens, saying why when the hub refused it
