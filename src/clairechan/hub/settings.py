@@ -5,8 +5,10 @@ import json
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Self, cast
+from typing import Self
 from urllib.parse import urlsplit
+
+from stouputils.typing import JsonDict, is_generic_instance
 
 from clairechan.config import APP_DATA
 
@@ -81,8 +83,8 @@ class HubSettings:
 		values = tomllib.loads(path.read_text(encoding="utf-8"))
 		return cls(
 			url=str(values.get("url", "")).rstrip("/"),
-			listen=tuple(cast(list[str], values.get("listen", []))),
-			networks=tuple(cast(list[str], values.get("networks", []))),
+			listen=strings(values, "listen", path),
+			networks=strings(values, "networks", path),
 			tls=Path(str(values["tls"])).expanduser() if "tls" in values else TLS,
 			wsl=bool(values.get("wsl", False)),
 			update_branch=str(values.get("update_branch", "")).strip(),
@@ -92,9 +94,9 @@ class HubSettings:
 			voice_engine=str(values.get("voice_engine", cls.voice_engine)),
 			voice_style=int(values.get("voice_style", 0)),
 			contact=str(values.get("contact", "")).strip(),
-			own_remotes=tuple(cast(list[str], values.get("own_remotes", []))),
-			never_copied=tuple(cast(list[str], values.get("never_copied", []))),
-			private_tools=tuple(cast(list[str], values.get("private_tools", []))),
+			own_remotes=strings(values, "own_remotes", path),
+			never_copied=strings(values, "never_copied", path),
+			private_tools=strings(values, "private_tools", path),
 			copies_days=max(int(values.get("copies_days", COPIES_DAYS)), 1),
 			copies_gb=max(float(values.get("copies_gb", COPIES_GB)), 0.1),
 			takeover_minutes=max(float(values.get("takeover_minutes", TAKEOVER_MINUTES)), 1.0),
@@ -196,4 +198,16 @@ def quoted(value: str) -> str:
 	"C:\\it's \"here\""
 	"""
 	return json.dumps(value)
+
+
+def strings(values: JsonDict, key: str, path: Path) -> tuple[str, ...]:
+	""" The list of strings under the key, empty when it is not there.
+
+	Raises:
+		ValueError: The key holds something else, such as one address where a list is expected.
+	"""
+	found = values.get(key, [])
+	if not is_generic_instance(found, list[str]):
+		raise ValueError(f"{key} in {path} must be a list of strings, not {found!r}")
+	return tuple(found)
 

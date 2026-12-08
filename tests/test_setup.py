@@ -270,3 +270,10 @@ def test_only_private_addresses_give_a_guessed_network(data: Path, monkeypatch: 
 	run(monkeypatch, "--mode", "hub", "--url", "https://hub.test:8443", "--listen", "203.0.113.7", "--listen", "10.8.0.1")
 	assert HubSettings.load(data / "hub.toml").networks == ("10.8.0.0/24",)
 
+
+def test_a_list_of_hub_toml_written_as_a_string_is_refused_with_its_key_named(tmp_path: Path) -> None:
+	file = tmp_path / "hub.toml"
+	file.write_text('listen = "10.8.0.1"\n', encoding="utf-8")
+	with pytest.raises(ValueError, match="listen"):
+		HubSettings.load(file)
+

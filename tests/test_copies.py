@@ -153,6 +153,14 @@ def test_a_conversation_that_calls_a_private_tool_is_no_longer_copied_and_its_co
 	assert list(copier.pieces("c1", tracked)) == []
 
 
+def test_a_copy_file_that_holds_no_json_object_is_refused_with_its_path_named(tmp_path: Path) -> None:
+	keeper = Copies(tmp_path / "copies")
+	(tmp_path / "copies" / "c1").mkdir(parents=True)
+	(tmp_path / "copies" / "c1" / "copy.json").write_text("[1]", encoding="utf-8")
+	with pytest.raises(ValueError, match=r"copy\.json"):
+		keeper.meta("c1")
+
+
 def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_long_or_past_the_room_given(tmp_path: Path) -> None:
 	keeper = Copies(tmp_path / "copies")
 	for conversation in ("old", "c1", "c2"):

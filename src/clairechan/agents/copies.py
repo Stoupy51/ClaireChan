@@ -29,7 +29,7 @@ from functools import cache
 from pathlib import Path
 from typing import cast
 
-from stouputils.typing import JsonDict
+from stouputils.typing import JsonDict, is_generic_instance
 
 from clairechan.claude_code import NO_WINDOW, transcripts
 
@@ -208,7 +208,10 @@ class Copies:
 		# Windows refuses to open a file another thread is replacing
 		try:
 			with self.lock:
-				return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
+				meta = json.loads(path.read_text(encoding="utf-8"))
+			if not is_generic_instance(meta, JsonDict):
+				raise ValueError(f"{path} holds no JSON object")
+			return meta
 		except FileNotFoundError:
 			# No copy, or one deleted as it is read
 			return {"sizes": {}}
