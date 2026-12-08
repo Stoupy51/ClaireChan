@@ -48,7 +48,9 @@ window.WebSocket = class {
 	close() {}
 };
 localStorage.setItem("claire.token", "token");
-if (location.search !== "?new") setTimeout(() => document.getElementById("open-consumption").click(), 800);
+if (!["?new", "?dictated"].includes(location.search)) {
+	setTimeout(() => document.getElementById("open-consumption").click(), 800);
+}
 if (location.search === "?new") setTimeout(() => {
 	const model = document.querySelector("#where select");
 	model.value = "haiku";
@@ -69,13 +71,43 @@ const step = (id) => {
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
 if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
+// A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
+const dictated = {};
+let before = 0;
+if (location.search === "?dictated") {
+	Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({}) } });
+	window.MediaRecorder = class {
+		mimeType = "audio/webm";
+		start() {}
+		stop() {
+			this.ondataavailable({ data: new Blob(["audio"]) });
+			this.onstop();
+		}
+	};
+	const fetched = window.fetch;
+	const said = { text: `Stoupy${", then merge it into dev once every check passes".repeat(6)}` };
+	const answer = () => Promise.resolve(new Response(JSON.stringify(said)));
+	window.fetch = (path, init) => (path === "/api/transcribe" ? answer() : fetched(path, init));
+	const box = () => document.getElementById("text");
+	const hold = (kind) => document.getElementById("mic").dispatchEvent(new PointerEvent(kind, { cancelable: true }));
+	setTimeout(() => {
+		box().value = "Ask to review the PR.";
+		box().setSelectionRange(3, 3);
+		before = box().offsetHeight;
+		hold("pointerdown");
+	}, 1500);
+	setTimeout(() => hold("pointerup"), 2000);
+	setTimeout(() => Object.assign(dictated, {
+		value: box().value, focused: document.activeElement === box(), grew: box().offsetHeight > before,
+	}), 2500);
+}
 setTimeout(() => {
 	const report = document.createElement("pre");
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
-		banner: text("offline"), pairing: text("pairing-error"), card,
+		banner: text("offline"), pairing: text("pairing-error"), card, dictated,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		pickers:[...document.querySelectorAll("#where select")].map((select) => [...select.options].map((option) => option.value)),
@@ -193,6 +225,13 @@ def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its
 	report = report_of(tmp_path, "?pictured#conversation=child-1")
 	assert report["errors"] == []
 	assert report["pictured"] == [1, "Regarde."]
+
+
+def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?dictated")
+	said = f"Stoupy{', then merge it into dev once every check passes' * 6}"
+	assert report["dictated"] == {"value": f"Ask {said} to review the PR.", "focused": True, "grew": True}
+	assert (report["errors"], report["sent"]) == ([], [])
 
 
 def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:
