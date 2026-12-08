@@ -18,7 +18,7 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.agents import usage_log
-from clairechan.agents.conversations import Conversation, Registry
+from clairechan.agents.conversations import Conversation, Registry, folder_of
 from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
@@ -351,6 +351,30 @@ class HubBridge(QObject):
 		)
 		self.choose(conversation, entry)
 		return conversation
+
+	def take_back(self, conversation: Conversation) -> None:
+		""" Readies a conversation another machine holds for the prompt the PC is about to send it, as a move to the PC would:
+		the copy of it the hub passed on put where her session resumes it, when it holds more than the PC's own transcript,
+		the session started again if it ran, and the PC's files sent whole to the hub from then on. """
+		live = self.core.sessions.get(conversation.id)
+		if self.known.get(conversation.id, {}).get("runner") in (None, "", MACHINE) or (live and live.occupied):
+			return
+		# What was sent belongs to the link's thread, where `lost` walks it
+		if loop := self.link.loop:
+			loop.call_soon_threadsafe(self.link.copier.sent.pop, conversation.id, None)
+
+		folder, copy = self.link.mirror.files(conversation.id), self.link.mirror.transcript(conversation.id)
+		if not folder or not copy or self.link.mirror.meta(conversation.id).get("cut"):
+			return
+		projects = live.account.projects if live else PROJECTS
+		if (own := transcripts.sessions(copy.stem, projects)) and own[0].stat().st_size >= copy.stat().st_size:
+			return
+
+		transcripts.place(copy.stem, folder, projects, folder_of(conversation.cwd))
+		conversation.session = copy.stem
+		self.core.registry.save()
+		if live:
+			self.core.drop(live)
 
 	def adopt_all(self) -> None:
 		""" Tells the hub the conversations the PC holds, each time the connection opens. """

@@ -423,6 +423,8 @@ class Core(QObject):
 			conversation.title = title_of(text)
 		self.registry.touch(conversation)
 
+		if self.hub:
+			self.hub.take_back(conversation)
 		if origin and self.hub:
 			self.hub.expect(conversation, text, origin)
 		session = self.focused()

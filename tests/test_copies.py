@@ -407,3 +407,27 @@ def test_the_first_turn_of_a_conversation_moved_to_the_pc_with_its_copy_reaches_
 	copy = hub_of(client).copying.copies.transcript(conversation.id)
 	assert copy and copy.read_bytes() == transcript.read_bytes()
 
+
+def test_a_conversation_that_leaves_the_pc_with_its_copy_is_kept_in_the_pcs_mirror_over_an_older_copy(
+	app: QApplication, store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "pc", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	transcript = transcript_of(tmp_path / "projects")
+	copier, link = Copier(Rules()), HubLink("token", "wss://hub.test/ws/runner", local=tmp_path / "local")
+	older = {"conversation": conversation.id, "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 4}
+	link.mirror.write("hub", older | {"data": encoded(b"old\n")})
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server), runner(client, pc) as on_pc:
+		copier.on_message(receive_until(on_pc, "copies"))
+		for piece in copier.pieces(conversation.id, transcript):
+			on_pc.send_json(piece)
+		wait_for_copy(client, conversation.id, 2)
+		user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
+		while (message := on_pc.receive_json())["kind"] != "forget":
+			asyncio.run(link.handle(message))
+	kept = link.mirror.transcript(conversation.id)
+	assert kept and kept.read_bytes() == transcript.read_bytes()
+

@@ -235,6 +235,9 @@ class Copying:
 		for piece in await asyncio.to_thread(list, self.pieces(conversation, {}, "carry", cwd)):
 			if not await self.hub.send_runner(runner, piece):
 				return None
+			# The PC keeps it over any older copy, as it keeps what the other machines hold: their pieces then extend it
+			if before == PC:
+				await self.hub.send_runner(PC, {**piece, "kind": "copy", "restart": True})
 		session = str(self.copies.meta(conversation.id).get("session") or "")
 		carried = {"kind": "carried", "conversation": conversation.id, "session": session, "cwd": cwd, "account": conversation.account}
 		if not await self.hub.send_runner(runner, carried):

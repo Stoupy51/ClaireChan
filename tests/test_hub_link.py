@@ -467,6 +467,33 @@ def test_her_voice_lists_the_hubs_conversations_too_and_picks_one(bridge: tuple[
 	assert len(hub.others()) == 19
 
 
+def test_spoken_to_in_a_conversation_the_server_holds_the_pc_resumes_the_hubs_copy_when_it_holds_more(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
+) -> None:
+	hub, core, _sent = bridge
+	conversation = core.registry.adopt("c1", "Le site", "s1", "")
+	live = core.sessions["c1"] = FakeSession(conversation)
+	live.account, live.occupied = Account("test", config=tmp_path / "account"), False
+	own = tmp_path / "account" / "projects" / "C--site" / "s1.jsonl"
+	own.parent.mkdir(parents=True)
+	own.write_bytes(b'{"type":"user"}\n')
+	# Counted as sent at the PC's last connection, though the hub drops the pieces of a conversation the PC does not hold
+	list(hub.link.copier.pieces("c1", own))
+	ahead = b'{"type":"user"}\n{"type":"assistant"}\n'
+	piece = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "size": len(ahead)}
+	hub.link.mirror.write("hub", piece | {"data": base64.b64encode(ahead).decode()})
+	hub.on_message({"kind": "conversation", "id": "c1", "title": "Le site", "runner": "server"})
+
+	# The test plays the link's thread, which runs what the bridge posts it
+	hub.link.loop = loop = asyncio.new_event_loop()
+	hub.take_back(conversation)
+	loop.run_until_complete(asyncio.sleep(0))
+	loop.close()
+	assert own.read_bytes() == ahead
+	assert "c1" not in core.sessions
+	assert [sent["offset"] for sent in hub.link.copier.pieces("c1", own)] == [0]
+
+
 def test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_cancel_it(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:
