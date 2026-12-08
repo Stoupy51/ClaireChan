@@ -21,12 +21,12 @@ from clairechan.agents import usage_log
 from clairechan.agents.conversations import Conversation, Registry
 from clairechan.agents.copies import Copier, Copies, Rules, lower_priority
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
-from clairechan.claude_code import PROBE_FLAGS, PROJECTS, effort, hooks, panels, stream, transcripts
+from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
 from clairechan.config import APP_DATA
 from clairechan.explorer import locate_shown
 from clairechan.link import PEER
 from clairechan.runner.client import Socket, images_of, serve
-from clairechan.session import Session
+from clairechan.session import Session, with_pictures
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -164,6 +164,8 @@ class Core(Protocol):
 
 	def forget(self, conversation_id: str) -> None: ...
 
+	def drop(self, session: Session) -> None: ...
+
 	def listen_to(self, conversation: Conversation) -> None: ...
 
 	def detach(self) -> None: ...
@@ -215,6 +217,7 @@ class HubBridge(QObject):
 				title, session, cwd = (str(message.get(key) or "") for key in ("title", "session", "cwd"))
 				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
 				text, history = str(message["text"]), str(message.get("history") or "")
+				self.choose(conversation, message)
 				session = self.core.session_of(conversation)
 				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
 				if history and (message.get("moved") or (not resumes(session) and conversation_id not in self.told)):
@@ -225,7 +228,10 @@ class HubBridge(QObject):
 				self.from_hub.setdefault(conversation_id, []).append(text)
 				session.send(text, images_of(message))
 			case "child_prompt":
-				PEER.send("tell_child", id=conversation_id.removeprefix(CHILD_PREFIX), text=str(message["text"]))
+				text = with_pictures(str(message["text"]), images_of(message))
+				PEER.send("tell_child", id=conversation_id.removeprefix(CHILD_PREFIX), text=text)
+			case "model" if conversation := self.core.registry.get(conversation_id):
+				self.choose(conversation, message)
 			case "verdict":
 				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
 			case "rename" if conversation := self.core.registry.get(conversation_id):
@@ -299,6 +305,16 @@ class HubBridge(QObject):
 		if entry.get("runner") == MACHINE and not entry.get("child") and not self.core.registry.get(conversation_id):
 			self.copy(conversation_id)
 
+	def choose(self, conversation: Conversation, message: JsonDict) -> None:
+		""" Keeps the model and effort picked on the hub. A session started with others is closed once it runs nothing,
+		the next prompt starting it again with these. """
+		choice = Choice.of(message)
+		if choice != conversation.choice:
+			conversation.model, conversation.effort = choice.model, choice.effort
+			self.core.registry.save()
+		if (session := self.core.sessions.get(conversation.id)) and session.choice != choice and not session.occupied:
+			self.core.drop(session)
+
 	def measure(self, conversation_id: str) -> None:
 		""" Has the conversation's running session tell what fills its context. """
 		if (session := self.core.sessions.get(conversation_id)) and session.alive:
@@ -324,9 +340,11 @@ class HubBridge(QObject):
 
 	def take(self, entry: JsonDict) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
-		return self.core.registry.adopt(
+		conversation = self.core.registry.adopt(
 			str(entry["id"]), str(entry.get("title") or ""), str(entry.get("session") or ""), str(entry.get("cwd") or ""),
 		)
+		self.choose(conversation, entry)
+		return conversation
 
 	def adopt_all(self) -> None:
 		""" Tells the hub the conversations the PC holds, each time the connection opens. """
@@ -437,7 +455,8 @@ class HubBridge(QObject):
 			ended = (session, Path(event["cwd"]), Path(event["transcript_path"]))
 			threading.Thread(target=self.tell_terminal_turn, args=ended, daemon=True, name="turn").start()
 		else:
-			told = (conversation.id, Path(event["cwd"]), session.model, effort(session.account.config))
+			level = session.choice.effort or effort(session.account.config)
+			told = (conversation.id, Path(event["cwd"]), session.model, level)
 			threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
 		self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
 		self.measure(conversation.id)
@@ -473,7 +492,8 @@ class HubBridge(QObject):
 			time.sleep(TRANSCRIPT_POLL_S)
 		session.model = model or session.model
 		self.on_spent(session, spent)
-		self.tell_place(session.conversation.id, folder, session.model, effort(session.account.config))
+		level = session.choice.effort or effort(session.account.config)
+		self.tell_place(session.conversation.id, folder, session.model, level)
 
 		# `/usage` reads the account Claude Code signs in with by default
 		account = session.account

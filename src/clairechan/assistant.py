@@ -19,7 +19,7 @@ from clairechan.actions import screen as screen_actions, session as session_acti
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.i18n import tr
-from clairechan.overlay import avatar as avatar_module, markdown, sounds
+from clairechan.overlay import avatar as avatar_module, markdown, skin, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
 from clairechan.services.permission_view import bubble_markdown
@@ -169,6 +169,11 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 
+	def on_typed(self) -> None:
+		""" What the keys held went to the focused window: she has nothing to show. """
+		self.dismiss.stop()
+		self.leave()
+
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
 		self.appear("idle", bubble=tr(f'"{text}" Say "{english_hint}" to send.', f"« {text} » Dis « {french_hint} » pour envoyer."))
@@ -188,9 +193,10 @@ class Assistant(QObject):
 			self.pill.set_zoom(config.avatar_zoom)
 		if "name" in changed:
 			self.avatar.bubble.name = config.name
-			mixer.name_session(config.name)
 		if "skin" in changed:
 			self.avatar.set_skin(config.skin)
+		if not {"name", "skin"}.isdisjoint(changed):
+			mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 		if "sounds" in changed:
 			sounds.use(config.sounds)
 			avatar_module.chime("done")

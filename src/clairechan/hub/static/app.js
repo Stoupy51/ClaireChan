@@ -196,6 +196,9 @@ const TEXT = {
 		agentsByModel: "Agents by model",
 		agentsByConversation: "Agents by conversation or sister session",
 		modelName: "Model",
+		effortName: "Effort",
+		defaultModel: "Default model",
+		defaultEffort: "Default effort",
 		earlierAgents: "Before tracking by conversation",
 		context: "Context",
 		heavy: "heavy",
@@ -428,6 +431,9 @@ const TEXT = {
 		agentsByModel: "Agents par modèle",
 		agentsByConversation: "Agents par conversation ou session petite soeur",
 		modelName: "Modèle",
+		effortName: "Effort",
+		defaultModel: "Modèle par défaut",
+		defaultEffort: "Effort par défaut",
 		earlierAgents: "Avant le suivi par conversation",
 		context: "Contexte",
 		heavy: "chargé",
@@ -487,6 +493,17 @@ const TEXT = {
 
 // Her name as the PC last told it, in place of Claire's in every text, empty to keep Claire's
 let herName = "";
+// Her face as the PC last told it: the hub's `/face.png` until the page hears from it, Claire's own icon while the hub has none
+let herFace = "/face.png";
+
+// An image of her face, which follows the face the PC sends
+function faceImage(className = "") {
+	const face = element("img", className);
+	face.src = herFace;
+	face.alt = "";
+	face.dataset.herFace = "";
+	return face;
+}
 
 function t(key, ...values) {
 	const filled = (TEXT[LANG][key] ?? key).replace(/\{(\d)\}/g, (_, index) => values[index] ?? "");
@@ -495,12 +512,13 @@ function t(key, ...values) {
 	return herName ? text.replaceAll("Claire", herName) : text;
 }
 
-// Her name and face as the PC sent them: the title, the drawer's head and every text follow
+// Her name and face as the PC sent them: the title, every image of her face and every text follow
 function applyAppearance(appearance) {
 	herName = appearance?.name || "";
+	herFace = appearance?.face || "/static/icon-192.png";
 	document.title = herName || "Claire";
 	document.getElementById("her-name").textContent = herName || "Claire";
-	document.getElementById("her-face").src = appearance?.face || "/static/icon-192.png";
+	for (const face of document.querySelectorAll("img[data-her-face]")) face.src = herFace;
 	translatePage();
 }
 
@@ -534,6 +552,7 @@ const state = {
 	current: "",
 	runners: [],
 	picked: "",
+	draft: { model: "", effort: "" },
 	outdated: false,
 	machines: {},
 	limits: {},
@@ -1570,10 +1589,10 @@ async function history(id) {
 
 function prompt(text) {
 	text = text.trim();
-	const images = isChild(state.current) ? [] : state.attachments.map(({ type, data }) => ({ type, data }));
+	const images = state.attachments.map(({ type, data }) => ({ type, data }));
 	if (!text && !images.length) return false;
-	const runner = state.current ? "" : state.picked || "";
-	if (!send({ kind: "prompt", conversation: state.current, text, images, runner })) {
+	const first = state.current ? {} : { runner: state.picked || "", ...state.draft };
+	if (!send({ kind: "prompt", conversation: state.current, text, images, ...first })) {
 		notice(t("noConnection"));
 		return false;
 	}
@@ -1922,15 +1941,37 @@ function machineMover(conversation) {
 	}, state.busy.has(conversation.id));
 }
 
-// "claude-opus-5-5" as "Opus 5.5", followed by the effort it answers with
-function modelLabel(conversation) {
-	const place = state.places[conversation.id];
-	if (!place?.model) return [];
-	const match = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model);
-	const model = match ? `${match[1][0].toUpperCase()}${match[1].slice(1)} ${match[2].replaceAll("-", ".")}` : place.model;
-	const label = element("span", "info", [model, place.effort].filter(Boolean).join(" · "));
-	label.title = place.model;
-	return [label];
+const MODELS = ["opus", "sonnet", "fable", "haiku"];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+// The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
+// Without an id, it is the next new conversation, whose first prompt takes the pick along
+function modelPickers(conversation) {
+	const place = state.places[conversation.id] || {};
+	// Codex takes neither
+	if (place.model && !place.model.startsWith("claude-")) return [element("span", "info", [place.model, place.effort].filter(Boolean).join(" · "))];
+	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
+	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
+	const named = (model) => [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim();
+	const picker = (key, name, fallback, values, shown, label) => {
+		const select = element("select", "info");
+		select.ariaLabel = select.title = t(name);
+		select.append(new Option(t(fallback), ""), ...values.map((value) => new Option(label(value), value)));
+		select.value = values.includes(shown) ? shown : "";
+		select.disabled = state.busy.has(conversation.id);
+		select.onchange = () => {
+			const picked = { model: conversation.model, effort: conversation.effort, [key]: select.value };
+			// Back to the default, what the last turn ran with no longer says what the next one will
+			if (!select.value) place[key] = "";
+			if (!conversation.id) Object.assign(conversation, picked);
+			else if (!send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
+		};
+		return select;
+	};
+	return [
+		picker("model", "modelName", "defaultModel", MODELS, conversation.model || family, named),
+		picker("effort", "effortName", "defaultEffort", EFFORTS, conversation.effort || place.effort, (level) => level),
+	];
 }
 
 // The folder and git branch the conversation works in, as its runner told them at the end of its last turn
@@ -2019,16 +2060,14 @@ function renderBar() {
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	$("listen").hidden = !pc || conversation.id === state.voice;
 	$("unlisten").hidden = !pc || conversation.id !== state.voice;
-	// A sister session is typed into from a terminal, which takes text only
-	$("attach").hidden = child;
 	$("text").placeholder = t(child ? "writeToChild" : "writeTo");
 	const runner = conversation?.runner;
 	const away = Boolean(runner) && !child && !state.runners.includes(runner);
 	$("away").hidden = !away;
 	$("away").textContent = away ? t("awayNote", machineName(runner)) : "";
 	$("where").replaceChildren();
+	renderAttachments();
 	if (child) {
-		$("attachments").hidden = true;
 		const tag = element("span", "info child-tag", t("childSession"));
 		tag.title = t("childSessionTitle");
 		tag.prepend(childIcon());
@@ -2037,11 +2076,10 @@ function renderBar() {
 		$("stop").hidden = true;
 		return;
 	}
-	renderAttachments();
 	if (!conversation) $("where").append(machinePicker());
 	else $("where").append(machineMover(conversation));
 	if (runner && conversation.account) $("where").append(element("span", "info account", conversation.account));
-	if (runner) $("where").append(...modelLabel(conversation));
+	$("where").append(...modelPickers(conversation || state.draft));
 	if (conversation && conversation.id === state.voice) $("where").append(voiceBadge());
 	if (conversation && state.busy.has(conversation.id)) $("where").append(element("span", "busy", t("working")));
 	renderPlace(conversation);
@@ -2053,9 +2091,7 @@ function renderThread() {
 	const events = state.current ? state.events.get(state.current) || [] : [];
 	if (!events.length && !isBusy(state.current)) {
 		const empty = element("div", "empty");
-		const face = element("img", "face");
-		face.src = "/static/icon-192.png";
-		face.alt = "";
+		const face = faceImage("face");
 		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
 		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed", state.unreachable.get(state.current))));
 		else empty.append(face, element("div", "", state.current ? waiting : t("whatAbout")));
@@ -2099,11 +2135,7 @@ function renderEvent(event, next, last) {
 			if (FOREIGN.test(event.text || "")) return foreign(event.text);
 			if (isChild(state.current)) return childPrompt(event, last);
 			const node = element("div", "msg mine");
-			if (event.images?.length) {
-				const row = element("div", "pictures");
-				row.append(...event.images.map(picture));
-				node.append(row);
-			}
+			if (event.images?.length) node.append(pictureRow(event.images));
 			const text = event.text || "";
 			node.append(rich(element("div", "fold"), text));
 			if (text.length > 720 || text.split("\n").length > 12) node.append(foldButton(node, event));
@@ -2160,10 +2192,7 @@ function movedNote(event) {
 function written(event) {
 	const node = element("div", "msg written");
 	const label = element("div", "from");
-	const face = element("img");
-	face.src = "/static/icon-192.png";
-	face.alt = "";
-	label.append(face, element("span", "", t("fromChild")));
+	label.append(faceImage(), element("span", "", t("fromChild")));
 	node.append(label);
 	return rich(node, event.text || "");
 }
@@ -2176,7 +2205,19 @@ function childPrompt(event, last) {
 	node.open = unfolded.get(key) ?? last;
 	node.ontoggle = () => unfolded.set(key, node.open);
 	node.append(element("summary", "", t(first ? "childBrief" : "childPrompt")));
-	return rich(node, event.text || "");
+	let text = event.text || "";
+	if (event.images?.length) {
+		node.append(pictureRow(event.images));
+		// Its text also names them, as the files the session read them from
+		text = text.replace(/\s*\(pictures: [^)]*\)$/, "");
+	}
+	return rich(node, text);
+}
+
+function pictureRow(names) {
+	const row = element("div", "pictures");
+	row.append(...names.map(picture));
+	return row;
 }
 
 // A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled

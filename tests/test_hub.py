@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from PySide6.QtGui import QImage
 from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
@@ -21,6 +22,7 @@ from clairechan.hub import server
 from clairechan.hub.ears import decode
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store, digest
+from clairechan.overlay import skin as skins
 
 
 # Functions
@@ -893,6 +895,75 @@ def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: 
 		assert "max-age" in client.get("/").headers["strict-transport-security"]
 
 
+def test_the_model_and_effort_picked_for_a_conversation_reach_its_runner_but_never_during_a_turn(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	store.save(Conversation(id="c1", title="Menu", runner="pc"))
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "model", "conversation": "c1", "model": "haiku", "effort": "high & calc"})
+		told = receive_until(on_pc, "model")
+		assert (told["model"], told["effort"]) == ("haiku", "")
+		assert receive_until(user, "conversation")["model"] == "haiku"
+
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Salut."})
+		sent = receive_until(on_pc, "prompt")
+		assert (sent["model"], sent["effort"]) == ("haiku", "")
+		receive_until(user, "conversation")
+
+		user.send_json({"kind": "model", "conversation": "c1", "model": "opus", "effort": "max"})
+		assert receive_until(user, "conversation")["model"] == "haiku"
+	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("haiku", "")]
+
+
+def test_a_new_conversation_takes_the_model_and_effort_its_first_prompt_names(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		first: JsonDict = {"kind": "prompt", "conversation": "", "text": "Salut.", "runner": "pc"}
+		user.send_json(first | {"model": "sonnet", "effort": "low"})
+		sent = receive_until(on_pc, "prompt")
+		assert (sent["model"], sent["effort"]) == ("sonnet", "low")
+	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("sonnet", "low")]
+
+
+def test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_again(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	brief: JsonDict = {"kind": "prompt", "text": "Lance les tests."}
+	typed: JsonDict = {"kind": "prompt", "text": "Regarde. (pictures: C:\\captures\\pasted-1.png)"}
+	picture: JsonDict = {"type": "image/png", "data": base64.b64encode(b"\x89PNG fake").decode()}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [brief]})
+		receive_until(user, "conversation")
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
+		receive_until(on_pc, "child_prompt")
+
+		on_pc.send_json({**child, "start": 1, "events": [dict(typed)]})
+		shown = receive_until(user, "event", "prompt")
+		[name] = shown["images"]
+		assert (store.images / name).read_bytes() == b"\x89PNG fake"
+
+		# The PC tells all its steps again each time it reconnects
+		on_pc.send_json({**child, "state": "done", "start": 0, "events": [brief, dict(typed)]})
+		assert receive_until(user, "conversation")["rewritten"] is False
+	assert [event.get("images") for event in store.events("child-ab12")] == [None, [name]]
+
+
+def test_a_database_of_before_gets_the_model_and_effort_of_its_conversations_left_to_the_default(tmp_path: Path) -> None:
+	path = tmp_path / "hub.db"
+	old = sqlite3.connect(path)
+	old.execute(
+		"CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, "
+		"account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, "
+		"child TEXT NOT NULL DEFAULT '')",
+	)
+	old.execute("INSERT INTO conversations (id, title, runner, session, account, updated) VALUES ('c1', 'Menu', 'pc', '', '', 1)")
+	old.commit()
+	old.close()
+	store = Store(path)
+	assert [(entry.title, entry.model, entry.effort) for entry in store.conversations()] == [("Menu", "", "")]
+
+
 def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(
 	store: Store, client: TestClient,
 ) -> None:
@@ -909,9 +980,10 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 		events = client.get("/api/conversations/child-ab12/events", headers={"Authorization": f"Bearer {phone}"}).json()
 		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
 
-		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?"})
+		picture: JsonDict = {"type": "image/png", "data": "iVBO"}
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": [picture]})
 		typed = receive_until(on_pc, "child_prompt")
-		assert (typed["conversation"], typed["text"]) == ("child-ab12", "Et ensuite ?")
+		assert (typed["conversation"], typed["text"], typed["images"]) == ("child-ab12", "Et ensuite ?", [picture])
 		# Told again without anything new, it does not move up the list
 		on_pc.send_json({**child, "state": "done", "events": []})
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
@@ -1003,23 +1075,30 @@ class SpellingEars:
 		self.names.append(name)
 
 
-def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face(store: Store, tmp_path: Path) -> None:
+def test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face_in_a_disc(store: Store, tmp_path: Path) -> None:
 	heard = SpellingEars()
 	app = create_app(store, ["127.0.0.0/8"], heard, machines=tmp_path / "machines.toml")
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
-	png = b"\x89PNG\r\n\x1a\nAna"
+	png, ico = b"\x89PNG\r\n\x1a\nAna", skins.icon(skins.current())
 	with TestClient(app, client=("127.0.0.1", 50000)) as client:
 		assert client.get("/manifest.webmanifest").json()["short_name"] == "Claire"
 		assert client.get("/face.png").content.startswith(b"\x89PNG")
+		assert client.get("/favicon.ico").content.startswith(b"\x89PNG")
 		assert heard.names == ["Claire"]
 		with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 			user.receive_json()
 			face = f"data:image/png;base64,{base64.b64encode(png).decode()}"
-			on_pc.send_json({"kind": "appearance", "name": "Ana", "skin": "plain", "face": face})
-			receive_until(user, "appearance")
+			icon = f"data:image/x-icon;base64,{base64.b64encode(ico).decode()}"
+			on_pc.send_json({"kind": "appearance", "name": "Ana", "skin": "plain", "face": face, "icon": icon})
+			assert "icon" not in receive_until(user, "appearance")["appearance"]
+		assert client.get("/favicon.ico").content == ico
 		manifest = client.get("/manifest.webmanifest").json()
-		assert (manifest["name"], manifest["icons"][0]["src"]) == ("Ana", "/face.png")
+		assert manifest["name"] == "Ana"
+		assert manifest["icons"] == [{"src": "/icon.png", "sizes": "256x256", "type": "image/png", "purpose": "any"}]
 		assert "with Ana" in manifest["description"]
 		assert client.get("/face.png").content == png
+		disc = QImage.fromData(client.get("/icon.png").content)
+		corners = [disc.pixelColor(x, y).alpha() for x in (0, 255) for y in (0, 255)]
+		assert (disc.width(), corners, disc.pixelColor(128, 128).alpha()) == (256, [0, 0, 0, 0], 255)
 		assert heard.names[-1] == "Ana"
 

@@ -20,7 +20,7 @@ from clairechan.agents.accounts import Pool
 from clairechan.agents.conversations import folder_of
 from clairechan.agents.copies import Copier, Copies, Rules, lower_priority
 from clairechan.agents.handoff import handoff
-from clairechan.claude_code import transcripts
+from clairechan.claude_code import Choice, transcripts
 from clairechan.claude_code.stream import Image
 from clairechan.config import APP_DATA
 from clairechan.hub.settings import SETTINGS, HubSettings
@@ -127,7 +127,7 @@ class Runner:
 				await asyncio.to_thread(self.carried.write, self.machine, message)
 			case "carried":
 				await self.take_carried(conversation, message)
-			case "rename" | "focus" | "deleted" | "stop" | "unqueue" | "context" | "uncopy":
+			case "rename" | "focus" | "deleted" | "stop" | "unqueue" | "context" | "model" | "uncopy":
 				pass
 			case _:
 				LOG.warning("Unknown message from the hub: %s", message.get("kind"))
@@ -143,7 +143,12 @@ class Runner:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
 		text, history = str(message["text"]), str(message.get("history") or "")
 		session, account, cwd = (str(message.get(key) or "") for key in ("session", "account", "cwd"))
-		process = self.process_of(conversation, session, account, cwd)
+		choice = Choice.of(message)
+		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
+		if (live := self.processes.get(conversation)) and live.choice != choice:
+			await live.close()
+			del self.processes[conversation]
+		process = self.process_of(conversation, session, account, choice, cwd)
 		if process.process is None:
 			await process.start()
 		self.turns.setdefault(conversation, []).append(("User", text))
@@ -154,7 +159,7 @@ class Runner:
 		self.told.add(conversation)
 		await process.send(text, images_of(message))
 
-	def process_of(self, conversation: str, session: str, account: str, cwd: str = "") -> Engine[Any]:
+	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Engine[Any]:
 		""" The conversation's agent, on the account the pool chooses, started on its first prompt. A session of another engine
 		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
 		if live := self.processes.get(conversation):
@@ -167,6 +172,7 @@ class Runner:
 			transcripts.carry(session, previous.projects, chosen.projects)
 		engine = CodexProcess if chosen.engine == "codex" else Process
 		process = engine(conversation, session, chosen, self.model, self.machine, partial(self.tell, conversation), cwd)
+		process.choice = choice
 		self.processes[conversation] = process
 		return process
 
@@ -194,7 +200,7 @@ class Runner:
 		LOG.info("Conversation %s goes on with the account %s", process.conversation[:8], account.name)
 		await process.close()
 		del self.processes[process.conversation]
-		fresh = self.process_of(process.conversation, process.session, process.account.name, str(process.cwd))
+		fresh = self.process_of(process.conversation, process.session, process.account.name, process.choice, str(process.cwd))
 		await fresh.start()
 		await fresh.send(CONTINUE if fresh.resumed else handoff(self.turns.get(process.conversation, [])) + CONTINUE)
 

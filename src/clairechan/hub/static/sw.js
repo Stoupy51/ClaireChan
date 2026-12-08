@@ -1,9 +1,9 @@
 // Keeps the page's shell for a start without network, and lets the API and the WebSockets go straight to the hub
-const SHELL = "claire-v69";
+const SHELL = "claire-v72";
 // A permission request carries its tool, which the notification words in the device's language
 const ASKS = (self.navigator.language || "en").toLowerCase().startsWith("fr") ? "Demande une permission : {0}" : "Asks for a permission: {0}";
 const FILES = [
-	"/", "/static/app.js", "/static/style.css", "/static/bricolage.woff2", "/manifest.webmanifest", "/face.png",
+	"/", "/static/app.js", "/static/style.css", "/static/bricolage.woff2", "/manifest.webmanifest", "/face.png", "/favicon.ico",
 	"/static/icon-192.png", "/static/icon-512.png", "/static/maskable-192.png", "/static/maskable-512.png",
 ];
 

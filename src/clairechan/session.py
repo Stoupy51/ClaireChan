@@ -4,6 +4,7 @@
 and writing events as JSON lines, or in the remote control mode `remote_control.RemoteSession`, an interactive Claude Code.
 """
 # Imports
+import base64
 import json
 import logging
 import queue
@@ -24,6 +25,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, folder_of
+from clairechan.agents.events import PICTURES
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
 from clairechan.config import APP_DATA, CAPTURES, ROOT, SCREENSHOTS, USER_CONFIG, Config
 
@@ -240,8 +242,10 @@ class Session(QObject):
 		}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
+		self.choice = self.conversation.choice
+		""" The model and effort picked on the hub that Claude Code runs with. """
 		self.options = [
-			"--permission-mode", "auto", "--model", config.model,
+			"--permission-mode", "auto", *self.choice.options(config.model),
 			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
@@ -460,6 +464,19 @@ class StreamSession(Session):
 
 
 # Functions
+def with_pictures(prompt: str, images: Sequence[stream.Image]) -> str:
+	""" The prompt followed by the paths of its pictures, for a terminal, which takes text only.
+
+	They are saved in `CAPTURES`, a folder her sessions read without asking.
+	"""
+	paths: list[str] = []
+	for media_type, data in images:
+		path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
+		path.write_bytes(base64.b64decode(data))
+		paths.append(str(path))
+	return f"{prompt} {PICTURES}{', '.join(paths)})".lstrip() if paths else prompt
+
+
 def reply(
 	relay: SignalInstance, conversation_id: str, event: JsonDict,
 	ask_first: Callable[[str, JsonDict], str | None], engine: type[Session],

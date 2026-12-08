@@ -1,6 +1,7 @@
 """ The PC app's core as the hub's runner: the phone's prompts run in her sessions, and her conversations show on the hub. """
 # Imports
 import asyncio
+import base64
 import json
 import subprocess
 import time
@@ -12,7 +13,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-from clairechan import hub_link
+from clairechan import hub_link, session as session_module
 from clairechan.agents import usage_log
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
@@ -38,6 +39,7 @@ class FakeSession(QObject):
 		self.terminal = False
 		self.alive = True
 		self.measured = 0
+		self.choice = conversation.choice
 
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
@@ -68,6 +70,9 @@ class FakeCore:
 
 	def forget(self, conversation_id: str) -> None:
 		self.registry.remove(conversation_id)
+
+	def drop(self, session: Session) -> None:
+		del self.sessions[session.conversation.id]
 
 	def listen_to(self, conversation: Conversation) -> None:
 		self.registry.focus(conversation)
@@ -146,6 +151,45 @@ def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announc
 		{"kind": "event", "conversation": "phone-1", "type": "place", "cwd": "", "branch": "",
 			"model": "claude-opus-5-5", "effort": ""},
 	]
+
+
+def test_a_model_picked_on_the_hub_starts_her_session_again_once_it_runs_nothing(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
+) -> None:
+	hub, core, _sent = bridge
+	hub.on_message({"kind": "prompt", "conversation": "phone-1", "text": "Salut."})
+	first = core.sessions["phone-1"]
+	picked: JsonDict = {"kind": "model", "conversation": "phone-1", "model": "haiku", "effort": "low"}
+
+	hub.on_message(picked)
+	assert core.sessions["phone-1"] is first
+	first.occupied = False
+	hub.on_message({**picked, "kind": "prompt", "text": "Encore."})
+	second = core.sessions["phone-1"]
+	assert second is not first
+	assert second.choice.options("opus") == ["--model", "haiku", "--effort", "low"]
+	assert (first.sent, second.sent) == (["Salut."], ["Encore."])
+
+	kept = Registry(tmp_path / "conversations.json", tmp_path / "session_id").get("phone-1")
+	assert kept and (kept.model, kept.effort) == ("haiku", "low")
+
+
+def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, _core, _sent = bridge
+	told: list[tuple[str, JsonDict]] = []
+
+	def send(kind: str, **fields: object) -> None:
+		told.append((kind, fields))
+
+	monkeypatch.setattr(hub_link.PEER, "send", send)
+	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
+	picture = {"type": "image/png", "data": "iVBO"}
+	hub.on_message({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
+	saved = next(tmp_path.glob("pasted-*.png"))
+	assert saved.read_bytes() == base64.b64decode("iVBO")
+	assert told == [("tell_child", {"id": "ab12", "text": f"Regarde. (pictures: {saved})"})]
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(

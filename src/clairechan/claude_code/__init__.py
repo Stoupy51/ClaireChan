@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from clairechan.config import APP_DATA
@@ -39,6 +41,32 @@ NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 """ How a `claude` the app starts on Windows opens no console window, nothing elsewhere. """
 PROBE_FLAGS: int = NO_WINDOW | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
 """ How the probes start `claude`: low priority, so that checking an update never slows the app or the user's games. """
+MODELS: tuple[str, ...] = ("opus", "sonnet", "fable", "haiku")
+""" The models the hub offers for a conversation, as `claude --model` takes them. """
+EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
+""" The levels `claude --effort` takes. """
+
+
+# Classes
+@dataclass(frozen=True)
+class Choice:
+	""" The model and effort picked on the hub for a conversation, each empty for the default of the machine that runs it. """
+	model: str = ""
+	effort: str = ""
+
+	@classmethod
+	def of(cls, message: Mapping[str, object]) -> Choice:
+		""" The `model` and `effort` of a message. A value that is not offered is left out, as they reach a line cmd.exe reads.
+
+		>>> Choice.of({"model": "sonnet", "effort": "high & del *"})
+		Choice(model='sonnet', effort='')
+		"""
+		model, level = str(message.get("model")), str(message.get("effort"))
+		return cls(model if model in MODELS else "", level if level in EFFORTS else "")
+
+	def options(self, default_model: str) -> list[str]:
+		""" The options of `claude` that apply it. """
+		return ["--model", self.model or default_model, *(["--effort", self.effort] if self.effort else [])]
 
 
 # Functions

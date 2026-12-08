@@ -27,9 +27,10 @@ MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
 window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
 	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
-	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	appearance: { name: "Claire", face }, machines: { pc: "PC" },
 	conversations: [
 		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
 		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
@@ -43,11 +44,22 @@ window.WebSocket = class {
 		window.__socket = this;
 		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
-	send() {}
+	send(line) { (window.__sent ??= []).push(JSON.parse(line)); }
 	close() {}
 };
 localStorage.setItem("claire.token", "token");
-setTimeout(() => document.getElementById("open-consumption").click(), 800);
+if (location.search !== "?new") setTimeout(() => document.getElementById("open-consumption").click(), 800);
+if (location.search === "?new") setTimeout(() => {
+	const model = document.querySelector("#where select");
+	model.value = "haiku";
+	model.onchange();
+	document.getElementById("text").value = "Salut";
+	document.getElementById("composer").requestSubmit();
+}, 1000);
+if (location.search === "?pictured") setTimeout(() => {
+	const message = { kind: "event", type: "prompt", conversation: "child-1", id: 2, images: ["a.png"], at: 2 };
+	window.__socket.onmessage({ data: JSON.stringify({ ...message, text: "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)" }) });
+}, 1500);
 // A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
 const card = [];
 const step = (id) => {
@@ -66,6 +78,15 @@ setTimeout(() => {
 		banner: text("offline"), pairing: text("pairing-error"), card,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
+		pickers:[...document.querySelectorAll("#where select")].map((select) => [...select.options].map((option) => option.value)),
+		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
+		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
+			node.querySelectorAll(".pictures > *").length,
+			node.querySelector("p")?.textContent,
+		]),
+		faces:[...document.querySelectorAll("img[src]")].map(
+			(image) => `${image.closest("dialog, .drawer, .empty, .from")?.className} ${image.src}`,
+		),
 	});
 	document.body.append(report);
 }, 3000);
@@ -88,6 +109,9 @@ def serve(usage: JsonDict) -> ThreadingHTTPServer:
 				body, kind = json.dumps(usage).encode(), "application/json"
 			elif self.path == "/api/conversations/child-1/events":
 				body, kind = json.dumps([{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}]).encode(), "application/json"
+			elif self.path == "/api/conversations/c1/events":
+				written = {"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}
+				body, kind = json.dumps([written]).encode(), "application/json"
 			elif self.path == "/mock.js":
 				body, kind = MOCK.encode(), "text/javascript"
 			elif self.path.split("?")[0] == "/":
@@ -145,11 +169,44 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	assert report["banner"] == ""
 
 
-def test_a_sister_session_takes_text_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
+def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?child#conversation=child-1")
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
-	assert (report["composer"], report["placeholder"]) == ([False, True], "Write to the sister session")
+	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
+
+
+def test_a_conversation_offers_to_pick_its_model_and_effort(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "#conversation=c1")
+	assert report["errors"] == []
+	assert report["pickers"] == [["", "opus", "sonnet", "fable", "haiku"], ["", "low", "medium", "high", "xhigh", "max"]]
+
+
+def test_a_new_conversation_sends_the_picked_model_with_its_first_prompt(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?new")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
+		"model": "haiku", "effort": ""}]
+
+
+def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?pictured#conversation=child-1")
+	assert report["errors"] == []
+	assert report["pictured"] == [1, "Regarde."]
+
+
+def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:
+	sent = "data:image/png;base64,iVBORw0KGgo="
+	empty, written = report_of(tmp_path, "?face"), report_of(tmp_path, "?face#conversation=c1")
+	assert empty["errors"] == written["errors"] == []
+	assert {face.rsplit(" ", 1)[0] for face in empty["faces"]} >= {"drawer", "empty", ""}
+	assert {face.rsplit(" ", 1)[0] for face in written["faces"]} >= {"from"}
+	assert all(face.endswith(f" {sent}") for face in empty["faces"] + written["faces"])
+
+
+def test_her_images_keep_claire_s_icon_while_the_hub_has_no_face(tmp_path: Path) -> None:
+	faces = report_of(tmp_path)["faces"]
+	assert faces and all(face.endswith("/static/icon-192.png") for face in faces)
 
 
 def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:

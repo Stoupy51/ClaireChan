@@ -22,6 +22,7 @@ from clairechan import actions, i18n, matrix, modules, parts
 from clairechan.assistant import Assistant
 from clairechan.config import APP_DATA, USER_CONFIG, Config
 from clairechan.link import PEER
+from clairechan.overlay import skin
 from clairechan.report import Answer
 from clairechan.services import desktop
 from clairechan.services.alarms import ALARMS
@@ -57,7 +58,7 @@ def run(core: str) -> None:
 	PEER.attach(socket)
 
 	config = Config.load()
-	mixer.name_session(config.name)
+	mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	try:
 		actions.reload_matrix()
@@ -184,6 +185,8 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_release()
 		case "unheard":
 			assistant.on_unheard()
+		case "typed":
+			assistant.on_typed()
 		case "dictated":
 			assistant.on_dictation(fields["value"])
 		case "heard":

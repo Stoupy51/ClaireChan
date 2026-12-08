@@ -24,6 +24,7 @@ import ipaddress
 import json
 import logging
 import re
+import struct
 import time
 import tomllib
 from collections.abc import Awaitable, Callable, Iterable
@@ -38,9 +39,9 @@ from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
-from clairechan.agents.events import STOPPED, outcome_of, shortened
+from clairechan.agents.events import PICTURES, STOPPED, outcome_of, shortened
 from clairechan.agents.handoff import moved_notice
-from clairechan.claude_code import hooks
+from clairechan.claude_code import Choice, hooks
 from clairechan.config import APP_DATA
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears
@@ -112,12 +113,14 @@ SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError,
 MAX_NAME: int = 40
 """ Letters of her name the hub keeps. """
 MAX_FACE: int = 400_000
-""" Length of the data URL of her face the hub keeps, a 192-pixel PNG weighing a tenth of it. """
+""" Length of the data URLs of her face and her icon the hub keeps, a 192-pixel PNG weighing a tenth of it. """
 FACE_URL: str = "data:image/png;base64,"
+ICON_URL: str = "data:image/x-icon;base64,"
 REQUIRED: dict[str, tuple[str, ...]] = {
 	"prompt": (), "new": (), "speak": (), "unqueue": ("conversation",), "stop": ("conversation",), "delete": ("conversation",),
 	"rename": ("conversation", "title"), "verdict": ("conversation", "request", "allowed"), "move": ("conversation",),
 	"voice": ("conversation",), "context": ("conversation",), "locate": ("request", "items"), "matrix_set": ("path", "on"),
+	"model": ("conversation",),
 }
 """ The fields each kind of a client's message needs. """
 PUSH_SERVICES: tuple[str, ...] = (
@@ -131,9 +134,11 @@ TERMINAL: str = "-terminal"
 """ The end of the name of a terminal's device, such as `pc-terminal`, the rest being its machine. """
 FIELDS: dict[str, type] = {
 	"conversation": str, "text": str, "title": str, "request": str, "runner": str, "allowed": bool, "images": list, "items": list,
-	"path": str, "on": bool, "revision": int,
+	"path": str, "on": bool, "revision": int, "model": str, "effort": str,
 }
 """ The type of each field of a client's message, when it has it. """
+UNPICKED: Choice = Choice()
+""" The model and effort of a prompt that names neither. """
 
 
 # Classes
@@ -201,6 +206,8 @@ class Hub:
 		""" The conversations whose turn the phone stopped, which a terminal session is told by its next hook. """
 		self.held: dict[str, list[JsonDict]] = {}
 		""" The prompts a runner gave its session during a turn, shown until the session takes them. """
+		self.sent_pictures: dict[str, list[tuple[str, list[JsonDict]]]] = {}
+		""" The pictures sent to a sister session, with how its prompt will start, until that prompt comes back. """
 		self.queued = 0
 		""" The number of the last prompt put in a queue. """
 		self.late: set[str] = set()
@@ -236,14 +243,41 @@ class Hub:
 		return self.store.path.with_name("appearance.json")
 
 	async def on_appearance(self, message: JsonDict) -> None:
-		""" Keeps her name and face as the PC sent them, the face only as a PNG of reasonable size, and shows them on every client. """
+		""" Keeps her name, face and icon as the PC sent them, images of reasonable size, and shows name and face to every client. """
 		face = str(message.get("face") or "")
 		kept = face.startswith(FACE_URL) and len(face) <= MAX_FACE
 		name, skin = str(message.get("name") or "")[:MAX_NAME], str(message.get("skin") or "")
 		self.appearance = {"name": name, "skin": skin, "face": face if kept else ""}
 		self.appearance_file.write_text(json.dumps(self.appearance), encoding="utf-8")
 		self.rename()
+
+		# Her round icon is for the browser's tab only, so it stays out of what every client receives
+		icon = str(message.get("icon") or "")
+		sized = icon.startswith(ICON_URL) and len(icon) <= MAX_FACE
+		try:
+			ico = base64.b64decode(icon.removeprefix(ICON_URL), validate=True) if sized else b""
+		except binascii.Error:
+			ico = b""
+
+		if ico:
+			self.icon_file.write_bytes(ico)
+		else:
+			self.icon_file.unlink(missing_ok=True)
+		if disc := largest_png(ico):
+			self.disc_file.write_bytes(disc)
+		else:
+			self.disc_file.unlink(missing_ok=True)
 		await self.broadcast({"kind": "appearance", "appearance": self.appearance})
+
+	@property
+	def icon_file(self) -> Path:
+		""" Her face in a disc as the PC last sent it, an ICO the PWA's favicon shows. """
+		return self.store.path.with_name("icon.ico")
+
+	@property
+	def disc_file(self) -> Path:
+		""" The largest image of `icon_file`, her face in a disc on a transparent ground, an installed PWA's icon. """
+		return self.store.path.with_name("icon.png")
 
 	@property
 	def name(self) -> str:
@@ -268,13 +302,15 @@ class Hub:
 			return None
 
 	def manifest(self) -> JsonDict:
-		""" The PWA's manifest, with her name and face once the PC told them, which an install takes as its name and icon. """
+		""" The PWA's manifest, with her name and round icon once the PC told them, which an install takes as its name and icon. """
 		manifest: JsonDict = json.loads((STATIC / "manifest.webmanifest").read_text(encoding="utf-8"))
 		name = self.name
 		manifest["name"] = manifest["short_name"] = name
 		manifest["description"] = str(manifest["description"]).replace(DEFAULT_TITLE, name)
-		if self.face():
-			manifest["icons"] = [{"src": "/face.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}]
+		if self.disc_file.exists():
+			# A PNG's width is the first field of its IHDR chunk, right after the signature
+			size = int.from_bytes(self.disc_file.read_bytes()[16:20], "big")
+			manifest["icons"] = [{"src": "/icon.png", "sizes": f"{size}x{size}", "type": "image/png", "purpose": "any"}]
 		return manifest
 
 	async def set_switch(self, message: JsonDict) -> None:
@@ -326,18 +362,22 @@ class Hub:
 			return conversation.runner
 		return next((name for name in (*PREFERENCE, *self.runners) if name in self.runners), None)
 
-	async def prompt(self, conversation_id: str, text: str, images: list[JsonDict] | None = None, picked: str = "") -> None:
+	async def prompt(
+		self, conversation_id: str, text: str, images: list[JsonDict] | None = None, picked: str = "", choice: Choice = UNPICKED,
+	) -> None:
 		""" Sends a prompt to the runner of its conversation, with the history that a runner which cannot resume it puts before it.
-		A new conversation goes to the `picked` runner when the user picked one, else to the preferred one. """
+		A new conversation goes to the `picked` runner when the user picked one, else to the preferred one,
+		with the model and effort of `choice`. """
 		conversation = self.store.conversation(conversation_id) if conversation_id else None
 		if conversation is None:
 			conversation = self.store.create(title_of(text))
+			conversation.model, conversation.effort = choice.model, choice.effort
 			conversation.runner = picked
 			# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 			conversation.pinned = picked == "server" and "pc" in self.runners
 			await self.broadcast({"kind": "conversation", **conversation.public()})
 		if conversation.child:
-			await self.prompt_child(conversation, text)
+			await self.prompt_child(conversation, text, images or [])
 			return
 
 		runner = self.place(conversation)
@@ -372,18 +412,22 @@ class Hub:
 		sent = {"conversation": conversation.id, "session": conversation.session, "account": conversation.account}
 		sent["cwd"] = conversation.cwd
 		sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
+		sent |= {"model": conversation.model, "effort": conversation.effort}
 		if notice:
 			servers = [str(server) for server in notice["servers"]]
 			sent["notice"] = moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers)
 		if await self.send_runner(runner, {"kind": "prompt", **sent}):
 			self.busy[conversation.id] = runner
 
-	async def prompt_child(self, conversation: Conversation, text: str) -> None:
-		""" Sends a message to a sister session through the runner that holds it.
-		Nothing is kept here: the message comes back with the child's steps, once the runner typed it. """
-		typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text}
+	async def prompt_child(self, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
+		""" Has the runner type the message into a sister session.
+		Nothing is kept here: it comes back with the child's steps, once typed, and takes its pictures then. """
+		pictures = readable(images)
+		typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text, "images": pictures}
 		if not await self.send_runner(conversation.runner, typed):
 			await self.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
+		elif pictures:
+			self.sent_pictures.setdefault(conversation.id, []).append((f"{text} {PICTURES}".lstrip(), pictures))
 
 	async def wait_for_runner(self, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
 		""" Queues a prompt for the runner that holds the conversation while it is away, the clients told it is late after `grace`. """
@@ -499,7 +543,9 @@ class Hub:
 		conversation.cwd = str(message.get("cwd") or conversation.cwd)
 		self.store.save(conversation)
 
-		added, rewritten = follow_child(self.store, conversation_id, int(message.get("start") or 0), message.get("events") or [])
+		events: list[JsonDict] = message.get("events") or []
+		sent = self.sent_pictures.get(conversation_id, [])
+		added, rewritten = follow_child(self.store, conversation_id, int(message.get("start") or 0), events, sent)
 		if existing and not added and before == (conversation.child, conversation.session):
 			return
 		conversation.updated = time.time()
@@ -692,6 +738,17 @@ class Hub:
 		await self.broadcast({"kind": "event", "conversation": conversation.id, "id": number, "type": "moved", **fields})
 		return moved is not None
 
+	async def choose_model(self, conversation: Conversation, message: JsonDict) -> None:
+		""" Keeps the model and effort the user picked for a conversation, which its next turn runs with.
+		A conversation that runs a turn keeps its own, the clients told so again. """
+		if conversation.id not in self.busy:
+			choice = Choice.of(message)
+			conversation.model, conversation.effort = choice.model, choice.effort
+			self.store.save(conversation)
+			picked = {"model": choice.model, "effort": choice.effort}
+			await self.tell_runner(conversation, {"kind": "model", "conversation": conversation.id, **picked})
+		await self.broadcast({"kind": "conversation", **conversation.public()})
+
 	async def tell_runner(self, conversation: Conversation, message: JsonDict) -> None:
 		""" Tells the runner that holds the conversation, when it is connected, what became of it. """
 		await self.send_runner(conversation.runner, message)
@@ -702,7 +759,7 @@ class Hub:
 				await self.enqueue(conversation_id, message.get("text") or "", message.get("images") or [])
 			case "prompt":
 				conversation_id, text = message.get("conversation") or "", message.get("text") or ""
-				await self.prompt(conversation_id, text, message.get("images"), message.get("runner") or "")
+				await self.prompt(conversation_id, text, message.get("images"), message.get("runner") or "", Choice.of(message))
 			case "unqueue":
 				await self.unqueue(message["conversation"], message.get("id"))
 			case "stop" if conversation := self.store.conversation(message["conversation"]):
@@ -712,6 +769,8 @@ class Hub:
 				await self.tell_runner(conversation, {"kind": "stop", "conversation": conversation.id})
 				# A terminal session, which no runner holds even on a machine that has one, is stopped by its next hook
 				self.stopping.add(conversation.id)
+			case "model" if conversation := self.store.conversation(message["conversation"]):
+				await self.choose_model(conversation, message)
 			case "new":
 				conversation = self.store.create(message.get("title") or "")
 				await self.broadcast({"kind": "conversation", **conversation.public()})
@@ -754,6 +813,7 @@ class Hub:
 		self.busy.pop(conversation_id, None)
 		self.queues.pop(conversation_id, None)
 		self.held.pop(conversation_id, None)
+		self.sent_pictures.pop(conversation_id, None)
 		self.stopping.discard(conversation_id)
 		self.contexts.pop(conversation_id, None)
 		self.late.discard(conversation_id)
@@ -989,10 +1049,13 @@ def extend(store: Store, conversation: Conversation, entry: JsonDict) -> bool:
 	return True
 
 
-def follow_child(store: Store, conversation_id: str, start: int, events: list[JsonDict]) -> tuple[list[JsonDict], bool]:
+def follow_child(
+	store: Store, conversation_id: str, start: int, events: list[JsonDict], sent: list[tuple[str, list[JsonDict]]],
+) -> tuple[list[JsonDict], bool]:
 	""" Keeps the steps of a child session that follow its `start` first ones, and gives those it added and whether it rewrote any.
 	The steps the hub has are left, and from the first that differs, its own are replaced.
-	A runner that tells steps after some the hub never had is ignored until it tells them all. """
+	A runner that tells steps after some the hub never had is ignored until it tells them all.
+	A new prompt takes the pictures `sent` with it, which leave that list. """
 	kept = store.events(conversation_id, skip=max(start - 1, 0))
 	if start and not kept:
 		return [], False
@@ -1005,6 +1068,11 @@ def follow_child(store: Store, conversation_id: str, start: int, events: list[Js
 	for event in replaced:
 		store.delete_event(int(event["id"]))
 	fresh = [event for event in events[same:] if event.get("kind") in KEPT]
+	for event in [event for event in fresh if event["kind"] == "prompt"]:
+		if match := next((each for each in sent if str(event.get("text", "")).startswith(each[0])), None):
+			sent.remove(match)
+			event["images"] = [store.keep_image(str(image["type"]), str(image["data"])) for image in match[1]]
+
 	if replaced or len(fresh) > LIVE_STEPS:
 		store.add_events(conversation_id, [(str(event["kind"]), fields_of(event)) for event in fresh])
 		return fresh, True
@@ -1015,8 +1083,9 @@ def follow_child(store: Store, conversation_id: str, start: int, events: list[Js
 
 
 def step_of(event: JsonDict) -> JsonDict:
-	""" A step of a child session as its runner tells it, from one the hub keeps: without its number and time. """
-	return {key: value for key, value in event.items() if key not in ("id", "at")}
+	""" A step of a child session as its runner tells it, from one the hub keeps:
+	without its number, its time and the pictures the hub gave it. """
+	return {key: value for key, value in event.items() if key not in ("id", "at", "images")}
 
 
 def fields_of(event: JsonDict) -> JsonDict:
@@ -1237,9 +1306,22 @@ def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, 
 		return Response(status_code=204)
 
 
+def largest_png(ico: bytes) -> bytes:
+	""" The largest image of an ICO when it is a PNG, as `skin.icon` writes them all, else nothing. """
+	try:
+		count = struct.unpack_from("<H", ico, 4)[0]
+		entries = [struct.unpack_from("<BBBBHHII", ico, 6 + 16 * index) for index in range(count)]
+	except struct.error:
+		return b""
+	# A width of 0 means 256 in an ICO directory
+	*_, length, offset = max(entries, key=lambda entry: entry[0] or 256, default=(0, 0))
+	image = ico[offset:offset + length]
+	return image if image.startswith(b"\x89PNG\r\n\x1a\n") else b""
+
+
 def add_pages(app: FastAPI, hub: Hub) -> None:
 	""" Serves the PWA, with headers that let its page run only its own files and talk only to the hub.
-	Its manifest and its icon `/face.png` take her name and face once the PC told them. """
+	Its manifest and its icons `/face.png`, `/icon.png` and `/favicon.ico` take her name and face once the PC told them. """
 	app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 	@app.middleware("http")
@@ -1261,6 +1343,18 @@ def add_pages(app: FastAPI, hub: Hub) -> None:
 		if (png := hub.face()) is None:
 			return FileResponse(STATIC / "icon-192.png", headers={"Cache-Control": "no-cache"})
 		return Response(png, media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+	@app.get("/favicon.ico")
+	async def favicon() -> Response:
+		if not hub.icon_file.exists():
+			return await face()
+		return FileResponse(hub.icon_file, media_type="image/x-icon", headers={"Cache-Control": "no-cache"})
+
+	@app.get("/icon.png")
+	async def disc() -> Response:
+		if not hub.disc_file.exists():
+			return await face()
+		return FileResponse(hub.disc_file, media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 	@app.get("/sw.js")
 	async def service_worker() -> FileResponse:
