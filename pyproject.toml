@@ -16,8 +16,9 @@ classifiers = [
 	"Typing :: Typed",
 ]
 dependencies = [
+	"msgspec>=0.22.0",
 	"pyside6>=6.9",
-	"stouputils>=26.10.1",
+	"stouputils>=26.14.0",
 	"websockets>=15",
 ]
 license = "MIT"
@@ -40,9 +41,11 @@ Repository = "https://github.com/Stoupy51/ClaireChan"
 [dependency-groups]
 dev = [
 	"httpx",
+	"import-linter",
 	"pyright",
 	"pytest",
 	"pytest-timeout>=2.4.0",
+	"pytest-xdist",
 	"ruff",
 ]
 # The voice app of the PC: her ears, her voice, the windows of other applications, the terminal of the remote control mode
@@ -131,3 +134,35 @@ ignore = [
 	"N806",
 ]
 
+[tool.stouputils.check.per-file-ignores]
+# The findings of the rules stouputils 26.14 brought, frozen file by file: a fix removes its file's rule
+"CODING.md" = ["narrative-words"]
+"README.md" = ["narrative-words"]
+"scripts/demo_video/main.py" = ["long-file"]
+"scripts/demo_video/screenplay.py" = ["mutable-dataclass"]
+"src/clairechan/agents/accounts.py" = ["mutable-dataclass"]
+"src/clairechan/agents/conversations.py" = ["mutable-dataclass"]
+"src/clairechan/agents/copies.py" = ["mutable-dataclass", "narrative-words"]
+"src/clairechan/app.py" = ["long-file", "narrative-words"]
+"src/clairechan/assistant.py" = ["long-file", "narrative-words"]
+"src/clairechan/claude_code/probes.py" = ["narrative-words"]
+"src/clairechan/hub/ears.py" = ["narrative-words"]
+"src/clairechan/hub/server.py" = ["long-file"]
+"src/clairechan/hub/store.py" = ["mutable-dataclass"]
+"src/clairechan/hub_link.py" = ["long-file"]
+"src/clairechan/matrix.py" = ["narrative-words"]
+"src/clairechan/overlay/avatar.py" = ["long-file"]
+"src/clairechan/overlay/markdown.py" = ["mutable-dataclass"]
+"src/clairechan/overlay/menu.py" = ["long-file", "mutable-dataclass"]
+"src/clairechan/overlay/tray.py" = ["narrative-words"]
+"src/clairechan/runner/codex_process.py" = ["narrative-words"]
+"src/clairechan/runner/engine.py" = ["narrative-words"]
+"src/clairechan/services/dream.py" = ["narrative-words"]
+"src/clairechan/services/questions.py" = ["mutable-dataclass"]
+"src/clairechan/session.py" = ["narrative-words"]
+"src/clairechan/voice/dictation.py" = ["mutable-dataclass"]
+"src/clairechan/voice/wake.py" = ["narrative-words"]
+"tests/test_hub.py" = ["long-file"]
+"tests/test_hub_link.py" = ["long-file"]
+"tests/test_pwa_browser.py" = ["long-file"]
+"tests/test_voice.py" = ["long-file"]
