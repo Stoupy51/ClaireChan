@@ -741,7 +741,10 @@ def ask_first(tool: str, tool_input: JsonDict) -> str | None:
 	try:
 		return PEER.ask("reason", tool=tool, input=tool_input).result(ASK_FIRST_S)["reason"]
 	except (TimeoutError, ConnectionError):
-		return None
+		return tr(
+			"Her face does not answer, so nothing says whether this tool is safe to use.",
+			"Son visage ne répond pas, rien ne dit si cet outil est sûr.",
+		)
 
 
 def engine(*, remote_control: bool) -> type[Session]:

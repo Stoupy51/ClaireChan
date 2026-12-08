@@ -34,6 +34,9 @@ COM: ThreadPoolExecutor = ThreadPoolExecutor(max_workers=1, initializer=auto.Ini
 """ UI Automation's objects only work on the thread that made them, so every call goes through this one. """
 ELEMENTS: dict[str, Element] = {}
 """ What the last `read_window` listed, by the number it gave. """
+JUDGED: dict[str, Element | None] = {}
+""" What `permission` found under each number it judged, which `usable` must find again: another conversation reads a window and
+the numbers change meaning between the question and the action. """
 CHROMIUM: str = "Chrome_WidgetWin_1"
 """ Window class of Chromium and Electron (Edge, VS Code, Discord), which build a page's elements once asked, in about 3 s. """
 AWAKE: set[int] = set()
@@ -183,7 +186,11 @@ def fill(element: str, text: str) -> str:
 def permission(tool: str, tool_input: dict[str, object], name: str = "Claire") -> str | None:
 	""" Why the session must ask the user before this tool call: her first action in an application since the app started.
 	`name` is her name, which the reason starts with. """
-	found = ELEMENTS.get(str(tool_input.get("element"))) if tool in ACTING_TOOLS else None
+	if tool not in ACTING_TOOLS:
+		return None
+	number = str(tool_input.get("element"))
+	found = JUDGED[number] = ELEMENTS.get(number)
+
 	if not found:
 		return None
 	if SENSITIVE.search(found.label):
@@ -317,6 +324,11 @@ def draw(hwnd: int) -> QImage:
 def usable(element: str) -> Element:
 	""" The element `read_window` listed under this number, once the user lets her act in its application. """
 	found = ELEMENTS.get(element)
+	if element in JUDGED and JUDGED.pop(element) is not found:
+		raise RefusedError(tr(
+			"Another window was read since I was allowed this: read the window again.",
+			"Une autre fenêtre a été lue depuis mon autorisation : relis la fenêtre.",
+		))
 	if not found:
 		raise RefusedError(tr("No element has this number: read the window again.", "Aucun élément n'a ce numéro, relis la fenêtre."))
 	if found.app in NEVER or level(found.app) != "act":

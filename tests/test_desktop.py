@@ -34,6 +34,7 @@ def test_she_asks_before_her_first_action_in_an_app_and_only_reads_one_left_to_r
 		assert desktop.permission("mcp__clairechan__fill", {"element": field})
 		desktop.fill(field, "Bonjour")
 		assert desktop.permission("mcp__clairechan__fill", {"element": field}) is None
+		desktop.fill(field, "Bonjour")
 		assert '= "Bonjour"' in (listing := desktop.read_window(window))
 
 		user_config.write_text('apps = { "notepad.exe" = "read" }\n', encoding="utf-8")
@@ -57,11 +58,26 @@ def test_she_asks_again_after_ten_minutes_and_every_time_for_a_sensitive_element
 	harmless = desktop.Element(auto.Control(), "firefox.exe", "Edit Search")
 	sensitive = desktop.Element(auto.Control(), "firefox.exe", "Button Envoyer")
 	monkeypatch.setattr(desktop, "ELEMENTS", {"1": harmless, "2": sensitive})
+	monkeypatch.setattr(desktop, "JUDGED", {})
 
 	assert desktop.permission("mcp__clairechan__press", {"element": "1"}) is None
 	assert desktop.permission("mcp__clairechan__press", {"element": "2"})
 	now += desktop.APPROVAL_S + 1
 	assert desktop.permission("mcp__clairechan__press", {"element": "1"})
+
+
+def test_she_refuses_an_element_that_another_conversation_renumbered_since_she_was_allowed_it(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(desktop, "APPROVED", {"outlook.exe": time.monotonic() + desktop.APPROVAL_S})
+	monkeypatch.setattr(desktop, "JUDGED", {})
+	harmless = desktop.Element(auto.Control(), "outlook.exe", "Edit Search")
+	send = desktop.Element(auto.Control(), "outlook.exe", "Button Send")
+	monkeypatch.setattr(desktop, "ELEMENTS", {"1": harmless})
+	assert desktop.permission("mcp__clairechan__press", {"element": "1"}) is None
+
+	monkeypatch.setattr(desktop, "ELEMENTS", {"1": send})
+	assert desktop.press("1") == "Another window was read since I was allowed this: read the window again."
 
 
 def test_her_spoken_permission_lets_her_act_where_the_config_only_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
