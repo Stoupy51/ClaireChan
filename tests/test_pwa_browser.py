@@ -491,6 +491,26 @@ def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path
 	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
 
 
+def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(tmp_path: Path) -> None:
+	with gestures_on_the_card(tmp_path, [COLOR, CHECKS], touch=True) as card:
+		card.tap("Blue")
+		card.tap("Tests")
+		card.tap("Lint")
+		marks = card.run("""choices().map((node) => {
+			const mark = node.querySelector(".mark");
+			if (!mark) return [named(node)];
+			const style = getComputedStyle(mark);
+			const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)";
+			const ticked = getComputedStyle(mark, "::after").content !== "none";
+			return [named(node), style.borderRadius === "50%" ? "round" : "square", filled, ticked];
+		})""")
+	assert marks == [
+		["1 Red", "round", False, False], ["2 Blue", "round", True, False], ["3 ...", "round", False, False],
+		["1 Tests", "square", True, True], ["2 Lint", "square", True, True], ["3 ...", "square", False, False],
+		["4 Chat about this"], ["Send"],
+	]
+
+
 def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path: Path) -> None:
 	with gestures_on_the_card(tmp_path, [COLOR], touch=True) as card:
 		card.tap("...")

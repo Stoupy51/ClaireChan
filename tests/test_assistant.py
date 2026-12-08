@@ -255,7 +255,7 @@ def test_claudes_questions_are_answered_by_voice_one_after_the_other(assistant: 
 	name = {"question": "Which name?", "options": [{"label": "claire"}, {"label": "chan"}]}
 	assistant.on_permission_request("AskUserQuestion", {"questions": [color, checks, name]}, "", answer)
 	assert asking == [True]
-	shown = 'Color (1/3): Which color?\nRed\nBlue\nOther: say "other", then your answer\nChat about this: say "no"'
+	shown = 'Color (1/3): Which color?\n○ Red\n○ Blue\n○ Other: say "other", then your answer\nChat about this: say "no"'
 	assert assistant.avatar.bubble.text == shown
 
 	say_it(assistant)
