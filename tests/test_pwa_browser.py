@@ -175,6 +175,10 @@ window.WebSocket = class {
 	close() {}
 };
 for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
+// An image that loads scrolls the thread to its bottom, which moves a choice between the press and the release of the mouse
+const loaded = new Set();
+for (const kind of ["load", "error"]) document.addEventListener(kind, (event) => loaded.add(event.target), true);
+const settled = () => document.fonts.status === "loaded" && [...document.images].every((image) => !image.src || loaded.has(image));
 const choices = () => [...document.querySelectorAll(".ask .option, .ask .send")];
 const label = (node) => node.querySelector("input")?.placeholder ?? (node.querySelector(".body > span") ?? node).textContent;
 const press = (text) => choices().find((node) => label(node) === text).click();
@@ -415,7 +419,7 @@ class Gestures:
 		return message["result"]
 
 	def run(self, script: str) -> Any:
-		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True})
+		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True, "awaitPromise": True})
 		assert "exceptionDetails" not in result, result
 		return result["result"].get("value")
 
@@ -503,7 +507,7 @@ def driven(tmp_path: Path, events: list[JsonDict], ready: str, touch: bool) -> G
 		"--lang=en-US", "--remote-debugging-port=0", "about:blank",
 	])
 	try:
-		port = until(lambda: (profile / "DevToolsActivePort").is_file() and (profile / "DevToolsActivePort").read_text().split()[0])
+		port = until(lambda: devtools_port(profile))
 		with urlopen(f"http://127.0.0.1:{port}/json/list") as answer:
 			page = next(target for target in json.load(answer) if target["type"] == "page")
 		with connect(page["webSocketDebuggerUrl"], max_size=None) as socket:
@@ -513,12 +517,24 @@ def driven(tmp_path: Path, events: list[JsonDict], ready: str, touch: bool) -> G
 				driver.call("Emulation.setDeviceMetricsOverride", phone)
 				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
 			driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
-			until(lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length"))
+			until(lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length && settled()"))
+			# The thread's ResizeObserver scrolls it too, at the next frame
+			driver.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
 			yield driver
 	finally:
 		chrome.kill()
 		chrome.wait(timeout=30)
 		server.shutdown()
+
+
+def devtools_port(profile: Path) -> str:
+	""" The port Chrome's DevTools listen on, or "" until Chrome has written it into `profile`, which Windows refuses to read
+	while Chrome writes it. """
+	try:
+		lines = (profile / "DevToolsActivePort").read_text().splitlines()
+	except OSError:
+		return ""
+	return lines[0] if len(lines) > 1 else ""
 
 
 def until(check: Callable[[], Any], seconds: float = 30) -> Any:
