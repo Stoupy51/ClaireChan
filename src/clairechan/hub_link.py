@@ -19,7 +19,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents import usage_log
 from clairechan.agents.conversations import Conversation, Registry
-from clairechan.agents.copies import Copier, Copies, Rules, lower_priority
+from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
 from clairechan.config import APP_DATA
@@ -109,6 +109,7 @@ class HubLink(QObject):
 				if folder := await asyncio.to_thread(self.carried.files, conversation):
 					where = Path(str(message.get("cwd") or "")) if message.get("cwd") else Path.home()
 					await asyncio.to_thread(transcripts.place, str(message["session"]), folder, PROJECTS, where)
+					self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 					await asyncio.to_thread(self.carried.delete, conversation)
 					self.received.emit(message)
 			case _:

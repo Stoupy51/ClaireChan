@@ -14,15 +14,18 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
 from stouputils.typing import JsonDict
 
+from clairechan import hub_link
 from clairechan.agents import copies
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.copies import Copier, Copies, Rules
 from clairechan.hub import copying
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Store
+from clairechan.hub_link import HubLink
 from clairechan.runner.client import Runner
 
 # Constants
@@ -333,4 +336,36 @@ def test_a_runner_puts_a_conversation_that_moves_to_it_where_its_session_resumes
 	placed = list((tmp_path / "account" / "projects").glob("*/s1.jsonl"))
 	assert [path.read_bytes() for path in placed] == [b'{"type":"user"}\n']
 	assert not copies.Copies(tmp_path / "carried").has("c1")
+	# The hub holds the copy it gave: none of it is sent back
+	assert list(machine.copier.pieces("c1", placed[0])) == []
+
+
+def test_the_first_turn_of_a_conversation_moved_to_the_pc_with_its_copy_reaches_the_hubs_copy(
+	app: QApplication, store: Store, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(hub_link, "PROJECTS", tmp_path / "pc")
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "server", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	copier, link = Copier(Rules()), HubLink("token", "wss://hub.test/ws/runner", local=tmp_path / "local")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+		copier.on_message(receive_until(on_server, "copies"))
+		for piece in copier.pieces(conversation.id, transcript_of(tmp_path / "server")):
+			on_server.send_json(piece)
+		wait_for_copy(client, conversation.id, 2)
+		with runner(client, pc) as on_pc:
+			user.send_json({"kind": "prompt", "conversation": conversation.id, "text": "Et le pied ?"})
+			while (message := on_pc.receive_json())["kind"] != "prompt":
+				asyncio.run(link.handle(message))
+			transcript = next((tmp_path / "pc").glob("*/s1.jsonl"))
+			with transcript.open("a", encoding="utf-8") as file:
+				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
+			for piece in link.copier.pieces(conversation.id, transcript):
+				on_pc.send_json(piece)
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
+			receive_until(user, "event", "said")
+	copy = hub_of(client).copying.copies.transcript(conversation.id)
+	assert copy and copy.read_bytes() == transcript.read_bytes()
 

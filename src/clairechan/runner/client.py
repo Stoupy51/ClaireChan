@@ -19,7 +19,7 @@ from websockets.exceptions import WebSocketException
 
 from clairechan.agents.accounts import Pool
 from clairechan.agents.conversations import folder_of
-from clairechan.agents.copies import Copier, Copies, Rules, lower_priority
+from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.handoff import handoff
 from clairechan.claude_code import Choice, transcripts
 from clairechan.claude_code.stream import Image
@@ -266,6 +266,7 @@ class Runner:
 		account = named if named.engine == "claude" else claude[0]
 		where = folder_of(str(message.get("cwd") or ""))
 		await asyncio.to_thread(transcripts.place, session, folder, account.projects, where)
+		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 		await asyncio.to_thread(self.carried.delete, conversation)
 
 	async def close(self) -> None:
