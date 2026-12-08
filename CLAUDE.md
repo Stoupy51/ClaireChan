@@ -44,6 +44,34 @@ Once the session has nothing running, a change applies by itself. A change to a 
 
 Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so that a package installed beside ClaireChan replaces it with a subclass declared in its `clairechan.parts` entry points. Mark such a class `@stp.inheritable`, a method that does a job a package may do otherwise `@stp.overridable`, and a method that is not there yet but is useful to a package `@stp.hook`: called at a fixed point of the flow, it does nothing by default, or gives its input back. `@stp.abstract` marks one a subclass must write. Never rename or remove a marked member lightly: `tests/parts_api.txt` keeps them, and `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_parts.py` writes it again after a deliberate change. A new role goes in `ROLES` and is built with `part`.
 
+## Architecture rules
+
+The architecture and clean-up plan of #80 is decided, and lands lot by lot, one sub-issue each. Until a lot lands the code keeps its current shape, the Layout above changing with each move, and these rules hold for every new line.
+
+- **Processes.** The core, the face, the hub and the runners each load their own modules. What only the face needs stays out of every module the core imports (`changes.py` decides what restarts), and what the hub or a runner shares imports no Qt.
+- **Modules.** A module hides one decision likely to change. A feature keeps its pieces together: an action beside its service, a hub feature beside its routes. Never a `routes.py`, `utils.py` or `helpers.py`.
+- **Boundaries.** What comes from another process, a file or a format of Claude Code is decoded once, at the edge, into typed values, then dispatched by `match` on its class and closed by `assert_never`. `claude_code/stream.py` and `codex/protocol.py` show the model. Past the edge, no `.get()` fallback, `str()` coercion or `isinstance` for what the types say. Values are frozen dataclasses, and a union of messages becomes one frozen `msgspec.Struct` per message with lot 6 (#86).
+- **Formats.** A message or a file that crosses machines changes in two steps, as machines run different versions for a while: the reader that accepts both forms first, the writer of the new form next. A refactor changes no byte of them.
+- **Threads.** Each piece of mutable data has one owning thread. Another thread posts it an immutable message (a Qt signal, `asyncio.run_coroutine_threadsafe`) and waits on a `Future` for an answer. The owner decides questions of identity ("is this still the right process?", "does this request still wait?"), and after an `await`, what was read before it is checked again. Only a class that hides its own lock, as `Link` does, shares data across threads.
+- **Permissions.** The decided policy (#87): a request waits without end by default; asked aloud, it takes a spoken yes or no for 15 s, then stays pending on the screen and the phone; both delays are settings that default to no limit; the hub is told of an expiry; and a pending request never blocks the reload of the code. Until lot 7 brings it, add no expiry of your own.
+
+## stouputils
+
+Search stouputils before writing a helper, as `CODING.md` says, and call it by its name.
+
+- `stp.is_generic_instance` in place of an `isinstance` followed by a `cast`: it narrows the type for pyright. It checks the items of a list or a dict, not of a tuple.
+- `stp.info` for a status line a person reads in a console. A line a program reads, such as `READY` or a pairing token, stays a `print`.
+- `stp.json_dump(data, path)` or `stp.super_open(path, "w")` for a state file, which stouputils 26.14 writes atomically, `stp.kill_process_tree(pid)` to stop a process and what it started, and `stp.run_git_command(args, cwd, timeout=...)` for git.
+- Not these: `stp.retry` waits with `time.sleep`, which blocks an asyncio loop; `stp.set_process_priority` sets only the current process and swallows its errors; `stp.handle_error` reports to the console, where the app logs to a file. The standard library stays where it is as short: `dict.fromkeys`, `functools.cache`, `Path.expanduser`.
+
+## Tests
+
+`CODING.md` gives the rules. On top of them:
+
+- A test checks one behaviour that makes sense and could break. A test that checks nothing useful is deleted, whatever it does to the count.
+- A test waits for a condition, never for a time: no `time.sleep` or `qWait` to let something happen.
+- A race gets a rendezvous: an `Event` blocks a simulated I/O while the test plays the other side.
+
 ## Checks
 
 All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.
