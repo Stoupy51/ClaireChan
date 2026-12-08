@@ -181,14 +181,14 @@ button:not(:disabled):active { transform: scale(0.97); }
 .busy { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-strong); }
 .busy::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
 .unread { padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.68rem; font-weight: 700; line-height: 16px; }
-.children { display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 40%; margin: 0 -4px; padding: 8px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.children { display: flex; flex-direction: column; gap: 0; flex: none; max-height: 40%; margin: 0 -4px; padding: 4px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .children:empty { display: none; }
 .section-head {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	min-width: 0;
-	padding: 6px 10px;
+	padding: 4px 10px;
 	border: 0;
 	border-radius: 8px;
 	background: transparent;
@@ -204,14 +204,19 @@ button:not(:disabled):active { transform: scale(0.97); }
 .section-head:hover { background: var(--raised); color: var(--text); }
 .section-head::after { content: ""; flex: none; margin-left: auto; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform 0.2s var(--ease); }
 .section-head.open::after { transform: rotate(45deg); }
-.section-head > span { white-space: nowrap; }
+/* Within the drawer's width: the counts and the chevron keep their place, the section's name gives way */
+.section-head > span { flex: none; white-space: nowrap; }
+.section-head > .section-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .section-head .busy, .section-head .count, .section-head .unread { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .section-head .unread { font-weight: 700; }
 .child-icon { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .item.child::before { background: oklch(from var(--child) l c h / 0.45); }
 .item.child.current::before { background: var(--child); }
-.item.child .label { display: flex; align-items: center; gap: 6px; color: var(--child-text); }
-.item.child .label .child-icon { color: var(--child); }
+/* One line per sister session: its name gives way to its time and its state's dot, the machine left to the tooltip */
+.item.child { flex-direction: row; align-items: center; gap: 8px; padding: 4px 10px 4px 12px; }
+.item.child::before { top: 6px; bottom: 6px; }
+.item.child .label { flex: 1; min-width: 0; font-size: 0.86rem; color: var(--child-text); }
+.item.child .meta { flex: none; mask-image: none; }
 .child-state { display: inline-flex; align-items: center; gap: 5px; }
 .child-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .child-state.running { color: var(--accent-strong); }
@@ -566,6 +571,7 @@ time.at {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+	min-width: 0;
 }
 .ask .what { display: flex; align-items: baseline; gap: 10px; font-family: var(--display); font-size: 1.05rem; font-weight: 650; line-height: 1.3; text-wrap: balance; }
 .ask:not(.done) .what::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); animation: blink 1.6s infinite; }
@@ -583,6 +589,24 @@ time.at {
 .ask .yes:hover { background: color-mix(in oklch, var(--accent) 88%, var(--text)); }
 .ask .no { background: var(--raised); }
 .ask .no:hover { background: var(--line); }
+.ask .yes:disabled { opacity: 0.5; cursor: default; }
+.ask .question { gap: 6px; }
+.ask .option { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; background: var(--raised); color: var(--text); }
+.ask .option .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ask .option small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.ask .option.picked { background: var(--accent); color: var(--on-accent); }
+.ask .option.picked small { color: inherit; opacity: 0.85; }
+.ask .option:disabled { cursor: default; }
+.ask .mark { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 50%; }
+.ask .several .mark { border-radius: 4px; }
+.ask .talk .mark { visibility: hidden; }
+.ask .picked .mark { border-color: currentColor; background: currentColor; }
+.ask .single .picked .mark { box-shadow: inset 0 0 0 3px var(--accent); }
+.ask .several .picked .mark::after { content: ""; width: 4px; height: 8px; margin-top: -2px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ask .own-answer { padding: 4px 6px 4px 14px; border-radius: 12px; font-weight: 600; cursor: text; }
+.ask .own-answer input { flex: 1; min-width: 0; width: 100%; border: 0; border-radius: 9px; padding: 7px 8px; background: var(--panel); color: var(--text); }
+.ask .own-answer.picked input { background: var(--bg); }
+.ask .send { flex: none; width: 100%; }
 .ask.done { box-shadow: none; border-color: var(--line); background: var(--panel); opacity: 0.7; }
 .ask.done .what { font-size: 0.95rem; }
 
@@ -638,6 +662,22 @@ time.at {
 .pictures { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .pictures img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; cursor: zoom-in; background: var(--raised); }
 .msg.mine .pictures { justify-content: flex-end; }
+/* A spoken prompt Haiku corrected: a small mark that puts what Whisper heard in place of the text, and both versions while it is pressed */
+.heard-box { display: flex; justify-content: flex-end; margin-top: 6px; }
+.heard-mark {
+	padding: 0 7px; border: 1px solid var(--line); border-radius: 999px;
+	background: none; color: var(--muted); font: inherit; font-size: 0.72rem; line-height: 18px; cursor: pointer;
+}
+.heard-mark[aria-expanded="true"] { border-color: var(--accent-strong); color: var(--accent-strong); }
+.msg .heard { display: none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--muted); white-space: pre-wrap; }
+.msg .corrected-as { display: none; margin-bottom: 2px; }
+.msg.whisper .heard, .msg.whisper .corrected-as { display: block; }
+/* The mark at the bottom of a bubble its script keeps at least as tall, so that a shorter text leaves it under the pointer */
+.msg.hearing { display: flex; flex: none; flex-direction: column; }
+.msg.hearing .fold, .msg.hearing .heard > .version { display: none; }
+.msg.hearing .heard { display: block; margin: 0 0 6px; padding: 0; border: 0; color: inherit; }
+.msg.hearing .heard-box { margin-top: auto; }
+.msg .version { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; }
 
 .msg pre { position: relative; }
 /* At the bottom right, on the line of the time, so that it never covers the text */

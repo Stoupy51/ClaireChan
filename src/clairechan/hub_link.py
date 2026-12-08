@@ -11,7 +11,7 @@ import queue
 import threading
 import time
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -27,6 +27,10 @@ from clairechan.explorer import locate_shown
 from clairechan.link import PEER
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session, with_pictures
+
+if TYPE_CHECKING:
+	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
+	from clairechan.voice.listener import Listener
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -156,11 +160,12 @@ class Core(Protocol):
 	""" What the bridge needs of the app's core. """
 	registry: Registry
 	sessions: dict[str, Session]
+	listener: Listener
 	permissions: dict[int, tuple[Session, str, JsonDict]]
 
 	def session_of(self, conversation: Conversation) -> Session: ...
 
-	def on_verdict(self, number: int, allowed: bool | None) -> None: ...
+	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None: ...
 
 	def forget(self, conversation_id: str) -> None: ...
 
@@ -233,7 +238,7 @@ class HubBridge(QObject):
 			case "model" if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
 			case "verdict":
-				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]))
+				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]), message.get("answers"))
 			case "rename" if conversation := self.core.registry.get(conversation_id):
 				conversation.title = str(message["title"])
 				self.core.registry.save()
@@ -320,11 +325,11 @@ class HubBridge(QObject):
 		if (session := self.core.sessions.get(conversation_id)) and session.alive:
 			session.measure()
 
-	def on_verdict(self, conversation_id: str, request: str, allowed: bool) -> None:
+	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: JsonDict | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
 		for number, (session, asked, _tool_input) in list(self.core.permissions.items()):
 			if session.conversation.id == conversation_id and asked == request:
-				self.core.on_verdict(number, allowed)
+				self.core.on_verdict(number, allowed, answers)
 				self.settled.emit(number)
 
 	def others(self) -> list[JsonDict]:
@@ -417,7 +422,9 @@ class HubBridge(QObject):
 					self.voice = conversation.id
 					self.link.send("focus", conversation=conversation.id)
 				origin = self.origin_of(conversation, event["prompt"])
-				self.link.tell(conversation.id, "prompt", text=event["prompt"], **({"origin": origin} if origin else {}))
+				heard = self.core.listener.corrector.heard_as(event["prompt"])
+				extra = {name: value for name, value in (("origin", origin), ("heard", heard)) if value}
+				self.link.tell(conversation.id, "prompt", text=event["prompt"], **extra)
 			case "PreToolUse":
 				use = str(event.get("tool_use_id") or "")
 				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)

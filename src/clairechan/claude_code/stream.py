@@ -42,8 +42,16 @@ ERROR_CHARS: int = 600
 RECORDED: dict[Path, dict[str, list[str]]] = {}
 """ What each `SEEN` file holds, kept in memory so that a line reads it once, by the file. """
 RECORDING: threading.Lock = threading.Lock()
-USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """ Held while a line is recorded: each session records from its own thread. """
+USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+PRICES: dict[str, tuple[float, float, float, float]] = {
+	"claude-fable-5-2": (8.0, 40.0, 0.20, 16.0),
+	"claude-opus-5-5": (4.0, 20.0, 0.20, 8.0),
+	"claude-sonnet-5-5": (2.0, 10.0, 0.10, 4.0),
+	"claude-haiku-5-5": (0.10, 0.50, 0.01, 0.20),
+}
+""" Dollars per million tokens through the API, in the order of `USAGE_KINDS`.
+A cache write costs twice the input, as Claude Code keeps its cache for an hour. A model missing here costs 0. """
 
 
 # Classes
@@ -305,15 +313,15 @@ def spent(row: JsonDict) -> Spent:
 
 def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
 	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on
-	and the full id of its model. A transcript keeps no price, so the cost is 0.
+	and the full id of its model. A transcript keeps no price, so the cost is what its tokens would cost through the API.
 
 	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
-	>>> reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": usage, "content": []}}
+	>>> reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": usage, "content": []}}
 	>>> again = reply | {"message": reply["message"] | {"id": "m2"}}
 	>>> ended = {"type": "system", "subtype": "turn_duration", "durationMs": 1500}
 	>>> before, prompt = ({"type": "user", "message": {"content": text}} for text in ("Avant", "Et là ?"))
 	>>> spent_in_transcript([before, reply, prompt, again, again, ended])
-	(Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.0, duration_ms=1500, steps=1), 9503, 'claude-haiku-5-5')
+	(Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.006612, duration_ms=1500, steps=1), 9503, 'claude-opus-5-5')
 	"""
 	start = max((index for index, row in enumerate(rows) if is_prompt(row)), default=0)
 	turn = [row for row in rows[start:] if not row.get("isSidechain")]
@@ -322,11 +330,13 @@ def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
 	usages: list[JsonDict] = [message["usage"] for message in messages]
 	totals = {kind: sum(int(usage.get(kind) or 0) for usage in usages) for kind in USAGE_KINDS}
 	duration = next((int(row["durationMs"]) for row in reversed(turn) if row.get("subtype") == "turn_duration"), 0)
+	model = str(messages[-1].get("model") or "") if messages else ""
+	prices = PRICES.get(model, (0.0,) * len(USAGE_KINDS))
 	spent = Spent(
 		totals["input_tokens"], totals["output_tokens"], totals["cache_read_input_tokens"], totals["cache_creation_input_tokens"],
-		0.0, duration, len(messages),
+		sum(totals[kind] * price for kind, price in zip(USAGE_KINDS, prices, strict=True)) / 1_000_000, duration, len(messages),
 	)
-	return spent, context_size(usages[-1]) if usages else 0, str(messages[-1].get("model") or "") if messages else ""
+	return spent, context_size(usages[-1]) if usages else 0, model
 
 
 def blocks(content: list[JsonDict]) -> list[Event]:

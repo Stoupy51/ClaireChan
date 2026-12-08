@@ -14,7 +14,7 @@ import clairechan.app as app
 import clairechan.config
 from clairechan.actions.keys import VK_MUTE
 from clairechan.actions.screen import copy_to_clipboard, read_clipboard
-from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant
+from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant, Verdict
 from clairechan.config import DEFAULTS, Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module
@@ -124,6 +124,14 @@ def test_a_request_that_starts_with_google_is_searched_in_the_browser_and_not_se
 	assert len(opened) == 2
 
 
+def test_her_goodbye_stays_up_while_the_conversation_is_compacted_before_quitting(assistant: Assistant) -> None:
+	assistant.on_quitting(180)
+	assistant.on_hook(hook("PreCompact", trigger="manual", custom_instructions=None))
+	assistant.on_hook(hook("PostCompact", trigger="manual", compact_summary="Résumé"))
+	assert assistant.avatar.bubble.text == "Closing... I compact our conversation first, 3 min at most."
+	assert not assistant.avatar.vanishing
+
+
 def test_she_reads_and_fills_the_clipboard(assistant: Assistant) -> None:
 	assert copy_to_clipboard("git push --force-with-lease") == "Copied, ready to paste."
 	assert read_clipboard() == "git push --force-with-lease"
@@ -186,6 +194,24 @@ def test_local_actions_skip_the_session(assistant: Assistant, monkeypatch: pytes
 	assert assistant.avatar.expression == "present"
 
 
+def test_a_corrected_request_shows_a_mark_that_turns_into_what_whisper_heard_and_back(assistant: Assistant) -> None:
+	sent = sent_by(assistant)
+	assistant.on_command("Demande à Kubernetes.", "Demande à Cubernetis.")
+	assert sent == ["Demande à Kubernetes."]
+	bubble = assistant.avatar.bubble
+	shown = [(bubble.text, bubble.document.toHtml())]
+	for _ in range(2):
+		assistant.on_heard_mark()
+		shown.append((bubble.text, bubble.document.toHtml()))
+	assert [avatar_module.HEARD_LINK in markup for _, markup in shown] == [True, True, True]
+	assert ["Demande à Cubernetis." in text for text, _ in shown] == [False, True, False]
+	assert all("Demande à Kubernetes." in text for text, _ in shown)
+	assert sent == ["Demande à Kubernetes."]
+
+	assistant.on_command("Demande à Kubernetes.")
+	assert avatar_module.HEARD_LINK not in bubble.document.toHtml()
+
+
 def test_stopping_a_headless_turn_without_agents_interrupts_it_rather_than_restarting(assistant: Assistant) -> None:
 	interrupts: list[bool] = []
 	restarts: list[bool] = []
@@ -234,21 +260,59 @@ def test_switching_model_by_voice_types_it_into_the_session(assistant: Assistant
 
 
 def test_a_spoken_verdict_answers_the_pending_permission_request(assistant: Assistant) -> None:
-	answer: Future[bool] = Future()
-	asking: list[str] = []
-	assistant.listening_for_answer.connect(lambda: asking.append("asking"))
+	answer: Future[Verdict] = Future()
+	asking: list[bool | str] = []
+	assistant.listening_for_answer.connect(asking.append)
 	assistant.answer_settled.connect(lambda: asking.append("settled"))
 	assistant.on_permission_request("Bash", {"command": "git status"}, "", answer)
 	say_it(assistant)
 	assistant.on_verdict(allowed=True)
 	assert answer.result() is True
-	assert asking == ["asking", "settled"]
+	assert asking == [False, "settled"]
 	assert assistant.avatar.expression == "thanks"
 
 
+def test_claudes_questions_are_answered_by_voice_one_after_the_other(assistant: Assistant) -> None:
+	answer: Future[Verdict] = Future()
+	asking: list[bool] = []
+	assistant.listening_for_answer.connect(asking.append)
+	color = {"header": "Color", "question": "Which color?", "options": [{"label": "Red"}, {"label": "Blue"}]}
+	checks = {"question": "Which checks?", "multiSelect": True, "options": [{"label": "Tests"}, {"label": "Lint"}]}
+	name = {"question": "Which name?", "options": [{"label": "claire"}, {"label": "chan"}]}
+	assistant.on_permission_request("AskUserQuestion", {"questions": [color, checks, name]}, "", answer)
+	assert asking == [True]
+	shown = 'Color (1/3): Which color?\n○ Red\n○ Blue\n○ Other: say "other", then your answer\nChat about this: say "no"'
+	assert assistant.avatar.bubble.text == shown
+	assert not any(line[:1].isdigit() for line in str(assistant.avatar.bubble.source).splitlines())
+
+	say_it(assistant)
+	assistant.on_reply("Je ne sais pas.")
+	assistant.on_reply("La deuxième.")
+	assert "(2/3)" in assistant.avatar.bubble.text
+	say_it(assistant)
+	assistant.on_reply("Les tests et le lint.")
+	say_it(assistant)
+	assistant.on_reply("La trois.")
+	say_it(assistant)
+	assistant.on_reply("Non, plutôt Claire Chan.")
+	assert answer.result() == {"Which color?": "Blue", "Which checks?": "Tests, Lint", "Which name?": "Non, plutôt Claire Chan."}
+	assert not assistant.asking
+
+
+@pytest.mark.parametrize("said", ["Non.", "On en discute.", "La quatre."])
+def test_saying_no_to_claudes_questions_refuses_them_to_talk_them_over(assistant: Assistant, said: str) -> None:
+	answer: Future[Verdict] = Future()
+	question = {"question": "Which color?", "options": [{"label": "Red"}, {"label": "Blue"}]}
+	assistant.on_permission_request("AskUserQuestion", {"questions": [question]}, "", answer)
+	say_it(assistant)
+	assistant.on_reply(said)
+	assert answer.result() is False
+	assert assistant.avatar.bubble.text == "All right, let's talk it over."
+
+
 def test_a_permission_request_of_another_conversation_waits_for_the_one_she_asks(assistant: Assistant) -> None:
-	first: Future[bool] = Future()
-	second: Future[bool] = Future()
+	first: Future[Verdict] = Future()
+	second: Future[Verdict] = Future()
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
 	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
 	say_it(assistant)
@@ -264,8 +328,8 @@ def test_a_permission_request_of_another_conversation_waits_for_the_one_she_asks
 
 
 def test_a_permission_answered_on_the_phone_is_no_longer_asked(assistant: Assistant) -> None:
-	first: Future[bool] = Future()
-	second: Future[bool] = Future()
+	first: Future[Verdict] = Future()
+	second: Future[Verdict] = Future()
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
 	assistant.on_permission_request("Write", {"file_path": "notes.md"}, "Les notes", second)
 	assistant.on_answered_elsewhere(second)
@@ -278,8 +342,8 @@ def test_a_permission_answered_on_the_phone_is_no_longer_asked(assistant: Assist
 
 
 def test_a_second_yes_does_not_answer_the_next_request_before_she_has_said_it(assistant: Assistant) -> None:
-	first: Future[bool] = Future()
-	second: Future[bool] = Future()
+	first: Future[Verdict] = Future()
+	second: Future[Verdict] = Future()
 	assistant.on_permission_request("Bash", {"command": "git status"}, "", first)
 	assistant.on_permission_request("Bash", {"command": "git push --force"}, "Les tests", second)
 	assistant.on_verdict(allowed=True)
@@ -302,7 +366,7 @@ def test_a_second_yes_does_not_answer_the_next_request_before_she_has_said_it(as
 
 
 def test_a_permission_request_nobody_answers_in_time_is_refused(assistant: Assistant) -> None:
-	answer: Future[bool] = Future()
+	answer: Future[Verdict] = Future()
 	assistant.config = replace(assistant.config, voice=False)
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
 	assert assistant.answer_window.interval() == ANSWER_WINDOW_MS
@@ -313,7 +377,7 @@ def test_a_permission_request_nobody_answers_in_time_is_refused(assistant: Assis
 
 
 def test_a_permission_request_unanswered_by_voice_waits_for_the_phone_on_a_runner_of_the_hub(assistant: Assistant) -> None:
-	answer: Future[bool] = Future()
+	answer: Future[Verdict] = Future()
 	assistant.phone = True
 	assistant.config = replace(assistant.config, voice=False)
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
@@ -324,7 +388,7 @@ def test_a_permission_request_unanswered_by_voice_waits_for_the_phone_on_a_runne
 
 
 def test_the_remote_control_mode_takes_the_answer_at_once_and_lets_its_hook_time_it(assistant: Assistant) -> None:
-	answer: Future[bool] = Future()
+	answer: Future[Verdict] = Future()
 	assistant.terminal = True
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
 	assert not assistant.answer_window.isActive()
@@ -420,9 +484,9 @@ def test_previous_crash_is_logged_once_with_its_stack(
 
 
 def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(assistant: Assistant) -> None:
-	first: Future[bool] = Future()
-	second: Future[bool] = Future()
-	third: Future[bool] = Future()
+	first: Future[Verdict] = Future()
+	second: Future[Verdict] = Future()
+	third: Future[Verdict] = Future()
 	settled: list[bool] = []
 	assistant.answer_settled.connect(lambda: settled.append(True))
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", first)
@@ -442,7 +506,7 @@ def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(a
 def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answered(assistant: Assistant) -> None:
 	sent = sent_by(assistant)
 	assistant.terminal = True
-	answer: Future[bool] = Future()
+	answer: Future[Verdict] = Future()
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
 	assistant.on_permission_expired(answer, left_open=True)
 	assert not assistant.asking
@@ -450,6 +514,15 @@ def test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answer
 	assert sent == []
 	assistant.on_hook(hook("PostToolUse", tool_name="Bash", tool_input={"command": "git push"}, tool_response={}))
 	assert sent == ["monte le son"]
+
+
+def test_a_dictation_never_brings_her_and_sends_her_away_when_ctrl_joins_the_keys_late(assistant: Assistant) -> None:
+	assistant.on_typing()
+	assert not assistant.avatar.isVisible()
+
+	assistant.on_hold()
+	assistant.on_typing()
+	assert not assistant.listening and assistant.avatar.vanishing
 
 
 def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:

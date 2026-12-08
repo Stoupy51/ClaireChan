@@ -134,6 +134,15 @@ def test_remote_control_is_offered_with_or_without_a_hub(data: Path, monkeypatch
 	assert not config.Config.load().remote_control
 
 
+def test_the_config_goes_where_its_variable_says(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	elsewhere = data / "repository" / "claire" / "config.toml"
+	monkeypatch.setenv("CLAIRECHAN_CONFIG", str(elsewhere))
+	monkeypatch.setattr(config, "USER_CONFIG", config.user_config())
+	run(monkeypatch, "--mode", "app", "--no-remote-control")
+	assert "remote_control = false" in elsewhere.read_text(encoding="utf-8")
+	assert not (data / "config.toml").exists()
+
+
 def test_claude_desktop_is_let_in_then_out_again_keeping_the_other_applications(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	run(monkeypatch, "--mode", "app", "--claude-desktop")
 	assert config.Config.load().apps["claude.exe"] == "act"

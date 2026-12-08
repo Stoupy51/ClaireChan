@@ -1,15 +1,32 @@
 """ User settings: the defaults shipped next to this module, overridden by the keys set in the user's copy. """
 # Imports
+import contextlib
 import datetime
 import os
 import re
 import shutil
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
 from PySide6.QtCore import QStandardPaths
+
+
+def user_config() -> Path:
+	""" The user's config: the file `CLAIRECHAN_CONFIG` names, else `config.toml` in `APP_DATA`.
+	On Windows the variable is also read from the registry, since the launcher started before `setx` set it passes its own environment
+	to every app it starts again.
+	"""
+	path = os.environ.get("CLAIRECHAN_CONFIG")
+	if not path and sys.platform == "win32":
+		import winreg
+
+		with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+			path = str(winreg.QueryValueEx(key, "CLAIRECHAN_CONFIG")[0])
+	return Path(path) if path else APP_DATA / "config.toml"
+
 
 # Constants
 ROOT: Path = Path(__file__).resolve().parents[2]
@@ -19,7 +36,7 @@ CLONE: bool = (ROOT / ".git").exists()
 APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
 """ Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
-USER_CONFIG: Path = APP_DATA / "config.toml"
+USER_CONFIG: Path = user_config()
 FORMER_DEFAULTS: dict[str, object] = {
 	"voice_style": 1431611904,
 	"wake": r"^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)",
@@ -73,6 +90,12 @@ class Config:
 	""" The pronunciations of the wake phrase the small model spots, in its tokens, empty for those of her name. """
 	wake_variants: str
 	""" How Whisper writes her name besides the name itself, which the small model is told too when it derives the pronunciations. """
+	glossary: dict[str, tuple[str, ...]]
+	""" The user's own words, each with the ways Whisper misheard it. """
+	correct_messages: bool
+	""" Whether Claude Haiku corrects the words Whisper misheard in a request before it is sent to her, experimental. """
+	correct_dictation: bool
+	""" Whether it corrects them in a dictation before it is typed into the focused window, experimental. """
 	whisper_model: str
 	""" Whisper's model as faster-whisper names it, "auto" for the one that suits the PC. """
 	pause_s: float
@@ -163,7 +186,7 @@ class Config:
 	def load(cls) -> Self:
 		""" The settings, after copying the defaults to `USER_CONFIG` on the first run so the user has a file to edit. """
 		if not USER_CONFIG.exists():
-			APP_DATA.mkdir(parents=True, exist_ok=True)
+			USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
 			shutil.copyfile(DEFAULTS, USER_CONFIG)
 		# Characters are data folders found by `modules`, which reads `APP_DATA` from here
 		from clairechan import characters
@@ -181,6 +204,9 @@ class Config:
 			wake=re.compile(values["wake"], re.IGNORECASE),
 			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
 			wake_variants=str(values.get("wake_variants") or ""),
+			glossary=parse_glossary(values["glossary"]),
+			correct_messages=bool(values["correct_messages"]),
+			correct_dictation=bool(values["correct_dictation"]),
 			whisper_model=str(values["whisper_model"]).strip() or "auto",
 			pause_s=float(values["pause_s"]),
 			done=re.compile(rf"\W*(?:\b(?:{values['done']})|[,.!?;:]\s*(?:{values['done_alone']}))\W*$", re.IGNORECASE),
@@ -250,6 +276,16 @@ def former_default(line: str) -> bool:
 	except tomllib.TOMLDecodeError:
 		return False
 	return len(values) == 1 and any(values.get(key) == value for key, value in FORMER_DEFAULTS.items())
+
+
+def parse_glossary(lines: list[str]) -> dict[str, tuple[str, ...]]:
+	""" The terms of the glossary, each with the ways Whisper misheard it, listed after a colon.
+
+	>>> parse_glossary(["Kubernetes: Cubernetis, Kubernetis", "WireGuard", " "])
+	{'Kubernetes': ('Cubernetis', 'Kubernetis'), 'WireGuard': ()}
+	"""
+	terms = (str(line).partition(":") for line in lines if str(line).strip())
+	return {term.strip(): tuple(heard for heard in map(str.strip, mistakes.split(",")) if heard) for term, _, mistakes in terms}
 
 
 def bounded(value: float, low: int, high: int) -> int:

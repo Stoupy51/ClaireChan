@@ -36,6 +36,17 @@ wake_variants = ""
 # A pronunciation holding a token the model lacks is left out, and she tells which. Read when she starts.
 wake_keywords = []
 
+# Your own words, which Whisper is told before each sentence so that it spells them this way, as many as fit in its prompt.
+# One term per string, with the ways Whisper misheard it after a colon, such as ["Kubernetes: Cubernetis, Kubernetis", "WireGuard"].
+glossary = []
+
+# Experimental: Claude Haiku corrects the words Whisper misheard with the glossary and the last messages,
+# which takes a little of your plan's usage and up to 3 s each time. The log keeps what Whisper wrote. Each switch is on its own:
+# `correct_messages`, what you say to her, by voice on the PC or by the web app's microphone, before it is sent;
+# `correct_dictation`, what Ctrl held with the push to talk keys types into the focused window, then typed a sentence at a time.
+correct_messages = false
+correct_dictation = false
+
 # You may pause while you speak: she sends your request after this many seconds of silence,
 # or as soon as you say a `done` phrase, and drops it when you say a `cancel` phrase.
 # All are regexes matched ignoring case. Short words such as "fin" end up inside real requests ("jusqu'à la fin"),

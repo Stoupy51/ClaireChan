@@ -13,6 +13,7 @@ import ctranslate2
 import numpy as np
 import soundcard as sc
 import sounddevice as sd
+import tokenizers
 from faster_whisper import WhisperModel
 from faster_whisper.vad import get_vad_model
 
@@ -51,6 +52,7 @@ class Whisper(WhisperModel):
 	The second time it leaves out the sentence's last frame (10 ms), so the first encoding serves for both.
 	"""
 	last: tuple[Features, ctranslate2.StorageView] | None = None
+	hf_tokenizer: tokenizers.Tokenizer
 
 	@override
 	def encode(self, features: Features) -> ctranslate2.StorageView:

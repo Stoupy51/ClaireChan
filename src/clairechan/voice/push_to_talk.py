@@ -183,6 +183,7 @@ def watch(
 	""" Sets `holding` while the keys `shortcut` gives are all down and calls `pressed` as they go down, so the press shows at once.
 
 	It sets `ctrl_held` once Ctrl joins them, unless they hold Ctrl themselves, and leaves it set until their next press.
+	Ctrl joining keys already down calls `pressed` again, `ctrl_held` set before each call.
 	It reads the shortcut on each poll so a saved config applies at once.
 	"""
 	while True:
@@ -192,10 +193,12 @@ def watch(
 		else:
 			if not holding.is_set():
 				ctrl_held.clear()
+			joined = not ctrl_held.is_set() and CTRL_KEYS.isdisjoint(keys) and ctrl_down()
+			if joined:
+				ctrl_held.set()
+			if joined or not holding.is_set():
 				holding.set()
 				pressed()
-			if ctrl_down() and CTRL_KEYS.isdisjoint(keys):
-				ctrl_held.set()
 		time.sleep(POLL_S)
 
 

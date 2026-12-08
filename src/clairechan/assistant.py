@@ -16,18 +16,22 @@ from stouputils.typing import JsonDict
 
 from clairechan import actions
 from clairechan.actions import screen as screen_actions, session as session_actions
+from clairechan.agents.permission import QUESTION_TOOL, questions_of
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module, markdown, skin, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
-from clairechan.services.permission_view import bubble_markdown
+from clairechan.services.permission_view import bubble_markdown, question_markdown
+from clairechan.services.questions import Questionnaire
 from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+type Verdict = bool | dict[str, str]
+""" The answer to a permission request: allowed or refused, or the answers to Claude's questions by their text, which allow it. """
 LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
 HEARD_MS: int = 4000
@@ -64,8 +68,8 @@ class Assistant(QObject):
 	and who wrote it when the app did, empty for the user. """
 	idle = Signal()
 	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
-	listening_for_answer = Signal()
-	""" A permission request waits for a spoken answer. """
+	listening_for_answer = Signal(bool)
+	""" A permission request waits for a spoken answer, with whether it is Claude's questions, which any sentence may answer. """
 	answer_settled = Signal()
 	""" The permission request is answered, or no longer waits. """
 	announced = Signal(object)
@@ -91,6 +95,9 @@ class Assistant(QObject):
 		self.pill = pill
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
+		self.heard = ("", "", "")
+		""" The request she last showed as heard: as sent, what Whisper wrote of it when Haiku corrected it, and the line after. """
+		self.showing_whisper = False
 		self.busy = False
 		self.agents: set[str] = set()
 		self.asking = False
@@ -106,13 +113,15 @@ class Assistant(QObject):
 		""" Whether the PC is a runner of the hub, whose phone may still answer a request she no longer asks. """
 		self.dialog: str | None = None
 		""" The tool showing a question on that terminal until it completes (`DIALOG_TOOLS`), None when none does. """
-		self.pending: Future[bool] | None = None
+		self.pending: Future[Verdict] | None = None
+		self.questionnaire: Questionnaire | None = None
+		""" Claude's questions she asks with the pending request, None when it waits for a yes or no. """
 		self.answer_from = 0.0
 		""" From when, in `time.monotonic` seconds, a spoken answer reaches the pending request: once her voice has said it. """
 		self.answer_window = QTimer(self)
 		self.answer_window.setSingleShot(True)
 		self.answer_window.timeout.connect(self.on_unanswered)
-		self.waiting: deque[tuple[str, JsonDict, str, Future[bool]]] = deque()
+		self.waiting: deque[tuple[str, JsonDict, str, Future[Verdict]]] = deque()
 		""" The permission requests that came while she asked another one, asked in turn. """
 		self.worked = False
 		""" Whether the turn used a tool, which makes her present the result rather than smile. """
@@ -121,6 +130,8 @@ class Assistant(QObject):
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.restart_pending = False
+		self.quitting = False
+		""" Whether the app is quitting: she keeps her goodbye up, whatever the session still does. """
 		self.quiet: set[str] = set()
 		""" Settings changed from her menu and not reread yet, whose change she does not tell, the menu showing it already. """
 		self.activity = ""
@@ -169,10 +180,12 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 
-	def on_typed(self) -> None:
-		""" What the keys held went to the focused window: she has nothing to show. """
-		self.dismiss.stop()
-		self.leave()
+	def on_typing(self) -> None:
+		""" The keys type what is said: she stops talking, and steps aside if their press had brought her before Ctrl joined. """
+		self.hush.emit()
+		if self.listening:
+			self.listening = False
+			self.leave()
 
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
@@ -240,7 +253,8 @@ class Assistant(QObject):
 		self.dismiss.start(CONFIG_NOTICE_MS)
 
 	@stp.overridable
-	def on_command(self, text: str) -> None:
+	def on_command(self, text: str, misheard: str = "") -> None:
+		""" Carries out or sends a request her ears heard, `misheard` being what Whisper wrote of it when Haiku corrected it. """
 		LOG.info("Heard: %s", text)
 		if routed := actions.route(text):
 			action, arguments = routed
@@ -257,10 +271,25 @@ class Assistant(QObject):
 			return
 
 		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
-		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
-		self.dismiss.start(HEARD_MS)
+		self.heard = (text, misheard, later)
+		self.show_heard(whisper=False)
 		self.commands.append((text, ""))
 		self.flush()
+
+	def show_heard(self, *, whisper: bool) -> None:
+		""" Shows the request she last heard as it is sent and, when Haiku corrected it, a mark that a click on turns into what
+		Whisper wrote beside it, and back. """
+		text, misheard, later = self.heard
+		self.showing_whisper = whisper
+		sent = tr(f'"{text}"', f"« {text} »")
+		if misheard and whisper:
+			sent = tr(f'Whisper heard: "{misheard}"\n\nSent: {sent}', f"Whisper a entendu : « {misheard} »\n\nEnvoyé : {sent}")
+		mark = f" [{tr('back', 'retour') if whisper else tr('corrected', 'corrigé')}]({avatar_module.HEARD_LINK})" if misheard else ""
+		self.appear("idle", bubble=sent + mark + later)
+		self.dismiss.start(max(HEARD_MS, reading_ms(sent)))
+
+	def on_heard_mark(self) -> None:
+		self.show_heard(whisper=not self.showing_whisper)
 
 	@stp.overridable
 	def run_action(self, action: actions.Action, arguments: Mapping[str, str | None]) -> Answer:
@@ -340,6 +369,8 @@ class Assistant(QObject):
 		self.restart.emit()
 
 	def on_hook(self, event: JsonDict) -> None:
+		if self.quitting:
+			return
 		self.idle_timer.start()
 		match event["hook_event_name"]:
 			case "UserPromptSubmit":
@@ -415,21 +446,60 @@ class Assistant(QObject):
 		# The same words each time, so their translation and sound are kept rather than made again
 		self.say_aloud(tr("I need your OK: say yes or no.", "J'ai besoin de ton accord : dis oui ou non."))
 
-	def on_permission_request(self, tool: str, tool_input: JsonDict, title: str, answer: Future[bool]) -> None:
-		""" A tool call waits for the user's yes or no, in the conversation her voice talks to or in `title`. """
+	def on_permission_request(self, tool: str, tool_input: JsonDict, title: str, answer: Future[Verdict]) -> None:
+		""" A tool call waits for the user's yes or no, or Claude's questions for their answers, in the conversation her voice
+		talks to or in `title`. """
 		if self.asking:
 			self.waiting.append((tool, tool_input, title, answer))
 			return
 		self.asked_tool = (tool, tool_input)
-		request = describe_tool(tool, tool_input)
-		intro = tr(f"I need your OK, in {title}:", f"J'ai besoin de ton accord, dans {title} :") if title else tr(
-			"I need your OK:", "J'ai besoin de ton accord :",
-		)
 		self.dismiss.stop()
-		self.on_permission(request, f"{intro}\n\n{bubble_markdown(tool, tool_input)}")
+		questions = questions_of(tool_input) if tool == QUESTION_TOOL else []
+		self.questionnaire = Questionnaire(questions) if questions else None
+		if questions:
+			self.ask_question(tr(f"In {title}:", f"Dans {title} :") if title else "")
+		else:
+			intro = tr(f"I need your OK, in {title}:", f"J'ai besoin de ton accord, dans {title} :") if title else tr(
+				"I need your OK:", "J'ai besoin de ton accord :",
+			)
+			self.on_permission(describe_tool(tool, tool_input), f"{intro}\n\n{bubble_markdown(tool, tool_input)}")
 		self.pending = answer
 		self.wait_for_answer()
-		self.listening_for_answer.emit()
+		self.listening_for_answer.emit(bool(questions))
+
+	def ask_question(self, intro: str) -> None:
+		""" Shows the question of `questionnaire` the user has not answered yet, under `intro`, and says that she asks one. """
+		assert self.questionnaire
+		place, count = len(self.questionnaire.answers) + 1, len(self.questionnaire.questions)
+		LOG.info("Question %s of %s asked", place, count)
+		self.asking = True
+		self.long_task.stop()
+		shown = question_markdown(self.questionnaire.current, place, count)
+		self.appear("please", bubble=f"{intro}\n\n{shown}" if intro else shown)
+		if place == 1:
+			self.say_aloud(tr("I have a question: say an option, other, or no.", "J'ai une question : dis une option, autre, ou non."))
+		else:
+			self.say_aloud(tr("Next question.", "Question suivante."))
+
+	def on_reply(self, text: str) -> None:
+		""" A sentence said while she asks Claude's questions: the answer to the one shown, a refusal to talk them over, or
+		neither, which she lets pass. """
+		asked = self.questionnaire
+		if not (self.pending and asked) or time.monotonic() < self.answer_from:
+			return
+		if asked.chats(text) or (not asked.dictating and self.config.deny.fullmatch(text)):
+			self.on_verdict(allowed=False)
+		elif not asked.hear(text):
+			LOG.info("Heard no answer to her question")
+		elif asked.dictating:
+			self.appear("please", bubble=tr("I'm listening: say your answer.", "Je t'écoute : dis ta réponse."))
+			self.say_aloud(tr("I'm listening.", "Je t'écoute."))
+			self.wait_for_answer()
+		elif not asked.done:
+			self.ask_question("")
+			self.wait_for_answer()
+		else:
+			self.on_verdict(asked.answers)
 
 	def wait_for_answer(self) -> None:
 		""" In the headless mode, the answer counts only within `ANSWER_WINDOW_MS` of the end of her voice saying the request,
@@ -455,7 +525,7 @@ class Assistant(QObject):
 		self.dismiss.start(HEARD_MS)
 		self.settle_permission()
 
-	def on_permission_expired(self, answer: Future[bool], *, left_open: bool) -> None:
+	def on_permission_expired(self, answer: Future[Verdict], *, left_open: bool) -> None:
 		""" A permission request no longer takes a spoken answer: refused for the user, or left open in Claude Code's dialog,
 		which takes the keys until it is answered on another device. """
 		LOG.info("Permission unanswered")
@@ -497,8 +567,8 @@ class Assistant(QObject):
 		self.appear("present", bubble=said)
 		self.dismiss.start(reading_ms(said))
 
-	def on_verdict(self, allowed: bool) -> None:
-		""" The user said yes or no to the pending permission request. """
+	def on_verdict(self, allowed: Verdict) -> None:
+		""" The user said yes or no to the pending permission request, or answered all of Claude's questions. """
 		if not self.pending:
 			return
 		if time.monotonic() < self.answer_from:
@@ -509,16 +579,18 @@ class Assistant(QObject):
 		self.pending = None
 		if allowed:
 			self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
+		elif self.questionnaire:
+			self.appear("idle", bubble=tr("All right, let's talk it over.", "D'accord, on en discute."))
 		else:
 			self.appear("idle", bubble=tr("Got it, I'll leave it alone.", "Compris, je n'y touche pas."))
 		self.dismiss.start(HEARD_MS)
 		self.settle_permission()
 
-	def on_answered_elsewhere(self, answer: Future[bool]) -> None:
+	def on_answered_elsewhere(self, answer: Future[Verdict]) -> None:
 		""" A permission request was answered on another device, such as the phone: she stops asking it, or will not ask it. """
 		self.stop_asking(answer, tr("Answered from your phone.", "Répondu depuis ton téléphone."))
 
-	def stop_asking(self, answer: Future[bool], bubble: str) -> None:
+	def stop_asking(self, answer: Future[Verdict], bubble: str) -> None:
 		""" Drops a permission request settled without her: from the queue, or from her face with a bubble that says why. """
 		if answer is not self.pending:
 			self.waiting = deque(waiting for waiting in self.waiting if waiting[3] is not answer)
@@ -531,6 +603,7 @@ class Assistant(QObject):
 	def settle_permission(self) -> None:
 		""" Closes a pending permission prompt, allowed or not, and restarts the countdown to the pill. """
 		self.answer_window.stop()
+		self.questionnaire = None
 		if self.pending:
 			self.pending.cancel()
 			self.pending = None
@@ -614,6 +687,16 @@ class Assistant(QObject):
 		self.appear("sad", bubble=said)
 		self.dismiss.start(reading_ms(said))
 		self.say_aloud(said)
+
+	def on_quitting(self, compacting_s: int) -> None:
+		""" The app quits once the conversation is compacted, within `compacting_s`, at once when it is 0: she shows it until then. """
+		self.quitting = True
+		self.dismiss.stop()
+		said = tr(
+			f"Closing... I compact our conversation first, {compacting_s // 60} min at most.",
+			f"Je me ferme... Je compacte d'abord notre conversation, {compacting_s // 60} min au plus.",
+		) if compacting_s else tr("Closing... Bye!", "Je me ferme... À bientôt !")
+		self.appear("hello", bubble=said)
 
 	def say_aloud(self, text: str) -> None:
 		if self.config.voice:

@@ -66,6 +66,8 @@ PILL_SIZE: int = 64
 LONG_PRESS_MS: int = 200
 CLICK_SLOP: int = 6
 """ Pixels the cursor may travel during a press that still counts as a click. """
+HEARD_LINK: str = "clairechan:heard"
+""" The link of the mark of a request Haiku corrected, which shows what Whisper wrote of it instead of opening anything. """
 
 PILL_SPIN_DEG_S: float = 270.0
 """ Degrees per second of the pill's arc, whatever the refresh rate of its screen. """
@@ -104,6 +106,8 @@ class Avatar(QWidget):
 	""" The cross of her bubble was clicked. """
 	hidden = Signal()
 	""" The dash of her bubble was clicked. """
+	heard_marked = Signal()
+	""" The mark of a request Haiku corrected was clicked (`HEARD_LINK`). """
 	read = Signal()
 	""" The text was scrolled to its end, left there for `READ_S`, and her voice is done. """
 	reskinned = Signal()
@@ -518,7 +522,10 @@ class Avatar(QWidget):
 			point = event.position() / self.text_zoom
 			button = next((name for name, box in self.bubble.buttons.items() if box.contains(point)), None)
 			signals = {"close": self.closed, "hide": self.hidden}
-			if self.bubble.text and (link := self.bubble.link_at(point)):
+			link = self.bubble.link_at(point) if self.bubble.text else ""
+			if link == HEARD_LINK:
+				self.heard_marked.emit()
+			elif link:
 				QDesktopServices.openUrl(QUrl(link))
 			else:
 				(signals[button] if button and self.bubble.text else self.clicked).emit()

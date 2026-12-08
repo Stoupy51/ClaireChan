@@ -30,6 +30,7 @@ from clairechan import i18n, launcher, matrix, modules, parts, updater
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.agents.copies import Rules
+from clairechan.agents.permission import answered
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import APP_DATA, CRASH_FILE, LOG_FILE, ROOT, USER_CONFIG, Config
@@ -48,6 +49,7 @@ from clairechan.services import claude
 from clairechan.session import DENIED, HookServer, Session, StreamSession, forget_files
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
+from clairechan.voice.correction import Corrector
 from clairechan.voice.engines.base import Vowels
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
@@ -287,10 +289,11 @@ class Core(QObject):
 				self.voice.volume = fields["value"]
 			case "asking":
 				self.listener.asking = fields["on"]
+				self.listener.questions = fields.get("questions", False)
 			case "cancel":
 				self.listener.cancel()
 			case "verdict":
-				self.on_verdict(fields["request"], fields["allowed"])
+				self.on_verdict(fields["request"], fields["allowed"], fields.get("answers"))
 			case "meeting":
 				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
 			case "child":
@@ -347,12 +350,13 @@ class Core(QObject):
 			self.hub.tell_matrix()
 
 	def appearance(self) -> JsonDict:
-		""" Her name and the face of her skin as the phones show them, and its round icon. """
+		""" Her name and the face of her skin as the phones show them, its round icon, and the glossary the hub's ears hear with. """
 		config = self.listener.config
 		worn = skin.load(config.skin)
 		face = f"data:image/png;base64,{base64.b64encode(skin.face_png(worn)).decode()}"
 		icon = f"data:image/x-icon;base64,{base64.b64encode(skin.icon(worn)).decode()}"
-		return {"name": config.name, "skin": worn.id, "face": face, "icon": icon}
+		heard = {"glossary": config.glossary, "correct": config.correct_messages}
+		return {"name": config.name, "skin": worn.id, "face": face, "icon": icon, **heard}
 
 	def matrix_tree(self) -> JsonDict:
 		""" The tool matrix as the hub shows it. """
@@ -489,7 +493,7 @@ class Core(QObject):
 		hook = event["hook_event_name"]
 		remote = self.hub.on_hook(conversation, event) if self.hub else False
 		if conversation_id == self.registry.focused:
-			PEER.send("hook", event=event)
+			self.on_focused_hook(event)
 		elif hook in ("Stop", "StopFailure") and not remote:
 			reply = event["last_assistant_message"] if hook == "Stop" else event["error"]
 			PEER.send("background", title=name(conversation), reply=reply or "", failed=hook == "StopFailure")
@@ -498,6 +502,13 @@ class Core(QObject):
 			self.on_rate_limit(session)
 		elif hook in ("Stop", "StopFailure") and self.changes_waiting and conversation_id != self.registry.focused:
 			self.apply_when_free()
+
+	def on_focused_hook(self, event: JsonDict) -> None:
+		""" Her face reacts to a hook event of the conversation her voice talks to, whose replies her ears keep for the
+		corrections of the next requests. """
+		PEER.send("hook", event=event)
+		if event["hook_event_name"] == "Stop":
+			self.listener.corrector.remember(self.listener.config.name, event["last_assistant_message"] or "")
 
 	def on_asked(self, session: Session, request: str, tool: str, tool_input: JsonDict) -> None:
 		self.asked_count += 1
@@ -508,15 +519,16 @@ class Core(QObject):
 		if self.hub:
 			self.hub.on_asked(session.conversation, request, tool, tool_input)
 
-	def on_verdict(self, number: int, allowed: bool | None) -> None:
-		""" Gives the session that waits the user's answer: True, False, or None when they gave none.
-		With the hub, a request her voice got no answer to waits for the phone instead, which answers it or not. """
+	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None:
+		""" Gives the session that waits the user's answer: True, False, or None when they gave none, with the `answers`
+		picked on the phone for a question. With the hub, a request her voice got no answer to waits for the phone instead,
+		which answers it or not. """
 		if allowed is None and self.hub and number in self.permissions:
 			LOG.info("Permission %s unanswered by voice, left to the phone", number)
 			return
 		if pending := self.permissions.pop(number, None):
 			session, request, tool_input = pending
-			session.answer(request, tool_input, allowed)
+			session.answer(request, answered(tool_input, answers) if answers else tool_input, allowed)
 
 	def on_expired(self, session: Session, request: str) -> None:
 		""" Has her face stop asking a permission request that its session left to Claude Code's dialog, unanswered by voice. """
@@ -653,7 +665,8 @@ class Core(QObject):
 		self.voice.set_name(config.name)
 		mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 		self.voice.switch(on=config.speaks, style=config.voice_style)
-		if self.hub and (config.name, config.skin) != (before.name, before.skin):
+		told = ("name", "skin", "glossary", "correct_messages")
+		if self.hub and any(getattr(config, key) != getattr(before, key) for key in told):
 			self.hub.tell_appearance()
 		self.tell_problems()
 
@@ -688,6 +701,11 @@ def main() -> None:
 def tell_face(kind: str, value: object = None) -> None:
 	""" Tells her face what her ears heard, with its language, which her own lines follow. """
 	PEER.send(kind, value=value, language=i18n.heard)
+
+
+def tell_heard(corrector: Corrector, request: str) -> None:
+	""" Tells her face a request her ears heard, with what Whisper wrote of it when Haiku corrected it, empty otherwise. """
+	PEER.send("heard", value=request, language=i18n.heard, misheard=corrector.heard_as(request))
 
 
 def tell_settled(number: int) -> None:
@@ -768,11 +786,12 @@ def restart(change: str) -> None:
 
 def shut_down(core: Core) -> None:
 	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
-	PEER.send("quitting")
 	session = core.sessions.get(core.registry.focused)
 	if not session or session.busy or not session.compact():
+		PEER.send("quitting", compacting_s=0)
 		QCoreApplication.quit()
 		return
+	PEER.send("quitting", compacting_s=COMPACT_TIMEOUT_MS // 1000)
 	session.compacted.connect(QCoreApplication.quit)
 	QTimer.singleShot(COMPACT_TIMEOUT_MS, QCoreApplication.quit)
 
@@ -838,13 +857,14 @@ def run() -> None:
 	face.gave_up.connect(partial(app.exit, 1))
 	voice.started.connect(tell_speaking)
 	for heard, kind in (
-		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.heard, "heard"),
-		(listener.cancelled, "cancelled"), (listener.answered, "answered"), (listener.held, "held"),
+		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.cancelled, "cancelled"),
+		(listener.answered, "answered"), (listener.replied, "replied"), (listener.held, "held"),
 		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
-		(listener.typed, "typed"),
+		(listener.typing, "typing"),
 	):
 		heard.connect(partial(tell_face, kind))
-	for close in (core.close, voice.close, face.close, MEETING.close):
+	listener.heard.connect(partial(tell_heard, listener.corrector))
+	for close in (core.close, voice.close, face.close, MEETING.close, listener.corrector.close):
 		app.aboutToQuit.connect(close)
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])

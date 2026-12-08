@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 from clairechan import actions, i18n, matrix, modules, parts
-from clairechan.assistant import Assistant
+from clairechan.assistant import Assistant, Verdict
 from clairechan.config import APP_DATA, USER_CONFIG, Config
 from clairechan.link import PEER
 from clairechan.overlay import skin
@@ -37,7 +37,7 @@ CONNECT_MS: int = 5000
 """ How long the core may take to answer on its socket. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
-ASKED: dict[int, Future[bool]] = {}
+ASKED: dict[int, Future[Verdict]] = {}
 """ The answers to the permission requests she asks, or will ask in turn, by the number the core gave each. """
 
 
@@ -72,7 +72,7 @@ def run(core: str) -> None:
 		assistant.on_module_problems(problems)
 	assistant.send.connect(type_prompt)
 	assistant.speak.connect(say)
-	assistant.listening_for_answer.connect(lambda: PEER.send("asking", on=True))
+	assistant.listening_for_answer.connect(listen_for_answer)
 	assistant.answer_settled.connect(lambda: PEER.send("asking", on=False))
 	for signal, kind in (
 		(assistant.hush, "hush"), (assistant.idle, "compact"), (assistant.restart, "restart_session"),
@@ -148,6 +148,10 @@ def tell_refused(child_id: str, why: str) -> None:
 	PEER.send("child_refused", id=child_id, text=why)
 
 
+def listen_for_answer(questions: bool) -> None:
+	PEER.send("asking", on=True, questions=questions)
+
+
 def say(text: str, style: int) -> None:
 	PEER.send("say", text=text, style=style)
 
@@ -185,16 +189,18 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			assistant.on_release()
 		case "unheard":
 			assistant.on_unheard()
-		case "typed":
-			assistant.on_typed()
+		case "typing":
+			assistant.on_typing()
 		case "dictated":
 			assistant.on_dictation(fields["value"])
 		case "heard":
-			assistant.on_command(fields["value"])
+			assistant.on_command(fields["value"], fields["misheard"])
 		case "cancelled":
 			assistant.on_cancel()
 		case "answered":
 			assistant.on_verdict(fields["value"])
+		case "replied":
+			assistant.on_reply(fields["value"])
 		case "speaking":
 			vowels = tuple((at, vowel) for at, vowel in fields["vowels"])
 			assistant.on_speaking(vowels)
@@ -223,21 +229,26 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 			CHILDREN.denied = fields["denied"]
 		case "quitting":
 			windows.tray.hide()
+			assistant.on_quitting(fields["compacting_s"])
 		case _:
 			LOG.warning("Unknown message from the core: %s", kind)
 
 
-def verdict(request: int) -> Future[bool]:
+def verdict(request: int) -> Future[Verdict]:
 	""" The answer to a permission request the core holds: what it is set to, or its cancellation, goes back to the core. """
-	answer: Future[bool] = Future()
+	answer: Future[Verdict] = Future()
 	ASKED[request] = answer
 	answer.add_done_callback(partial(send_verdict, request))
 	return answer
 
 
-def send_verdict(request: int, answer: Future[bool]) -> None:
+def send_verdict(request: int, answer: Future[Verdict]) -> None:
 	ASKED.pop(request, None)
-	PEER.send("verdict", request=request, allowed=None if answer.cancelled() else answer.result())
+	given = None if answer.cancelled() else answer.result()
+	if isinstance(given, dict):
+		PEER.send("verdict", request=request, allowed=True, answers=given)
+	else:
+		PEER.send("verdict", request=request, allowed=given)
 
 
 def call_tool(assistant: Assistant, call: JsonDict) -> None:

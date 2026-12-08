@@ -22,6 +22,7 @@ from winpty import PtyProcess
 
 from clairechan import session
 from clairechan.agents.conversations import folder_of
+from clairechan.agents.permission import refusal
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
 from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session, with_pictures
 
@@ -42,7 +43,7 @@ CONTEXT_WAIT_S: float = 60.0
 """ How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
-WAITING: dict[str, Future[bool | None]] = {}
+WAITING: dict[str, Future[bytes]] = {}
 """ The permission requests whose hook waits for the user's answer, by the id `settle` takes. """
 INTRO: str = CLAIRE + (
 	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
@@ -190,7 +191,7 @@ class RemoteSession(Session):
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
 		self.requests.discard(request)
-		settle(request, allowed)
+		settle(request, tool_input, allowed)
 
 	def on_expired(self, request: str) -> None:
 		if request in self.requests:
@@ -229,22 +230,22 @@ def wait_for_answer(relay: SignalInstance, conversation_id: str, event: JsonDict
 	""" Relays a permission request with the id `settle` takes, and waits for the user's spoken answer to give it to Claude Code,
 	or leaves the request to Claude Code's own dialog after `ANSWER_WAIT_S`. """
 	request = secrets.token_hex(8)
-	answer: Future[bool | None] = Future()
+	answer: Future[bytes] = Future()
 	WAITING[request] = answer
 	relay.emit(conversation_id, event | {"request": request})
 	try:
-		allowed = answer.result(ANSWER_WAIT_S)
+		return answer.result(ANSWER_WAIT_S)
 	except TimeoutError:
 		EXPIRY.expired.emit(request)
-		return hooks.permission_decision(None, "")
+		return hooks.permission_decision(None, "", {})
 	finally:
 		WAITING.pop(request, None)
-	return hooks.permission_decision(allowed, REFUSED)
 
 
-def settle(request: str, allowed: bool | None) -> None:
-	""" Gives a permission request's hook the user's answer: allowed, refused, or None to leave Claude Code's dialog as it is. """
+def settle(request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+	""" Gives a permission request's hook the user's answer: allowed with `tool_input`, refused, or None to leave
+	Claude Code's dialog as it is. """
 	if answer := WAITING.pop(request, None):
 		with contextlib.suppress(InvalidStateError):
-			answer.set_result(allowed)
+			answer.set_result(hooks.permission_decision(allowed, refusal(tool_input, REFUSED), tool_input))
 
