@@ -166,3 +166,120 @@ ignore = [
 "tests/test_hub_link.py" = ["long-file"]
 "tests/test_pwa_browser.py" = ["long-file"]
 "tests/test_voice.py" = ["long-file"]
+
+[tool.importlinter]
+root_packages = ["clairechan"]
+include_external_packages = true
+exclude_type_checking_imports = true
+
+[[tool.importlinter.contracts]]
+name = "claude_code and codex know formats only: no process, no service, no voice, no Qt"
+type = "forbidden"
+source_modules = ["clairechan.claude_code", "clairechan.codex"]
+forbidden_modules = [
+	"PySide6",
+	"clairechan.actions",
+	"clairechan.app",
+	"clairechan.assistant",
+	"clairechan.face",
+	"clairechan.hub",
+	"clairechan.hub_link",
+	"clairechan.mcp",
+	"clairechan.overlay",
+	"clairechan.remote_control",
+	"clairechan.runner",
+	"clairechan.services",
+	"clairechan.session",
+	"clairechan.voice",
+	"clairechan.windows",
+]
+
+[[tool.importlinter.contracts]]
+name = "The hub and the runners run on a server without PySide6"
+type = "forbidden"
+source_modules = [
+	"clairechan.hub.cli",
+	"clairechan.hub.ears",
+	"clairechan.hub.push",
+	"clairechan.hub.server",
+	"clairechan.hub.store",
+	"clairechan.hub.voice",
+	"clairechan.runner",
+]
+forbidden_modules = ["PySide6"]
+
+[[tool.importlinter.contracts]]
+name = "The hub loads nothing of the PC app nor of the runners"
+type = "forbidden"
+source_modules = [
+	"clairechan.hub.cli",
+	"clairechan.hub.ears",
+	"clairechan.hub.push",
+	"clairechan.hub.server",
+	"clairechan.hub.store",
+	"clairechan.hub.voice",
+]
+forbidden_modules = [
+	"clairechan.actions",
+	"clairechan.app",
+	"clairechan.assistant",
+	"clairechan.face",
+	"clairechan.hub_link",
+	"clairechan.mcp",
+	"clairechan.overlay",
+	"clairechan.remote_control",
+	"clairechan.runner",
+	"clairechan.services",
+	"clairechan.session",
+	"clairechan.voice.audio",
+	"clairechan.voice.listener",
+	"clairechan.voice.speech",
+	"clairechan.windows",
+]
+
+[[tool.importlinter.contracts]]
+name = "A runner loads nothing of the PC app, of the voice nor of the hub's server"
+type = "forbidden"
+source_modules = ["clairechan.runner"]
+forbidden_modules = [
+	"clairechan.actions",
+	"clairechan.app",
+	"clairechan.assistant",
+	"clairechan.face",
+	"clairechan.hub.server",
+	"clairechan.hub.store",
+	"clairechan.hub_link",
+	"clairechan.mcp",
+	"clairechan.overlay",
+	"clairechan.remote_control",
+	"clairechan.services",
+	"clairechan.session",
+	"clairechan.voice",
+	"clairechan.windows",
+]
+
+[[tool.importlinter.contracts]]
+name = "The face loads nothing of the core, so that a change there restarts the face alone"
+type = "forbidden"
+source_modules = [
+	"clairechan.actions",
+	"clairechan.assistant",
+	"clairechan.face",
+	"clairechan.overlay",
+	"clairechan.services",
+	"clairechan.tools",
+	"clairechan.windows",
+]
+forbidden_modules = [
+	"clairechan.app",
+	"clairechan.hub.server",
+	"clairechan.hub_link",
+	"clairechan.mcp",
+	"clairechan.remote_control",
+	"clairechan.runner",
+	"clairechan.session",
+	"clairechan.voice.audio",
+	"clairechan.voice.listener",
+	"clairechan.voice.speech",
+	"clairechan.voice.wake",
+]

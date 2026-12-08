@@ -49,7 +49,8 @@ Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so 
 
 The architecture and clean-up plan of #80 is decided, and lands lot by lot, one sub-issue each. Until a lot lands the code keeps its current shape, the Layout above changing with each move, and these rules hold for every new line.
 
-- **Processes.** The core, the face, the hub and the runners each load their own modules. What only the face needs stays out of every module the core imports (`changes.py` decides what restarts), and what the hub or a runner shares imports no Qt.- **Modules.** A module hides one decision likely to change. A feature keeps its pieces together: an action beside its service, a hub feature beside its routes. Never a `routes.py`, `utils.py` or `helpers.py`.
+- **Processes.** The core, the face, the hub and the runners each load their own modules. What only the face needs stays out of every module the core imports (`changes.py` decides what restarts), and what the hub or a runner shares imports no Qt. The contracts of `[tool.importlinter]` in `pyproject.toml` say which package may import which, and `uv run lint-imports` checks them: a broken contract is fixed by moving the code, never by loosening the contract.
+- **Modules.** A module hides one decision likely to change. A feature keeps its pieces together: an action beside its service, a hub feature beside its routes. Never a `routes.py`, `utils.py` or `helpers.py`.
 - **Boundaries.** What comes from another process, a file or a format of Claude Code is decoded once, at the edge, into typed values, then dispatched by `match` on its class and closed by `assert_never`. `claude_code/stream.py` and `codex/protocol.py` show the model. Past the edge, no `.get()` fallback, `str()` coercion or `isinstance` for what the types say. Values are frozen dataclasses, and a union of messages becomes one frozen `msgspec.Struct` per message with lot 6 (#86).
 - **Formats.** A message or a file that crosses machines changes in two steps, as machines run different versions for a while: the reader that accepts both forms first, the writer of the new form next. A refactor changes no byte of them.
 - **Threads.** Each piece of mutable data has one owning thread. Another thread posts it an immutable message (a Qt signal, `asyncio.run_coroutine_threadsafe`) and waits on a `Future` for an answer. The owner decides questions of identity ("is this still the right process?", "does this request still wait?"), and after an `await`, what was read before it is checked again. Only a class that hides its own lock, as `Link` does, shares data across threads.
@@ -74,7 +75,7 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 
 ## Checks
 
-All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.
+All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.
 
 Before writing or reviewing code, read `CODING.md`: its rules apply to every change, whoever writes it. Then tabs, and a `.py` file ends with two newlines.
 

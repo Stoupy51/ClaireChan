@@ -13,6 +13,7 @@ Every pull request passes them all, on Windows:
 ```powershell
 uv run ruff check
 uv run pyright
+uv run lint-imports
 uv run pytest --doctest-modules src tests
 uv run stouputils check
 uvx complexipy src --failed --max-complexity-allowed 15

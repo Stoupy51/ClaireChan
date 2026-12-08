@@ -16,6 +16,7 @@ jobs:
       - run: uv sync
       - run: uv run ruff check
       - run: uv run pyright
+      - run: uv run lint-imports
       - run: uv run pytest --doctest-modules src tests
       - run: uv run stouputils check
       - run: uvx complexipy src --failed --max-complexity-allowed 15
