@@ -354,7 +354,7 @@ class Core(QObject):
 		worn = skin.load(config.skin)
 		face = f"data:image/png;base64,{base64.b64encode(skin.face_png(worn)).decode()}"
 		icon = f"data:image/x-icon;base64,{base64.b64encode(skin.icon(worn)).decode()}"
-		heard = {"glossary": config.glossary, "correct": config.correct_transcripts}
+		heard = {"glossary": config.glossary, "correct": config.correct_messages}
 		return {"name": config.name, "skin": worn.id, "face": face, "icon": icon, **heard}
 
 	def matrix_tree(self) -> JsonDict:
@@ -664,7 +664,7 @@ class Core(QObject):
 		self.voice.set_name(config.name)
 		mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 		self.voice.switch(on=config.speaks, style=config.voice_style)
-		told = ("name", "skin", "glossary", "correct_transcripts")
+		told = ("name", "skin", "glossary", "correct_messages")
 		if self.hub and any(getattr(config, key) != getattr(before, key) for key in told):
 			self.hub.tell_appearance()
 		self.tell_problems()

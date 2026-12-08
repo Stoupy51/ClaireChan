@@ -94,7 +94,7 @@ class Listener(QObject):
 		self.corrector = Corrector()
 
 	def run(self, frames: Iterator[Audio]) -> None:
-		if self.config.correct_transcripts:
+		if self.config.correct_messages or self.config.correct_dictation:
 			self.corrector.start()
 		whisper = load_whisper()
 		frames = spot_wake(
@@ -152,7 +152,7 @@ class Listener(QObject):
 				self.handled.clear()
 				if not kept:
 					self.request = []
-					self.dictation = Dictation()
+					self.dictation = self.new_dictation()
 				kept.append(frame)
 				if self.ctrl_held.is_set():
 					self.type_along(kept, whisper)
@@ -335,7 +335,14 @@ class Listener(QObject):
 
 	def corrected(self, request: str) -> str:
 		""" The request with the words Whisper misheard corrected when the config asks for it, waiting for Haiku up to 3 s. """
-		return self.corrector(request, self.config.glossary) if self.config.correct_transcripts else request
+		return self.corrector(request, self.config.glossary) if self.config.correct_messages else request
+
+	def new_dictation(self) -> Dictation:
+		""" A dictation for the press that starts, whose sentences are corrected before they are typed when the config asks for it. """
+		if not self.config.correct_dictation:
+			return Dictation()
+		glossary = self.config.glossary
+		return Dictation(lambda text: self.corrector(text, glossary, sent=False))
 
 
 # Functions

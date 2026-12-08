@@ -92,8 +92,10 @@ class Config:
 	""" How Whisper writes her name besides the name itself, which the small model is told too when it derives the pronunciations. """
 	glossary: dict[str, tuple[str, ...]]
 	""" The user's own words, each with the ways Whisper misheard it. """
-	correct_transcripts: bool
-	""" Whether Claude Haiku corrects the words Whisper misheard in a request before it is sent. """
+	correct_messages: bool
+	""" Whether Claude Haiku corrects the words Whisper misheard in a request before it is sent to her, experimental. """
+	correct_dictation: bool
+	""" Whether it corrects them in a dictation before it is typed into the focused window, experimental. """
 	whisper_model: str
 	""" Whisper's model as faster-whisper names it, "auto" for the one that suits the PC. """
 	pause_s: float
@@ -203,7 +205,8 @@ class Config:
 			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
 			wake_variants=str(values.get("wake_variants") or ""),
 			glossary=parse_glossary(values["glossary"]),
-			correct_transcripts=bool(values["correct_transcripts"]),
+			correct_messages=bool(values["correct_messages"]),
+			correct_dictation=bool(values["correct_dictation"]),
 			whisper_model=str(values["whisper_model"]).strip() or "auto",
 			pause_s=float(values["pause_s"]),
 			done=re.compile(rf"\W*(?:\b(?:{values['done']})|[,.!?;:]\s*(?:{values['done_alone']}))\W*$", re.IGNORECASE),
