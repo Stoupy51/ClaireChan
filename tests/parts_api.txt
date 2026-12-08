@@ -5,7 +5,7 @@ assistant: hook before_appear(self, expression: str, bubble: Answer) -> tuple[st
 assistant: hook on_unknown_command(self, text: str) -> bool
 assistant: inheritable Assistant
 assistant: overridable appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None
-assistant: overridable on_command(self, text: str) -> None
+assistant: overridable on_command(self, text: str, misheard: str = '') -> None
 assistant: overridable on_stop(self, reply: str) -> None
 assistant: overridable run_action(self, action: clairechan.actions.base.Action, arguments: collections.abc.Mapping[str, str | None]) -> Answer
 avatar: inheritable Avatar

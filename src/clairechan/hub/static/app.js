@@ -112,6 +112,9 @@ const TEXT = {
 		copy: "Copy",
 		showMore: "Show more",
 		showLess: "Show less",
+		corrected: "corrected",
+		correctedAs: "Corrected",
+		heardAs: "Heard",
 		copied: "Copied",
 		copyFailed: "Unable",
 		renamePrompt: "New name of the conversation",
@@ -342,6 +345,9 @@ const TEXT = {
 		copy: "Copier",
 		showMore: "Voir plus",
 		showLess: "Voir moins",
+		corrected: "corrigé",
+		correctedAs: "Corrigé",
+		heardAs: "Entendu",
 		copied: "Copié",
 		copyFailed: "Impossible",
 		renamePrompt: "Nouveau nom de la conversation",
@@ -2143,8 +2149,14 @@ function renderEvent(event, next, last) {
 			const node = element("div", "msg mine");
 			if (event.images?.length) node.append(pictureRow(event.images));
 			const text = event.text || "";
+			if (event.heard) {
+				const heard = element("div", "heard");
+				heard.append(element("div", "version", t("heardAs")), element("div", "", event.heard));
+				node.append(heard, element("div", "version corrected-as", t("correctedAs")));
+			}
 			node.append(rich(element("div", "fold"), text));
 			if (text.length > 720 || text.split("\n").length > 12) node.append(foldButton(node, event));
+			if (event.heard) node.append(heardMark(node, event));
 			return node;
 		}
 		case "said":
@@ -2182,6 +2194,38 @@ function foldButton(node, event) {
 	};
 	show();
 	return button;
+}
+
+// A spoken prompt Haiku corrected: under the mouse, its mark puts what Whisper heard in place of the text,
+// and a click or a tap shows both versions in the prompt until the next one
+function heardMark(node, event) {
+	const key = `${state.current}:heard:${event.at}`;
+	const box = element("div", "heard-box");
+	const button = element("button", "heard-mark", t("corrected"));
+	button.type = "button";
+	button.setAttribute("aria-label", `${t("corrected")}. ${t("heardAs")}: ${event.heard}`);
+	// The bubble keeps at least its height and the thread scrolls by what a longer text moved the mark, so that it stays under the pointer
+	const hear = (heard) => {
+		const before = button.getBoundingClientRect().top;
+		node.style.minHeight = heard ? `${node.offsetHeight}px` : "";
+		node.classList.toggle("hearing", heard);
+		$("thread").scrollTop += button.getBoundingClientRect().top - before;
+	};
+	const show = () => {
+		node.classList.toggle("whisper", Boolean(unfolded.get(key)));
+		button.setAttribute("aria-expanded", String(Boolean(unfolded.get(key))));
+	};
+	// A finger has no hover: only the mouse swaps the text, and not while both versions show
+	button.onpointerenter = (pointer) => hear(pointer.pointerType === "mouse" && !unfolded.get(key));
+	button.onpointerleave = () => hear(false);
+	button.onclick = () => {
+		hear(false);
+		unfolded.set(key, !unfolded.get(key));
+		show();
+	};
+	box.append(button);
+	show();
+	return box;
 }
 
 // A prompt the app wrote itself, such as the order to read a child session's report: neither the user's nor hers

@@ -662,6 +662,22 @@ time.at {
 .pictures { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .pictures img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; cursor: zoom-in; background: var(--raised); }
 .msg.mine .pictures { justify-content: flex-end; }
+/* A spoken prompt Haiku corrected: a small mark that puts what Whisper heard in place of the text, and both versions while it is pressed */
+.heard-box { display: flex; justify-content: flex-end; margin-top: 6px; }
+.heard-mark {
+	padding: 0 7px; border: 1px solid var(--line); border-radius: 999px;
+	background: none; color: var(--muted); font: inherit; font-size: 0.72rem; line-height: 18px; cursor: pointer;
+}
+.heard-mark[aria-expanded="true"] { border-color: var(--accent-strong); color: var(--accent-strong); }
+.msg .heard { display: none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); color: var(--muted); white-space: pre-wrap; }
+.msg .corrected-as { display: none; margin-bottom: 2px; }
+.msg.whisper .heard, .msg.whisper .corrected-as { display: block; }
+/* The mark at the bottom of a bubble its script keeps at least as tall, so that a shorter text leaves it under the pointer */
+.msg.hearing { display: flex; flex: none; flex-direction: column; }
+.msg.hearing .fold, .msg.hearing .heard > .version { display: none; }
+.msg.hearing .heard { display: block; margin: 0 0 6px; padding: 0; border: 0; color: inherit; }
+.msg.hearing .heard-box { margin-top: auto; }
+.msg .version { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; }
 
 .msg pre { position: relative; }
 /* At the bottom right, on the line of the time, so that it never covers the text */

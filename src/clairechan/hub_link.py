@@ -7,7 +7,7 @@ import math
 import threading
 import time
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -21,6 +21,10 @@ from clairechan.explorer import locate_shown
 from clairechan.link import PEER
 from clairechan.runner.client import Socket, images_of, serve
 from clairechan.session import Session, with_pictures
+
+if TYPE_CHECKING:
+	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
+	from clairechan.voice.listener import Listener
 
 # Constants
 MACHINE: str = "pc"
@@ -78,6 +82,7 @@ class Core(Protocol):
 	""" What the bridge needs of the app's core. """
 	registry: Registry
 	sessions: dict[str, Session]
+	listener: Listener
 	permissions: dict[int, tuple[Session, str, JsonDict]]
 
 	def session_of(self, conversation: Conversation) -> Session: ...
@@ -298,7 +303,9 @@ class HubBridge(QObject):
 					self.voice = conversation.id
 					self.link.send("focus", conversation=conversation.id)
 				origin = self.origin_of(conversation, event["prompt"])
-				self.link.tell(conversation.id, "prompt", text=event["prompt"], **({"origin": origin} if origin else {}))
+				heard = self.core.listener.corrector.heard_as(event["prompt"])
+				extra = {name: value for name, value in (("origin", origin), ("heard", heard)) if value}
+				self.link.tell(conversation.id, "prompt", text=event["prompt"], **extra)
 			case "PreToolUse":
 				use = str(event.get("tool_use_id") or "")
 				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)

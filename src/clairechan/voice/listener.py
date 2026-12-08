@@ -16,6 +16,7 @@ from clairechan.characters import spelling
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
+from clairechan.voice.correction import Corrector, whisper_prompt
 from clairechan.voice.dictation import Dictation
 from clairechan.voice.push_to_talk import POLL_S
 from clairechan.voice.wake import spot_wake
@@ -92,8 +93,11 @@ class Listener(QObject):
 		""" The phrase of each action by its name, given by the process holding the actions: a request that is one is sent at once. """
 		self.whisper_lock = threading.Lock()
 		""" Held by the thread Whisper transcribes a sentence on, which the microphone thread waits for `TRANSCRIBING_S` at most. """
+		self.corrector = Corrector()
 
 	def run(self, frames: Iterator[Audio]) -> None:
+		if self.config.correct_messages or self.config.correct_dictation:
+			self.corrector.start()
 		whisper = load_whisper()
 		frames = spot_wake(
 			self.held_apart(frames, whisper), self.on_spotted, self.config.wake_keywords, self.ears_broken.emit,
@@ -150,7 +154,7 @@ class Listener(QObject):
 				self.handled.clear()
 				if not kept:
 					self.request = []
-					self.dictation = Dictation()
+					self.dictation = self.new_dictation()
 				kept.append(frame)
 				if self.ctrl_held.is_set():
 					self.type_along(kept, whisper)
@@ -212,11 +216,11 @@ class Listener(QObject):
 		LOG.info("Held the keys %.1f s, handled in %.2f s", held_s, time.monotonic() - started)
 		i18n.heard = language
 		if dictating:
-			self.dictation.end(text)
+			self.dictation.finish(text)
 		elif not text.strip():
 			self.cancelled.emit()
 		elif not (self.asking and self.answer(text.strip())):
-			self.heard.emit(text.strip())
+			self.heard.emit(self.corrected(text.strip()))
 
 	def transcribed(self, whisper: Whisper, audio: Audio, spelled: str = "") -> tuple[str, str, float] | None:
 		""" What `transcribing` gives, or None when it did not end within `TRANSCRIBING_S`.
@@ -234,7 +238,11 @@ class Listener(QObject):
 		""" `transcribe` started on a thread of its own, one sentence at a time, Whisper told `spelled` before it,
 		or how her name is spelled. """
 		said: Future[tuple[str, str, float]] = Future()
-		language, spelled = self.config.language, spelled or spelling(self.config.name)
+		language = self.config.language
+		spelled = whisper_prompt(
+			spelled or spelling(self.config.name), tuple(self.config.glossary),
+			lambda text: len(whisper.hf_tokenizer.encode(text).ids),
+		)
 
 		def run() -> None:
 			with self.whisper_lock:
@@ -338,7 +346,18 @@ class Listener(QObject):
 		request = " ".join(self.request)
 		self.request = []
 		if request:
-			self.heard.emit(request)
+			self.heard.emit(self.corrected(request))
+
+	def corrected(self, request: str) -> str:
+		""" The request with the words Whisper misheard corrected when the config asks for it, waiting for Haiku up to 3 s. """
+		return self.corrector(request, self.config.glossary) if self.config.correct_messages else request
+
+	def new_dictation(self) -> Dictation:
+		""" A dictation for the press that starts, whose sentences are corrected before they are typed when the config asks for it. """
+		if not self.config.correct_dictation:
+			return Dictation()
+		glossary = self.config.glossary
+		return Dictation(lambda text: self.corrector(text, glossary, sent=False))
 
 
 # Functions
@@ -352,10 +371,13 @@ def transcribe(whisper: Whisper, audio: Audio, language: str | None, spelled: st
 
 
 def is_echo(text: str, spelled: str = SPELLING) -> bool:
-	""" Whether the text is `spelled` written back, whatever its case and punctuation.
+	""" Whether the text is `spelled` written back, whole or its last sentence, whatever its case and punctuation.
 
 	>>> is_echo("Hey Claire, question."), is_echo("hey claire question"), is_echo("Hey Claire, question: il pleut ?")
 	(True, True, False)
+	>>> is_echo("Hey Claire, question.", "Grafana, Helm. Hey Claire, question."), is_echo("Grafana", "Grafana. Hey Claire, question.")
+	(True, False)
 	"""
-	return WORDS.findall(text.casefold()) == WORDS.findall(spelled.casefold())
+	said = WORDS.findall(text.casefold())
+	return said in (WORDS.findall(spelled.casefold()), WORDS.findall(spelled.rpartition(". ")[2].casefold()))
 

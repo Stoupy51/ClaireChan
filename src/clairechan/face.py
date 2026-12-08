@@ -194,7 +194,7 @@ def on_message(assistant: Assistant, windows: Windows, kind: str, fields: JsonDi
 		case "dictated":
 			assistant.on_dictation(fields["value"])
 		case "heard":
-			assistant.on_command(fields["value"])
+			assistant.on_command(fields["value"], fields["misheard"])
 		case "cancelled":
 			assistant.on_cancel()
 		case "answered":

@@ -72,6 +72,7 @@ class Windows:
 		self.pill.clicked.connect(self.on_click)
 		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
 		self.avatar.read.connect(assistant.on_read)
+		self.avatar.heard_marked.connect(assistant.on_heard_mark)
 		self.avatar.reskinned.connect(self.follow_skin)
 		self.avatar.closed.connect(lambda: PEER.send("cancel"))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):

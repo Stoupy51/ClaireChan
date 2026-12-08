@@ -90,6 +90,10 @@ HINTS: dict[str, str] = {
 	"Language": "Language of the speech recognition. Detect picks it on each sentence.",
 	"Whisper model": "Speech recognition model. Bigger hears better and takes more memory. Applies at her next start.",
 	"Pause": "Seconds of silence after which she sends what you said.",
+	"Correct messages": "Experimental. Claude Haiku fixes the glossary's words Whisper misheard in what you say to her, "
+		"on the PC and in the web app, before it is sent. Takes a little of your plan's usage.",
+	"Correct dictation": "Experimental. Claude Haiku fixes the glossary's words Whisper misheard in what Ctrl held with "
+		"the push to talk keys types, then typed a sentence at a time. Takes a little of your plan's usage.",
 	"Microphones": "What a meeting transcription records. Default: the one of Windows.",
 	"Speakers": "What a meeting transcription records. Default: the one of Windows.",
 	"Name the voices": "Experimental. After a meeting, writes a copy that tells the voices apart.",
@@ -238,6 +242,8 @@ class Tray(QSystemTrayIcon):
 			Choice("Language", "\ue774", labels, index, lambda picked: self.save("language", values[picked])),
 			Choice("Whisper model", "\ue950", model_labels, model_index, lambda picked: self.save("whisper_model", models[picked])),
 			Slider("Pause", "\ue916", notch(config.pause_s, PAUSES), self.pick_pause, texts(PAUSES, "s")),
+			Switch("Correct messages", "\ue8ac", config.correct_messages, lambda on: self.save("correct_messages", on)),
+			Switch("Correct dictation", "\ue765", config.correct_dictation, lambda on: self.save("correct_dictation", on)),
 		]]
 
 	@stp.overridable

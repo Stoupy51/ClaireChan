@@ -95,6 +95,9 @@ class Assistant(QObject):
 		self.pill = pill
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
+		self.heard = ("", "", "")
+		""" The request she last showed as heard: as sent, what Whisper wrote of it when Haiku corrected it, and the line after. """
+		self.showing_whisper = False
 		self.busy = False
 		self.agents: set[str] = set()
 		self.asking = False
@@ -250,7 +253,8 @@ class Assistant(QObject):
 		self.dismiss.start(CONFIG_NOTICE_MS)
 
 	@stp.overridable
-	def on_command(self, text: str) -> None:
+	def on_command(self, text: str, misheard: str = "") -> None:
+		""" Carries out or sends a request her ears heard, `misheard` being what Whisper wrote of it when Haiku corrected it. """
 		LOG.info("Heard: %s", text)
 		if routed := actions.route(text):
 			action, arguments = routed
@@ -267,10 +271,25 @@ class Assistant(QObject):
 			return
 
 		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
-		self.appear("idle", bubble=tr(f'"{text}"', f"« {text} »") + later)
-		self.dismiss.start(HEARD_MS)
+		self.heard = (text, misheard, later)
+		self.show_heard(whisper=False)
 		self.commands.append((text, ""))
 		self.flush()
+
+	def show_heard(self, *, whisper: bool) -> None:
+		""" Shows the request she last heard as it is sent and, when Haiku corrected it, a mark that a click on turns into what
+		Whisper wrote beside it, and back. """
+		text, misheard, later = self.heard
+		self.showing_whisper = whisper
+		sent = tr(f'"{text}"', f"« {text} »")
+		if misheard and whisper:
+			sent = tr(f'Whisper heard: "{misheard}"\n\nSent: {sent}', f"Whisper a entendu : « {misheard} »\n\nEnvoyé : {sent}")
+		mark = f" [{tr('back', 'retour') if whisper else tr('corrected', 'corrigé')}]({avatar_module.HEARD_LINK})" if misheard else ""
+		self.appear("idle", bubble=sent + mark + later)
+		self.dismiss.start(max(HEARD_MS, reading_ms(sent)))
+
+	def on_heard_mark(self) -> None:
+		self.show_heard(whisper=not self.showing_whisper)
 
 	@stp.overridable
 	def run_action(self, action: actions.Action, arguments: Mapping[str, str | None]) -> Answer:

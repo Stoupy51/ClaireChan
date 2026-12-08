@@ -21,6 +21,7 @@ from clairechan.claude_code import HOME, stream, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.session import Session
+from clairechan.voice.correction import Corrector
 
 
 # Classes
@@ -51,6 +52,13 @@ class FakeSession(QObject):
 		self.measured += 1
 
 
+class FakeEars:
+	""" Stands in for her ears, whose corrector keeps what Whisper wrote of the requests Haiku corrected. """
+
+	def __init__(self) -> None:
+		self.corrector = Corrector()
+
+
 class FakeCore:
 	""" Stands in for the app's core: its registry, its sessions and the permission requests they wait on. """
 
@@ -60,6 +68,7 @@ class FakeCore:
 		self.sessions: dict[str, FakeSession] = {}
 		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
 		self.verdicts: list[tuple[int, bool | None]] = []
+		self.listener = FakeEars()
 
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
@@ -315,6 +324,20 @@ def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[Hu
 		{"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Lance les tests."},
 	]
 	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="Ils passent.")) is False
+
+
+def test_only_a_spoken_prompt_haiku_corrected_carries_what_whisper_heard_to_the_hub(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	conversation = core.registry.current()
+	core.listener.corrector.misheard.append(("Relis la PR de Kubernetes.", "Relis la PR de Cubernetis."))
+	for prompt in ("Relis la PR de Kubernetes.", "Tapé au clavier, déjà juste."):
+		hub.on_hook(conversation, hook("UserPromptSubmit", prompt=prompt))
+		hub.on_hook(conversation, hook("Stop", last_assistant_message="Fait."))
+	prompts = [message for message in sent if message.get("type") == "prompt"]
+	assert [message.get("heard") for message in prompts] == ["Relis la PR de Cubernetis.", None]
+	assert [message["text"] for message in prompts] == ["Relis la PR de Kubernetes.", "Tapé au clavier, déjà juste."]
 
 
 def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_error_of_those_that_failed(
