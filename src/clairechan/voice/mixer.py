@@ -6,20 +6,17 @@ Each process names its own audio session through Core Audio, under a grouping th
 import ctypes
 import logging
 from ctypes import HRESULT, POINTER, c_uint, c_void_p, c_wchar_p
+from pathlib import Path
 from typing import Any
 
 import comtypes
 import comtypes.client
 from comtypes import COMMETHOD, GUID, IUnknown
 
-from clairechan.modules import BUILT_IN
-
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 NAME: str = "Claire"
 """ The name of the default character, which her entry shows before the config is read. """
-ICON: str = f"{BUILT_IN / 'claire.ico'},0"
-""" The icon file and the index of its image, as Core Audio takes them. """
 GROUPING: GUID = GUID("{6C1E5F7A-3B2D-4C8E-9A41-C1A12E0C1A12}")
 """ Shared by her two processes, so that the mixer shows their sessions as one. """
 CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID("{BCDE0395-E52F-467C-8E3D-C4579291692E}")
@@ -77,8 +74,8 @@ class IMMDeviceEnumerator(IUnknown):
 
 
 # Functions
-def name_session(name: str = NAME) -> None:
-	""" Names this process's audio session `name`, after her, on the default playback device.
+def name_session(name: str, icon: Path) -> None:
+	""" Names this process's audio session `name`, after her, with the ICO file `icon`, on the default playback device.
 	It never stops the app: without an audio device, or on a Windows that refuses, the mixer keeps showing Python. """
 	try:
 		enumerator: Any = comtypes.client.CreateObject(CLSID_MM_DEVICE_ENUMERATOR, interface=IMMDeviceEnumerator)
@@ -87,7 +84,8 @@ def name_session(name: str = NAME) -> None:
 		control: Any = manager.QueryInterface(IAudioSessionManager).GetAudioSessionControl(None, 0)
 		context = GUID()
 		control.SetDisplayName(name or NAME, ctypes.byref(context))
-		control.SetIconPath(ICON, ctypes.byref(context))
+		# Core Audio takes the file and the index of its image
+		control.SetIconPath(f"{icon},0", ctypes.byref(context))
 		control.SetGroupingParam(ctypes.byref(GROUPING), ctypes.byref(context))
 	except (OSError, comtypes.COMError) as error:
 		LOG.warning("Her entry in the volume mixer keeps the name Python: %s", error)

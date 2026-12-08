@@ -346,11 +346,12 @@ class Core(QObject):
 			self.hub.tell_matrix()
 
 	def appearance(self) -> JsonDict:
-		""" Her name and the face of her skin, as the hub and the phones show them. """
+		""" Her name and the face of her skin as the phones show them, and its round icon. """
 		config = self.listener.config
 		worn = skin.load(config.skin)
-		face = base64.b64encode(skin.face_png(worn)).decode()
-		return {"name": config.name, "skin": worn.id, "face": f"data:image/png;base64,{face}"}
+		face = f"data:image/png;base64,{base64.b64encode(skin.face_png(worn)).decode()}"
+		icon = f"data:image/x-icon;base64,{base64.b64encode(skin.icon(worn)).decode()}"
+		return {"name": config.name, "skin": worn.id, "face": face, "icon": icon}
 
 	def matrix_tree(self) -> JsonDict:
 		""" The tool matrix as the hub shows it. """
@@ -649,7 +650,7 @@ class Core(QObject):
 		self.voice.volume = config.volume
 		self.voice.set_engine(config.voice_engine, config.voice_language, config.voice_style)
 		self.voice.set_name(config.name)
-		mixer.name_session(config.name)
+		mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 		self.voice.switch(on=config.speaks, style=config.voice_style)
 		if self.hub and (config.name, config.skin) != (before.name, before.skin):
 			self.hub.tell_appearance()
@@ -816,7 +817,7 @@ def run() -> None:
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
 	config = Config.load()
-	mixer.name_session(config.name)
+	mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	forget_files()
 	face = Face()
