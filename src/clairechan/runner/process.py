@@ -37,7 +37,7 @@ class Process(Engine[stream.Event]):
 			fresh = not transcripts.sessions(self.conversation, self.account.projects)
 			pick = ["--session-id", self.conversation if fresh else str(uuid.uuid4())]
 		argv = [
-			*COMMAND, *stream.OPTIONS, "--permission-mode", "auto", "--model", self.model,
+			*COMMAND, *stream.OPTIONS, "--permission-mode", "auto", *self.choice.options(self.model),
 			"--append-system-prompt", f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip(), *pick,
 		]
 		await self.launch(argv, environment(self.account.config, self.account.token), errors=True)
@@ -89,7 +89,8 @@ class Process(Engine[stream.Event]):
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False
 				branch = await asyncio.to_thread(branch_of, self.cwd)
-				await self.listener("place", place_of(self.cwd, branch, self.answering, effort(self.account.config)))
+				level = self.choice.effort or effort(self.account.config)
+				await self.listener("place", place_of(self.cwd, branch, self.answering, level))
 				await self.listener("failed" if failed else "reply", {"text": text})
 				await self.measure()
 

@@ -1,4 +1,7 @@
-""" Push to talk: keys the user holds while speaking to her, read from anywhere on Windows, whatever window has the focus. """
+""" Push to talk: keys the user holds while speaking to her, read from anywhere on Windows, whatever window has the focus.
+
+Ctrl held with them asks for dictation: what they hold is typed instead of sent to her.
+"""
 # Imports
 import ctypes
 import logging
@@ -13,6 +16,9 @@ POLL_S: float = 0.02
 """ How often the keys are read, short enough that the first syllable said with the press is kept. """
 DOWN: int = 0x8000
 """ Bit of GetAsyncKeyState set while a key is down. """
+CTRL: int = 0x11
+CTRL_KEYS: frozenset[int] = frozenset({CTRL, 0xA2, 0xA3})
+""" Either Ctrl, then the left and the right one, as a shortcut typed in the config may name them. """
 PICKABLE: tuple[int, ...] = (*range(0x08, 0x5E), *range(0x60, 0xA0), *range(0xA6, 0xFF))
 """ Virtual keys a shortcut may hold: all but the mouse buttons, with Ctrl, Shift and Alt once each rather than once per side. """
 REQUESTS_MAPPING: str = "ClaireChanKeys"
@@ -97,6 +103,11 @@ def held(keys: tuple[int, ...], slot: int) -> bool:
 	return all(bool(ctypes.windll.user32.GetAsyncKeyState(key) & DOWN) or key in relayed for key in keys)
 
 
+def ctrl_down() -> bool:
+	""" Read directly only: the relay does not read Ctrl for her. """
+	return bool(ctypes.windll.user32.GetAsyncKeyState(CTRL) & DOWN)
+
+
 def keys_down() -> tuple[int, ...]:
 	""" The keys down, read directly only: a shortcut is recorded in her own menu, which has the focus. """
 	return tuple(key for key in PICKABLE if ctypes.windll.user32.GetAsyncKeyState(key) & DOWN)
@@ -166,17 +177,25 @@ def warn_untrusted() -> None:
 	LOG.warning(f"The shared memory {STATE_MAPPING} is not the key relay's, as no administrator owns it: no key is relayed")
 
 
-def watch(shortcut: Callable[[], tuple[int, ...]], holding: threading.Event, pressed: Callable[[], None]) -> None:
+def watch(
+	shortcut: Callable[[], tuple[int, ...]], holding: threading.Event, ctrl_held: threading.Event, pressed: Callable[[], None],
+) -> None:
 	""" Sets `holding` while the keys `shortcut` gives are all down and calls `pressed` as they go down, so the press shows at once.
 
+	It sets `ctrl_held` once Ctrl joins them, unless they hold Ctrl themselves, and leaves it set until their next press.
 	It reads the shortcut on each poll so a saved config applies at once.
 	"""
 	while True:
-		if not held(shortcut(), PUSH_TO_TALK_SLOT):
+		keys = shortcut()
+		if not held(keys, PUSH_TO_TALK_SLOT):
 			holding.clear()
-		elif not holding.is_set():
-			holding.set()
-			pressed()
+		else:
+			if not holding.is_set():
+				ctrl_held.clear()
+				holding.set()
+				pressed()
+			if ctrl_down() and CTRL_KEYS.isdisjoint(keys):
+				ctrl_held.set()
 		time.sleep(POLL_S)
 
 

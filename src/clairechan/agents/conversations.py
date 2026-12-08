@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from clairechan.agents.accounts import DEFAULT
-from clairechan.claude_code import HOME, SESSION_ID
+from clairechan.claude_code import HOME, SESSION_ID, Choice
 from clairechan.config import APP_DATA
 from clairechan.i18n import tr
 
@@ -39,6 +39,13 @@ class Conversation:
 	""" When it last started or ended a turn, in seconds since the epoch. """
 	cwd: str = ""
 	""" The folder its session works in, such as the project of a session started in a terminal, empty for her own. """
+	model: str = ""
+	effort: str = ""
+	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
+
+	@property
+	def choice(self) -> Choice:
+		return Choice(self.model, self.effort)
 
 	@property
 	def blank(self) -> bool:

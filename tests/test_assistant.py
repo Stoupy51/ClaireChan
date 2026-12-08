@@ -1,5 +1,6 @@
 """ Claire's reactions to the session's hook events, and the queue that keeps commands from being typed during a turn. """
 # Imports
+import webbrowser
 from concurrent.futures import Future
 from ctypes import windll
 from dataclasses import replace
@@ -101,6 +102,26 @@ def test_an_automatic_compaction_keeps_the_turn_running(assistant: Assistant) ->
 	assistant.on_hook(hook("PreCompact", trigger="auto", custom_instructions=None))
 	assistant.on_hook(hook("PostCompact", trigger="auto", compact_summary="Résumé"))
 	assert assistant.busy
+
+
+def test_a_request_that_starts_with_google_is_searched_in_the_browser_and_not_sent_to_the_session(
+	assistant: Assistant, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	opened: list[str] = []
+	monkeypatch.setattr(webbrowser, "open", opened.append)
+	sent = sent_by(assistant)
+	assistant.on_command("Google comment faire un item modifier en datapack.")
+	assistant.on_command("Gogle, l'été & C# ?")
+	assert opened == [
+		"https://www.google.com/search?q=comment+faire+un+item+modifier+en+datapack",
+		"https://www.google.com/search?q=l%27%C3%A9t%C3%A9+%26+C%23",
+	]
+	assert sent == []
+
+	assistant.on_command("Google.")
+	assistant.on_command("Ouvre Google Chrome.")
+	assert sent == ["Google.", "Ouvre Google Chrome."]
+	assert len(opened) == 2
 
 
 def test_she_reads_and_fills_the_clipboard(assistant: Assistant) -> None:

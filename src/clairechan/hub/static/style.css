@@ -122,6 +122,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .place .branch { overflow-wrap: anywhere; font-family: var(--mono); }
 .place .branch::before { content: "git: "; opacity: 0.7; }
 .where .info { font-size: 0.72rem; line-height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
+.where select { appearance: none; field-sizing: content; background: var(--panel); text-align: center; cursor: pointer; }
+.where select:disabled { cursor: default; opacity: 0.6; }
 /* One segmented pill: each machine a segment, the checked one in its colour */
 .machines { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 999px; background: var(--raised); }
 .machines input { position: absolute; opacity: 0; pointer-events: none; }

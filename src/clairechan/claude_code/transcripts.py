@@ -172,6 +172,9 @@ class Progress:
 	>>> said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}, {"type": "tool_use"}]}}
 	>>> [step["kind"] for step in progress.steps([user, said])]
 	['prompt', 'said', 'tool']
+	>>> queued = {"type": "queued_command", "prompt": "Et le lint.", "origin": {"kind": "human"}}
+	>>> progress.steps([{"type": "attachment", "attachment": queued}])
+	[{'kind': 'prompt', 'text': 'Et le lint.'}]
 	>>> progress.end(), progress.end()
 	([{'kind': 'reply', 'text': 'Je lance.'}], [])
 	"""
@@ -181,19 +184,18 @@ class Progress:
 		""" The last text of the turn running, which becomes its reply once the turn is over. """
 
 	def steps(self, rows: Iterable[JsonDict]) -> list[JsonDict]:
-		""" The steps of new entries of the transcript, a prompt ending the turn before it. """
+		""" The steps of new entries of the transcript, a prompt ending the turn before it unless that turn took it in. """
 		found: list[JsonDict] = []
 		for row in rows:
-			if row.get("isSidechain") or row.get("isMeta"):
-				continue
-			content = row.get("message", {}).get("content", "")
-			blocks: list[JsonDict] = [{"type": "text", "text": content}] if isinstance(content, str) else content
-			if row.get("type") == "user":
-				texts = [text for block in blocks if block.get("type") == "text" and (text := str(block.get("text", "")).strip())]
-				if texts and not texts[0].startswith("<"):
-					found += [*self.end(), {"kind": "prompt", "text": " ".join(texts)}]
-			elif row.get("type") == "assistant":
-				found += [step for block in blocks if (step := self.step(block))]
+			# A message the user sends during a turn is an attachment of that turn, and not a `user` entry
+			queued: JsonDict = row.get("attachment", {})
+			if queued.get("type") == "queued_command" and queued.get("origin", {}).get("kind") == "human":
+				told: JsonDict = {"type": "user", "message": {"content": queued["prompt"]}}
+				found += [{"kind": "prompt", "text": " ".join(texts_of(told))}] if is_prompt(told) else []
+			elif is_prompt(row):
+				found += [*self.end(), {"kind": "prompt", "text": " ".join(texts_of(row))}]
+			elif row.get("type") == "assistant" and not (row.get("isSidechain") or row.get("isMeta")):
+				found += [step for block in row["message"]["content"] if (step := self.step(block))]
 		return found
 
 	def step(self, block: JsonDict) -> JsonDict | None:
@@ -252,6 +254,8 @@ def read_meta(agent_transcript: Path) -> JsonDict:
 
 def broken_rows(rows: list[JsonDict]) -> str | None:
 	""" What the app reads of a transcript that its entries do not have, None when they have it all. """
+	if any(row.get("attachment", {}).get("type") == "queued_command" and "prompt" not in row["attachment"] for row in rows):
+		return "a message sent during a turn has no prompt"
 	assistant = [row for row in rows if row.get("type") == "assistant"]
 	if not assistant:
 		return None

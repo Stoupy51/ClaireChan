@@ -2,7 +2,6 @@
 pseudo-terminal, which Claude's own apps follow and drive. Its permission dialogs are answered by voice through the
 `PermissionRequest` hook. """
 # Imports
-import base64
 import contextlib
 import re
 import secrets
@@ -24,8 +23,7 @@ from winpty import PtyProcess
 from clairechan import session
 from clairechan.agents.conversations import folder_of
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
-from clairechan.config import CAPTURES
-from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session
+from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session, with_pictures
 
 # Constants
 NAME: str = "ClaireChan"
@@ -138,9 +136,7 @@ class RemoteSession(Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
-		prompt = self.before_prompt(prompt)
-		if pictures := [save_picture(media_type, data) for media_type, data in images]:
-			prompt = f"{prompt} (pictures: {', '.join(str(path) for path in pictures)})".lstrip()
+		prompt = with_pictures(self.before_prompt(prompt), images)
 		self.taking = True
 		# Typed before Claude Code draws its prompt, the keys would be lost
 		if not self.started.is_set():
@@ -227,13 +223,6 @@ def session_name(title: str) -> str:
 	"""
 	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
 	return f"{NAME} - {cleaned}" if cleaned else NAME
-
-
-def save_picture(media_type: str, data: str) -> Path:
-	""" Writes a picture sent with a prompt in `CAPTURES`, a folder the session reads without asking. """
-	path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
-	path.write_bytes(base64.b64decode(data))
-	return path
 
 
 def wait_for_answer(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes:

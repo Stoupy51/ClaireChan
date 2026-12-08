@@ -12,7 +12,7 @@ from pathlib import Path
 
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import folder_of
-from clairechan.claude_code import HOME, NO_WINDOW, stream
+from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -46,6 +46,8 @@ class Engine[Message]:
 	) -> None:
 		self.conversation, self.session, self.account = conversation, session, account
 		self.model, self.machine, self.listener = model, machine, listener
+		self.choice = Choice()
+		""" The model and effort picked on the hub, set by the runner before the agent starts. Codex takes none. """
 		self.cwd: Path = folder_of(cwd)
 		self.limited = False
 		""" Whether the account's last word on its limits was that its calls no longer pass. """

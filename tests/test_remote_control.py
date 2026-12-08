@@ -126,6 +126,11 @@ def test_the_session_runs_remote_control_and_is_ready_once_it_shows_its_address(
 	wait_until(app, session.started.is_set)
 	assert session.link == "https://claude.ai/code/session_01AbC"
 	argv = FakePty.spawned[-1].argv
+	assert "--effort" not in argv
+	session.conversation.model, session.conversation.effort = "haiku", "high"
+	session.restart(Config.load())
+	picked = FakePty.spawned[-1].argv
+	assert (picked[picked.index("--model") + 1], picked[picked.index("--effort") + 1]) == ("haiku", "high")
 	assert argv[argv.index("--remote-control") + 1] == "ClaireChan"
 	assert argv[argv.index("--session-id") + 1] == "c1"
 	settings = json.loads(session.settings.read_text(encoding="utf-8"))
@@ -256,7 +261,7 @@ def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_c
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(remote_module, "CAPTURES", tmp_path)
+	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
 	wait_until(app, session.started.is_set)
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)

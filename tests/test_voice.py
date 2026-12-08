@@ -1,5 +1,6 @@
 """ A spoken request kept open across pauses until its closing words or a long silence. """
 # Imports
+import ctypes
 import hashlib
 import io
 import itertools
@@ -9,6 +10,7 @@ import threading
 import time
 import urllib.error
 import zipfile
+from array import array
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
@@ -28,6 +30,7 @@ from clairechan.i18n import tr
 from clairechan.voice import audio, diarization, listener as listener_module, meeting, speech as speech_module
 from clairechan.voice.audio import FRAME, RATE, Audio, Speech
 from clairechan.voice.diarization import Turn
+from clairechan.voice.dictation import KEYEVENTF_KEYUP, Input
 from clairechan.voice.engines import Spoken, Synthesizer
 from clairechan.voice.listener import SPELLING, Listener, transcribe
 from clairechan.voice.meeting import Meeting
@@ -259,6 +262,49 @@ def test_releasing_the_keys_ends_listening_even_when_whisper_is_stuck_and_says_i
 	assert time.monotonic() - started < 1.0
 	assert told == ["released", "unheard"] and sent == []
 	assert voice.handled.is_set()
+
+
+def test_what_the_keys_held_with_ctrl_is_typed_with_its_accents_once_ctrl_is_up_and_not_said_to_her(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	sent: list[str] = []
+	voice = listener(sent, monkeypatch)
+	voice.asking = True
+	told: list[str] = []
+	voice.answered.connect(lambda: told.append("answered"))
+	voice.typed.connect(lambda: told.append("typed"))
+	said = "Oui, ça a été très drôle à Noël 🎄"
+	frame: Audio = np.zeros(160, np.float32)
+	ctrl = iter([0x8000, 0x8000])
+	typed: list[str] = []
+
+	def send_input(count: int, events: ctypes.Array[Input], size: int) -> int:
+		assert size == 40, "SendInput refuses any size but that of INPUT"
+		units = array("H", [event.ki.wScan for event in events[:count] if not event.ki.dwFlags & KEYEVENTF_KEYUP])
+		typed.append(f"{units.tobytes().decode('utf-16-le')} after Ctrl went up: {next(ctrl, None) is None}")
+		return count
+
+	def key_state(_key: int) -> int:
+		return next(ctrl, 0)
+
+	def transcribe(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
+		return f" {said} ", "fr", 1.0
+
+	def frames() -> Iterator[Audio]:
+		voice.holding.set()
+		voice.ctrl_held.set()
+		yield frame
+		voice.holding.clear()
+		yield frame
+
+	monkeypatch.setattr(ctypes.windll.user32, "SendInput", send_input)
+	monkeypatch.setattr(ctypes.windll.user32, "GetAsyncKeyState", key_state)
+	monkeypatch.setattr(listener_module, "transcribe", transcribe)
+	monkeypatch.setattr(listener_module, "has_voice", voiced)
+	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
+	# A space ends what is typed, so that the next dictation does not stick to it
+	assert typed == [f"{said + ' '} after Ctrl went up: True"]
+	assert told == ["typed"] and sent == []
 
 
 def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypatch: pytest.MonkeyPatch) -> None:
