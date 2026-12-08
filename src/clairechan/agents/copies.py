@@ -194,7 +194,7 @@ class Copies:
 
 	def __init__(self, root: Path) -> None:
 		self.root = root
-		self.lock = threading.Lock()
+		self.lock = threading.RLock()
 
 	def folder(self, conversation: str) -> Path:
 		if not CONVERSATION.fullmatch(conversation):
@@ -205,8 +205,10 @@ class Copies:
 		""" What is known of a copy: `session`, `cwd`, the `runner` whose files it holds, the `sizes` of its files,
 		those `cut` short of the size their sender read, and when it was last `updated`. """
 		path = self.folder(conversation) / META
+		# Windows refuses to open a file another thread is replacing
 		try:
-			return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
+			with self.lock:
+				return cast(JsonDict, json.loads(path.read_text(encoding="utf-8")))
 		except FileNotFoundError:
 			# No copy, or one deleted as it is read
 			return {"sizes": {}}
