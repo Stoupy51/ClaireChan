@@ -81,13 +81,34 @@ def test_the_translator_is_started_and_spoken_to_as_before(tmp_path: Path, monke
 	monkeypatch.setattr(japanese.stream, "helper", lambda _prompt: [sys.executable, str(FAKE_CLAUDE), str(seen)])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
 	translator = Translator(env=None)
 	try:
-		assert translator("Bonjour") == "Done: <line>Bonjour</line>"
-		assert translator("Bonjour") == "Done: <line>Bonjour</line>"
+		assert translator("こんにちは") == "Done: <line>こんにちは</line>"
+		assert translator("こんにちは") == "Done: <line>こんにちは</line>"
 	finally:
 		translator.close()
 	sent = [json.loads(line) for line in seen.read_text(encoding="utf-8").splitlines()]
-	# Without kana, a translation is not kept: the line is sent again
-	assert sent == [{"type": "user", "message": {"role": "user", "content": "<line>Bonjour</line>"}}] * 2
+	assert sent == [{"type": "user", "message": {"role": "user", "content": "<line>こんにちは</line>"}}]
+
+
+def test_an_answer_without_kana_is_asked_once_more_of_a_fresh_conversation(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	starts: list[str] = []
+
+	def helper(prompt: str) -> list[str]:
+		starts.append(prompt)
+		return [sys.executable, str(FAKE_CLAUDE), str(seen)]
+
+	monkeypatch.setattr(japanese.stream, "helper", helper)
+	translator = Translator(env=None)
+	try:
+		translator.start()
+		assert translator("Bonjour") == "Done: <line>Bonjour</line>"
+	finally:
+		translator.close()
+	assert len(starts) == 2
+	assert len(seen.read_text(encoding="utf-8").splitlines()) == 2
+	assert "without kana, asked again in a fresh conversation: Done: <line>Bonjour</line>" in caplog.text
 
 
 def test_japanese_quotation_marks_are_not_said() -> None:
