@@ -67,6 +67,15 @@ def publish(author: Path, name: str, text: str = "x") -> None:
 	git(author, "push", "--quiet", "origin", "master")
 
 
+def merge_published(author: Path, name: str, *signing: str) -> None:
+	""" Merges a branch holding one unsigned commit with a merge commit, as GitHub merges a pull request without squash. """
+	git(author, "checkout", "--quiet", "-b", "topic")
+	commit(author, name)
+	git(author, "checkout", "--quiet", "master")
+	git(author, "-c", "user.name=T", "-c", "user.email=t@t", *signing, "merge", "--quiet", "--no-ff", "-m", "Merge topic", "topic")
+	git(author, "push", "--quiet", "origin", "master")
+
+
 # Tests
 def test_an_empty_branch_runs_no_command_at_all(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	def forbidden(*arguments: object, **options: object) -> None:
@@ -167,6 +176,18 @@ def test_a_hub_whose_code_does_not_load_still_pulls_its_fix_and_restarts(
 		cli.serve_hub(Store(tmp_path / "hub.db", 0), settings, ["127.0.0.1"], 0, tmp_path)
 	assert (local / "fix").exists()
 	assert restarted == [cli.RUNNER_SERVICE, cli.SERVICE]
+
+
+def test_a_signed_merge_brings_the_unsigned_commits_of_its_branch(local: Path, author: Path, tmp_path: Path) -> None:
+	""" GitHub signs the merge commit of a pull request merged without squash, and not the commits of its branch. """
+	key = tmp_path / "key"
+	subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "t@t", "-f", str(key)], check=True)
+	(tmp_path / "signers").write_text(f"t@t {key.with_suffix('.pub').read_text()}", encoding="utf-8")
+	git(local, "config", "gpg.ssh.allowedSignersFile", str(tmp_path / "signers"))
+
+	merge_published(author, "moved", "-c", "gpg.format=ssh", "-c", f"user.signingkey={key}", "-c", "commit.gpgsign=true")
+	assert update(local, "master", SYNC)
+	assert (local / "moved").exists()
 
 
 def test_unsigned_commits_are_not_pulled_unless_signatures_are_not_verified(local: Path, author: Path) -> None:

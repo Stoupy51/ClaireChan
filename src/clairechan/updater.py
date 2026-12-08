@@ -56,7 +56,7 @@ def update(repository: Path, branch: str, sync: Sequence[str] = ("uv", "sync"), 
 		repository: A folder of the git repository.
 		branch: The branch to follow, empty to follow none, which runs no command at all.
 		sync: The command that installs the dependencies, run in the repository.
-		verify: Whether every new commit must carry a signature that `git verify-commit` accepts, as the code it brings runs here.
+		verify: Whether each new commit of the branch itself, not of a branch it merged, must carry a signature git accepts.
 
 	Returns:
 		Whether new commits were pulled.
@@ -112,8 +112,11 @@ def pull(repository: Path, branch: str, sync: Sequence[str], *, verify: bool) ->
 
 
 def unverified(repository: Path) -> str:
-	""" The first commit between HEAD and FETCH_HEAD whose signature git does not verify, empty when all of them are. """
-	for commit in git(repository, "rev-list", "--reverse", "HEAD..FETCH_HEAD").split():
+	""" The first commit of the branch between HEAD and FETCH_HEAD whose signature git does not verify, empty when all of them are.
+
+	Only the branch's own commits are checked, its first parents.
+	GitHub signs the merge commit of a pull request merged without squash, and not the commits of the merged branch. """
+	for commit in git(repository, "rev-list", "--first-parent", "--reverse", "HEAD..FETCH_HEAD").split():
 		try:
 			git(repository, "verify-commit", commit)
 		except subprocess.CalledProcessError:
