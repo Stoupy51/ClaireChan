@@ -555,6 +555,8 @@ const state = {
 	stick: true,
 	unread: new Set(),
 	answered: new Set(),
+	// What is picked and typed on each card of questions not answered yet, by conversation and request
+	drafts: new Map(),
 	// The text of the prompt this page sent from the new conversation's page, whose echo opens the conversation it created
 	pending: null,
 	voice: "",
@@ -1828,6 +1830,7 @@ const confirmed = (event) => READ_ONLY.has(event.tool) || window.confirm(t("allo
 function verdict(id, request, allowed, answers) {
 	if (send({ kind: "verdict", conversation: id, request, allowed, answers })) {
 		state.answered.add(`${id}/${request}`);
+		state.drafts.delete(`${id}/${request}`);
 		renderThread();
 	}
 }
@@ -2116,8 +2119,19 @@ function renderThread() {
 	nodes.push(...(state.queues[state.current] || []).map(queued));
 	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
 	const stick = state.stick || events.length < 3;
+	const focused = document.activeElement?.dataset?.keep && document.activeElement;
 	thread.replaceChildren(...nodes);
+	if (focused) keepTyping(thread, focused);
 	if (stick) toBottom();
+}
+
+// The field of a card of questions the user was typing into, built again by a render, takes back the focus and the caret,
+// so that the phone's keyboard stays open
+function keepTyping(thread, before) {
+	const field = [...thread.querySelectorAll("input[data-keep]")].find((each) => each.dataset.keep === before.dataset.keep);
+	if (!field || field.disabled || !field.closest(".picked")) return;
+	field.focus({ preventScroll: true });
+	field.setSelectionRange(before.selectionStart, before.selectionEnd);
 }
 
 function renderEvent(event, next, last) {
@@ -2307,70 +2321,91 @@ function renderAsk(event, last) {
 
 // Claude's questions, each a list numbered as her bubble numbers it for the voice: its options, a field for an answer of the
 // user's own, then after the last question Chat about this, which refuses them to talk them over as Claude Code's own button
-// does. A touch only picks; Send, at the end, goes once each question has an answer or Chat about this is picked, the labels
-// picked and the text typed joined by commas as Claude Code joins them
+// does. A touch only picks: in a question with a single answer, the choice touched, the field included, is the only one
+// picked, and Chat about this unpicks every other choice of the card. Send, at the end, goes once each question has an answer
+// or Chat about this is picked, the labels picked and the text typed joined by commas as Claude Code joins them. What is
+// picked and typed lives in `state.drafts`, so that a render of the thread, which builds the card again, keeps it
 function renderQuestions(card, event, done) {
 	const id = state.current;
 	const { questions } = event.detail;
-	const answers = new Map();
+	const key = `${id}/${event.request}`;
+	if (!state.drafts.has(key)) state.drafts.set(key, { chatting: false, picks: questions.map(() => ({ chosen: new Set(), own: false, typed: "" })) });
+	const draft = state.drafts.get(key);
+	const said = (question, pick) => {
+		const typed = pick.own ? pick.typed.trim() : "";
+		return [...question.options.map((option) => option.label).filter((label) => pick.chosen.has(label)), ...(typed ? [typed] : [])].join(", ");
+	};
+	const answers = () => Object.fromEntries(questions.map((question, place) => [question.question, said(question, draft.picks[place])]).filter(([, text]) => text));
 	const updates = [];
-	let chatting = false;
+	const refresh = () => updates.forEach((update) => update());
 	const send = element("button", "yes send", t("send"));
 	send.type = "button";
-	send.disabled = true;
-	send.onclick = () => verdict(id, event.request, !chatting, chatting ? undefined : Object.fromEntries(answers));
+	send.onclick = () => verdict(id, event.request, !draft.chatting, draft.chatting ? undefined : answers());
 	const chat = choice(questions.at(-1).options.length + 2, t("chatAboutIt"), "", done, () => {
-		chatting = !chatting;
-		updates.forEach((update) => update());
+		draft.chatting = !draft.chatting;
+		if (draft.chatting) for (const pick of draft.picks) {
+			pick.chosen.clear();
+			pick.own = false;
+		}
+		refresh();
 	});
 	card.append(element("div", "what", t("asks", t("toolQuestions"))));
-	for (const question of questions) {
-		const box = element("div", "argument question");
-		if (question.header) box.append(element("span", "label", question.header));
-		box.append(element("div", "text", question.question));
-		const chosen = new Set();
-		const field = element("input", "typed");
-		field.type = "text";
-		field.placeholder = "...";
-		field.disabled = done;
-		const update = () => {
-			question.options.forEach((option, place) => options[place].classList.toggle("picked", chosen.has(option.label)));
-			const typed = field.value.trim();
-			typing.classList.toggle("picked", Boolean(typed));
-			const said = [...question.options.map((option) => option.label).filter((label) => chosen.has(label)), ...(typed ? [typed] : [])];
-			if (said.length) answers.set(question.question, said.join(", "));
-			else answers.delete(question.question);
-			chat.classList.toggle("picked", chatting);
-			send.disabled = !chatting && answers.size < questions.length;
-		};
-		const pick = () => {
-			chatting = false;
-			updates.forEach((each) => each());
-		};
-		const options = question.options.map((option, place) => choice(place + 1, option.label, option.description, done, () => {
-			const on = !chosen.has(option.label);
-			if (!question.multiSelect) {
-				chosen.clear();
-				field.value = "";
-			}
-			if (on) chosen.add(option.label);
-			else chosen.delete(option.label);
-			pick();
-		}));
-		field.oninput = () => {
-			if (!question.multiSelect && field.value.trim()) chosen.clear();
-			pick();
-		};
-		field.onkeydown = (key) => key.key === "Enter" && !send.disabled && send.click();
-		const typing = element("label", "option own-answer");
-		typing.append(element("span", "number", String(options.length + 1)), field);
-		box.append(...options, typing);
-		updates.push(update);
-		card.append(box);
-	}
+	questions.forEach((question, place) => card.append(questionBox(question, draft, draft.picks[place], `${key}/${place}`, done, send, refresh, updates)));
+	updates.push(() => {
+		chat.classList.toggle("picked", draft.chatting);
+		send.disabled = !draft.chatting && Object.keys(answers()).length < questions.length;
+	});
+	refresh();
 	card.lastChild.append(chat);
 	if (!done) card.append(send);
 	return card;
+}
+
+// One question of a card: its numbered options, then the field of the user's own answer, which a touch or a key picks.
+// Enter in the field presses Send, and any other key types, the handler never cancelling it
+function questionBox(question, draft, pick, keep, done, send, refresh, updates) {
+	const box = element("div", "argument question");
+	if (question.header) box.append(element("span", "label", question.header));
+	box.append(element("div", "text", question.question));
+	const options = question.options.map((option, place) => choice(place + 1, option.label, option.description, done, () => {
+		const on = !pick.chosen.has(option.label);
+		if (!question.multiSelect) {
+			pick.chosen.clear();
+			pick.own = false;
+		}
+		if (on) pick.chosen.add(option.label);
+		else pick.chosen.delete(option.label);
+		draft.chatting = false;
+		refresh();
+	}));
+	const field = element("input", "typed");
+	field.type = "text";
+	field.placeholder = "...";
+	field.disabled = done;
+	field.value = pick.typed;
+	field.dataset.keep = keep;
+	const own = () => {
+		if (!question.multiSelect) pick.chosen.clear();
+		pick.own = true;
+		draft.chatting = false;
+		refresh();
+	};
+	field.onfocus = field.onclick = own;
+	field.oninput = () => {
+		pick.typed = field.value;
+		own();
+	};
+	field.onkeydown = (key) => {
+		if (key.key === "Enter" && !send.disabled) send.click();
+	};
+	const typing = element("label", "option own-answer");
+	typing.append(element("span", "number", String(options.length + 1)), field);
+	box.append(...options, typing);
+	updates.push(() => {
+		question.options.forEach((option, place) => options[place].classList.toggle("picked", pick.chosen.has(option.label)));
+		typing.classList.toggle("picked", pick.own);
+	});
+	return box;
 }
 
 // One numbered choice of a question: its number, then its label over its description
