@@ -31,9 +31,14 @@ MODULE: str = '<script type="module"'
 MOCKED: str = '<script src="/mock.js"></script>'
 EVENTS: dict[str, list[JsonDict]] = {
 	"/api/conversations/child-1/events": [{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}],
-	"/api/conversations/c1/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
+	"/api/conversations/c1/events": [
+		{"id": 1, "kind": "prompt", "text": "Restart the Kubernetes pods.", "heard": "Restart the Cooper Netties pods.", "at": 1},
+		{"id": 2, "kind": "reply", "text": "Done.", "at": 2},
+		{"id": 3, "kind": "prompt", "text": "Typed on the phone, already right.", "at": 3},
+	],
+	"/api/conversations/c2/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
 }
-""" The history of each conversation the hub serves. """
+""" The history of each conversation the hub serves: a spoken prompt Haiku corrected, one typed, and one the app wrote. """
 MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -45,6 +50,7 @@ const hello = {
 	conversations: [
 		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
 		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
+		{ id: "c2", title: "Reports", runner: "pc", account: "", updated: 0, cwd: "", session: "s3", child: "" },
 	],
 };
 const closing = { "?unreachable": 1006, "?refused": 4401 }[location.search];
@@ -60,7 +66,7 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?dictated"].includes(location.search)) {
+if (!["?heard", "?new", "?dictated"].includes(location.search)) {
 	setTimeout(() => document.getElementById("open-consumption").click(), 800);
 }
 if (location.search === "?new") setTimeout(() => {
@@ -83,6 +89,17 @@ const step = (id) => {
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
 if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
+// The mark of a corrected prompt, pressed twice on a page 320 pixels wide, as headless Chrome draws no narrower window than 500
+const heard = [];
+if (location.search === "?heard") document.documentElement.style.zoom = String(innerWidth / 320);
+const look = () => heard.push({
+	marks: document.querySelectorAll(".heard-mark").length,
+	shown: [...document.querySelectorAll(".heard, .corrected-as")].filter((node) => node.offsetParent).map((node) => node.innerText),
+	overflow: [...document.querySelectorAll("#thread *")].some((node) => node.getBoundingClientRect().right > innerWidth + 1),
+	width: Math.round(document.documentElement.clientWidth / Number(document.documentElement.style.zoom)),
+});
+const press = () => document.querySelector(".heard-mark").click();
+if (location.search === "?heard") [look, press, look, press, look].forEach((act, i) => setTimeout(act, 1500 + i * 200));
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
 let before = 0;
@@ -119,7 +136,7 @@ setTimeout(() => {
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
-		banner: text("offline"), pairing: text("pairing-error"), card, dictated,
+		banner: text("offline"), pairing: text("pairing-error"), card, heard, dictated,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		pickers:[...document.querySelectorAll("#where select")].map((select) => [...select.options].map((option) => option.value)),
@@ -238,8 +255,10 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
 	}
 	store.set_agents([used])
-	usage = store.usage(0) | {"days_shown": 7, "heavy_context": 100_000}
-	return shown(tmp_path, serve({"/api/usage": usage, **EVENTS}, MOCK), query)
+	return shown(tmp_path, serve({
+		"/api/usage": store.usage(0) | {"days_shown": 7, "heavy_context": 100_000},
+		**EVENTS,
+	}, MOCK), query)
 
 
 def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
@@ -294,6 +313,15 @@ def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its
 	assert report["pictured"] == [1, "Regarde."]
 
 
+def test_only_a_corrected_prompt_has_a_mark_that_shows_both_versions_and_hides_them_again(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?heard#conversation=c1")
+	assert report["errors"] == []
+	assert [look["marks"] for look in report["heard"]] == [1, 1, 1]
+	assert all(look["width"] <= 320 for look in report["heard"])
+	assert [look["shown"] for look in report["heard"]] == [[], ["HEARD\nRestart the Cooper Netties pods.", "CORRECTED"], []]
+	assert not any(look["overflow"] for look in report["heard"])
+
+
 def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?dictated")
 	said = f"Stoupy{', then merge it into dev once every check passes' * 6}"
@@ -303,7 +331,7 @@ def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be
 
 def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:
 	sent = "data:image/png;base64,iVBORw0KGgo="
-	empty, written = report_of(tmp_path, "?face"), report_of(tmp_path, "?face#conversation=c1")
+	empty, written = report_of(tmp_path, "?face"), report_of(tmp_path, "?face#conversation=c2")
 	assert empty["errors"] == written["errors"] == []
 	assert {face.rsplit(" ", 1)[0] for face in empty["faces"]} >= {"drawer", "empty", ""}
 	assert {face.rsplit(" ", 1)[0] for face in written["faces"]} >= {"from"}
@@ -393,12 +421,29 @@ class Gestures:
 
 	def tap(self, text: str, place: int = 0, on_mark: bool = False) -> None:
 		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its mark. """
-		x, y = self.run(f"""(() => {{
+		self.press(f"""(() => {{
 			const node = choices().filter((each) => label(each) === {json.dumps(text)})[{place}];
 			node.scrollIntoView({{ block: "center" }});
-			const box = ({json.dumps(on_mark)} ? node.querySelector(".mark") : node).getBoundingClientRect();
+			return {json.dumps(on_mark)} ? node.querySelector(".mark") : node;
+		}})()""")
+
+	def middle(self, node: str) -> tuple[float, float]:
+		""" The middle of the element the script `node` gives, in the page's pixels. """
+		x, y = self.run(f"""(() => {{
+			const box = ({node}).getBoundingClientRect();
 			return [box.x + box.width / 2, box.y + box.height / 2];
 		}})()""")
+		return x, y
+
+	def hover(self, node: str | None) -> None:
+		""" Moves the mouse onto the middle of the element the script `node` gives, or to the page's corner for `None`. """
+		x, y = self.middle(node) if node else (1, 1)
+		self.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
+		time.sleep(0.3)
+
+	def press(self, node: str) -> None:
+		""" Taps or clicks the middle of the element the script `node` gives. """
+		x, y = self.middle(node)
 		if self.touch:
 			self.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
 			self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
@@ -443,7 +488,15 @@ class Gestures:
 @contextmanager
 def gestures_on_the_card(tmp_path: Path, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
 	""" The card of a call asking `questions`, in a Chrome that emulates a phone and its touch screen when `touch`. """
-	server = serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK)
+	with driven(tmp_path, [asked(questions)], ".ask .option", touch) as driver:
+		yield driver
+
+
+@contextmanager
+def driven(tmp_path: Path, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
+	""" The thread of the conversation c1 whose history is `events`, once it shows `ready`, in a Chrome driven over its
+	DevTools protocol, which emulates a phone and its touch screen when `touch`. """
+	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
 	profile = tmp_path / "profile"
 	chrome = subprocess.Popen([
 		browser(), "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
@@ -460,7 +513,7 @@ def gestures_on_the_card(tmp_path: Path, questions: list[JsonDict], touch: bool)
 				driver.call("Emulation.setDeviceMetricsOverride", phone)
 				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
 			driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
-			until(lambda: driver.run('document.querySelectorAll(".ask .option").length'))
+			until(lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length"))
 			yield driver
 	finally:
 		chrome.kill()
@@ -572,4 +625,69 @@ def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path:
 		card.type("k")
 		state = card.state()
 	assert (state["picked"], state["typed"], state["focused"]) == (["..."], ["Dark"], True)
+
+
+def heard(thread: Gestures, mark: int = 0) -> JsonDict:
+	""" The marks of the thread, and of the `mark`th one's bubble the texts and the labels of the versions it shows. """
+	return thread.run(f"""(() => {{
+		const bubble = document.querySelectorAll(".heard-mark")[{mark}].closest(".msg");
+		const shown = (node) => node.offsetParent !== null;
+		return {{
+			marks: document.querySelectorAll(".heard-mark").length,
+			said: [...bubble.querySelectorAll(".fold, .heard > :last-child")].filter(shown).map((node) => node.innerText),
+			versions: [...bubble.querySelectorAll(".version")].filter(shown).map((node) => node.innerText),
+			errors: window.__errors,
+		}};
+	}})()""")
+
+
+@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
+def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mouse_and_a_press_shows_both_versions(
+	tmp_path: Path, touch: bool,
+) -> None:
+	""" The mouse over the mark puts what Whisper heard in place of the text, until it leaves, and a finger never does.
+	A click or a tap shows both versions, labelled, until the next one, and the mouse then changes nothing.
+	A prompt typed has no mark. """
+	mark = 'document.querySelector(".heard-mark")'
+	corrected, misheard = "Restart the Kubernetes pods.", "Restart the Cooper Netties pods."
+	both: JsonDict = {"marks": 1, "said": [misheard, corrected], "versions": ["HEARD", "CORRECTED"], "errors": []}
+	with driven(tmp_path, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch) as thread:
+		if touch:
+			x, y = thread.middle(mark)
+			thread.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+			assert heard(thread)["said"] == [corrected]
+			thread.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+			time.sleep(0.3)
+		else:
+			thread.hover(mark)
+			assert heard(thread) == {"marks": 1, "said": [misheard], "versions": [], "errors": []}
+			thread.hover(None)
+			assert heard(thread)["said"] == [corrected]
+			thread.press(mark)
+		assert heard(thread) == both
+		if not touch:
+			thread.hover(None)
+			thread.hover(mark)
+			assert heard(thread) == both
+		thread.press(mark)
+		thread.hover(None)
+		assert heard(thread) == {"marks": 1, "said": [corrected], "versions": [], "errors": []}
+
+
+def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_shorter(tmp_path: Path) -> None:
+	short = "Fix it."
+	long = "Open the report of the night, read what failed in the tests of the hub, and tell me which broke again since Monday."
+	events: list[JsonDict] = [
+		{"id": i, "kind": "prompt", "text": (short, long)[i % 4 // 2], "heard": (long, short)[i % 4 // 2], "at": i} if i % 2
+		else {"id": i, "kind": "reply", "text": "Done.", "at": i}
+		for i in range(1, 16)
+	]
+	with driven(tmp_path, events, ".heard-mark", touch=False) as thread:
+		for mark, block, said in ((4, "center", long), (7, "end", short)):
+			node = f'document.querySelectorAll(".heard-mark")[{mark}]'
+			thread.run(f'{node}.scrollIntoView({{ block: "{block}" }})')
+			before = thread.middle(node)
+			thread.hover(node)
+			assert (heard(thread, mark)["said"], thread.middle(node)) == ([said], before)
+			thread.hover(None)
 
