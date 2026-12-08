@@ -43,6 +43,47 @@ async def wait_for(hub: Hub, kind: str) -> dict[str, object]:
 	return found[-1]
 
 
+def test_a_conversation_whose_agent_died_and_was_prompted_while_the_hub_was_told_keeps_the_new_one(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	class SlowHub(Hub):
+		""" Tells it is sending the death of the agent, and sends it only once the test lets it. """
+
+		def __init__(self) -> None:
+			super().__init__()
+			self.sending, self.release = asyncio.Event(), asyncio.Event()
+
+		async def send(self, message: str) -> None:
+			if json.loads(message)["type"] == "died":
+				self.sending.set()
+				await self.release.wait()
+			await super().send(message)
+
+	async def scenario() -> None:
+		hub = SlowHub()
+		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		prompt: dict[str, object] = {"kind": "prompt", "conversation": "c1", "text": "bonjour"}
+		await runner.handle(prompt)
+		await wait_for(hub, "reply")
+		old = runner.processes["c1"].process
+		assert old
+		old.kill()
+		async with asyncio.timeout(WAIT_S):
+			await hub.sending.wait()
+		await runner.handle(prompt)
+		hub.release.set()
+		await wait_for(hub, "died")
+		new = runner.processes["c1"].process
+		assert new and new is not old and new.returncode is None
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
 def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_answer(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

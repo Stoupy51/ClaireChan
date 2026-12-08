@@ -181,6 +181,9 @@ class Runner:
 	async def tell(self, conversation: str, kind: str, fields: dict[str, object]) -> None:
 		""" Passes a conversation's event to the hub, and moves the conversation to another account when its own hit its limits. """
 		process = self.processes.get(conversation)
+		if kind == "died":
+			# Before the await below, in which a prompt may start the conversation's agent again
+			self.processes.pop(conversation, None)
 		if kind == "limits" and process:
 			self.pool.update(process.account.name, dict_of_floats(fields["used"]), allowed=bool(fields["allowed"]))
 		if kind == "reply":
@@ -188,9 +191,7 @@ class Runner:
 		await self.deliver(json.dumps({"kind": "event", "conversation": conversation, "type": kind, **fields}))
 		if kind in ("reply", "failed"):
 			self.copy_soon(conversation)
-		if kind == "died":
-			self.processes.pop(conversation, None)
-		elif kind == "failed" and process and process.limited:
+		if kind == "failed" and process and process.limited:
 			await self.switch_account(process)
 
 	async def switch_account(self, process: Engine[Any]) -> None:

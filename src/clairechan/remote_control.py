@@ -111,11 +111,11 @@ class RemoteSession(Session):
 				self.started.set()
 
 		# Neither closed by the app nor replaced by the Claude Code a restart started since
-		if self.alive and pty is self.pty:
+		if pty is self.pty and pty is not self.closed:
 			self.died.emit(self)
 
 	def check_started(self, pty: PtyProcess) -> None:
-		if self.alive and pty is self.pty and not self.started.is_set():
+		if pty is self.pty and pty is not self.closed and not self.started.is_set():
 			self.stuck.emit(self, terminal.bottom(self.text()))
 
 	def text(self) -> str:
@@ -202,6 +202,7 @@ class RemoteSession(Session):
 	def close(self) -> None:
 		with contextlib.suppress(RuntimeError):
 			EXPIRY.expired.disconnect(self.on_expired)
+		self.closed = self.pty
 		super().close()
 
 	@override

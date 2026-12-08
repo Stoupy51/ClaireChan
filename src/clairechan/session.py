@@ -197,6 +197,8 @@ class Session(QObject):
 		""" Where the user follows this session from another device, empty when Claude's own apps do not show it. """
 		self.lock = threading.Lock()
 		""" Held to change `busy`, which the Qt thread and the thread reading the session both write. """
+		self.closed: object = None
+		""" The Claude Code process the session closed last: its end is not a death, and no later process is it. """
 		self.busy = False
 		""" Whether a turn or a compaction runs, between the hooks that open and close them. """
 		self.taking = False
@@ -253,7 +255,6 @@ class Session(QObject):
 			*self.extra_arguments(config),
 		]
 		""" The options Claude Code runs with, but the conversation it resumes. """
-		self.alive = True
 		self.started_at = time.monotonic()
 		variables = environment(self.account.config, self.account.token) | RTK_QUIET
 		self.launch([*self.options, *self.resume()], folder_of(self.conversation.cwd), variables)
@@ -348,7 +349,6 @@ class Session(QObject):
 
 	def close(self) -> None:
 		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with. """
-		self.alive = False
 		kill = ["taskkill", "/F", "/T", "/PID", str(self.pid())]
 		subprocess.run(kill, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
 		for file in (self.settings, self.prompt):
@@ -385,7 +385,7 @@ class StreamSession(Session):
 				self.relay(line)
 		finally:
 			# Neither closed by the app nor replaced by the Claude Code a restart started since
-			if self.alive and process is self.process:
+			if process is self.process and process is not self.closed:
 				self.died.emit(self)
 
 	def relay(self, line: str) -> None:
@@ -457,6 +457,7 @@ class StreamSession(Session):
 	@override
 	def close(self) -> None:
 		self.inbox.put(None)
+		self.closed = self.process
 		super().close()
 
 	@override

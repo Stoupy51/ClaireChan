@@ -1,13 +1,16 @@
 """ Her sessions: the hook server that relays their events, and a `claude --print` played by `fake_claude.py`. """
 # Imports
 import json
+import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -130,6 +133,47 @@ def test_a_session_whose_claude_code_stops_by_itself_says_so_unlike_one_the_app_
 	for _ in range(50):
 		app.processEvents()
 	assert died == [session]
+
+
+def test_a_restart_whose_old_process_is_heard_late_keeps_the_session_and_leaves_one_claude_code(
+	app: QApplication, session: StreamSession, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	config = Config.load()
+	died: list[Session] = []
+	session.died.connect(died.append)
+	reads: list[subprocess.Popen[str]] = []
+	spawns: list[int] = []
+	late, heard = threading.Event(), threading.Event()
+	read_output, popen = StreamSession.read_output, subprocess.Popen[str]
+
+	def read_late(self: StreamSession, process: subprocess.Popen[str]) -> None:
+		""" The reader of the first process this test restarts hears its end only once the next one is about to start. """
+		reads.append(process)
+		first = len(reads) == 1
+		if first:
+			late.wait(WAIT_S)
+		read_output(self, process)
+		if first:
+			heard.set()
+
+	def spawn(command: list[str], **options: Any) -> subprocess.Popen[str]:
+		if command[1] == str(FAKE_CLAUDE):
+			spawns.append(1)
+			if len(spawns) == 2:
+				late.set()
+				heard.wait(WAIT_S)
+		return popen(command, **options)
+
+	monkeypatch.setattr(StreamSession, "read_output", read_late)
+	monkeypatch.setattr(subprocess, "Popen", spawn)
+	session.restart(config)
+	old = session.process
+	session.restart(config)
+	assert heard.wait(WAIT_S)
+	app.processEvents()
+	assert died == []
+	assert old.wait(WAIT_S) is not None
+	assert session.process.poll() is None
 
 
 def test_lines_that_are_not_events_are_skipped_and_the_session_goes_on(app: QApplication, session: StreamSession) -> None:

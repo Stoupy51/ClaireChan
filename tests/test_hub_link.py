@@ -38,7 +38,6 @@ class FakeSession(QObject):
 		self.occupied = True
 		self.stopped = 0
 		self.terminal = False
-		self.alive = True
 		self.measured = 0
 		self.choice = conversation.choice
 
@@ -292,8 +291,6 @@ def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_
 	hub.on_message({"kind": "context", "conversation": "phone-1"})
 	assert core.sessions["phone-1"].measured == 2
 
-	core.sessions["phone-1"].alive = False
-	hub.on_message({"kind": "context", "conversation": "phone-1"})
 	hub.on_message({"kind": "context", "conversation": "never-run"})
 	assert core.sessions["phone-1"].measured == 2
 	assert "never-run" not in core.sessions
