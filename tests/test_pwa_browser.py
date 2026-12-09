@@ -8,15 +8,15 @@ import shutil
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.request import urlopen
 
 import pytest
 from stouputils.typing import JsonDict
+from waiting import eventually
 from websockets.sync.client import ClientConnection, connect
 
 from clairechan.hub.store import Conversation, Store
@@ -426,6 +426,10 @@ class Gestures:
 		assert "exceptionDetails" not in result, result
 		return result["result"].get("value")
 
+	def frames(self) -> None:
+		""" Waits for the page to draw twice, which settles what an input or a message of the hub moved. """
+		self.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+
 	def tap(self, text: str, place: int = 0, on_mark: bool = False) -> None:
 		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its mark. """
 		self.press(f"""(() => {{
@@ -446,7 +450,7 @@ class Gestures:
 		""" Moves the mouse onto the middle of the element the script `node` gives, or to the page's corner for `None`. """
 		x, y = self.middle(node) if node else (1, 1)
 		self.call("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": x, "y": y})
-		time.sleep(0.3)
+		self.frames()
 
 	def press(self, node: str) -> None:
 		""" Taps or clicks the middle of the element the script `node` gives. """
@@ -457,7 +461,7 @@ class Gestures:
 		else:
 			for kind in ("mouseMoved", "mousePressed", "mouseReleased"):
 				self.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
-		time.sleep(0.3)
+		self.frames()
 
 	def type(self, text: str) -> None:
 		""" Types `text` where the focus is: a key of the PC's keyboard per letter, or as a phone's keyboard composes it. """
@@ -473,12 +477,12 @@ class Gestures:
 		keys: JsonDict = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
 		self.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r"} | keys)
 		self.call("Input.dispatchKeyEvent", {"type": "keyUp"} | keys)
-		time.sleep(0.3)
+		self.frames()
 
 	def rerender(self) -> None:
 		""" A message of the hub that draws the thread again, the card with it. """
 		self.run('window.__socket.onmessage({ data: JSON.stringify({ kind: "queue", conversation: "c1", items: [] }) })')
-		time.sleep(0.2)
+		self.frames()
 
 	def state(self) -> JsonDict:
 		""" The labels of the choices picked, the text of each field, whether one has the focus, and what was sent. """
@@ -493,64 +497,75 @@ class Gestures:
 
 
 @contextmanager
-def gestures_on_the_card(tmp_path: Path, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
-	""" The card of a call asking `questions`, in a Chrome that emulates a phone and its touch screen when `touch`. """
-	with driven(tmp_path, [asked(questions)], ".ask .option", touch) as driver:
+def gestures_on_the_card(chrome: Gestures, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
+	""" The card of a call asking `questions`, in a page that emulates a phone and its touch screen when `touch`. """
+	with driven(chrome, [asked(questions)], ".ask .option", touch) as driver:
 		yield driver
 
 
 @contextmanager
-def driven(tmp_path: Path, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
-	""" The thread of the conversation c1 whose history is `events`, once it shows `ready`, in a Chrome driven over its
+def driven(chrome: Gestures, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
+	""" The thread of the conversation c1 whose history is `events`, once it shows `ready`, in a page driven over the
 	DevTools protocol, which emulates a phone and its touch screen when `touch`. """
 	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
-	profile = tmp_path / "profile"
-	chrome = subprocess.Popen([
-		browser(), *CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank",
-	])
+	with opened(chrome, server, touch) as driver:
+		driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
+		eventually(
+			lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length && settled()"), f"the thread to show {ready}",
+		)
+		driver.frames()  # The thread's ResizeObserver scrolls it too, at the next frame
+		yield driver
+
+
+@contextmanager
+def opened(chrome: Gestures, server: ThreadingHTTPServer, touch: bool = False) -> Generator[Gestures]:
+	""" A blank page in a browsing context of its own in the `chrome` of the module, driven over its DevTools protocol.
+	No cookie, storage or service worker of another test reaches it. Stops `server` and drops the context at the end. """
+	context = chrome.call("Target.createBrowserContext")["browserContextId"]
 	try:
-		port = until(lambda: devtools_port(profile))
-		with urlopen(f"http://127.0.0.1:{port}/json/list") as answer:
-			page = next(target for target in json.load(answer) if target["type"] == "page")
-		with connect(page["webSocketDebuggerUrl"], max_size=None) as socket:
+		target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context})["targetId"]
+		port = chrome.socket.remote_address[1]
+		with connect(f"ws://127.0.0.1:{port}/devtools/page/{target}", max_size=None) as socket:
 			driver = Gestures(socket, touch)
 			if touch:
 				phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
 				driver.call("Emulation.setDeviceMetricsOverride", phone)
 				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-			driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
-			until(lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length && settled()"))
-			# The thread's ResizeObserver scrolls it too, at the next frame
-			driver.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
 			yield driver
 	finally:
-		chrome.kill()
-		chrome.wait(timeout=30)
+		chrome.call("Target.disposeBrowserContext", {"browserContextId": context})
 		server.shutdown()
 
 
-def devtools_port(profile: Path) -> str:
-	""" The port Chrome's DevTools listen on, or "" until Chrome has written it into `profile`, which Windows refuses to read
-	while Chrome writes it. """
+@pytest.fixture(scope="module")
+def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Gestures]:
+	""" The one headless Chrome of the module, driven over the DevTools socket of the browser itself. """
+	profile = tmp_path_factory.mktemp("chrome")
+	process = subprocess.Popen([browser(), *CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"])
+	try:
+		port, path = eventually(lambda: devtools_address(profile), "Chrome to write the address of its DevTools")
+		with connect(f"ws://127.0.0.1:{port}{path}", max_size=None) as socket:
+			yield Gestures(socket, touch=False)
+	finally:
+		process.kill()
+		process.wait(timeout=30)
+
+
+def devtools_address(profile: Path) -> tuple[str, ...]:
+	""" The port Chrome's DevTools listen on and the path of its browser socket, or nothing until Chrome has written them into
+	`profile`, which Windows refuses to read while Chrome writes it. """
 	try:
 		lines = (profile / "DevToolsActivePort").read_text().splitlines()
 	except OSError:
-		return ""
-	return lines[0] if len(lines) > 1 else ""
+		return ()
+	return tuple(lines[:2]) if len(lines) > 1 else ()
 
 
-def until(check: Callable[[], Any], seconds: float = 30) -> Any:
-	""" The first true value of `check`, tried again until `seconds` have passed. """
-	deadline = time.monotonic() + seconds
-	while not (value := check()):
-		assert time.monotonic() < deadline, "the page never got there"
-		time.sleep(0.1)
-	return value
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_a_single_answer_keeps_one_choice_picked_the_field_included(tmp_path: Path, touch: bool) -> None:
-	with gestures_on_the_card(tmp_path, [COLOR], touch) as card:
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Gestures, touch: bool) -> None:
+	with gestures_on_the_card(chrome, [COLOR], touch) as card:
 		card.tap("Blue")
 		assert card.state()["picked"] == ["Blue"]
 		card.tap("...")
@@ -572,8 +587,8 @@ def test_a_single_answer_keeps_one_choice_picked_the_field_included(tmp_path: Pa
 	}]
 
 
-def test_enter_in_the_field_sends_what_the_keyboard_typed(tmp_path: Path) -> None:
-	with gestures_on_the_card(tmp_path, [COLOR], touch=False) as card:
+def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Gestures) -> None:
+	with gestures_on_the_card(chrome, [COLOR], touch=False) as card:
 		card.tap("Red")
 		card.tap("...")
 		card.type("Gold")
@@ -583,8 +598,8 @@ def test_enter_in_the_field_sends_what_the_keyboard_typed(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path: Path, touch: bool) -> None:
-	with gestures_on_the_card(tmp_path, [CHECKS], touch) as card:
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Gestures, touch: bool) -> None:
+	with gestures_on_the_card(chrome, [CHECKS], touch) as card:
 		card.tap("Tests")
 		card.tap("Lint")
 		card.tap("...")
@@ -600,10 +615,10 @@ def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(tmp_path
 	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
 
 
-def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(tmp_path: Path) -> None:
+def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(chrome: Gestures) -> None:
 	""" The mark opens the row in a column of its own, in the middle of the row, description included.
 	Chat about this hides its mark, so that its label lines up with the labels of the answers. """
-	with gestures_on_the_card(tmp_path, [COLOR, CHECKS], touch=True) as card:
+	with gestures_on_the_card(chrome, [COLOR, CHECKS], touch=True) as card:
 		card.tap("Blue")
 		card.tap("Tests")
 		card.tap("Lint")
@@ -635,8 +650,8 @@ def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_seve
 	]
 
 
-def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(tmp_path: Path) -> None:
-	with gestures_on_the_card(tmp_path, [COLOR], touch=True) as card:
+def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(chrome: Gestures) -> None:
+	with gestures_on_the_card(chrome, [COLOR], touch=True) as card:
 		card.tap("...")
 		card.type("Dar")
 		card.rerender()
@@ -661,7 +676,7 @@ def heard(thread: Gestures, mark: int = 0) -> JsonDict:
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mouse_and_a_press_shows_both_versions(
-	tmp_path: Path, touch: bool,
+	chrome: Gestures, touch: bool,
 ) -> None:
 	""" The mouse over the mark puts what Whisper heard in place of the text, until it leaves, and a finger never does.
 	A click or a tap shows both versions, labelled, until the next one, and the mouse then changes nothing.
@@ -669,13 +684,13 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 	mark = 'document.querySelector(".heard-mark")'
 	corrected, misheard = "Restart the Kubernetes pods.", "Restart the Cooper Netties pods."
 	both: JsonDict = {"marks": 1, "said": [misheard, corrected], "versions": ["HEARD", "CORRECTED"], "errors": []}
-	with driven(tmp_path, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch) as thread:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch) as thread:
 		if touch:
 			x, y = thread.middle(mark)
 			thread.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
 			assert heard(thread)["said"] == [corrected]
 			thread.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-			time.sleep(0.3)
+			thread.frames()
 		else:
 			thread.hover(mark)
 			assert heard(thread) == {"marks": 1, "said": [misheard], "versions": [], "errors": []}
@@ -692,7 +707,7 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 		assert heard(thread) == {"marks": 1, "said": [corrected], "versions": [], "errors": []}
 
 
-def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_shorter(tmp_path: Path) -> None:
+def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_shorter(chrome: Gestures) -> None:
 	short = "Fix it."
 	long = "Open the report of the night, read what failed in the tests of the hub, and tell me which broke again since Monday."
 	events: list[JsonDict] = [
@@ -700,7 +715,7 @@ def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_sho
 		else {"id": i, "kind": "reply", "text": "Done.", "at": i}
 		for i in range(1, 16)
 	]
-	with driven(tmp_path, events, ".heard-mark", touch=False) as thread:
+	with driven(chrome, events, ".heard-mark", touch=False) as thread:
 		for mark, block, said in ((4, "center", long), (7, "end", short)):
 			node = f'document.querySelectorAll(".heard-mark")[{mark}]'
 			thread.run(f'{node}.scrollIntoView({{ block: "{block}" }})')
