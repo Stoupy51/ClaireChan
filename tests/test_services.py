@@ -193,8 +193,8 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 ) -> None:
 	monkeypatch.setattr(hidden_apps, "CAPTURES", tmp_path)
 	note = tmp_path / "note.txt"
-	note.write_text("")
-	command = [sys.executable, "-m", "clairechan.services.hidden_desktop", "notepad.exe", str(note)]
+	editor = Path(__file__).with_name("editor.py")
+	command = [sys.executable, "-m", "clairechan.services.hidden_desktop", sys.executable, str(editor), str(note)]
 	with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as launcher:
 		assert launcher.stdout
 		number = int(launcher.stdout.readline().split()[-1])
@@ -208,7 +208,10 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 			hidden_apps.click(number, picture.width() * 3 // 4, picture.height() * 3 // 4)
 			hidden_apps.write(number, "bonjour")
 			hidden_apps.press_keys(number, "ctrl+s")
-			assert note.read_text() == "bonjour"
+			deadline = time.monotonic() + 10
+			while (saved := note.read_text() if note.exists() else "") != "bonjour" and time.monotonic() < deadline:
+				time.sleep(0.1)
+			assert saved == "bonjour"
 		finally:
 			assert hidden_apps.close(number) == "Closed."
 		launcher.wait(timeout=10)
