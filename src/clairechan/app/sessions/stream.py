@@ -1,0 +1,154 @@
+""" The default engine, a headless `claude --print` in stream-json. """
+# Imports
+import logging
+import queue
+import subprocess
+import threading
+import time
+from collections.abc import Sequence
+from pathlib import Path
+from typing import override
+
+import stouputils as stp
+from stouputils.typing import JsonDict
+
+from clairechan.app.sessions import session
+from clairechan.app.sessions.prompt import SYSTEM_PROMPT
+from clairechan.claude_code import stream
+from clairechan.conversations.permission import refusal
+
+# Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
+UNANSWERED: str = "The user did not answer."
+
+
+# Classes
+@stp.inheritable
+class StreamSession(session.Session):
+	""" The default engine: a headless `claude --print` in stream-json, its permission requests asked on its own pipes. """
+	intro = SYSTEM_PROMPT
+
+	@override
+	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
+		self.stopping = False
+		""" Whether the running turn was told to stop, which ends it without its Stop hook. """
+		self.process = subprocess.Popen(
+			[*session.COMMAND, *stream.OPTIONS, *options], cwd=folder, env=variables,
+			stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
+		)
+		self.inbox: queue.Queue[str | None] = queue.Queue()
+		""" The lines for Claude Code to read, written on a thread of their own, so a stuck session never freezes Qt. None ends it. """
+		threading.Thread(target=write_input, args=(self.process, self.inbox), daemon=True).start()
+		threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
+		threading.Thread(target=log_errors, args=(self.process, self.conversation.id), daemon=True).start()
+		self.started.set()
+
+	def read_output(self, process: subprocess.Popen[str]) -> None:
+		""" Reads and relays what the session writes, continuously so that it never blocks on a full pipe, then waits for its end. """
+		assert process.stdout
+		try:
+			with process.stdout:
+				for line in process.stdout:
+					self.relay(line)
+		finally:
+			# Neither closed by the app nor replaced by the Claude Code a restart started since
+			if process is self.process and process is not self.closed:
+				self.died.emit(self)
+			process.wait()
+
+	def relay(self, line: str) -> None:
+		""" Relays what a line of the session tells the app. A line it cannot read, whatever its shape, is logged and skipped. """
+		try:
+			events = stream.read(line)
+		except Exception:
+			LOG.warning("Unreadable line from Claude Code: %s", line[:300])
+			return
+		try:
+			stream.record(line)
+		except Exception:
+			LOG.exception("Could not record the fields of a line from Claude Code")
+		for event in events:
+			match event:
+				case stream.Started(_session, model):
+					self.model = model
+					self.loaded.emit(self, event)
+				case stream.Asked(request, tool, tool_input):
+					self.asked.emit(self, request, tool, tool_input)
+				case stream.Limits(used, allowed):
+					self.limited.emit(self, used, allowed)
+				case stream.Context(tokens):
+					self.context = tokens
+				case stream.Spent():
+					self.spent.emit(self, event)
+				case stream.Measured(breakdown):
+					self.measured.emit(self, breakdown)
+				case stream.Finished():
+					self.on_finished()
+				case _:
+					pass
+
+	def on_finished(self) -> None:
+		""" A turn ended: the one told to stop, which has no Stop hook, ends here. """
+		with self.lock:
+			stopped, self.stopping = self.stopping, False
+			if stopped:
+				self.busy = self.taking = False
+		if stopped:
+			self.active_at = time.monotonic()
+			self.stopped.emit(self)
+
+	@override
+	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
+		self.taking = True
+		self.inbox.put(stream.prompt(self.before_prompt(prompt), images))
+
+	@override
+	def stop(self) -> None:
+		with self.lock:
+			if not self.busy:
+				return
+			self.stopping = True
+		self.inbox.put(stream.interrupt(f"stop-{time.monotonic_ns()}"))
+
+	@override
+	def measure(self) -> None:
+		self.inbox.put(stream.measure(f"context-{time.monotonic_ns()}"))
+
+	@override
+	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+		reason = refusal(tool_input, session.REFUSED) if allowed is False else UNANSWERED
+		self.inbox.put(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
+
+	@override
+	def close(self) -> None:
+		self.inbox.put(None)
+		self.closed = self.process
+		super().close()
+
+	@override
+	def pid(self) -> int:
+		return self.process.pid
+
+
+# Functions
+def write_input(process: subprocess.Popen[str], inbox: queue.Queue[str | None]) -> None:
+	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading, then closes its input. """
+	assert process.stdin
+	try:
+		with process.stdin:
+			while (line := inbox.get()) is not None:
+				process.stdin.write(line)
+				process.stdin.flush()
+	except OSError:
+		LOG.warning("Claude Code no longer reads its input")
+
+
+def log_errors(process: subprocess.Popen[str], conversation_id: str) -> None:
+	""" Writes in the log what Claude Code prints on its error output, which it would block on if nobody read it. """
+	assert process.stderr
+	with process.stderr:
+		for line in process.stderr:
+			if line.strip():
+				LOG.warning("Claude Code (%s): %s", conversation_id[:8], line.rstrip())
+

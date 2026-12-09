@@ -14,7 +14,9 @@ from starlette.testclient import WebSocketTestSession
 from starlette.types import Message
 
 import clairechan.config
-from clairechan import i18n, matrix, modules, session
+from clairechan import i18n, matrix, modules
+from clairechan.app.sessions import prompt, session
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import hooks, mcp_servers, trust
 from clairechan.config import DEFAULTS, Config
 from clairechan.conversations import registry, usage_log
@@ -23,7 +25,6 @@ from clairechan.conversations.registry import Conversation
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 from clairechan.link import Link
-from clairechan.session import StreamSession
 
 # Constants
 pytest_plugins: list[str] = ["pc_app"] if sys.platform == "win32" else []
@@ -120,6 +121,7 @@ def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session, name, tmp_path / name.lower())
+	monkeypatch.setattr(prompt, "CAPTURES", tmp_path / "captures")
 	(tmp_path / "app_data").mkdir()
 	monkeypatch.setattr(trust, "trust", trust_nothing)
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")

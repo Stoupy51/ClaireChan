@@ -20,11 +20,12 @@ from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
-from clairechan import session
+from clairechan.app.sessions import session
+from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
+from clairechan.app.sessions.session import REFUSED, Session
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
 from clairechan.conversations.permission import refusal
 from clairechan.conversations.registry import folder_of
-from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session, with_pictures
 
 # Constants
 NAME: str = "ClaireChan"

@@ -11,8 +11,8 @@ from typing import Any, override
 import stouputils as stp
 from stouputils.typing import JsonDict
 
+from clairechan.app.sessions.hook_server import is_local_request
 from clairechan.link import Link
-from clairechan.session import is_local_request
 
 # Constants
 CALL_TIMEOUT_S: float = 90.0

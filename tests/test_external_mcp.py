@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from clairechan import session
+from clairechan.app.sessions import session
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import mcp_servers, stream, trust
 from clairechan.config import Config
 from clairechan.services import children
 from clairechan.services.children import Children
-from clairechan.session import StreamSession
 
 # Constants
 INIT: str = json.dumps({

@@ -27,10 +27,14 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
 from clairechan import i18n, launcher, matrix, modules, parts, updater
+from clairechan.app import INSTANCE_NAME
+from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.mcp_server import ActionServer
+from clairechan.app.sessions.session import DENIED, Session, forget_files
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
-from clairechan.console import enable_colors
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.copies import Rules
 from clairechan.conversations.permission import answered
@@ -41,13 +45,11 @@ from clairechan.hub_protocol.settings import HubSettings
 from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
-from clairechan.mcp import ActionServer
 from clairechan.modules import skins
 from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE, ROOT
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
 from clairechan.services import claude
-from clairechan.session import DENIED, HookServer, Session, StreamSession, forget_files
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.correction import Corrector
@@ -88,10 +90,6 @@ RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
 """ The change line of a restart that applies no change to the code, so the launcher puts nothing aside. """
-INSTANCE_NAME: str = "ClaireChan"
-""" Local server of the running app: a new one connects to it to have it quit. """
-PIPES: str = "\\\\.\\pipe\\"
-""" Where Windows lists the named pipes, the local server among them, without connecting to them. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
 CLAUDE_CODE_WEB: str = "https://claude.ai/code"
@@ -680,27 +678,6 @@ class Core(QObject):
 
 
 # Functions
-def main() -> None:
-	""" Starts the app in the background and returns once it reports it is ready, so no console window stays open. """
-	enable_colors()
-	if INSTANCE_NAME in os.listdir(PIPES):
-		stp.progress("ClaireChan is already running: shutting it down first, after it compacts its session when that is large...")
-	stp.progress("Starting ClaireChan, which takes about 15 s...")
-	# A gui-script would not do: uv makes the venv's pythonw.exe a copy of the console python.exe, which opens a window
-	app = subprocess.Popen(
-		[launcher.role_python("Launcher"), "-m", "clairechan.launcher"],
-		stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-		text=True, creationflags=subprocess.CREATE_NO_WINDOW,
-	)
-	assert app.stdout
-	for line in app.stdout:
-		if line == READY:
-			stp.info(f'Say "Hey {Config.load().name}, ..." to ask her something, and quit her from her tray icon.')
-			return
-		print(line, end="", flush=True)
-	stp.error(f"ClaireChan stopped while starting, see {stp.CYAN}{LOG_FILE}")
-
-
 def tell_face(kind: str, value: object = None) -> None:
 	""" Tells her face what her ears heard, with its language, which her own lines follow. """
 	PEER.send(kind, value=value, language=i18n.heard)
@@ -752,7 +729,7 @@ def engine(*, remote_control: bool) -> type[Session]:
 	""" The engine of her sessions: the remote control mode loads its terminal only when the config chooses it. """
 	if not remote_control:
 		return parts.part("stream_session", StreamSession)
-	from clairechan.remote_control import RemoteSession
+	from clairechan.app.sessions.remote import RemoteSession
 
 	return parts.part("remote_session", RemoteSession)
 
@@ -897,8 +874,4 @@ def run() -> None:
 	logging.shutdown()
 	# Closing the interpreter while her voice or the microphone uses the audio library corrupts the heap
 	os._exit(code)
-
-
-if __name__ == "__main__":
-	run()
 

@@ -17,6 +17,8 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.app.sessions.prompt import with_pictures
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
@@ -26,7 +28,6 @@ from clairechan.hub_protocol.connection import Socket, images_of, serve
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.link import PEER
 from clairechan.paths import APP_DATA
-from clairechan.session import Session, with_pictures
 
 if TYPE_CHECKING:
 	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start

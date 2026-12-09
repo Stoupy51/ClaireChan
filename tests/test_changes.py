@@ -43,6 +43,7 @@ def test_the_core_imports_in_a_fresh_process_as_the_launcher_starts_it() -> None
 	""" An audio library imported before `voice.mixer` sets COM's thread mode first, and the app then fails to start. """
 	# The launcher never runs in the development mode, whose debug allocator stops CTranslate2's Python at its exit
 	plain = os.environ | {"PYTHONDEVMODE": ""}
-	started = subprocess.run([sys.executable, "-c", "import clairechan.app"], capture_output=True, text=True, check=False, env=plain)
+	core = [sys.executable, "-c", "import clairechan.app.core"]
+	started = subprocess.run(core, capture_output=True, text=True, check=False, env=plain)
 	assert started.returncode == 0, started.stderr[-2000:]
 

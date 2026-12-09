@@ -162,7 +162,12 @@ ignore = [
 "src/clairechan/actions/__init__.py" = ["FBT001", "TID251"]
 "src/clairechan/conversations/copies.py" = ["TID251"]
 "src/clairechan/conversations/permission.py" = ["TID251"]
-"src/clairechan/app.py" = ["BLE001", "FBT001"]
+"src/clairechan/app/core.py" = ["BLE001", "FBT001"]
+"src/clairechan/app/sessions/hook_server.py" = ["TID251"]
+"src/clairechan/app/sessions/mcp_server.py" = ["TID251"]
+"src/clairechan/app/sessions/remote.py" = ["FBT001"]
+"src/clairechan/app/sessions/session.py" = ["FBT001"]
+"src/clairechan/app/sessions/stream.py" = ["BLE001"]
 "src/clairechan/assistant.py" = ["BLE001"]
 "src/clairechan/claude_code/hooks.py" = ["FBT001"]
 "src/clairechan/claude_code/probes.py" = ["BLE001"]
@@ -177,17 +182,14 @@ ignore = [
 "src/clairechan/hub_protocol/connection.py" = ["TID251"]
 "src/clairechan/importer.py" = ["FBT001"]
 "src/clairechan/matrix.py" = ["FBT001", "TID251"]
-"src/clairechan/mcp.py" = ["TID251"]
 "src/clairechan/modules/__init__.py" = ["BLE001"]
 "src/clairechan/overlay/sounds.py" = ["TID251"]
 "src/clairechan/overlay/tray.py" = ["BLE001", "FBT001"]
 "src/clairechan/parts.py" = ["TID251"]
-"src/clairechan/remote_control.py" = ["FBT001"]
 "src/clairechan/runner/client.py" = ["TID251"]
 "src/clairechan/runner/codex_process.py" = ["FBT001"]
 "src/clairechan/runner/engine.py" = ["FBT001"]
 "src/clairechan/runner/process.py" = ["FBT001"]
-"src/clairechan/session.py" = ["BLE001", "FBT001", "TID251"]
 "src/clairechan/setup.py" = ["FBT001"]
 "src/clairechan/voice/listener.py" = ["BLE001"]
 "src/clairechan/voice/mixer.py" = ["TID251"]
@@ -212,7 +214,7 @@ ignore = [
 # The findings of the rules stouputils 26.14 brought, frozen file by file: a fix removes its file's rule
 "CODING.md" = ["narrative-words"] # its rule against those words names them
 "scripts/demo_video/main.py" = ["long-file"]
-"src/clairechan/app.py" = ["long-file"]
+"src/clairechan/app/core.py" = ["long-file"]
 "src/clairechan/assistant.py" = ["long-file"]
 "src/clairechan/hub/server.py" = ["long-file"]
 "src/clairechan/hub_link.py" = ["long-file"]
@@ -237,12 +239,9 @@ forbidden_modules = [
 	"clairechan.face",
 	"clairechan.hub",
 	"clairechan.hub_link",
-	"clairechan.mcp",
 	"clairechan.overlay",
-	"clairechan.remote_control",
 	"clairechan.runner",
 	"clairechan.services",
-	"clairechan.session",
 	"clairechan.voice",
 	"clairechan.windows",
 ]
@@ -279,12 +278,9 @@ forbidden_modules = [
 	"clairechan.assistant",
 	"clairechan.face",
 	"clairechan.hub_link",
-	"clairechan.mcp",
 	"clairechan.overlay",
-	"clairechan.remote_control",
 	"clairechan.runner",
 	"clairechan.services",
-	"clairechan.session",
 	"clairechan.voice.audio",
 	"clairechan.voice.listener",
 	"clairechan.voice.speech",
@@ -303,11 +299,8 @@ forbidden_modules = [
 	"clairechan.hub.server",
 	"clairechan.hub.store",
 	"clairechan.hub_link",
-	"clairechan.mcp",
 	"clairechan.overlay",
-	"clairechan.remote_control",
 	"clairechan.services",
-	"clairechan.session",
 	"clairechan.voice",
 	"clairechan.windows",
 ]
@@ -328,10 +321,7 @@ forbidden_modules = [
 	"clairechan.app",
 	"clairechan.hub.server",
 	"clairechan.hub_link",
-	"clairechan.mcp",
-	"clairechan.remote_control",
 	"clairechan.runner",
-	"clairechan.session",
 	"clairechan.voice.audio",
 	"clairechan.voice.listener",
 	"clairechan.voice.speech",
@@ -344,11 +334,15 @@ type = "layers"
 layers = [
 	"clairechan.app | clairechan.face | clairechan.setup | clairechan.importer",
 	"clairechan.hub_link | clairechan.windows",
-	"clairechan.hub | clairechan.runner | clairechan.assistant | clairechan.remote_control | clairechan.mcp",
-	"clairechan.session",
+	"clairechan.hub | clairechan.runner | clairechan.assistant",
 	"clairechan.hub_protocol",
 	"clairechan.conversations",
 	"clairechan.claude_code",
 	"clairechan.config",
 	"clairechan.modules",
+]
+ignore_imports = [
+	# Until hub_link.py moves into app/ (lot 5.3b)
+	"clairechan.hub_link -> clairechan.app.sessions.prompt",
+	"clairechan.hub_link -> clairechan.app.sessions.session",
 ]

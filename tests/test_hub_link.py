@@ -16,7 +16,9 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan import hub_link, session as session_module
+from clairechan import hub_link
+from clairechan.app.sessions import prompt as prompt_module
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import stream, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.conversations import usage_log
@@ -24,7 +26,6 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.hub_protocol import events as agent_events
-from clairechan.session import Session
 from clairechan.voice.correction import Corrector
 
 
@@ -204,7 +205,7 @@ def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names
 		told.append((kind, fields))
 
 	monkeypatch.setattr(hub_link.PEER, "send", send)
-	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
+	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
 	picture = {"type": "image/png", "data": "iVBO"}
 	hub.on_message({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
 	saved = next(tmp_path.glob("pasted-*.png"))

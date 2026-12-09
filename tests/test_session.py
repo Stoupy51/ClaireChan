@@ -17,13 +17,16 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import WAIT_S, eventually
 
-import clairechan.app as app_module
-import clairechan.session as session_module
+import clairechan.app.core as app_module
+import clairechan.app.sessions.prompt as prompt_module
+import clairechan.app.sessions.session as session_module
+from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.session import Session
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
-from clairechan.session import HookServer, Session, StreamSession
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
@@ -217,7 +220,7 @@ def test_her_sessions_go_through_rtk_only_when_it_is_installed_and_on(
 
 
 def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(session: StreamSession) -> None:
-	assert session.prompt.read_text(encoding="utf-8").startswith(session_module.SYSTEM_PROMPT)
+	assert session.prompt.read_text(encoding="utf-8").startswith(prompt_module.SYSTEM_PROMPT)
 	session.close()
 	assert not session.prompt.exists()
 	assert not session.settings.exists()

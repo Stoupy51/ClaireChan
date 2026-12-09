@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-import clairechan.app as app
+import clairechan.app.core as app
 import clairechan.config
 
 

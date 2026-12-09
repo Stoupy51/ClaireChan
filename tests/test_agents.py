@@ -12,8 +12,9 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-import clairechan.app as app_module
-from clairechan import actions, claude_code, matrix, session
+import clairechan.app.core as app_module
+from clairechan import actions, claude_code, matrix
+from clairechan.app.sessions import session
 from clairechan.claude_code import mcp_servers, stream, transcripts
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool

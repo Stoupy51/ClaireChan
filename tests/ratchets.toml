@@ -1,6 +1,6 @@
 [lines]
 "src/clairechan/conversations/copies.py" = 411
-"src/clairechan/app.py" = 904
+"src/clairechan/app/core.py" = 877
 "src/clairechan/assistant.py" = 802
 "src/clairechan/claude_code/stream.py" = 428
 "src/clairechan/claude_code/transcripts.py" = 331
@@ -8,7 +8,7 @@
 "src/clairechan/hub/copying.py" = 321
 "src/clairechan/hub/server.py" = 1551
 "src/clairechan/hub/store.py" = 432
-"src/clairechan/hub_link.py" = 611
+"src/clairechan/hub_link.py" = 612
 "src/clairechan/overlay/avatar.py" = 685
 "src/clairechan/overlay/bubble.py" = 469
 "src/clairechan/overlay/markdown.py" = 384
@@ -17,7 +17,6 @@
 "src/clairechan/runner/client.py" = 300
 "src/clairechan/services/desktop.py" = 398
 "src/clairechan/services/dream.py" = 468
-"src/clairechan/session.py" = 551
 "src/clairechan/setup.py" = 557
 "src/clairechan/voice/listener.py" = 383
 
@@ -45,20 +44,25 @@
 "src/clairechan/hub/ears.py" = 4
 "src/clairechan/hub/push.py" = 1
 "src/clairechan/hub/server.py" = 3
-"src/clairechan/mcp.py" = 2
+"src/clairechan/app/sessions/hook_server.py" = 2
+"src/clairechan/app/sessions/mcp_server.py" = 2
 "src/clairechan/overlay/avatar.py" = 1
 "src/clairechan/overlay/bubble.py" = 1
 "src/clairechan/parts.py" = 7
 "src/clairechan/runner/client.py" = 4
 "src/clairechan/services/desktop.py" = 1
-"src/clairechan/session.py" = 2
 "src/clairechan/voice/mixer.py" = 5
 
 [JsonDict]
 "src/clairechan/conversations/copies.py" = 7
 "src/clairechan/conversations/permission.py" = 5
 "src/clairechan/conversations/usage_log.py" = 3
-"src/clairechan/app.py" = 12
+"src/clairechan/app/core.py" = 12
+"src/clairechan/app/sessions/hook_server.py" = 4
+"src/clairechan/app/sessions/mcp_server.py" = 12
+"src/clairechan/app/sessions/remote.py" = 7
+"src/clairechan/app/sessions/session.py" = 8
+"src/clairechan/app/sessions/stream.py" = 2
 "src/clairechan/assistant.py" = 5
 "src/clairechan/modules/characters.py" = 5
 "src/clairechan/claude_code/background.py" = 5
@@ -80,11 +84,9 @@
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link.py" = 5
 "src/clairechan/matrix.py" = 9
-"src/clairechan/mcp.py" = 12
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
 "src/clairechan/overlay/tray.py" = 2
-"src/clairechan/remote_control.py" = 7
 "src/clairechan/runner/client.py" = 2
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/runner/engine.py" = 2
@@ -93,7 +95,6 @@
 "src/clairechan/services/dream.py" = 7
 "src/clairechan/services/minecraft.py" = 2
 "src/clairechan/services/weather.py" = 3
-"src/clairechan/session.py" = 12
 "src/clairechan/tools.py" = 7
 "src/clairechan/voice/engines/aivisspeech.py" = 2
 "src/clairechan/voice/japanese.py" = 5

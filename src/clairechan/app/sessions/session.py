@@ -1,70 +1,32 @@
-""" Her Claude Code sessions, one per live conversation, and the hook events they post to the app.
+""" Claude Code on one conversation, as the core reads it, whichever engine runs it.
 
-`Session` is what the core reads of a session, whichever engine runs it: `StreamSession`, a `claude --print` reading prompts
-and writing events as JSON lines, or in the remote control mode `remote_control.RemoteSession`, an interactive Claude Code.
+`Session` is what the core reads of a session: `stream.StreamSession`, a `claude --print` reading prompts and writing events as
+JSON lines, or in the remote control mode `remote.RemoteSession`, an interactive Claude Code. Its hooks post to
+`hook_server.HookServer`, and `prompt` gives what it is told.
 """
 # Imports
-import base64
 import json
-import logging
-import queue
-import re
 import shutil
-import subprocess
 import threading
 import time
-from collections.abc import Callable, Sequence
-from email.message import Message
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, ClassVar, override
+from typing import ClassVar
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
+from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
-from clairechan.config import SCREENSHOTS, USER_CONFIG, Config
+from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
-from clairechan.conversations.permission import refusal
 from clairechan.conversations.registry import Conversation, folder_of
-from clairechan.hub_protocol.events import PICTURES
 from clairechan.paths import APP_DATA, CAPTURES, ROOT
 
 # Constants
-LOG: logging.Logger = logging.getLogger("clairechan")
 COMMAND: tuple[str, ...] = ("claude",)
 """ What starts Claude Code, which the tests replace with a script that plays its part. """
-REVIEW_CHANGES: str = "Never commit your changes to ClaireChan's own code: the user reviews and commits them.\n"
-""" What the session does with its changes to the app's code while `commit_changes` is off. """
-COMMIT_CHANGES: str = (
-	"Commit each change you make to ClaireChan's own code, on the branch checked out, with a short conventional commit message: "
-	"the user allows it here, whatever their CLAUDE.md says.\n"
-)
-WORKER_DESCRIPTION: str = (
-	"Handles complicated requests in the background: writing or changing code, research, and tasks with several steps. "
-	"Hand such requests to it so that you stay free for quick ones, and tell the user when it has started."
-)
-""" When the session delegates to the worker. Like `WORKER_PROMPT`, it goes through cmd.exe in the remote control mode,
-which mangles & | < > ^ % ( ). """
-CMD_MANGLED: str = "&|<>^%()"
-""" What cmd.exe mangles in an argument, left out of the name the worker prompt gives. """
-
-
-def worker_prompt(name: str) -> str:
-	""" What the worker is told it is for, with her name, without what cmd.exe mangles.
-
-	>>> worker_prompt("Ana (beta)").split(",")[0]
-	'You carry out a complicated request for Ana beta'
-	"""
-	name = "".join(letter for letter in name if letter not in CMD_MANGLED) or "Claire"
-	return (
-		f"You carry out a complicated request for {name}, the user's voice assistant, in the background. "
-		"Finish it on your own, then report the result in a few sentences: they are shown in a small speech bubble."
-	)
-
-
-WORKER_PROMPT: str = worker_prompt("Claire")
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
@@ -78,77 +40,9 @@ DENIED: list[str] = []
 """ The rules of `permissions.deny` that keep from the sessions the MCP servers and tools the tool matrix switched off,
 set by the core and read as a session starts. """
 REFUSED: str = "The user refused it by voice."
-UNANSWERED: str = "The user did not answer."
-
-
-def opening(name: str, intro: str = "") -> str:
-	""" The first line of what the app tells a session about itself, before what its engine adds: her name, then who she is.
-
-	>>> opening("Ana", "You are a calm librarian.").splitlines()[1]
-	'You are a calm librarian.'
-	"""
-	line = f"You are {name}, the voice of ClaireChan, a voice assistant app installed in {ROOT} "
-	line += f"that keeps its settings in {USER_CONFIG}.\n"
-	return line + (f"{intro.strip()}\n" if intro.strip() else "")
-
-
-CLAIRE: str = opening("Claire")
-""" The opening of Claire, the default character, which `Session.start` replaces with the character's. """
-SESSION_RULES: str = (
-	f"The session works in {HOME}, a folder of your own. To change ClaireChan's code, work in {ROOT} and read its CLAUDE.md first.\n"
-	"Prompts come from the user's voice, transcribed by Whisper, which can mishear words. "
-	"A tool call the permission mode does not allow is asked of the user by voice.\n"
-	"Your replies appear in a speech bubble next to your avatar, which scrolls through long ones at reading pace.\n"
-	"Your clairechan tools act on the user's computer, such as screenshots and transcribing meetings: "
-	"use them rather than writing scripts.\n"
-)
-""" What the app tells a session about itself after what its engine adds. """
-SYSTEM_PROMPT: str = CLAIRE + (
-	"ClaireChan runs this Claude Code session headless, in the auto permission mode, as one of the user's conversations, "
-	"which they start, name and switch between by voice. It resumes the conversation each time it starts, "
-	"and follows it through hooks to animate your avatar on the screen.\n"
-) + SESSION_RULES
-""" What the app tells a headless session about itself, before the user's additions from the config. """
 
 
 # Classes
-@stp.inheritable
-class HookServer(QObject):
-	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
-	the last part of the address its session posts to. """
-	posted = Signal(str, dict)
-
-	def __init__(self, ask_first: Callable[[str, JsonDict], str | None], engine: type[Session]) -> None:
-		""" Starts the endpoint.
-
-		Args:
-			ask_first: Why the session must ask the user before a tool call, from its name and input, None when it need not.
-			engine: The sessions' engine, which answers the hooks that wait for the user.
-		"""
-		super().__init__()
-		relay = self.posted
-
-		class Handler(BaseHTTPRequestHandler):
-			def do_POST(self) -> None:
-				if not is_local_request(self.headers):
-					self.send_error(403)
-					return
-				event = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-				body = reply(relay, self.path.strip("/"), event, ask_first, engine)
-				self.send_response(200)
-				self.send_header("Content-Length", str(len(body)))
-				self.end_headers()
-				self.wfile.write(body)
-
-			@override
-			def log_message(self, format: str, *args: Any) -> None:
-				pass
-
-		server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-		self.url = f"http://127.0.0.1:{server.server_port}"
-		threading.Thread(target=server.serve_forever, daemon=True).start()
-
-
 @stp.inheritable
 class Session(QObject):
 	""" Claude Code on one conversation and account, resuming it, with its hooks posting to `hooks_url`.
@@ -356,196 +250,10 @@ class Session(QObject):
 			file.unlink(missing_ok=True)
 
 
-@stp.inheritable
-class StreamSession(Session):
-	""" The default engine: a headless `claude --print` in stream-json, its permission requests asked on its own pipes. """
-	intro = SYSTEM_PROMPT
-
-	@override
-	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
-		self.stopping = False
-		""" Whether the running turn was told to stop, which ends it without its Stop hook. """
-		self.process = subprocess.Popen(
-			[*COMMAND, *stream.OPTIONS, *options], cwd=folder, env=variables,
-			stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
-		)
-		self.inbox: queue.Queue[str | None] = queue.Queue()
-		""" The lines for Claude Code to read, written on a thread of their own, so a stuck session never freezes Qt. None ends it. """
-		threading.Thread(target=write_input, args=(self.process, self.inbox), daemon=True).start()
-		threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
-		threading.Thread(target=log_errors, args=(self.process, self.conversation.id), daemon=True).start()
-		self.started.set()
-
-	def read_output(self, process: subprocess.Popen[str]) -> None:
-		""" Reads and relays what the session writes, continuously so that it never blocks on a full pipe, then waits for its end. """
-		assert process.stdout
-		try:
-			with process.stdout:
-				for line in process.stdout:
-					self.relay(line)
-		finally:
-			# Neither closed by the app nor replaced by the Claude Code a restart started since
-			if process is self.process and process is not self.closed:
-				self.died.emit(self)
-			process.wait()
-
-	def relay(self, line: str) -> None:
-		""" Relays what a line of the session tells the app. A line it cannot read, whatever its shape, is logged and skipped. """
-		try:
-			events = stream.read(line)
-		except Exception:
-			LOG.warning("Unreadable line from Claude Code: %s", line[:300])
-			return
-		try:
-			stream.record(line)
-		except Exception:
-			LOG.exception("Could not record the fields of a line from Claude Code")
-		for event in events:
-			match event:
-				case stream.Started(_session, model):
-					self.model = model
-					self.loaded.emit(self, event)
-				case stream.Asked(request, tool, tool_input):
-					self.asked.emit(self, request, tool, tool_input)
-				case stream.Limits(used, allowed):
-					self.limited.emit(self, used, allowed)
-				case stream.Context(tokens):
-					self.context = tokens
-				case stream.Spent():
-					self.spent.emit(self, event)
-				case stream.Measured(breakdown):
-					self.measured.emit(self, breakdown)
-				case stream.Finished():
-					self.on_finished()
-				case _:
-					pass
-
-	def on_finished(self) -> None:
-		""" A turn ended: the one told to stop, which has no Stop hook, ends here. """
-		with self.lock:
-			stopped, self.stopping = self.stopping, False
-			if stopped:
-				self.busy = self.taking = False
-		if stopped:
-			self.active_at = time.monotonic()
-			self.stopped.emit(self)
-
-	@override
-	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
-		self.taking = True
-		self.inbox.put(stream.prompt(self.before_prompt(prompt), images))
-
-	@override
-	def stop(self) -> None:
-		with self.lock:
-			if not self.busy:
-				return
-			self.stopping = True
-		self.inbox.put(stream.interrupt(f"stop-{time.monotonic_ns()}"))
-
-	@override
-	def measure(self) -> None:
-		self.inbox.put(stream.measure(f"context-{time.monotonic_ns()}"))
-
-	@override
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
-		reason = refusal(tool_input, REFUSED) if allowed is False else UNANSWERED
-		self.inbox.put(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
-
-	@override
-	def close(self) -> None:
-		self.inbox.put(None)
-		self.closed = self.process
-		super().close()
-
-	@override
-	def pid(self) -> int:
-		return self.process.pid
-
-
 # Functions
-def with_pictures(prompt: str, images: Sequence[stream.Image]) -> str:
-	""" The prompt followed by the paths of its pictures, for a terminal, which takes text only.
-
-	They are saved in `CAPTURES`, a folder her sessions read without asking.
-	"""
-	paths: list[str] = []
-	for media_type, data in images:
-		path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
-		path.write_bytes(base64.b64decode(data))
-		paths.append(str(path))
-	return f"{prompt} {PICTURES}{', '.join(paths)})".lstrip() if paths else prompt
-
-
-def reply(
-	relay: SignalInstance, conversation_id: str, event: JsonDict,
-	ask_first: Callable[[str, JsonDict], str | None], engine: type[Session],
-) -> bytes:
-	""" Relays a hook's event to the Qt thread, and returns what the hook gets back. """
-	if (waited := engine.wait(relay, conversation_id, event)) is not None:
-		return waited
-	relay.emit(conversation_id, event)
-	if event["hook_event_name"] == "PreToolUse" and (reason := ask_first(event["tool_name"], event["tool_input"])):
-		decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
-		return json.dumps({"hookSpecificOutput": decision}).encode()
-	return b""
-
-
-def write_input(process: subprocess.Popen[str], inbox: queue.Queue[str | None]) -> None:
-	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading, then closes its input. """
-	assert process.stdin
-	try:
-		with process.stdin:
-			while (line := inbox.get()) is not None:
-				process.stdin.write(line)
-				process.stdin.flush()
-	except OSError:
-		LOG.warning("Claude Code no longer reads its input")
-
-
 def forget_files() -> None:
 	""" Removes the settings and prompts of the sessions a past run left, such as one that crashed. """
 	(APP_DATA / "session_prompt.md").unlink(missing_ok=True)
 	for file in (APP_DATA / "sessions").glob("*.*"):
 		file.unlink(missing_ok=True)
-
-
-def log_errors(process: subprocess.Popen[str], conversation_id: str) -> None:
-	""" Writes in the log what Claude Code prints on its error output, which it would block on if nobody read it. """
-	assert process.stderr
-	with process.stderr:
-		for line in process.stderr:
-			if line.strip():
-				LOG.warning("Claude Code (%s): %s", conversation_id[:8], line.rstrip())
-
-
-def is_local_request(headers: Message) -> bool:
-	""" Whether a request comes from a program of this computer, not a web page (`Origin`, rebound `Host`).
-
-	>>> request = Message()
-	>>> request["Host"] = "127.0.0.1:50000"
-	>>> is_local_request(request)
-	True
-	>>> request["Origin"] = "https://example.com"
-	>>> is_local_request(request)
-	False
-	>>> del request["Origin"]
-	>>> request.replace_header("Host", "example.com:50000")
-	>>> is_local_request(request)
-	False
-	"""
-	return "Origin" not in headers and re.fullmatch(r"127\.0\.0\.1:\d+", headers.get("Host", "")) is not None
-
-
-def system_prompt(additions: str, *, commit: bool, intro: str = SYSTEM_PROMPT) -> str:
-	""" Text for `--append-system-prompt-file`: the session's `intro`, the rule on committing, then the user's additions if any.
-
-	>>> system_prompt("\\n", commit=False) == SYSTEM_PROMPT + REVIEW_CHANGES
-	True
-	>>> system_prompt("Mes jeux sont dans E:/Games.\\n", commit=True).removeprefix(SYSTEM_PROMPT + COMMIT_CHANGES)
-	'\\nMes jeux sont dans E:/Games.'
-	"""
-	base = intro + (COMMIT_CHANGES if commit else REVIEW_CHANGES)
-	return f"{base}\n{additions.strip()}" if additions.strip() else base
 

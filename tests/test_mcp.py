@@ -15,8 +15,8 @@ from waiting import eventually
 
 from clairechan import tools
 from clairechan.actions import ACTIONS, find
+from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.link import Link
-from clairechan.mcp import ActionServer
 from clairechan.report import Picture
 
 

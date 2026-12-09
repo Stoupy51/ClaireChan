@@ -18,14 +18,16 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-import clairechan.remote_control as remote_module
-import clairechan.session as session_module
+import clairechan.app.sessions.prompt as prompt_module
+import clairechan.app.sessions.remote as remote_module
+import clairechan.app.sessions.session as session_module
+from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.remote import RemoteSession
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
-from clairechan.remote_control import RemoteSession
-from clairechan.session import HookServer, Session
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
@@ -247,7 +249,7 @@ def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_c
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
+	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
 	eventually(session.started.is_set, "the session to start")
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
