@@ -202,6 +202,10 @@ setTimeout(() => {
 	document.body.append(report);
 }, 2500);
 """
+CHROME: tuple[str, ...] = (
+	"--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-background-networking", "--lang=en-US",
+)
+""" How the tests start Chrome: headless, in English, and without the requests of its own services, which slow every start. """
 COLOR: JsonDict = {
 	"header": "Color", "question": "Which color?", "multiSelect": False,
 	"options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}],
@@ -270,8 +274,7 @@ def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
 	try:
 		dumped = subprocess.run(
 			[
-				browser(), "--headless=new", "--disable-gpu", "--no-sandbox", f"--user-data-dir={tmp_path / 'profile'}",
-				"--lang=en-US", "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
+				browser(), *CHROME, f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
 			],
 			capture_output=True, text=True, check=True, timeout=120,
 		).stdout
@@ -503,8 +506,7 @@ def driven(tmp_path: Path, events: list[JsonDict], ready: str, touch: bool) -> G
 	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
 	profile = tmp_path / "profile"
 	chrome = subprocess.Popen([
-		browser(), "--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", f"--user-data-dir={profile}",
-		"--lang=en-US", "--remote-debugging-port=0", "about:blank",
+		browser(), *CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank",
 	])
 	try:
 		port = until(lambda: devtools_port(profile))
