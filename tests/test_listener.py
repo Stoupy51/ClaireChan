@@ -15,7 +15,7 @@ from listening import listener, voiced
 
 from clairechan import i18n
 from clairechan.i18n import tr
-from clairechan.voice import listener as listener_module
+from clairechan.voice import dictation as dictation_module, listener as listener_module
 from clairechan.voice.audio import RATE, Audio, Speech
 from clairechan.voice.dictation import KEYEVENTF_KEYUP, Input
 from clairechan.voice.listener import SPELLING, transcribe
@@ -279,7 +279,8 @@ def test_a_dictation_is_typed_as_it_is_spoken_with_ctrl_lifted_and_never_said_to
 	monkeypatch.setattr(ctypes.windll.user32, "GetAsyncKeyState", key_state)
 	monkeypatch.setattr(listener_module, "transcribe", transcribe)
 	monkeypatch.setattr(listener_module, "has_voice", voiced)
-	monkeypatch.setattr(listener_module, "LIVE_FRAMES", 1)
+	monkeypatch.setattr(dictation_module, "has_voice", voiced)
+	monkeypatch.setattr(dictation_module, "LIVE_FRAMES", 1)
 	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
 	# Two hearings agree on the first words, which are typed before the keys are released, the rest once they are
 	assert typed_while_held == ["Oui, ", "ça a "]

@@ -16,7 +16,7 @@
 "src/clairechan/runner/client.py" = 300
 "src/clairechan/face/actions/desktop/service.py" = 398
 "src/clairechan/face/actions/dream/service.py" = 468
-"src/clairechan/voice/listener.py" = 383
+"src/clairechan/voice/listener.py" = 356
 
 [cast]
 "src/clairechan/face/actions/__init__.py" = 1
