@@ -25,6 +25,17 @@ from clairechan.services.alarms import ALARMS
 
 
 # Functions
+def finished_by(sisters: children.Children) -> list[tuple[str, str]]:
+	""" What `sisters` tells finished from now on, each child's name and id. """
+	done: list[tuple[str, str]] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	sisters.finished.connect(record)
+	return done
+
+
 def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_started_again(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -33,15 +44,18 @@ def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_star
 	assert action
 	rang: list[str] = []
 	ALARMS.rang.connect(rang.append)
-	assert action.run({**arguments, "label": "les pâtes"}) == "0 s timer started."
-	eventually(lambda: rang, "the timer to ring")
-	assert rang == ["les pâtes"]
+	try:
+		assert action.run({**arguments, "label": "les pâtes"}) == "0 s timer started."
+		eventually(lambda: rang, "the timer to ring")
+		assert rang == ["les pâtes"]
 
-	alarms.PENDING.write_text(json.dumps([[0.0, "le four"]]), encoding="utf-8")
-	ALARMS.resume()
-	eventually(lambda: len(rang) == 2, "the resumed timer to ring")
-	assert rang == ["les pâtes", "le four"]
-	assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
+		alarms.PENDING.write_text(json.dumps([[0.0, "le four"]]), encoding="utf-8")
+		ALARMS.resume()
+		eventually(lambda: len(rang) == 2, "the resumed timer to ring")
+		assert rang == ["les pâtes", "le four"]
+		assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
+	finally:
+		ALARMS.rang.disconnect(rang.append)
 
 
 def test_the_weather_of_a_city_is_told_in_words(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -161,7 +175,11 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp
 	monkeypatch.setattr(hidden_desktop, "run", launch)
 	monkeypatch.setattr(minecraft, "CLIENT", tmp_path)
 	monkeypatch.setattr(minecraft, "LEASES", tmp_path / "leases")
-	monkeypatch.setattr(minecraft, "BRIDGE_PORT", 1)
+
+	def not_running(client: int, _route: str, _body: JsonDict | None = None) -> str:
+		return f"Test client {client} is not running."
+
+	monkeypatch.setattr(minecraft, "call", not_running)
 	(tmp_path / "run" / "mods").mkdir(parents=True)
 	(tmp_path / "run" / "options.txt").write_text("guiScale:2")
 	(tmp_path / "run" / "saves").mkdir()
@@ -175,6 +193,7 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp
 
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Hidden desktops are a Windows feature")
 def test_a_program_started_on_the_hidden_desktop_runs_to_the_end(tmp_path: Path) -> None:
 	done = tmp_path / "done.txt"
 	hidden_desktop.run(f'cmd /c echo ok> "{done}"', str(tmp_path))
@@ -182,6 +201,7 @@ def test_a_program_started_on_the_hidden_desktop_runs_to_the_end(tmp_path: Path)
 	assert eventually(lambda: done.exists() and done.read_text().strip(), "the program to write its file") == "ok"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Hidden desktops are a Windows feature")
 @pytest.mark.usefixtures("app")
 def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_closed(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
@@ -346,16 +366,12 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage, "content": content}}
 	(tmp_path / "project").mkdir()
 	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}", encoding="utf-8")
-	done: list[tuple[str, str]] = []
+	sisters = children.Children()
+	done = finished_by(sisters)
 	shown: list[JsonDict] = []
+	sisters.changed.connect(shown.append)
 
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	children.CHILDREN.finished.connect(record)
-	children.CHILDREN.changed.connect(shown.append)
-
-	children.CHILDREN.watch("ab12", "Reticle")
+	sisters.watch("ab12", "Reticle")
 
 	assert done == [("Reticle", "ab12")]
 	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
@@ -394,11 +410,11 @@ def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_la
 	transcript.parent.mkdir()
 	transcript.touch()
 	shown: list[JsonDict] = []
-	children.CHILDREN.changed.connect(shown.append)
+	sisters = children.Children()
+	sisters.changed.connect(shown.append)
 
-	children.CHILDREN.watch("ab12", "Tests")
+	sisters.watch("ab12", "Tests")
 
-	children.CHILDREN.changed.disconnect(shown.append)
 	told = [(child["start"], [event["kind"] for event in child["events"]]) for child in shown]
 	assert told == [(0, ["prompt", "said"]), (2, ["tool"]), (3, ["said"]), (4, ["reply"])]
 	tool_step = shown[1]["events"][0]
@@ -456,14 +472,9 @@ def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
 	monkeypatch.setattr(background, "sessions", poll)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
-	done: list[tuple[str, str]] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	children.CHILDREN.finished.connect(record)
-	children.CHILDREN.watch("ab12", "Tests")
-	children.CHILDREN.finished.disconnect(record)
+	sisters = children.Children()
+	done = finished_by(sisters)
+	sisters.watch("ab12", "Tests")
 
 	assert done == [("Tests", "ab12")]
 
@@ -524,13 +535,8 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	sisters = children.Children()
 	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
-	done: list[tuple[str, str]] = []
+	done = finished_by(sisters)
 	shown: list[JsonDict] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	sisters.finished.connect(record)
 	sisters.changed.connect(shown.append)
 	monkeypatch.setattr(background, "sessions", next_state)
 	sisters.follow("915e", "ComfyUI")
@@ -569,13 +575,8 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
 	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
-	done: list[tuple[str, str]] = []
+	done = finished_by(sisters)
 	shown: list[JsonDict] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	sisters.finished.connect(record)
 	sisters.changed.connect(shown.append)
 
 	sisters.resume()

@@ -3,11 +3,13 @@
 from itertools import pairwise
 
 import numpy as np
+import pytest
 from numpy.typing import NDArray
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QFont, QImage, QPainter, QTextCursor, QTextTable
 from PySide6.QtWidgets import QApplication
 
+from clairechan.overlay.avatar import Avatar
 from clairechan.overlay.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
 from clairechan.report import Report, Slice
 
@@ -71,16 +73,35 @@ def test_a_reply_streamed_in_pieces_types_on_from_where_it_was(app: QApplication
 	assert bubble.text == "Hello there, and more"
 
 
-def test_each_line_of_a_reply_stays_a_line(app: QApplication) -> None:
+@pytest.mark.parametrize(
+	"reply", ["Why MCP\nIt is open.\nAnd shared.", "Use <b>bold</b> here"], ids=["each line stays a line", "html is text"],
+)
+def test_a_plain_reply_is_shown_as_written(app: QApplication, reply: str) -> None:
 	bubble = Bubble()
-	bubble.say("Why MCP\nIt is open.\nAnd shared.", now=0.0)
-	assert bubble.text == "Why MCP\nIt is open.\nAnd shared."
+	bubble.say(reply, now=0.0)
+	assert bubble.text == reply
 
 
-def test_html_in_a_reply_is_shown_as_text(app: QApplication) -> None:
-	bubble = Bubble()
-	bubble.say("Use <b>bold</b> here", now=0.0)
-	assert bubble.text == "Use <b>bold</b> here"
+def test_a_new_text_resizes_the_bubble_smoothly_instead_of_popping_it_out_again(app: QApplication) -> None:
+	avatar = Avatar()
+	image = QImage(500, 500, QImage.Format.Format_ARGB32)
+	bubble = avatar.bubble
+
+	def paint(now: float) -> None:
+		painter = QPainter(image)
+		bubble.paint(painter, now=now, bottom=250)
+		painter.end()
+
+	avatar.set_expression("present", bubble="Hi.")
+	paint(bubble.shown_at + 1)
+	small = bubble.size.width()
+
+	shown_at = bubble.shown_at
+	avatar.set_expression("present", bubble="A much longer sentence that needs a wider bubble than the first.")
+	assert bubble.shown_at == shown_at
+	paint(shown_at + 1.05)
+	assert small < bubble.size.width() < bubble.text_width + 2 * 16
+
 
 def test_a_long_text_moves_a_little_on_every_frame_instead_of_jumping_a_pixel_at_a_time(app: QApplication) -> None:
 	bubble = Bubble()
@@ -140,24 +161,20 @@ def test_a_link_in_the_text_is_found_under_the_point_it_was_drawn_at(app: QAppli
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 100, row)) == "https://claude.ai/code"
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 2, row)) == ""
 
-def test_a_markdown_table_is_laid_out_as_a_table_of_its_cells(app: QApplication) -> None:
+@pytest.mark.parametrize(("reply", "shapes", "last_cell"), [
+	("Voici :\n\n| Chiffre | Lettre |\n|---|---|\n| 1 | A |\n| 2 | B |\n| 3 | C |\n\nFin.", [(4, 2)], "C"),
+	("| A | B |\n|---|---|\n| 1 | 2 |\n\n| C | D |\n|---|---|\n| 3 | 4 |", [(2, 2), (2, 2)], "4"),
+], ids=["one table among text", "two tables apart"])
+def test_a_markdown_table_is_laid_out_as_a_table_of_its_cells(
+	app: QApplication, reply: str, shapes: list[tuple[int, int]], last_cell: str,
+) -> None:
 	bubble = Bubble()
-	bubble.say("Voici :\n\n| Chiffre | Lettre |\n|---|---|\n| 1 | A |\n| 2 | B |\n| 3 | C |\n\nFin.", now=0.0)
+	bubble.say(reply, now=0.0)
 	bubble.revealed = 1e9
 	bubble.lay_out()
 	tables = [frame for frame in bubble.document.rootFrame().childFrames() if isinstance(frame, QTextTable)]
-	assert [(table.rows(), table.columns()) for table in tables] == [(4, 2)]
-	assert tables[0].cellAt(3, 1).firstCursorPosition().block().text() == "C"
-	assert bubble.document.toPlainText().startswith("Voici :")
-
-
-def test_two_tables_apart_stay_two_tables(app: QApplication) -> None:
-	bubble = Bubble()
-	bubble.say("| A | B |\n|---|---|\n| 1 | 2 |\n\n| C | D |\n|---|---|\n| 3 | 4 |", now=0.0)
-	bubble.revealed = 1e9
-	bubble.lay_out()
-	tables = [frame for frame in bubble.document.rootFrame().childFrames() if isinstance(frame, QTextTable)]
-	assert [(table.rows(), table.columns()) for table in tables] == [(2, 2), (2, 2)]
+	assert [(table.rows(), table.columns()) for table in tables] == shapes
+	assert tables[-1].cellAt(tables[-1].rows() - 1, 1).firstCursorPosition().block().text() == last_cell
 
 
 def test_a_wider_bubble_wraps_a_long_reply_on_fewer_lines_and_a_taller_one_shows_more_of_it_at_once(app: QApplication) -> None:

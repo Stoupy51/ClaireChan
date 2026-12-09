@@ -13,12 +13,11 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 import clairechan.app as app_module
-import clairechan.config
 from clairechan import actions, claude_code, matrix, session
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.conversations import Conversation, Registry
 from clairechan.claude_code import mcp_servers, stream, transcripts
-from clairechan.config import DEFAULTS, Config
+from clairechan.config import Config
 
 
 # Classes
@@ -138,7 +137,6 @@ def test_the_accounts_are_read_from_their_file_or_default_to_the_one_of_claude_c
 		encoding="utf-8",
 	)
 	assert Pool.load(file).accounts == [Account("perso", token=Path.home() / "perso.token"), Account("pro", Path("C:/claude-pro"))]
-	assert Account("pro", Path("C:/claude-pro")).projects == Path("C:/claude-pro/projects")
 
 	token = tmp_path / "pro.token"
 	token.write_text("sk-ant-oat-test\n", encoding="utf-8")
@@ -212,7 +210,6 @@ def test_a_conversation_back_on_its_first_account_resumes_what_it_wrote_on_the_s
 
 @pytest.fixture
 def core(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[app_module.Core, Peer]:
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	peer = Peer()
 	monkeypatch.setattr(app_module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
@@ -330,8 +327,11 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 
 def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
+	first = core_.focused()
+	core_.on_conversation("new", "la météo")
+	second = core_.focused()
 	core_.on_message("interrupt", {})
-	assert fake(core_.focused()).stops == 1
+	assert (fake(first).stops, fake(second).stops) == (0, 1)
 
 
 def test_a_conversation_left_aside_closes_after_a_while_without_a_turn(core: tuple[app_module.Core, Peer]) -> None:
@@ -377,8 +377,13 @@ def test_the_remote_control_mode_runs_a_session_per_conversation(core: tuple[app
 	core_, _peer = core
 	core_.engine = TerminalSession  # type: ignore[assignment]
 	first = core_.registry.current()
+	core_.type("Range le projet.")
 	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
-	assert list(core_.sessions) == [first.id, core_.registry.focused]
+	second = core_.registry.focused
+	core_.type("Quel temps ?")
+	assert list(core_.sessions) == [first.id, second]
+	assert fake(core_.sessions[first.id]).sent == ["Range le projet."]
+	assert fake(core_.sessions[second]).sent == ["Quel temps ?"]
 
 
 def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:

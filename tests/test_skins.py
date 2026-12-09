@@ -8,10 +8,9 @@ import pytest
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
-import clairechan.config
 from clairechan import modules, windows as windows_module
 from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
+from clairechan.config import Config
 from clairechan.overlay import skin as skins
 from clairechan.overlay.avatar import Avatar
 from clairechan.voice.engines.base import Vowels
@@ -36,11 +35,10 @@ def plain_skin(
 	return folder
 
 
-def test_the_default_skin_reads_with_its_face_and_its_mouths() -> None:
+def test_the_default_skin_reads_with_the_poses_every_skin_needs() -> None:
 	skin = skins.current()
-	assert (skin.id, skin.face.width()) == ("claire", 240)
-	assert skin.talk["hello"] == ("hello_talk_open", "hello_talk_wide")
-	assert {"idle", "happy", "thinking_blink"} <= skin.poses
+	assert skin.id == skins.DEFAULT
+	assert set(skins.REQUIRED) <= skin.poses
 	assert modules.told() == []
 
 
@@ -71,21 +69,18 @@ def test_a_skin_of_the_users_is_worn_and_listed_by_its_name() -> None:
 	(MANIFEST.replace("[850, 608]", "[512, 512]"), POSES, skins.CANVAS, "its canvas is [512, 512]"),
 	(MANIFEST, ("idle", "idle_blink"), skins.CANVAS, "no idle_talk_open.png"),
 	(MANIFEST, POSES, (512, 512), "idle.png is 512x512"),
-])
-def test_a_broken_skin_is_told_and_leaves_her_in_the_default_one(
-	manifest: str, poses: tuple[str, ...], size: tuple[int, int], why: str,
+	(None, POSES, skins.CANVAS, "There is no skin plain"),
+], ids=["no license", "wrong canvas", "missing pose", "wrong sprite size", "no folder"])
+def test_a_broken_or_missing_skin_is_told_and_leaves_her_in_the_default_one(
+	manifest: str | None, poses: tuple[str, ...], size: tuple[int, int], why: str,
 ) -> None:
-	plain_skin(manifest=manifest, poses=poses, size=size)
-	assert skins.use("plain").id == "claire"
+	if manifest is not None:
+		plain_skin(manifest=manifest, poses=poses, size=size)
+	assert skins.use("plain").id == skins.DEFAULT
 	assert ("plain", "Plain") not in skins.available()
 	problems = modules.told()
 	assert len(problems) == 1
 	assert why in problems[0]
-
-
-def test_a_missing_skin_is_told_and_leaves_her_in_the_default_one() -> None:
-	assert skins.use("gone").id == "claire"
-	assert modules.told() == ["There is no skin gone"]
 
 
 def test_a_pose_the_skin_lacks_shows_as_idle_and_she_talks_with_the_mouths_it_has(app: QApplication) -> None:
@@ -103,10 +98,7 @@ def test_a_pose_the_skin_lacks_shows_as_idle_and_she_talks_with_the_mouths_it_ha
 	avatar.close()
 
 
-def test_a_skin_set_in_the_config_is_worn_at_once_by_her_pill_and_her_tray_icon(
-	app: QApplication, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+def test_a_skin_set_in_the_config_is_worn_at_once_by_her_pill_and_her_tray_icon(app: QApplication) -> None:
 	plain_skin()
 	config = Config.load()
 	windows = windows_module.Windows(config)

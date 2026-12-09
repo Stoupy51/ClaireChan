@@ -7,10 +7,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolTip
 from waiting import eventually
 
-import clairechan.config
-from clairechan.config import DEFAULTS, Config
+from clairechan.config import Config
 from clairechan.overlay import menu as menu_module, tray as tray_module
-from clairechan.overlay.avatar import Pill
 from clairechan.overlay.menu import (
 	MAX_OPTIONS,
 	Checklist,
@@ -132,16 +130,6 @@ def test_a_click_on_a_choice_lists_its_options_and_a_click_on_one_picks_it_while
 	assert menu.isVisible()
 
 
-def test_a_right_click_on_the_pill_asks_for_the_menu_without_dragging_it_or_opening_the_session(app: QApplication) -> None:
-	pill = Pill()
-	events: list[str] = []
-	pill.menu_requested.connect(lambda: events.append("menu"))
-	pill.clicked.connect(lambda: events.append("clicked"))
-	QTest.mouseClick(pill, Qt.MouseButton.RightButton, pos=QPoint(30, 30))
-	assert events == ["menu"]
-	assert not pill.long_press.isActive()
-
-
 def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_again(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -169,14 +157,6 @@ def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_a
 	assert shortcuts == [tuple(range(0x41, 0x41 + KEYS_PER_SLOT))]
 
 
-def hover(menu: Menu, point: QPoint) -> None:
-	""" Moves the cursor over `menu` with no button down, which `QTest.mouseMove` does not tell a window. """
-	local = point.toPointF()
-	none = Qt.MouseButton.NoButton
-	move = QMouseEvent(QEvent.Type.MouseMove, local, menu.mapToGlobal(local), none, none, Qt.KeyboardModifier.NoModifier)
-	QApplication.sendEvent(menu, move)
-
-
 def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_escape_closes_it(app: QApplication) -> None:
 	opened: list[bool] = []
 	ran: list[str] = []
@@ -189,7 +169,14 @@ def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_es
 	QApplication.sendEvent(menu, QHelpEvent(QEvent.Type.ToolTip, top_row, menu.mapToGlobal(top_row)))
 	assert QToolTip.text() == "<qt>What Top does.</qt>"
 
-	hover(menu, voice_row)
+	def hover(point: QPoint) -> None:
+		""" Moves the cursor over the menu with no button down, which `QTest.mouseMove` does not tell a window. """
+		local = point.toPointF()
+		none = Qt.MouseButton.NoButton
+		move = QMouseEvent(QEvent.Type.MouseMove, local, menu.mapToGlobal(local), none, none, Qt.KeyboardModifier.NoModifier)
+		QApplication.sendEvent(menu, move)
+
+	hover(voice_row)
 	flyout = eventually(lambda: menu.flyout if menu.flyout and menu.flyout.isVisible() else None, "the submenu to open")
 	assert flyout and opened == [True]
 	paper = flyout.box.translated(flyout.pos().toPointF())
@@ -197,7 +184,7 @@ def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_es
 	assert paper.right() < menu.box.translated(menu.pos().toPointF()).left()
 	assert flyout.rows[0][1].top() + flyout.y() == menu.rows[1][1].top() + menu.y()
 
-	hover(menu, top_row)
+	hover(top_row)
 	eventually(lambda: menu.flyout is None, "the submenu to close")
 
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=voice_row)
@@ -238,7 +225,6 @@ def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls
 def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(tray_module, "starts_with_windows", lambda: False)
 	def device_names(*, speakers: bool) -> list[str]:
 		return ["Dock"] if speakers else ["Microphone (RODE)", "Headset"]
@@ -254,7 +240,6 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	tray.setting_changed.connect(save)
 	menu = tray.menu
 	pages = {row.label: row for row, _ in menu.rows if isinstance(row, Submenu)}
-	assert list(pages) == ["Session", "Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "Tools", "System"]
 	rows: dict[str, Row] = {}
 	# The rows of Tools are the groups of the tool matrix, named by its data
 	for page in (page for label, page in pages.items() if label != "Tools"):

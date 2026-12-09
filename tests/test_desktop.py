@@ -71,6 +71,13 @@ def test_she_asks_again_after_ten_minutes_and_every_time_for_a_sensitive_element
 	assert desktop.permission("mcp__clairechan__press", {"element": "1"})
 
 
+def test_a_desktop_permission_starts_with_her_name(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(desktop, "ELEMENTS", {"9": desktop.Element(auto.Control(), "notepad.exe", "Password")})
+	reason = desktop.permission("mcp__clairechan__fill", {"element": "9"}, "Ana")
+	assert reason
+	assert reason.startswith("Ana acts on a sensitive element in notepad.exe")
+
+
 def test_she_refuses_an_element_that_another_conversation_renumbered_since_she_was_allowed_it(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:

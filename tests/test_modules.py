@@ -1,14 +1,13 @@
 """ Data folders found by kind and id, the user's winning over a package's and the built-in ones, and broken ones skipped. """
 # Imports
 import subprocess
-import sys
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from clairechan import modules, updater
+from clairechan import modules
 from clairechan.modules import find, folders, located, told
 from clairechan.paths import ROOT
 
@@ -90,11 +89,7 @@ def test_a_package_whose_content_does_not_load_is_skipped_and_told(
 	assert told() == ["The module extra (extra.content) does not load: ImportError: no module named extra"]
 
 
-def test_the_built_in_skin_reads_and_ships_in_the_wheel(tmp_path: Path) -> None:
-	told()
-	claire = modules.find("skins", "claire")
-	assert claire is not None and claire.manifest["license"]
-	assert (claire.path / "idle.png").exists()
+def test_the_built_in_skin_ships_in_the_wheel(tmp_path: Path) -> None:
 	subprocess.run(
 		["uv", "build", "--wheel", "--out-dir", str(tmp_path)], cwd=ROOT, check=True, capture_output=True,
 		creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -103,8 +98,4 @@ def test_the_built_in_skin_reads_and_ships_in_the_wheel(tmp_path: Path) -> None:
 	assert "clairechan/content/skins/claire/idle.png" in names
 	assert "clairechan/content/skins/claire/skin.toml" in names
 	assert "clairechan/content/claire.ico" in names
-
-
-def test_an_app_installed_as_a_package_follows_no_branch(tmp_path: Path) -> None:
-	assert not updater.update(tmp_path, "main", (sys.executable, "-c", "raise SystemExit(1)"))
 

@@ -80,12 +80,14 @@ def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_hav
 		assert sent == {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
 
 
-def test_a_tool_tells_the_types_of_its_arguments_and_shows_the_picture_it_made(tmp_path: Path) -> None:
+def test_a_tool_tells_the_types_of_its_arguments() -> None:
 	schema = tools.tool(find("timer"))["inputSchema"]
 	assert schema["required"] == ["amount"]
 	unit = {"type": "string", "description": "minutes by default.", "enum": ("seconds", "minutes", "hours")}
 	assert schema["properties"]["unit"] == unit
 
+
+def test_a_tool_shows_the_picture_it_made_shrunk(tmp_path: Path) -> None:
 	image = QImage(4000, 1000, QImage.Format.Format_RGB32)
 	image.fill(0)
 	image.save(str(tmp_path / "screen.png"))

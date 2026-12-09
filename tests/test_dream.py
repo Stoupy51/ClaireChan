@@ -122,13 +122,6 @@ def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_nex
 	assert str(find("dream_done").run({})).startswith("Refused")
 
 
-def test_a_proposal_writes_the_index_when_the_memory_has_none_yet(memory: Path) -> None:
-	dream.git(memory, "rm", "-q", "MEMORY.md")
-	dream.git(memory, "commit", "-m", "No index")
-	find("dream_digest").run({})
-	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
-
-
 def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder(memory: Path) -> None:
 	find("dream_digest").run({})
 
@@ -238,11 +231,13 @@ def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dr
 	assert not dream.proposals()
 
 
-def test_a_dream_without_an_index_still_digests_and_one_without_a_memory_repository_says_so(
+def test_a_dream_without_an_index_still_digests_and_proposes_one_and_without_a_memory_repository_says_so(
 	memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	(memory / "MEMORY.md").unlink()
+	dream.git(memory, "rm", "-q", "MEMORY.md")
+	dream.git(memory, "commit", "-m", "No index")
 	assert "MEMORY.md: none" in str(find("dream_digest").run({}))
+	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
 
 	(tmp_path / "nowhere").mkdir()
 	monkeypatch.setattr(dream, "REPO", tmp_path / "nowhere")

@@ -1,5 +1,7 @@
 """ Following a branch: a clone follows its remote only on that branch with nothing of its own, on real git repositories. """
 # Imports
+import logging
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -117,6 +119,19 @@ def test_it_skips_another_branch_a_dirty_tree_and_commits_of_its_own(local: Path
 	git(local, "checkout", "--quiet", "-b", "topic")
 	assert not update(local, "master", SYNC, verify=False)
 	assert not (local / "second").exists()
+
+
+def test_an_app_installed_as_a_package_follows_no_branch(
+	local: Path, author: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+	publish(author, "second")
+	installed = tmp_path / "installed"
+	shutil.copytree(local, installed, ignore=shutil.ignore_patterns(".git"))
+	with caplog.at_level(logging.INFO, logger=updater.LOG.name):
+		assert not update(installed, "master", SYNC, verify=False)
+	assert "installed as a package" in caplog.text
+	assert not (installed / "second").exists()
+	assert not (installed / "synced").exists()
 
 
 def test_untracked_files_do_not_stop_it_and_a_remote_that_is_gone_is_skipped(local: Path, author: Path, remote: Path) -> None:

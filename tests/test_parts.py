@@ -10,10 +10,9 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QApplication
 
-import clairechan.config
 from clairechan import modules, parts
 from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
+from clairechan.config import Config
 from clairechan.overlay import avatar as avatar_module
 from clairechan.overlay.avatar import Avatar, Pill
 from clairechan.parts import ROLES, marked, part
@@ -74,7 +73,6 @@ def provide(monkeypatch: pytest.MonkeyPatch, *found: tuple[str, str, object]) ->
 @pytest.fixture
 def quiet_chimes(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(avatar_module, "chime", silent)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 
 
 def test_a_package_replaces_her_assistant_and_reacts_after_each_reply(quiet_chimes: None, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -116,7 +114,7 @@ def test_every_part_built_is_a_known_role_and_its_marked_members_match_the_snaps
 	for role, target in ROLES.items():
 		module, name = target.split(":")
 		cls = getattr(importlib.import_module(module), name)
-		assert marked(cls)[0] == f"inheritable {name}" or f"inheritable {name}" in marked(cls), role
+		assert f"inheritable {name}" in marked(cls), role
 		lines += [f"{role}: {member}" for member in marked(cls)]
 	api = "\n".join(lines) + "\n"
 	if os.environ.get("CLAIRECHAN_SNAPSHOT"):
@@ -125,12 +123,11 @@ def test_every_part_built_is_a_known_role_and_its_marked_members_match_the_snaps
 
 
 
-def test_a_listener_hook_drops_or_changes_what_whisper_heard(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_listener_hook_drops_or_changes_what_whisper_heard() -> None:
 	class Deaf(Listener):
 		def after_transcribe(self, text: str, language: str) -> str:
 			return "" if "secret" in text else super().after_transcribe(text, language)
 
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	listener = Deaf(Config.load())
 	woken: list[bool] = []
 	listener.woke.connect(lambda: woken.append(True))

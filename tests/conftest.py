@@ -1,7 +1,8 @@
 # Imports
 import json
 import os
-from collections.abc import Iterator
+import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -14,9 +15,13 @@ from starlette.types import Message
 import clairechan.config
 from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations, usage_log
+from clairechan.agents.accounts import Account
+from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import mcp_servers, trust
+from clairechan.config import Config
 from clairechan.link import Link
 from clairechan.overlay import avatar, skin, sounds
+from clairechan.session import StreamSession
 
 # Constants
 collect_ignore_glob: list[str] = ["fake_*.py"]
@@ -95,6 +100,31 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(mcp_servers, "KNOWN", tmp_path / "mcp_servers.json")
 	monkeypatch.setattr(trust, "FILE", tmp_path / ".claude.json")
 	session.DENIED.clear()
+
+
+def trust_nothing(_folder: Path) -> None:
+	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
+
+
+@pytest.fixture
+def started_session(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[Callable[[Config], StreamSession]]:
+	""" Starts a session on a Claude Code that reads and says nothing, in the test's folders, and closes the ones it started. """
+	monkeypatch.setattr(session, "COMMAND", (sys.executable, "-c", "import sys; sys.stdin.read()"))
+	monkeypatch.setattr(trust, "trust", trust_nothing)
+	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
+		monkeypatch.setattr(session, name, tmp_path / name.lower())
+	started: list[StreamSession] = []
+
+	def start(config: Config) -> StreamSession:
+		account = Account("perso", tmp_path / "config")
+		started.append(StreamSession(Conversation("c1"), account, "http://127.0.0.1:1", "http://127.0.0.1:2", config))
+		return started[-1]
+
+	yield start
+	for opened in started:
+		opened.close()
 
 
 @pytest.fixture(autouse=True)

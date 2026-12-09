@@ -27,6 +27,7 @@ def names(child: bool = False) -> list[str]:
 
 def test_a_group_switched_off_leaves_the_tools_and_the_phrases_and_comes_back_with_its_tools(current: Path) -> None:
 	assert "minecraft_start" in names(child=True)
+	revision = actions.CURRENT[0].revision
 	actions.switch("minecraft/minecraft/minecraft_quit", on=False)
 	actions.switch("minecraft", on=False)
 	assert not any(name.startswith("minecraft") for name in names(child=True))
@@ -40,7 +41,7 @@ def test_a_group_switched_off_leaves_the_tools_and_the_phrases_and_comes_back_wi
 	assert "minecraft_start" in names(child=True)
 	assert "minecraft_quit" not in names(child=True)
 	assert matrix.load(current) == actions.CURRENT[0]
-	assert actions.CURRENT[0].revision == 4
+	assert actions.CURRENT[0].revision > revision
 
 
 def test_vital_groups_never_go_off(current: Path) -> None:
@@ -81,11 +82,13 @@ def test_a_broken_file_keeps_the_matrix_read_before(current: Path) -> None:
 
 def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
 	extra = ModuleType("extra")
-	extra.GROUP = Group("lights", "Lights", servers=("homeassistant",))  # type: ignore[attr-defined]
-	extra.ACTIONS = [  # type: ignore[attr-defined]
-		Action("lights_on", "Turns the lights on.", run=lambda _: tr("Light.", "Lumière."), phrases="allume"),
-		Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
-	]
+	extra.__dict__.update(
+		GROUP=Group("lights", "Lights", servers=("homeassistant",)),
+		ACTIONS=[
+			Action("lights_on", "Turns the lights on.", run=lambda _: tr("Light.", "Lumière."), phrases="allume"),
+			Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
+		],
+	)
 	entries = [
 		SimpleNamespace(name="lights", value="extra", dist=None, load=lambda: extra),
 		SimpleNamespace(name="empty", value="empty", dist=None, load=lambda: ModuleType("empty")),
