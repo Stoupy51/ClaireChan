@@ -134,6 +134,6 @@ Never rename or remove a marked member lightly. A new role goes in `parts.ROLES`
 - One subject per pull request; a large change comes as a native stack of pull requests (`gh stack`), whose branches live on this repository. Before adding one on top, check which of those below were merged and whether they conflict, and bring the stack up to date with `gh stack sync` when they do.
 - A plan of several pull requests is tracked by an issue with a sub-issue per part, linked as GitHub sub-issues and ticked and closed as its pull requests merge.
 - Its description says what changes, the decisions a reviewer should weigh, how it was tested, and the measures before and after.
-- A move of files comes in two commits and is merged with a merge commit, never squashed: a pure `git mv` that `git blame` follows, then the imports, whose hash goes in `.git-blame-ignore-revs`.
+- A move of files comes in two commits and is merged with a merge commit, never squashed: a pure `git mv` that `git blame` follows, then the imports, whose hash goes in `.git-blame-ignore-revs`, as does a commit that only splits a module. GitHub reads that file; `git config blame.ignoreRevsFile .git-blame-ignore-revs` has a local `git blame` read it too.
 - A change a user sees updates the README; a change of layout updates CLAUDE.md.
 
