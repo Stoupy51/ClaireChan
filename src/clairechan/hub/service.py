@@ -9,11 +9,13 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 
 from clairechan.claude_code import NO_WINDOW
-from clairechan.hub.settings import HubSettings
+from clairechan.hub_protocol.settings import HubSettings
 from clairechan.paths import APP_DATA
 
 # Constants
 LOG_FILE: Path = APP_DATA / "hub.log"
+HUB_CODE: tuple[Path, ...] = (Path(__file__).parent, Path(__file__).parent.parent / "hub_protocol")
+""" The packages the hub's process loads, whose modules a change reaches only once the app starts the hub again. """
 RETRY_MS: int = 30_000
 """ How long a stopped hub may wait before it starts again, such as for the VPN's address to exist. """
 
@@ -45,5 +47,14 @@ class HubService(QObject):
 # Functions
 def reached(edited: list[str]) -> bool:
 	""" Whether a change is to the hub the app serves, whose process only starts again with the app. """
-	return bool(HubSettings.load().listen) and any(Path(path).parent == Path(__file__).parent for path in edited)
+	return bool(HubSettings.load().listen) and any(is_hub_code(Path(path)) for path in edited)
+
+
+def is_hub_code(path: Path) -> bool:
+	""" Whether a file is a module of the hub's process, which its pages are not: it reads them at each request.
+
+	>>> is_hub_code(HUB_CODE[0] / "store.py"), is_hub_code(HUB_CODE[1] / "events.py"), is_hub_code(HUB_CODE[0] / "static" / "app.js")
+	(True, True, False)
+	"""
+	return path.suffix == ".py" and any(path.is_relative_to(folder) for folder in HUB_CODE)
 
