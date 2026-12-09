@@ -460,7 +460,7 @@ A pack that lacks a sound, or whose WAV does not read, is left out, she tells wh
 [CONTRIBUTING.md](CONTRIBUTING.md) tells where a change goes, how a package or a data folder extends her, and the checks a pull request passes.
 
 ```powershell
-uv run pytest --doctest-modules src tests
+uv run pytest --doctest-modules src tests --numprocesses auto
 $env:CLAIRECHAN_UI_TESTS = 1; uv run pytest tests/test_desktop.py   # opens a Notepad, which takes the focus
 uv run ruff check .
 uv run pyright

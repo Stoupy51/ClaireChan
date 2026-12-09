@@ -44,6 +44,7 @@ dev = [
 	"import-linter",
 	"pyright",
 	"pytest",
+	"pytest-randomly>=5.1.0",
 	"pytest-timeout>=2.4.0",
 	"pytest-xdist",
 	"ruff",
@@ -74,8 +75,15 @@ hub = [
 default-groups = ["dev", "pc", "hub"]
 
 [tool.pytest.ini_options]
-# A test that hangs fails with its stack instead of blocking the whole run
+# A test that hangs fails with its stack instead of blocking the whole run, the stacks of all its threads written at 60 s
 timeout = 90
+faulthandler_timeout = 60
+# A test whose thread or finalizer raises fails, instead of passing with a warning nobody reads
+filterwarnings = [
+	"error::pytest.PytestUnhandledThreadExceptionWarning",
+	"error::pytest.PytestUnraisableExceptionWarning",
+]
+markers = ["browser: drives a headless Chrome, left out of a quick run by -m 'not browser'"]
 
 [tool.pyright]
 typeCheckingMode = "strict"

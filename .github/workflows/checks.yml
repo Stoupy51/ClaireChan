@@ -1,15 +1,20 @@
 
 name: Checks
 
+# Once per commit: a pull request's commits, and main's once merged, but not a branch's push besides its pull request
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+
+# A new push to a pull request stops the run of the commit it replaces
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
+  static:
     runs-on: windows-latest
-    env:
-      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -17,9 +22,18 @@ jobs:
       - run: uv run ruff check
       - run: uv run pyright
       - run: uv run lint-imports
-      - run: uv run pytest --doctest-modules src tests
       - run: uv run stouputils check
       - run: uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
+
+  tests:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest --doctest-modules src tests --numprocesses auto
 
   server:
     runs-on: ubuntu-latest

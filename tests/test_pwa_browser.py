@@ -22,6 +22,7 @@ from websockets.sync.client import ClientConnection, connect
 from clairechan.hub.store import Conversation, Store
 
 # Constants
+pytestmark: pytest.MarkDecorator = pytest.mark.browser
 STATIC: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static"
 BROWSERS: tuple[str, ...] = (
 	"google-chrome", "chromium", "chromium-browser", "chrome", "msedge",

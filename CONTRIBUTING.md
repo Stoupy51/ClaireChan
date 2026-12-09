@@ -14,7 +14,7 @@ Every pull request passes them all, on Windows:
 uv run ruff check
 uv run pyright
 uv run lint-imports
-uv run pytest --doctest-modules src tests
+uv run pytest --doctest-modules src tests --numprocesses auto
 uv run stouputils check
 uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
 ```

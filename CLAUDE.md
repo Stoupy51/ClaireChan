@@ -73,10 +73,11 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 - A test checks one behaviour that makes sense and could break. A test that checks nothing useful is deleted, whatever it does to the count.
 - A test waits for a condition, never for a time: no `time.sleep` or `qWait` to let something happen.
 - A race gets a rendezvous: an `Event` blocks a simulated I/O while the test plays the other side.
+- The tests run in a random order (pytest-randomly) on every core (pytest-xdist): a test depends on no other. A failure that comes from the order is replayed with the `--randomly-seed` its run printed, `-p no:randomly` keeps the file's order, and `-m "not browser"` leaves Chrome out of a quick run.
 
 ## Checks
 
-All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`.
+All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests --numprocesses auto`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`.
 
 `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_ratchets.py` writes `tests/ratchets.toml` again after a count went down: the diff shows which ones moved.
 

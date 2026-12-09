@@ -18,6 +18,10 @@ from clairechan.claude_code import mcp_servers, trust
 from clairechan.link import Link
 from clairechan.overlay import avatar, skin, sounds
 
+# Constants
+collect_ignore_glob: list[str] = ["fake_*.py"]
+""" The fakes of the tests, which hold no doctest: those started as programs read their arguments as they load. """
+
 
 # Functions
 @pytest.fixture(scope="session")
