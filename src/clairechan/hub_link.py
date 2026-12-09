@@ -17,10 +17,10 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
-from clairechan.agents import usage_log
-from clairechan.agents.conversations import Conversation, Registry, folder_of
-from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
+from clairechan.conversations import usage_log
+from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
+from clairechan.conversations.registry import Conversation, Registry, folder_of
 from clairechan.explorer import locate_shown
 from clairechan.hub_protocol.connection import Socket, images_of, serve
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of

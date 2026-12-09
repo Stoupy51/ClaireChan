@@ -21,9 +21,9 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan import session
-from clairechan.agents.conversations import folder_of
-from clairechan.agents.permission import refusal
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
+from clairechan.conversations.permission import refusal
+from clairechan.conversations.registry import folder_of
 from clairechan.session import CLAIRE, REFUSED, SESSION_RULES, Session, with_pictures
 
 # Constants

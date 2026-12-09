@@ -47,7 +47,8 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
-from clairechan.overlay import skin as skins, sounds
+from clairechan.modules import skins
+from clairechan.overlay import sounds
 from clairechan.overlay.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
 from clairechan.overlay.effects import ACCENT, Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
 from clairechan.parts import part

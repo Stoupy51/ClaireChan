@@ -17,10 +17,10 @@ from typing import Any, cast
 from stouputils.typing import JsonDict
 from websockets.exceptions import WebSocketException
 
-from clairechan.agents.accounts import Pool
-from clairechan.agents.conversations import folder_of
-from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.claude_code import Choice, transcripts
+from clairechan.conversations.accounts import Pool
+from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
+from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol.connection import Socket, images_of, serve
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings

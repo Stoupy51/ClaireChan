@@ -10,9 +10,9 @@ from urllib.parse import urlparse
 
 from stouputils.typing import JsonDict
 
-from clairechan.agents import conversations
-from clairechan.agents.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.claude_code import SESSION_ID, transcripts
+from clairechan.conversations import registry
+from clairechan.conversations.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.report import Report, Slice
@@ -139,7 +139,7 @@ def session_names(rows: list[JsonDict]) -> dict[str, str]:
 	""" What the sessions of lines of `USAGE_LOG` are called: the conversation's name, a child session's own,
 	or the start of its id, and for the lines from before the log held sessions, a name of their own. """
 	children = {row["agent"]: row["description"] for row in rows if row["agent"] == row.get("session")}
-	known = conversations.names_by_session() | children
+	known = registry.names_by_session() | children
 	earlier = tr("Before tracking by conversation", "Avant le suivi par conversation")
 	sessions = {row.get("session", "") for row in rows}
 	return {session: known.get(session, session[:8]) if session else earlier for session in sessions}

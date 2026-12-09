@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from clairechan.agents.permission import MASK, PREVIEW_CHARS, detail_of
 from clairechan.assistant import Assistant
+from clairechan.conversations.permission import MASK, PREVIEW_CHARS, detail_of
 from clairechan.hub_protocol.events import asked_of
 from clairechan.services import permission_view
 from clairechan.services.permission_view import bubble_markdown

@@ -15,11 +15,11 @@ from starlette.types import Message
 
 import clairechan.config
 from clairechan import i18n, matrix, modules, session
-from clairechan.agents import conversations, usage_log
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import hooks, mcp_servers, trust
 from clairechan.config import DEFAULTS, Config
+from clairechan.conversations import registry, usage_log
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 from clairechan.link import Link
@@ -98,7 +98,7 @@ def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" Her own folder, where a conversation started nowhere works, in the test's `home`, the one the tests' sessions create:
 	the user's `%APPDATA%\\ClaireChan\\home` does not exist on a fresh machine, and a test's agents have no business there.
 	"""
-	monkeypatch.setattr(conversations, "HOME", tmp_path / "home")
+	monkeypatch.setattr(registry, "HOME", tmp_path / "home")
 
 
 

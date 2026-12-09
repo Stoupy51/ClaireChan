@@ -14,10 +14,10 @@ from stouputils.typing import JsonDict
 
 import clairechan.app as app_module
 from clairechan import actions, claude_code, matrix, session
-from clairechan.agents.accounts import Account, Pool
-from clairechan.agents.conversations import Conversation, Registry
 from clairechan.claude_code import mcp_servers, stream, transcripts
 from clairechan.config import Config
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.conversations.registry import Conversation, Registry
 
 
 # Classes

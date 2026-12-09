@@ -5,7 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-from clairechan.agents.permission import Question
+from clairechan.conversations.permission import Question
 
 # Constants
 OTHER: re.Pattern[str] = re.compile(

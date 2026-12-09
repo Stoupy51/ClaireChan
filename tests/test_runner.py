@@ -15,8 +15,8 @@ from websockets.exceptions import ConnectionClosedError
 import clairechan.runner.codex_process as codex_module
 import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
-from clairechan.agents.accounts import Account, Pool
-from clairechan.agents.permission import CHAT_ABOUT_IT
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.conversations.permission import CHAT_ABOUT_IT
 from clairechan.hub_protocol.connection import carry_out
 from clairechan.runner.client import Runner
 

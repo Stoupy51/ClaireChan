@@ -13,10 +13,10 @@ from pathlib import Path
 import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import folder_of
-from clairechan.agents.permission import answered, refusal
 from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.permission import answered, refusal
+from clairechan.conversations.registry import folder_of
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")

@@ -39,8 +39,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
-from clairechan.agents.conversations import title_of
 from clairechan.claude_code import Choice, hooks
+from clairechan.conversations.registry import title_of
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import DEFAULT_TITLE, notification
@@ -1316,7 +1316,7 @@ def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, 
 
 
 def largest_png(ico: bytes) -> bytes:
-	""" The largest image of an ICO when it is a PNG, as `skin.icon` writes them all, else nothing. """
+	""" The largest image of an ICO when it is a PNG, as `skins.icon` writes them all, else nothing. """
 	try:
 		count = struct.unpack_from("<H", ico, 4)[0]
 		entries = [struct.unpack_from("<BBBBHHII", ico, 6 + 16 * index) for index in range(count)]

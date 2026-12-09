@@ -160,8 +160,8 @@ ignore = [
 # Frozen at today's findings: a file leaves this list when it no longer has one
 "scripts/**" = ["TID251"]
 "src/clairechan/actions/__init__.py" = ["FBT001", "TID251"]
-"src/clairechan/agents/copies.py" = ["TID251"]
-"src/clairechan/agents/permission.py" = ["TID251"]
+"src/clairechan/conversations/copies.py" = ["TID251"]
+"src/clairechan/conversations/permission.py" = ["TID251"]
 "src/clairechan/app.py" = ["BLE001", "FBT001"]
 "src/clairechan/assistant.py" = ["BLE001"]
 "src/clairechan/claude_code/hooks.py" = ["FBT001"]
@@ -178,7 +178,7 @@ ignore = [
 "src/clairechan/importer.py" = ["FBT001"]
 "src/clairechan/matrix.py" = ["FBT001", "TID251"]
 "src/clairechan/mcp.py" = ["TID251"]
-"src/clairechan/modules.py" = ["BLE001"]
+"src/clairechan/modules/__init__.py" = ["BLE001"]
 "src/clairechan/overlay/sounds.py" = ["TID251"]
 "src/clairechan/overlay/tray.py" = ["BLE001", "FBT001"]
 "src/clairechan/parts.py" = ["TID251"]
@@ -347,9 +347,8 @@ layers = [
 	"clairechan.hub | clairechan.runner | clairechan.assistant | clairechan.remote_control | clairechan.mcp",
 	"clairechan.session",
 	"clairechan.hub_protocol",
-	"clairechan.agents",
+	"clairechan.conversations",
 	"clairechan.claude_code",
 	"clairechan.config",
-	"clairechan.characters",
 	"clairechan.modules",
 ]

@@ -19,10 +19,10 @@ from waiting import WAIT_S, eventually
 
 import clairechan.app as app_module
 import clairechan.session as session_module
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import stream
 from clairechan.config import Config
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation
 from clairechan.session import HookServer, Session, StreamSession
 
 # Constants

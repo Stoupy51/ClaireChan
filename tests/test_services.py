@@ -17,8 +17,8 @@ from waiting import eventually
 
 from clairechan import i18n
 from clairechan.actions import find, route
-from clairechan.agents import conversations
 from clairechan.claude_code import background, panels, terminal, transcripts
+from clairechan.conversations import registry
 from clairechan.report import Picture
 from clairechan.services import agents, alarms, children, claude, hidden_apps, hidden_desktop, minecraft, programs, weather
 from clairechan.services.alarms import ALARMS
@@ -326,7 +326,7 @@ def test_the_agents_usage_by_conversation_names_each_by_its_conversation_its_chi
 ) -> None:
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
-	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	monkeypatch.setattr(registry, "FILE", tmp_path / "conversations.json")
 	saved = {"focused": "c1", "conversations": [{"id": "c1", "title": "Refonte", "session": "s1"}]}
 	(tmp_path / "conversations.json").write_text(json.dumps(saved), encoding="utf-8")
 	usage = {"input_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 1000}

@@ -14,8 +14,8 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.agents.conversations import title_of
 from clairechan.claude_code import HOME, PROJECTS, transcripts
+from clairechan.conversations.registry import title_of
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings
 from clairechan.paths import APP_DATA
 

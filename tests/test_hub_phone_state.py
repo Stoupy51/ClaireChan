@@ -11,7 +11,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
-from clairechan.overlay import skin as skins
+from clairechan.modules import skins
 
 
 # Functions

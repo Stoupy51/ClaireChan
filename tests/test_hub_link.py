@@ -17,11 +17,11 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 from clairechan import hub_link, session as session_module
-from clairechan.agents import usage_log
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
 from clairechan.claude_code import stream, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
+from clairechan.conversations import usage_log
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.hub_protocol import events as agent_events
 from clairechan.session import Session

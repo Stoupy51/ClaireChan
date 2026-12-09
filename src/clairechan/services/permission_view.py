@@ -5,7 +5,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from clairechan.agents.permission import Detail, Field, Question, detail_of
+from clairechan.conversations.permission import Detail, Field, Question, detail_of
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
 

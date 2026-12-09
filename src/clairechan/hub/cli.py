@@ -170,8 +170,8 @@ def speaker_of(settings: HubSettings) -> Speaker | None:
 
 def claude_environment() -> dict[str, str] | None:
 	""" The environment of `claude` on the first Claude account of `accounts.toml`, None without one. """
-	from clairechan.agents.accounts import Pool
 	from clairechan.claude_code import environment
+	from clairechan.conversations.accounts import Pool
 
 	account = next((account for account in Pool.load().accounts if account.engine == "claude"), None)
 	return environment(account.config, account.token) if account else None

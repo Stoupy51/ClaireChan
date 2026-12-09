@@ -22,7 +22,7 @@ from clairechan import actions, i18n, matrix, modules, parts
 from clairechan.assistant import Assistant, Verdict
 from clairechan.config import USER_CONFIG, Config
 from clairechan.link import PEER
-from clairechan.overlay import skin
+from clairechan.modules import skins
 from clairechan.paths import APP_DATA
 from clairechan.report import Answer
 from clairechan.services import desktop
@@ -59,7 +59,7 @@ def run(core: str) -> None:
 	PEER.attach(socket)
 
 	config = Config.load()
-	mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
+	mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	try:
 		actions.reload_matrix()

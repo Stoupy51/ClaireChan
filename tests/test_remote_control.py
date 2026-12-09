@@ -20,10 +20,10 @@ from waiting import eventually
 
 import clairechan.remote_control as remote_module
 import clairechan.session as session_module
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import hooks
 from clairechan.config import Config
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation
 from clairechan.remote_control import RemoteSession
 from clairechan.session import HookServer, Session
 

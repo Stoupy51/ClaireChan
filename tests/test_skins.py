@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from clairechan import modules, windows as windows_module
 from clairechan.assistant import Assistant
 from clairechan.config import Config
-from clairechan.overlay import skin as skins
+from clairechan.modules import skins
 from clairechan.overlay.avatar import Avatar
 from clairechan.voice.engines.base import Vowels
 

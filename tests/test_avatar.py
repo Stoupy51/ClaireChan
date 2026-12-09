@@ -13,9 +13,9 @@ from waiting import eventually
 
 import clairechan.config
 from clairechan import windows as windows_module
-from clairechan.agents import conversations
 from clairechan.assistant import Assistant
 from clairechan.config import Config
+from clairechan.conversations import registry
 from clairechan.overlay.avatar import Avatar, Pill
 from clairechan.overlay.bubble import PADDING, TOP_MARGIN
 from clairechan.overlay.menu import KeyPicker
@@ -82,7 +82,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	user_config.write_text('click = "unknown"\n', encoding="utf-8")
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", user_config)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
-	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	monkeypatch.setattr(registry, "FILE", tmp_path / "conversations.json")
 	row = {"time": "2999-01-01T00:00:00", "agent": "a1", "description": "Lot", "session": "s1", "model": "m", "turns": 1}
 	agents.USAGE_LOG.write_text(json.dumps(row | {"peak_context": 0} | dict.fromkeys(agents.KINDS, 0)), encoding="utf-8")
 	sent = Sent()

@@ -10,7 +10,8 @@ from PySide6.QtWidgets import QApplication
 import clairechan.config
 from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import avatar, skin, sounds
+from clairechan.modules import skins
+from clairechan.overlay import avatar, sounds
 from clairechan.voice.speech import Voice
 
 
@@ -54,10 +55,10 @@ def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
 @pytest.fixture(autouse=True)
 def own_skins_and_chimes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 	""" The skin and the chimes read again from the test's data folders, and her tray icons drawn in the test's folder. """
-	monkeypatch.setattr(skin, "ICONS", tmp_path / "icons")
-	skin.CURRENT.clear()
+	monkeypatch.setattr(skins, "ICONS", tmp_path / "icons")
+	skins.CURRENT.clear()
 	sounds.CURRENT.clear()
 	yield
-	skin.CURRENT.clear()
+	skins.CURRENT.clear()
 	sounds.CURRENT.clear()
 

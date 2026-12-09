@@ -12,8 +12,8 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
-from clairechan.characters import spelling
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
+from clairechan.modules.characters import spelling
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
 from clairechan.voice.correction import Corrector, whisper_prompt

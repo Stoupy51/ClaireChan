@@ -27,14 +27,14 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
 from clairechan import i18n, launcher, matrix, modules, parts, updater
-from clairechan.agents.accounts import Account, Pool
-from clairechan.agents.conversations import Conversation, Registry, full_listing, name, pick, title_of
-from clairechan.agents.copies import Rules
-from clairechan.agents.permission import answered
 from clairechan.changes import Changes, in_repository, reach_this_process
 from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.console import enable_colors
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.conversations.copies import Rules
+from clairechan.conversations.permission import answered
+from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.hub import service
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.hub_protocol.settings import HubSettings
@@ -42,7 +42,7 @@ from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
 from clairechan.mcp import ActionServer
-from clairechan.overlay import skin
+from clairechan.modules import skins
 from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE, ROOT
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
@@ -353,9 +353,9 @@ class Core(QObject):
 	def appearance(self) -> JsonDict:
 		""" Her name and the face of her skin as the phones show them, its round icon, and the glossary the hub's ears hear with. """
 		config = self.listener.config
-		worn = skin.load(config.skin)
-		face = f"data:image/png;base64,{base64.b64encode(skin.face_png(worn)).decode()}"
-		icon = f"data:image/x-icon;base64,{base64.b64encode(skin.icon(worn)).decode()}"
+		worn = skins.load(config.skin)
+		face = f"data:image/png;base64,{base64.b64encode(skins.face_png(worn)).decode()}"
+		icon = f"data:image/x-icon;base64,{base64.b64encode(skins.icon(worn)).decode()}"
 		heard = {"glossary": config.glossary, "correct": config.correct_messages}
 		return {"name": config.name, "skin": worn.id, "face": face, "icon": icon, **heard}
 
@@ -666,7 +666,7 @@ class Core(QObject):
 		self.voice.volume = config.volume
 		self.voice.set_engine(config.voice_engine, config.voice_language, config.voice_style)
 		self.voice.set_name(config.name)
-		mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
+		mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 		self.voice.switch(on=config.speaks, style=config.voice_style)
 		told = ("name", "skin", "glossary", "correct_messages")
 		if self.hub and any(getattr(config, key) != getattr(before, key) for key in told):
@@ -843,7 +843,7 @@ def run() -> None:
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
 	config = Config.load()
-	mixer.name_session(config.name, skin.icon_file(skin.load(config.skin)))
+	mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	forget_files()
 	face = Face()

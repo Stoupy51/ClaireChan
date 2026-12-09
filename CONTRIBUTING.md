@@ -47,7 +47,7 @@ A data folder is a folder holding a TOML manifest with a `format` number, as a M
 | `sounds` | `sounds.toml` | her chimes, `wake` and `done`, as notes in Hz or WAV files | `sounds`, the *Voice* menu |
 | `characters` | `character.toml` | her name, skin, chimes, voice, personality and wake phrase at once | `character`, the *Appearance* menu |
 
-The docstring at the top of `overlay/skin.py`, `overlay/sounds.py` and `characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
+The docstring at the top of `modules/skins.py`, `overlay/sounds.py` and `modules/characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
 
 For one id, three places are searched, the first winning:
 
@@ -79,7 +79,7 @@ bubble = "claire_lights.bubble:GlowingBubble"    # a subclass of the class that 
 |---|---|---|
 | `clairechan.actions` | a group of actions: voice phrases and MCP tools at once, switched on and off in the tool matrix | `actions/__init__.py` |
 | `clairechan.voices` | a voice engine | `voice/engines/__init__.py` |
-| `clairechan.content` | data folders | `modules.py` |
+| `clairechan.content` | data folders | `modules/__init__.py` |
 | `clairechan.parts` | a subclass replacing one of her parts | `parts.py` |
 
 A package imports only from `clairechan.api`, whose names keep their meaning within a major version: `Action`, `Parameter` and `Group` for actions, `Synthesizer`, `Spoken` and `Vowels` for a voice engine, `tr`, `Report` and `Picture` for what she says, `find`, `folders`, `located` and `Folder` for data folders. Anything else of `clairechan` may change in any version. A package that fails to load is skipped, and her face tells it.

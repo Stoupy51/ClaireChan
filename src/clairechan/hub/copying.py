@@ -16,8 +16,8 @@ from typing import Protocol, cast
 from starlette.websockets import WebSocket
 from stouputils.typing import JsonDict
 
-from clairechan.agents.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
 from clairechan.claude_code import stream, transcripts
+from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
 from clairechan.hub.push import notification
 from clairechan.hub.store import Conversation, Store
 from clairechan.hub_protocol.events import usage_of

@@ -8,8 +8,8 @@ from pathlib import Path
 
 import stouputils as stp
 
-from clairechan.agents.permission import detail_of
 from clairechan.claude_code import HOME, stream
+from clairechan.conversations.permission import detail_of
 
 # Constants
 STOPPED: str = "Stopped."

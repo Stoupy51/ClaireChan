@@ -16,7 +16,7 @@ from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 from stouputils.typing import JsonDict
 
-from clairechan import actions, characters
+from clairechan import actions
 from clairechan.config import (
 	BUBBLE_HEIGHT_CHOICES,
 	BUBBLE_WIDTH_CHOICES,
@@ -27,7 +27,8 @@ from clairechan.config import (
 	Config,
 )
 from clairechan.matrix import SEPARATOR, Theme
-from clairechan.overlay import skin as skins, sounds
+from clairechan.modules import characters, skins
+from clairechan.overlay import sounds
 from clairechan.overlay.avatar import face
 from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part

@@ -19,9 +19,9 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 from clairechan import hub_link
-from clairechan.agents import copies
-from clairechan.agents.accounts import Account, Pool
-from clairechan.agents.copies import Copier, Copies, Rules
+from clairechan.conversations import copies
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.conversations.copies import Copier, Copies, Rules
 from clairechan.hub import copying
 from clairechan.hub.server import Hub
 from clairechan.hub.store import Store

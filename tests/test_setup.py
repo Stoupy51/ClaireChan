@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from clairechan import config, setup
-from clairechan.agents import accounts
-from clairechan.agents.accounts import Pool
+from clairechan.conversations import accounts
+from clairechan.conversations.accounts import Pool
 from clairechan.hub import cli
 from clairechan.hub_protocol.settings import HubSettings
 
