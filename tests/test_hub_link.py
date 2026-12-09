@@ -17,10 +17,10 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 from clairechan import hub_link, session as session_module
-from clairechan.agents import usage_log
+from clairechan.agents import events as agent_events, usage_log
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, Registry, full_listing, pick
-from clairechan.claude_code import HOME, stream, transcripts
+from clairechan.claude_code import stream, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.hub_link import HubBridge, HubLink
 from clairechan.session import Session
@@ -112,7 +112,8 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 		sent.append({"kind": kind, **fields})
 
 	monkeypatch.setattr(link, "send", send)
-	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
+	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
+	core =FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	yield HubBridge(link, core), core, sent  # type: ignore[arg-type]
 	# Where a turn ended goes to the hub from a thread of its own once git named the branch: the test waits for it,
 	# so that the recording of what was sent holds it on a fast machine and a slow one alike
@@ -146,7 +147,7 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 
 
 def hook(name: str, **fields: object) -> JsonDict:
-	return {"hook_event_name": name, "cwd": str(HOME), **fields}
+	return {"hook_event_name": name, "cwd": str(agent_events.HOME), **fields}
 
 
 def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announced_on_the_pc(
@@ -641,12 +642,13 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	assert all(message["kind"] != "child" for message in sent)
 
 
-def test_the_pc_sends_the_hub_its_tool_matrix_as_it_connects_and_sets_a_switch_the_phone_flips(
+def test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connects_and_sets_a_switch_the_phone_flips(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:
 	link_bridge, core, sent = bridge
 	link_bridge.adopt_all()
 	assert {"kind": "matrix", "revision": 0, "off": [], "themes": []} in sent
+	assert {"kind": "appearance", "name": "Ana", "skin": "plain", "face": "data:image/png;base64,AAAA"} in sent
 	link_bridge.on_message({"kind": "matrix_set", "path": "minecraft", "on": False, "revision": 0})
 	assert core.switches == [("minecraft", False)]
 	link_bridge.tell_matrix()
@@ -670,10 +672,4 @@ def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_o
 		log.write(json.dumps(line | {"agent": "a2"}) + "\n")
 	link_bridge.tell_agent_usage()
 	assert [row["agent"] for row in sent[-1]["agents"]] == ["a1", "a2"]
-
-
-def test_the_pc_tells_the_hub_her_name_and_face_as_it_connects(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
-	link_bridge, _core, sent = bridge
-	link_bridge.adopt_all()
-	assert {"kind": "appearance", "name": "Ana", "skin": "plain", "face": "data:image/png;base64,AAAA"} in sent
 

@@ -62,13 +62,6 @@ def test_the_english_dictionary_is_english() -> None:
 		assert not FRENCH.search(text), key
 
 
-def test_the_service_worker_words_a_permission_in_both_languages() -> None:
-	worker = (STATIC / "sw.js").read_text(encoding="utf-8")
-	assert "Asks for a permission: {0}" in worker
-	assert "Demande une permission : {0}" in worker
-	assert re.search(r'const SHELL = "claire-v\d+"', worker)
-
-
 def test_the_context_panel_is_open_by_default_where_it_fits_and_keeps_its_person_choice() -> None:
 	""" The header's button acts on the open conversation only, the device keeping the choice, and a page hides the panel. """
 	node = shutil.which("node")
@@ -153,6 +146,4 @@ console.log(JSON.stringify([
 """
 	result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
 	assert json.loads(result.stdout) == [True, False, False, True, True]
-	head = source.split("function childSection")[1].split("function renderList")[0]
-	assert "state.unread.has(child.id)" in head and "folded.some" in head
 

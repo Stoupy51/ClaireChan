@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 import recording
+from fastapi.testclient import TestClient
+from hub_clients import ears
 from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
 from starlette.types import Message
@@ -18,6 +20,8 @@ from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import hooks, mcp_servers, trust
 from clairechan.config import DEFAULTS, Config
+from clairechan.hub.server import create_app
+from clairechan.hub.store import Store
 from clairechan.link import Link
 from clairechan.session import StreamSession
 
@@ -73,6 +77,18 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 	yield
 	recorder.files(tmp_path)
 	recording.check(recorder.module, recorder.test, recorder.lines())
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+	return Store(tmp_path / "hub.db")
+
+
+@pytest.fixture
+def client(store: Store, tmp_path: Path) -> Iterator[TestClient]:
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
+		yield test_client
 
 
 @pytest.fixture(autouse=True)

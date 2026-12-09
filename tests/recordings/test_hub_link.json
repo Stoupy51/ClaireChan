@@ -150,20 +150,13 @@
 	"test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread": [
 		"hub runner>hub located: {kind: str, paths: [str], request: str}"
 	],
-	"test_the_pc_sends_the_hub_its_tool_matrix_as_it_connects_and_sets_a_switch_the_phone_flips": [
+	"test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connects_and_sets_a_switch_the_phone_flips": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub agents: {agents: [], kind: str}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
 		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}",
 		"hub runner>hub matrix: {kind: str, off: [str], revision: number, themes: []}"
-	],
-	"test_the_pc_tells_the_hub_her_name_and_face_as_it_connects": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub agents: {agents: [], kind: str}",
-		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
-		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}"
 	],
 	"test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",

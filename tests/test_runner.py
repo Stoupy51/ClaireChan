@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import recording
+from stouputils.typing import JsonDict
 from waiting import eventually_async
 from websockets.exceptions import ConnectionClosedError
 
@@ -152,8 +153,12 @@ def test_a_conversation_runs_with_the_model_and_effort_picked_on_the_hub_and_sta
 	assert picked == [{"--model": "sonnet"}, {"--model": "haiku", "--effort": "high"}]
 
 
-def test_the_option_picked_on_the_phone_reaches_claude_as_the_answer_to_its_question(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize(("verdict", "sent"), [
+	pytest.param({"allowed": True, "answers": {"Which color?": "Red"}}, {"behavior": "allow"}, id="the option picked"),
+	pytest.param({"allowed": False}, {"behavior": "deny", "message": CHAT_ABOUT_IT}, id="chat about it"),
+])
+def test_the_phone_answers_claudes_question_with_an_option_or_refuses_it_to_talk_it_over(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, verdict: dict[str, object], sent: dict[str, object],
 ) -> None:
 	seen = tmp_path / "seen.jsonl"
 	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
@@ -166,35 +171,11 @@ def test_the_option_picked_on_the_phone_reaches_claude_as_the_answer_to_its_ques
 		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "ask"})
 		detail = (await wait_for(hub, "asked"))["detail"]
 		assert detail["questions"][0]["options"] == [{"label": "Red", "description": "Warm"}]  # type: ignore[index]
-		answers = {"Which color?": "Red"}
-		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": answers})
+		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", **verdict})
 		await wait_for(hub, "reply")
-		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
-		answer = next(row for row in rows if row["type"] == "control_response")
-		assert answer["response"]["response"]["updatedInput"]["answers"] == answers
-		await runner.close()
-
-	asyncio.run(scenario())
-
-
-def test_refusing_claudes_question_on_the_phone_tells_it_the_user_wants_to_talk_it_over(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-	seen = tmp_path / "seen.jsonl"
-	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
-	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
-
-	async def scenario() -> None:
-		hub = Hub()
-		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
-		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "ask"})
-		await wait_for(hub, "asked")
-		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False})
-		await wait_for(hub, "reply")
-		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
-		answer = next(row for row in rows if row["type"] == "control_response")
-		assert answer["response"]["response"] == {"behavior": "deny", "message": CHAT_ABOUT_IT}
+		answer = sent_answers(seen)[0]
+		assert sent.items() <= answer.items()
+		assert answer.get("updatedInput", {}).get("answers") == verdict.get("answers")
 		await runner.close()
 
 	asyncio.run(scenario())
@@ -384,7 +365,7 @@ def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_thos
 	asyncio.run(scenario())
 
 
-def sent_answers(seen: Path) -> list[object]:
+def sent_answers(seen: Path) -> list[JsonDict]:
 	""" The verdicts the runner sent Claude Code. """
 	rows = [json.loads(line) for line in seen.read_text(encoding="utf-8").splitlines()]
 	return [row["response"]["response"] for row in rows if row["type"] == "control_response"]
@@ -409,14 +390,26 @@ def test_a_codex_turn_stopped_from_the_hub_is_interrupted_and_ends_as_stopped(tm
 	asyncio.run(scenario())
 
 
-def test_a_forgotten_conversation_leaves_nothing_behind(tmp_path: Path) -> None:
+def test_a_forgotten_conversation_is_told_its_history_again_when_it_is_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
 	async def scenario() -> None:
+		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
-		runner.socket = Hub()
-		await runner.tell("c1", "reply", {"text": "C'est fait."})
-		runner.told.add("c1")
+		runner.socket = hub
+		prompt: dict[str, object] = {"kind": "prompt", "conversation": "c1", "text": "bonjour", "history": "User: salut\n"}
+
+		async def answer() -> object:
+			hub.sent.clear()
+			await runner.handle(prompt)
+			return (await wait_for(hub, "reply"))["text"]
+
+		assert await answer() == "Done: User: salut\nbonjour"
+		assert await answer() == "Done: bonjour"
 		await runner.handle({"kind": "forget", "conversation": "c1"})
-		assert (runner.turns, runner.told) == ({}, set())
+		assert await answer() == "Done: User: salut\nbonjour"
+		await runner.close()
 
 	asyncio.run(scenario())
 

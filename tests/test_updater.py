@@ -138,12 +138,10 @@ def test_untracked_files_do_not_stop_it_and_a_remote_that_is_gone_is_skipped(loc
 	publish(author, "second")
 	(local / "notes.txt").write_text("mine", encoding="utf-8")
 	assert update(local, "master", SYNC, verify=False)
+	assert git(local, "rev-parse", "HEAD") == git(author, "rev-parse", "HEAD")
 
 	remote.rename(remote.with_name("gone.git"))
-	author_head = git(author, "rev-parse", "HEAD")
-	assert git(local, "rev-parse", "HEAD") == author_head
-	publish_to_nowhere = update(local, "master", SYNC, verify=False)
-	assert not publish_to_nowhere
+	assert not update(local, "master", SYNC, verify=False)
 
 
 def test_a_pulled_commit_that_breaks_the_app_is_put_aside_like_the_sessions_change(local: Path, author: Path) -> None:

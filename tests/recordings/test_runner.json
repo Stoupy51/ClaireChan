@@ -33,8 +33,13 @@
 		"hub runner>hub event/said: {conversation: str, kind: str, text: str, type: str}",
 		"hub runner>hub event/session: {account: str, conversation: str, kind: str, session: str, type: str}"
 	],
-	"test_a_forgotten_conversation_leaves_nothing_behind": [
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}"
+	"test_a_forgotten_conversation_is_told_its_history_again_when_it_is_back": [
+		"hub runner>hub event/context: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], conversation: str, kind: str, mcp_deferred: [str], mcp_tools: [], model: str, type: str, used: number, window: number}",
+		"hub runner>hub event/limits: {account: str, allowed: bool, conversation: str, kind: str, type: str, used: {five_hour: number}}",
+		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
+		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/said: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/session: {account: str, conversation: str, kind: str, session: str, type: str}"
 	],
 	"test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leaves_the_runner_up": [
 		"hub runner>hub event/failed: {conversation: str, kind: str, text: str, type: str}"
@@ -86,14 +91,14 @@
 		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
 		"hub runner>hub event/said: {conversation: str, kind: str, text: str, type: str}"
 	],
-	"test_refusing_claudes_question_on_the_phone_tells_it_the_user_wants_to_talk_it_over": [
+	"test_the_phone_answers_claudes_question_with_an_option_or_refuses_it_to_talk_it_over[chat about it]": [
 		"hub runner>hub event/asked: {conversation: str, detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [{header: str, multiSelect: bool, options: [{description: str, label: str}], question: str}], server: str, subtitle: str, tool: str}, input: {questions: [{header: str, options: [{description: str, label: str}], question: str}]}, kind: str, request: str, tool: str, type: str}",
 		"hub runner>hub event/context: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], conversation: str, kind: str, mcp_deferred: [str], mcp_tools: [], model: str, type: str, used: number, window: number}",
 		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
 		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
 		"hub runner>hub event/session: {account: str, conversation: str, kind: str, session: str, type: str}"
 	],
-	"test_the_option_picked_on_the_phone_reaches_claude_as_the_answer_to_its_question": [
+	"test_the_phone_answers_claudes_question_with_an_option_or_refuses_it_to_talk_it_over[the option picked]": [
 		"hub runner>hub event/asked: {conversation: str, detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [{header: str, multiSelect: bool, options: [{description: str, label: str}], question: str}], server: str, subtitle: str, tool: str}, input: {questions: [{header: str, options: [{description: str, label: str}], question: str}]}, kind: str, request: str, tool: str, type: str}",
 		"hub runner>hub event/context: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], conversation: str, kind: str, mcp_deferred: [str], mcp_tools: [], model: str, type: str, used: number, window: number}",
 		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",

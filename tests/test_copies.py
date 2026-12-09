@@ -7,15 +7,14 @@ import json
 import os
 import subprocess
 import time
-from collections.abc import Iterator
 from pathlib import Path
 from typing import cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
 from PySide6.QtWidgets import QApplication
-from starlette.testclient import WebSocketTestSession
 from stouputils.typing import JsonDict
 from waiting import eventually
 
@@ -24,7 +23,7 @@ from clairechan.agents import copies
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.copies import Copier, Copies, Rules
 from clairechan.hub import copying
-from clairechan.hub.server import Hub, create_app
+from clairechan.hub.server import Hub
 from clairechan.hub.store import Store
 from clairechan.hub_link import HubLink
 from clairechan.runner.client import Runner
@@ -34,30 +33,6 @@ USAGE: JsonDict = {"input_tokens": 3, "cache_read_input_tokens": 40_000, "cache_
 
 
 # Functions
-@pytest.fixture
-def store(tmp_path: Path) -> Store:
-	return Store(tmp_path / "hub.db")
-
-
-@pytest.fixture
-def client(store: Store, tmp_path: Path) -> Iterator[TestClient]:
-	app = create_app(store, ["127.0.0.0/8"], machines=tmp_path / "machines.toml")
-	with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
-		yield test_client
-
-
-def runner(client: TestClient, token: str) -> WebSocketTestSession:
-	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"})
-
-
-def receive_until(socket: WebSocketTestSession, kind: str, event: str = "") -> JsonDict:
-	""" The next message of a kind, and of an event type when given, skipping the others. """
-	while True:
-		message: JsonDict = socket.receive_json()
-		if message["kind"] == kind and (not event or message.get("type") == event):
-			return message
-
-
 def entry(kind: str, cwd: str = "/home/me/site", **fields: object) -> str:
 	return json.dumps({"type": kind, "cwd": cwd, **fields})
 

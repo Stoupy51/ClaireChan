@@ -6,7 +6,6 @@ import sqlite3
 import sys
 import time
 import wave
-from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -15,12 +14,13 @@ import numpy as np
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from hub_clients import ears, receive_until, runner
 from PySide6.QtGui import QImage
-from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
+from waiting import eventually
 
-from clairechan.hub import ears as ears_module, server
+from clairechan.hub import copying, ears as ears_module, server
 from clairechan.hub.ears import Ears, decode
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store, digest
@@ -33,29 +33,13 @@ FAKE_CORRECTOR: Path = Path(__file__).with_name("fake_corrector.py")
 
 
 # Functions
-@pytest.fixture
-def store(tmp_path: Path) -> Store:
-	return Store(tmp_path / "hub.db")
-
-
-def ears(audio: bytes) -> tuple[str, str]:
-	""" Stands in for Whisper, hearing the recording's bytes as text. """
-	return audio.decode(), "fr"
-
-
-@pytest.fixture
-def client(store: Store, tmp_path: Path) -> Iterator[TestClient]:
-	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
-	with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
-		yield test_client
-
-
 def test_the_pwa_is_served_with_headers_that_let_it_run_only_its_own_files(client: TestClient) -> None:
 	page = client.get("/")
 	assert page.status_code == 200
 	assert "/static/app.js" in page.text
 	assert "script-src" not in page.headers["content-security-policy"]
 	assert "default-src 'self'" in page.headers["content-security-policy"]
+	assert "max-age" in page.headers["strict-transport-security"]
 	assert client.get("/manifest.webmanifest").json()["display"] == "standalone"
 	assert client.get("/sw.js").headers["content-type"].startswith("text/javascript")
 	assert client.get("/static/icon-192.png").status_code == 200
@@ -83,23 +67,11 @@ def test_a_recording_is_transcribed_for_a_paired_client_only(store: Store, clien
 
 
 def test_pairing_a_device_again_revokes_its_former_token(store: Store) -> None:
-	former, terminal = store.pair("phone", "client"), store.pair("pc", "terminal")
+	former, terminal, runner_token = store.pair("phone", "client"), store.pair("pc", "terminal"), store.pair("pc", "runner")
 	again = store.pair("phone", "client")
 	assert store.device(former) is None
-	assert store.device(again) is not None
-	assert store.device(terminal) is not None
-
-
-def runner(client: TestClient, token: str) -> WebSocketTestSession:
-	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"})
-
-
-def receive_until(socket: WebSocketTestSession, kind: str, event: str = "") -> JsonDict:
-	""" The next message of a kind, and of an event type when given, skipping the others. """
-	while True:
-		message: JsonDict = socket.receive_json()
-		if message["kind"] == kind and (not event or message.get("type") == event):
-			return message
+	same_name = store.pair("pc", "client")
+	assert all(store.device(token) is not None for token in (again, terminal, runner_token, same_name))
 
 
 def test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in(store: Store, tmp_path: Path) -> None:
@@ -208,8 +180,9 @@ def test_a_late_machines_waiting_prompts_may_be_cancelled_or_moved_by_hand_to_a_
 
 
 def test_the_pc_takes_back_what_the_server_ran_while_it_was_away_but_not_what_the_user_put_there(
-	store: Store, client: TestClient,
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+	monkeypatch.setattr(copying, "FRESH_WAIT_S", 0.5)
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as on_server:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le dossier Téléchargements."})
@@ -290,8 +263,9 @@ def test_what_fills_a_conversations_context_is_passed_on_and_asked_again_of_its_
 
 
 def test_a_conversation_moved_to_another_machine_is_forgotten_where_it_was_and_resumes_there_from_its_history(
-	store: Store, client: TestClient,
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+	monkeypatch.setattr(copying, "FRESH_WAIT_S", 0.5)
 	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
 	conversation = store.create("Le site")
 	conversation.runner, conversation.session, conversation.cwd = "pc", "s1", "D:/dev/site"
@@ -310,15 +284,6 @@ def test_a_conversation_moved_to_another_machine_is_forgotten_where_it_was_and_r
 		user.send_json({"kind": "prompt", "conversation": conversation.id, "text": "Et le pied ?"})
 		prompt = receive_until(on_server, "prompt")
 		assert "User: Refais le menu.\nClaire: Refait." in prompt["history"]
-
-
-def test_a_new_conversation_goes_to_the_machine_picked_on_the_phone(store: Store, client: TestClient) -> None:
-	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
-	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server, runner(client, pc):
-		receive_until(user, "runners")
-		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le serveur.", "runner": "server"})
-		assert receive_until(on_server, "prompt")["text"] == "Range le serveur."
-		assert store.conversations()[0].runner == "server"
 
 
 def test_a_permission_asked_on_a_runner_is_answered_from_the_phone(store: Store, client: TestClient) -> None:
@@ -379,7 +344,7 @@ def test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_its_runner(sto
 		conversation = receive_until(on_pc, "prompt")["conversation"]
 		user.send_json({"kind": "rename", "conversation": conversation, "title": "Rangement"})
 		assert receive_until(on_pc, "rename") == {"kind": "rename", "conversation": conversation, "title": "Rangement"}
-		assert receive_until(user, "conversation")["title"] in ("Range le Bureau", "Rangement")
+		assert [entry.title for entry in store.conversations()] == ["Rangement"]
 		user.send_json({"kind": "delete", "conversation": conversation})
 		assert receive_until(on_pc, "forget") == {"kind": "forget", "conversation": conversation}
 		assert receive_until(user, "deleted") == {"kind": "deleted", "conversation": conversation}
@@ -434,13 +399,19 @@ def test_a_terminal_session_stopped_on_the_phone_is_told_to_stop_by_its_next_hoo
 		assert client.post("/api/hook", json=tool, headers=headers).status_code == 204
 
 
-def test_the_phone_names_each_machine_as_the_hubs_own_file_says(store: Store, client: TestClient, tmp_path: Path) -> None:
+@pytest.mark.parametrize(("file", "named"), [
+	pytest.param(None, {}, id="no file"),
+	pytest.param('pc = "PC"\nserver = "Home server"\n', {"pc": "PC", "server": "Home server"}, id="named"),
+	pytest.param("pc = PC without quotes\n", {}, id="malformed"),
+])
+def test_the_phone_names_each_machine_as_the_hubs_own_file_says(
+	store: Store, client: TestClient, tmp_path: Path, file: str | None, named: dict[str, str],
+) -> None:
 	phone = store.pair("phone", "client")
+	if file is not None:
+		(tmp_path / "machines.toml").write_text(file, encoding="utf-8")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:
-		assert user.receive_json()["machines"] == {}
-	(tmp_path / "machines.toml").write_text('pc = "PC"\nserver = "Home server"\n', encoding="utf-8")
-	with client.websocket_connect(f"/ws/client?token={phone}") as user:
-		assert user.receive_json()["machines"] == {"pc": "PC", "server": "Home server"}
+		assert user.receive_json()["machines"] == named
 
 
 def test_the_phone_sees_which_conversation_the_pcs_voice_talks_to_while_the_pc_is_on(store: Store, client: TestClient) -> None:
@@ -679,20 +650,37 @@ def test_the_pc_tells_the_phone_where_the_items_dropped_into_its_page_lie(store:
 			assert receive_until(user, "located") == {"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]}
 
 
-def test_a_malformed_message_of_a_client_is_skipped_and_a_client_that_leaves_is_forgotten(store: Store, client: TestClient) -> None:
-	phone = store.pair("phone", "client")
-	hub = cast(Hub, cast(FastAPI, client.app).state.hub)
-	hub.speaker = lambda text: None
-	with client.websocket_connect(f"/ws/client?token={phone}") as user:
-		user.receive_json()
-		user.send_text("[")
-		user.send_json({"kind": "rename", "conversation": "c1"})
-		user.send_json({"kind": "speak", "conversation": "c1"})
-		user.send_json({"kind": "prompt", "conversation": "", "text": "Bonjour"})
-		assert receive_until(user, "error")["text"] == "No runner is connected."
-		assert len(hub.clients) == 1
-		assert list(hub.listening.values()) == ["c1"]
-	assert (hub.clients, hub.listening) == (set(), {})
+def test_a_malformed_message_of_a_client_is_skipped_and_a_client_that_leaves_is_forgotten(store: Store, tmp_path: Path) -> None:
+	spoken: list[str] = []
+
+	def speaker(text: str) -> bytes:
+		spoken.append(text)
+		return b"sound"
+
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	for name in ("c1", "c2"):
+		store.save(Conversation(id=name, runner="pc"))
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml", speaker=speaker)
+	with (
+		TestClient(app, client=("127.0.0.1", 50000)) as client,
+		runner(client, pc) as on_pc,
+		client.websocket_connect(f"/ws/client?token={phone}") as stays,
+	):
+		stays.receive_json()
+		stays.send_json({"kind": "speak", "conversation": "c2"})
+		stays.send_json({"kind": "prompt", "conversation": "c2", "text": "Salut."})
+		receive_until(on_pc, "prompt")
+		with client.websocket_connect(f"/ws/client?token={phone}") as leaves:
+			leaves.receive_json()
+			leaves.send_text("[")
+			leaves.send_json({"kind": "rename", "conversation": "nothing"})
+			leaves.send_json({"kind": "speak", "conversation": "c1"})
+			leaves.send_json({"kind": "prompt", "conversation": "c1", "text": "Bonjour"})
+			assert receive_until(on_pc, "prompt")["text"] == "Bonjour"
+		on_pc.send_json({"kind": "event", "conversation": "c1", "type": "reply", "text": "Pour personne."})
+		on_pc.send_json({"kind": "event", "conversation": "c2", "type": "reply", "text": "Pour celui qui reste."})
+		eventually(lambda: spoken, "the reply of the client that stays to be said")
+		assert spoken == ["Pour celui qui reste."]
 
 
 class DeadSocket:
@@ -747,7 +735,6 @@ def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_
 	store: Store, client: TestClient,
 ) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
-	hub = cast(Hub, cast(FastAPI, client.app).state.hub)
 	png = base64.b64encode(b"\x89PNG fake picture").decode()
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Et ça ?", "images": [{"type": "image/png", "data": png}]})
@@ -761,9 +748,11 @@ def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_
 		user.send_json({"kind": "delete", "conversation": conversation})
 		assert receive_until(on_pc, "forget")["conversation"] == conversation
 		receive_until(user, "deleted")
+		with client.websocket_connect(f"/ws/client?token={phone}") as later:
+			hello = later.receive_json()
+			assert (hello["busy"], hello["queues"]) == ([], {})
 	assert store.image(name) is None
 	assert store.usage(0)["conversations"] == []
-	assert conversation not in {**hub.busy, **hub.queues, **hub.waits}
 	assert store.conversations() == []
 
 
@@ -777,13 +766,6 @@ def test_a_body_too_long_or_not_json_is_refused_and_a_token_in_the_url_opens_onl
 	assert client.post("/api/hook", content=b"[1]", headers=headers).status_code == 400
 	assert client.post("/api/import", json={"conversations": "all"}, headers=headers).status_code == 400
 	assert client.get(f"/api/usage?token={phone}").status_code == 401
-
-
-def test_a_malformed_file_of_machine_names_names_none(store: Store, client: TestClient, tmp_path: Path) -> None:
-	phone = store.pair("phone", "client")
-	(tmp_path / "machines.toml").write_text("pc = PC without quotes\n", encoding="utf-8")
-	with client.websocket_connect(f"/ws/client?token={phone}") as user:
-		assert user.receive_json()["machines"] == {}
 
 
 def test_a_terminals_hooks_are_its_own_machines_and_never_reach_a_conversation_another_machine_holds(
@@ -806,13 +788,6 @@ def test_a_terminals_hooks_are_its_own_machines_and_never_reach_a_conversation_a
 	assert client.post("/api/hook/wsl", json=mine, headers=as_wsl).status_code == 204
 	assert (store.conversation("s-wsl") or held).runner == "wsl"
 	assert client.post("/api/hook", json=mine, headers={"Authorization": f"Bearer {pc}"}).status_code == 403
-
-
-def test_pairing_a_name_again_revokes_only_the_token_of_that_role(store: Store) -> None:
-	runner_token = store.pair("pc", "runner")
-	client_token = store.pair("pc", "client")
-	assert store.device(runner_token) is not None
-	assert store.device(client_token) is not None
 
 
 def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client_itself(
@@ -872,17 +847,16 @@ def test_a_malformed_message_of_a_runner_is_skipped_without_cutting_it(store: St
 
 
 def test_a_turn_stopped_on_the_phone_is_forgotten_once_its_runner_ends_it(store: Store, client: TestClient) -> None:
-	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
-	hub = cast(Hub, cast(FastAPI, client.app).state.hub)
+	phone, pc, terminal = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("pc-terminal", "terminal")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le projet."})
 		conversation = receive_until(on_pc, "prompt")["conversation"]
 		user.send_json({"kind": "stop", "conversation": conversation})
 		receive_until(on_pc, "stop")
-		assert conversation in hub.stopping
 		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "failed", "text": "Stopped."})
 		receive_until(user, "event", "failed")
-	assert conversation not in hub.stopping
+	tool: JsonDict = {"session_id": conversation, "cwd": "", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}}
+	assert client.post("/api/hook/pc", json=tool, headers={"Authorization": f"Bearer {terminal}"}).status_code == 204
 
 
 def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: Path) -> None:
@@ -900,7 +874,6 @@ def test_only_a_browsers_push_service_may_be_subscribed(store: Store, tmp_path: 
 			assert client.post("/api/push", json={"endpoint": endpoint}, headers=headers).status_code == 400
 		good = {"endpoint": "https://updates.push.services.mozilla.com/wpush/v2/abc"}
 		assert client.post("/api/push", json=good, headers=headers).status_code == 204
-		assert "max-age" in client.get("/").headers["strict-transport-security"]
 
 
 def test_the_model_and_effort_picked_for_a_conversation_reach_its_runner_but_never_during_a_turn(

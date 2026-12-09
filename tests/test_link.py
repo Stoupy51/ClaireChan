@@ -1,6 +1,5 @@
 # Imports
 import time
-from concurrent.futures import Future
 
 import pytest
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -24,10 +23,6 @@ def connect(app: QApplication, core: Link, server: QLocalServer) -> tuple[Link, 
 	return face, socket
 
 
-def wait_for(pending: Future[JsonDict]) -> None:
-	eventually(pending.done, "the call to be answered", timeout=5)
-
-
 @pytest.fixture
 def core(app: QApplication) -> Link:
 	return Link()
@@ -47,7 +42,7 @@ def test_a_question_fails_at_once_when_the_other_end_goes_away(
 	started = time.monotonic()
 	answer = core.ask("reason")
 	socket.disconnectFromServer()
-	wait_for(answer)
+	eventually(answer.done, "the call to be answered")
 	assert time.monotonic() - started < 1
 	assert isinstance(answer.exception(), ConnectionError)
 
@@ -63,8 +58,7 @@ def test_a_reply_to_a_number_from_before_a_restart_resolves_nothing(
 
 	core.received.connect(note)
 	face.ask("reason")
-	while not asked:
-		app.processEvents()
+	eventually(lambda: asked, "the first request to reach the core")
 	socket.disconnectFromServer()
 
 	restarted, _socket = connect(app, core, server)
@@ -72,6 +66,6 @@ def test_a_reply_to_a_number_from_before_a_restart_resolves_nothing(
 	eventually(lambda: len(asked) == 2, "the two requests to reach the core")
 	core.reply(asked[0], reason="late")
 	core.reply(asked[1], reason="current")
-	wait_for(answer)
+	eventually(answer.done, "the call to be answered")
 	assert answer.result() == {"reason": "current"}
 

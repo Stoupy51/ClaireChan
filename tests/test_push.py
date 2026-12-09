@@ -3,7 +3,6 @@
 import base64
 import json
 import os
-from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -60,10 +59,6 @@ def reply(store: Store, client: TestClient, phone: str) -> None:
 			pass
 
 
-def wait_for(condition: Callable[[], object], what: str) -> None:
-	eventually(condition, what, timeout=2)
-
-
 # Tests
 def test_a_subscribed_phone_is_notified_of_a_reply(tmp_path: Path) -> None:
 	notifier = FakeNotifier()
@@ -74,7 +69,7 @@ def test_a_subscribed_phone_is_notified_of_a_reply(tmp_path: Path) -> None:
 		assert client.get("/api/push/key", headers=headers).json() == {"key": "public"}
 		assert client.post("/api/push", headers=headers, json=SUBSCRIPTION).status_code == 204
 		reply(store, client, phone)
-		wait_for(lambda: notifier.sent, "the phone to be notified")
+		eventually(lambda: notifier.sent, "the phone to be notified")
 	conversation = store.conversations()[0].id
 	assert notifier.sent == [(SUBSCRIPTION, {"title": "Quel temps fait-il", "body": "Il fait beau.", "conversation": conversation})]
 
@@ -86,7 +81,7 @@ def test_an_ended_subscription_is_forgotten_and_a_stranger_cannot_subscribe(tmp_
 		assert client.post("/api/push", json=SUBSCRIPTION).status_code == 401
 		client.post("/api/push", headers={"Authorization": f"Bearer {phone}"}, json=SUBSCRIPTION)
 		reply(store, client, phone)
-		wait_for(lambda: not store.subscriptions(), "the gone subscription to be dropped")
+		eventually(lambda: not store.subscriptions(), "the gone subscription to be dropped")
 	assert store.subscriptions() == []
 
 

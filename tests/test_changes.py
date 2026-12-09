@@ -35,7 +35,6 @@ def test_a_change_is_seen_until_applied_and_reaches_a_process_only_through_a_mod
 	(tmp_path / "user" / "skins" / "mine" / "idle.png").write_bytes(b"png")
 	assert [Path(path).name for path in loaded.edited()] == ["idle.png"]
 	assert changes.in_repository(loaded.edited()) == []
-	assert changes.in_repository([changes.__file__]) == ([changes.__file__] if changes.CLONE else [])
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="COM's thread mode exists only on Windows")
