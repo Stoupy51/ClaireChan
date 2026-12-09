@@ -14,6 +14,7 @@ from clairechan.conversations import accounts
 from clairechan.conversations.accounts import Pool
 from clairechan.hub import cli
 from clairechan.hub_protocol.settings import HubSettings
+from clairechan.setup import accounts as setup_accounts, app, hub
 
 # Constants
 APP: tuple[str, ...] = ("--mode", "app")
@@ -26,13 +27,14 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 	""" Her data folder, with the voice and Claude Code steps left out: they download gigabytes and open Claude Code. """
 	files = {"SETTINGS": "hub.toml", "PAUSED": "hub.off.toml", "RUNNER_TOKEN": "runner.token", "TERMINAL_TOKEN": "terminal.token"}
 	for name, file in files.items():
-		monkeypatch.setattr(setup, name, tmp_path / file)
-	monkeypatch.setattr(setup, "APP_DATA", tmp_path)
+		monkeypatch.setattr(hub, name, tmp_path / file)
+	monkeypatch.setattr(setup, "SETTINGS", tmp_path / "hub.toml")
+	monkeypatch.setattr(hub, "APP_DATA", tmp_path)
 	monkeypatch.setattr(config, "USER_CONFIG", tmp_path / "config.toml")
 	monkeypatch.setattr(accounts, "FILE", tmp_path / "accounts.toml")
 	monkeypatch.setattr(cli, "DATABASE", tmp_path / "hub.db")
-	monkeypatch.setattr(setup, "prepare_voice", lambda: None)
-	monkeypatch.setattr(setup, "prepare_claude", lambda: None)
+	monkeypatch.setattr(app, "prepare_voice", lambda: None)
+	monkeypatch.setattr(app, "prepare_claude", lambda: None)
 	return tmp_path
 
 
@@ -99,23 +101,23 @@ def test_a_token_is_paired_again_for_another_device_and_dropped_for_another_hub(
 	paired = runner.read_text(encoding="utf-8"), terminal.read_text(encoding="utf-8")
 	run(monkeypatch, "--mode", "hub", *served)
 	assert runner.read_text(encoding="utf-8") != paired[0]
-	assert setup.issued_for(runner) == ("https://hub.test:8443", "server")
+	assert hub.issued_for(runner) == ("https://hub.test:8443", "server")
 	run(monkeypatch, "--mode", "both", *served)
-	assert setup.issued_for(runner) == ("https://hub.test:8443", "pc")
+	assert hub.issued_for(runner) == ("https://hub.test:8443", "pc")
 	assert terminal.read_text(encoding="utf-8") == paired[1]
 
 	run(monkeypatch, "--mode", "both", "--url", "https://elsewhere.test:8443")
 	assert not runner.exists()
 	runner.write_text("by hand", encoding="utf-8")
 	run(monkeypatch, "--mode", "both")
-	assert setup.issued_for(runner) == ("https://elsewhere.test:8443", "pc")
+	assert hub.issued_for(runner) == ("https://elsewhere.test:8443", "pc")
 
 	def pasting(_prompt: str) -> str:
 		return " pasted "
 
-	monkeypatch.setattr(setup.getpass, "getpass", pasting)
-	setup.take_token("https://third.test:8443", asking=True)
-	assert (runner.read_text(encoding="utf-8"), setup.issued_for(runner)) == ("pasted", ("https://third.test:8443", "pc"))
+	monkeypatch.setattr(hub.getpass, "getpass", pasting)
+	hub.take_token("https://third.test:8443", asking=True)
+	assert (runner.read_text(encoding="utf-8"), hub.issued_for(runner)) == ("pasted", ("https://third.test:8443", "pc"))
 
 
 def test_hub_on_another_machine_writes_its_url_and_keeps_the_wsl_runner(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,13 +208,13 @@ def test_the_guide_adds_a_claude_account_signed_in_from_its_own_folder(data: Pat
 	def login(_command: list[str], env: dict[str, str], *, check: bool) -> None:
 		logins.append(env["CLAUDE_CONFIG_DIR"])
 
-	monkeypatch.setattr(setup.shutil, "which", found)
-	monkeypatch.setattr(setup.subprocess, "run", login)
-	monkeypatch.setattr(setup.sys, "platform", "win32")
+	monkeypatch.setattr(setup_accounts.shutil, "which", found)
+	monkeypatch.setattr(setup_accounts.subprocess, "run", login)
+	monkeypatch.setattr(setup_accounts.sys, "platform", "win32")
 	folder = data / "claude-pro"
 	answer(monkeypatch, "claude", "pro", str(folder), "no")
 
-	setup.guide_accounts(asking=True)
+	setup_accounts.guide_accounts(asking=True)
 	assert logins == [str(folder)]
 	assert [(account.name, account.config) for account in Pool.load(data / "accounts.toml").accounts] == [
 		("default", None), ("pro", folder),
@@ -222,11 +224,11 @@ def test_the_guide_adds_a_claude_account_signed_in_from_its_own_folder(data: Pat
 def test_the_guide_adds_an_openai_compatible_api_run_by_codex_with_its_key_left_in_the_environment(
 	data: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(setup.shutil, "which", found)
+	monkeypatch.setattr(setup_accounts.shutil, "which", found)
 	folder = data / "codex-local"
 	answer(monkeypatch, "openai", "local", "http://127.0.0.1:8000/v1", "qwen3", "", str(folder), "no")
 
-	setup.guide_accounts(asking=True)
+	setup_accounts.guide_accounts(asking=True)
 	added = Pool.load(data / "accounts.toml").accounts[-1]
 	assert (added.name, added.engine, added.config) == ("local", "codex", folder)
 	profile = tomllib.loads((folder / "config.toml").read_text(encoding="utf-8"))
@@ -241,7 +243,7 @@ def test_a_secret_is_readable_by_its_user_alone_even_over_a_file_open_to_all(dat
 	token = data / "runner.token"
 	token.write_text("old", encoding="utf-8")
 	token.chmod(0o644)
-	setup.write_secret(token, "new")
+	hub.write_secret(token, "new")
 	assert (token.read_text(encoding="utf-8"), token.stat().st_mode & 0o777) == ("new", 0o600)
 
 
