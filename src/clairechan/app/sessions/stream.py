@@ -14,7 +14,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import SYSTEM_PROMPT
-from clairechan.claude_code import stream
+from clairechan.claude_code import stream, usage
 from clairechan.conversations.permission import refusal
 
 # Constants
@@ -79,9 +79,9 @@ class StreamSession(session.Session):
 					self.limited.emit(self, used, allowed)
 				case stream.Context(tokens):
 					self.context = tokens
-				case stream.Spent():
+				case usage.Spent():
 					self.spent.emit(self, event)
-				case stream.Measured(breakdown):
+				case usage.Measured(breakdown):
 					self.measured.emit(self, breakdown)
 				case stream.Finished():
 					self.on_finished()
@@ -113,7 +113,7 @@ class StreamSession(session.Session):
 
 	@override
 	def measure(self) -> None:
-		self.inbox.put(stream.measure(f"context-{time.monotonic_ns()}"))
+		self.inbox.put(usage.measure(f"context-{time.monotonic_ns()}"))
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:

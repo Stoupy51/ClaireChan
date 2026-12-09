@@ -4,7 +4,7 @@ import asyncio
 import uuid
 from collections.abc import Sequence
 
-from clairechan.claude_code import effort, environment, instructions, stream, transcripts
+from clairechan.claude_code import effort, environment, instructions, stream, transcripts, usage
 from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.runner.engine import PROMPT, Engine, Listener
@@ -55,7 +55,7 @@ class Process(Engine[stream.Event]):
 
 	async def measure(self) -> None:
 		if self.process and self.process.returncode is None:
-			await self.write(stream.measure(f"context-{uuid.uuid4()}"))
+			await self.write(usage.measure(f"context-{uuid.uuid4()}"))
 
 	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
 		return stream.answer(request, tool_input, allowed=allowed, reason=reason)
@@ -82,9 +82,9 @@ class Process(Engine[stream.Event]):
 				await self.listener("result", outcome_of(result))
 			case stream.Context(tokens):
 				self.context = tokens
-			case stream.Spent() as spent:
+			case usage.Spent() as spent:
 				await self.listener("usage", usage_of(spent, self.context, self.answering, self.account.name))
-			case stream.Measured(breakdown):
+			case usage.Measured(breakdown):
 				await self.listener("context", breakdown)
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False

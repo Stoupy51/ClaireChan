@@ -59,9 +59,9 @@ class Session(QObject):
 	stopped = Signal(object)
 	""" The running turn ended because it was told to stop. """
 	spent = Signal(object, object)
-	""" A turn of this session ends, with what it used (`stream.Spent`). """
+	""" A turn of this session ends, with what it used (`usage.Spent`). """
 	measured = Signal(object, dict)
-	""" What fills this session's context, as `StreamSession.measure` asked it (`stream.breakdown`). """
+	""" What fills this session's context, as `StreamSession.measure` asked it (`usage.breakdown`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
 	loaded = Signal(object, object)

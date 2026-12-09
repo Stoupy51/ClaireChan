@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import environment, stream
+from clairechan.claude_code import environment, stream, usage
 from clairechan.codex import protocol
 from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol.events import STOPPED, asked_of, shortened
@@ -108,7 +108,7 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.listener("said", {"text": text})
 			case stream.Used(tool, tool_input):
 				await self.listener("tool", {"tool": tool, "input": shortened(tool_input)})
-			case stream.Measured(breakdown):
+			case usage.Measured(breakdown):
 				await self.listener("context", breakdown)
 			case stream.Finished(failed, text):
 				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""

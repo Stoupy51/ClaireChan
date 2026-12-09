@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Protocol, cast
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import stream, transcripts
+from clairechan.claude_code import transcripts, usage
 from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
 from clairechan.hub import runners
 from clairechan.hub.push import notification
@@ -165,7 +165,7 @@ class Copying:
 		path = await asyncio.to_thread(self.copies.transcript, conversation.id)
 		if path is None:
 			return
-		spent, context, model = await asyncio.to_thread(lambda: stream.spent_in_transcript(transcripts.last_turn(path)))
+		spent, context, model = await asyncio.to_thread(lambda: usage.spent_in_transcript(transcripts.last_turn(path)))
 		if not spent.duration_ms and not final:
 			return
 
@@ -184,7 +184,7 @@ class Copying:
 		})
 
 	def estimate(self, model: str, used: int, fixed: int) -> JsonDict:
-		""" What fills a terminal session's context, as `stream.breakdown` shapes it: the total its last step read,
+		""" What fills a terminal session's context, as `usage.breakdown` shapes it: the total its last step read,
 		what its first one read as the part it always reads, its system prompt, tools and memory, and the rest as messages.
 		The window is the one measured for a conversation on the same model, `WINDOW` until one was. """
 		same = [known for known in self.hub.contexts.values() if known.get("model") == model and known.get("window")]

@@ -22,7 +22,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import mcp_servers, stream, transcripts
+from clairechan.claude_code import mcp_servers, stream, transcripts, usage
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import answered
@@ -435,7 +435,7 @@ class Core(QObject):
 		if session.conversation.id == self.registry.focused:
 			PEER.send("session_stuck", screen=screen)
 
-	def on_spent(self, session: Session, spent: stream.Spent) -> None:
+	def on_spent(self, session: Session, spent: usage.Spent) -> None:
 		if self.hub:
 			self.hub.on_spent(session, spent)
 

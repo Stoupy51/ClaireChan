@@ -23,7 +23,7 @@ from winpty import PtyProcess
 from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
 from clairechan.app.sessions.session import REFUSED, Session
-from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal
+from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal, usage
 from clairechan.conversations.permission import refusal
 from clairechan.conversations.registry import folder_of
 
@@ -182,7 +182,7 @@ class RemoteSession(Session):
 		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *self.options]
 		try:
 			done = subprocess.run(
-				[*session.COMMAND, *stream.OPTIONS, *copy], input=stream.measure(f"context-{time.monotonic_ns()}"),
+				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"),
 				cwd=folder_of(self.conversation.cwd), env=environment(self.account.config, self.account.token),
 				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
 				check=False,
@@ -191,7 +191,7 @@ class RemoteSession(Session):
 			return
 		breakdowns = [
 			event.breakdown for line in done.stdout.splitlines() if "control_response" in line
-			for event in stream.read(line) if isinstance(event, stream.Measured)
+			for event in stream.read(line) if isinstance(event, usage.Measured)
 		]
 		for breakdown in breakdowns:
 			self.measured.emit(self, breakdown)

@@ -14,7 +14,8 @@ from stouputils.typing import JsonDict
 from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, stream, transcripts
+from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, transcripts
+from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
 from clairechan.hub_protocol.connection import images_of
@@ -397,7 +398,7 @@ class HubBridge(QObject):
 		on its own lines. """
 		deadline = time.monotonic() + TRANSCRIPT_WAIT_S
 		while True:
-			spent, session.context, model = stream.spent_in_transcript(transcripts.last_turn(transcript))
+			spent, session.context, model = spent_in_transcript(transcripts.last_turn(transcript))
 			if spent.duration_ms or time.monotonic() > deadline:
 				break
 			time.sleep(TRANSCRIPT_POLL_S)
@@ -441,9 +442,8 @@ class HubBridge(QObject):
 	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
 		self.link.tell(conversation.id, "limits", used=used, allowed=allowed, account=account)
 
-	def on_spent(self, session: Session, spent: stream.Spent) -> None:
-		usage = usage_of(spent, session.context, session.model, session.account.name)
-		self.link.tell(session.conversation.id, "usage", **usage)
+	def on_spent(self, session: Session, spent: Spent) -> None:
+		self.link.tell(session.conversation.id, "usage", **usage_of(spent, session.context, session.model, session.account.name))
 
 	def on_lost(self, conversation: Conversation) -> None:
 		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """

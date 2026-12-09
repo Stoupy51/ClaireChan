@@ -21,7 +21,7 @@ from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import prompt as prompt_module
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import stream, transcripts
+from clairechan.claude_code import transcripts, usage
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account
@@ -570,7 +570,7 @@ def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_t
 	hub.on_message({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."})
 	session = core.sessions["phone-1"]
 	session.context = 9503
-	hub.on_spent(session, stream.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
+	hub.on_spent(session, usage.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
 	assert sent[-1] == {
 		"kind": "event", "conversation": "phone-1", "type": "usage", "input": 3, "output": 40, "cache_read": 9000,
 		"cache_write": 500, "cost": 0.02, "duration_ms": 1500, "steps": 2, "context": 9503, "model": "claude-opus-5-5",

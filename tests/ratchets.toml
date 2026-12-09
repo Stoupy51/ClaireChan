@@ -2,7 +2,7 @@
 "src/clairechan/conversations/copies.py" = 411
 "src/clairechan/app/core.py" = 577
 "src/clairechan/face/assistant.py" = 801
-"src/clairechan/claude_code/stream.py" = 428
+"src/clairechan/claude_code/stream.py" = 311
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/config.py" = 308
 "src/clairechan/hub/copying.py" = 307
@@ -71,9 +71,10 @@
 "src/clairechan/claude_code/background.py" = 5
 "src/clairechan/claude_code/hooks.py" = 5
 "src/clairechan/claude_code/mcp_servers.py" = 3
-"src/clairechan/claude_code/stream.py" = 26
+"src/clairechan/claude_code/stream.py" = 16
 "src/clairechan/claude_code/transcripts.py" = 24
 "src/clairechan/claude_code/trust.py" = 7
+"src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
 "src/clairechan/app/hub_link/explorer.py" = 4
 "src/clairechan/face/__main__.py" = 5

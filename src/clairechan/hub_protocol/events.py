@@ -8,7 +8,7 @@ from pathlib import Path
 
 import stouputils as stp
 
-from clairechan.claude_code import HOME, stream
+from clairechan.claude_code import HOME, stream, usage
 from clairechan.conversations.permission import detail_of
 
 # Constants
@@ -74,11 +74,11 @@ def place_of(folder: Path, branch: str, model: str = "", effort: str = "") -> di
 	return {"cwd": "" if folder == HOME else folder.as_posix(), "branch": branch, "model": model, "effort": effort}
 
 
-def usage_of(spent: stream.Spent, context: int, model: str, account: str) -> dict[str, object]:
+def usage_of(spent: usage.Spent, context: int, model: str, account: str) -> dict[str, object]:
 	""" What a turn used, as the hub keeps it: its tokens, cost and length, the size of the conversation after it,
 	its model and account.
 
-	>>> usage_of(stream.Spent(3, 40, 9000, 500, 0.02, 1500, 2), 9503, "claude-opus-5-5", "pro")["cache_read"]
+	>>> usage_of(usage.Spent(3, 40, 9000, 500, 0.02, 1500, 2), 9503, "claude-opus-5-5", "pro")["cache_read"]
 	9000
 	"""
 	return {

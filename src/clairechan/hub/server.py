@@ -8,7 +8,7 @@ served at `VOICE_URL`.
 It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the hub has a voice),
 `conversation`, `deleted`, `event` (`conversation`, `id`, `type`), `runners`,
 `voice` (the conversation the PC's voice talks to), `error`,
-and `context` (`conversation`, the fields of `stream.breakdown` and `added`, the tokens gained since the measure before).
+and `context` (`conversation`, the fields of `usage.breakdown` and `added`, the tokens gained since the measure before).
 A runner, named after its device (`pc`, `server`), is sent `prompt` (`conversation`, `session`, `account`, `text`, `history`),
 `verdict`, `rename`, `forget`, `context`, and `focus` and `child_prompt` (the PC only).
 It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
