@@ -48,8 +48,8 @@ ROLES: dict[str, str] = {
 	"listener": "clairechan.voice.listener:Listener",
 	"voice": "clairechan.voice.speech:Voice",
 	"translator": "clairechan.voice.japanese:Translator",
-	"hub_link": "clairechan.hub_link:HubLink",
-	"hub_bridge": "clairechan.hub_link:HubBridge",
+	"hub_link": "clairechan.app.hub_link.link:HubLink",
+	"hub_bridge": "clairechan.app.hub_link.bridge:HubBridge",
 }
 """ Each role, with the class that plays it by default: her face's from `windows` to `menu`, the core's after. """
 ORDER: list[str] = []

@@ -18,14 +18,14 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan import hub_link
+from clairechan.app.hub_link import link as link_module
+from clairechan.app.hub_link.link import HubLink
 from clairechan.conversations import copies
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.copies import Copier, Copies, Rules
 from clairechan.hub import copying
 from clairechan.hub.server import Hub
 from clairechan.hub.store import Store
-from clairechan.hub_link import HubLink
 from clairechan.runner.client import Runner
 
 # Constants
@@ -362,7 +362,7 @@ def test_a_runner_puts_a_conversation_that_moves_to_it_where_its_session_resumes
 def test_the_first_turn_of_a_conversation_moved_to_the_pc_with_its_copy_reaches_the_hubs_copy(
 	app: QApplication, store: Store, client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(hub_link, "PROJECTS", tmp_path / "pc")
+	monkeypatch.setattr(link_module, "PROJECTS", tmp_path / "pc")
 	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
 	conversation = store.create("Le site")
 	conversation.runner, conversation.session = "server", "s1"

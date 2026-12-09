@@ -16,7 +16,9 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan import hub_link
+from clairechan.app.hub_link import bridge as bridge_module, link as link_module
+from clairechan.app.hub_link.bridge import HubBridge
+from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import prompt as prompt_module
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import stream, transcripts
@@ -24,7 +26,6 @@ from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
-from clairechan.hub_link import HubBridge, HubLink
 from clairechan.hub_protocol import events as agent_events
 from clairechan.voice.correction import Corrector
 
@@ -142,7 +143,7 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 	def locate_shown(items: list[JsonDict]) -> list[str]:
 		return [f"D:\\{item['name']}" for item in items]
 
-	monkeypatch.setattr(hub_link, "locate_shown", locate_shown)
+	monkeypatch.setattr(link_module, "locate_shown", locate_shown)
 	asyncio.run(link.handle({"kind": "locate", "request": "3", "items": [{"name": "site", "folder": True}, "not an item"]}))
 	assert socket.sent == [{"kind": "located", "request": "3", "paths": ["D:\\site"]}]
 	assert relayed == []
@@ -204,7 +205,7 @@ def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names
 	def send(kind: str, **fields: object) -> None:
 		told.append((kind, fields))
 
-	monkeypatch.setattr(hub_link.PEER, "send", send)
+	monkeypatch.setattr(bridge_module.PEER, "send", send)
 	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
 	picture = {"type": "image/png", "data": "iVBO"}
 	hub.on_message({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
@@ -592,7 +593,7 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 ) -> None:
 	hub, core, sent = bridge
 	monkeypatch.setattr(transcripts, "TAIL_BYTES", 50)
-	monkeypatch.setattr(hub_link.panels, "plan_usage", full_week)
+	monkeypatch.setattr(bridge_module.panels, "plan_usage", full_week)
 	conversation = core.registry.current()
 	session = core.sessions.setdefault(conversation.id, FakeSession(conversation))
 	session.terminal, session.account = True, Account("default")

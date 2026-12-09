@@ -28,6 +28,7 @@ from stouputils.typing import JsonDict
 
 from clairechan import i18n, launcher, matrix, modules, parts, updater
 from clairechan.app import INSTANCE_NAME
+from clairechan.app.hub_link import bridge, link
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session, forget_files
@@ -40,7 +41,6 @@ from clairechan.conversations.copies import Rules
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.hub import service
-from clairechan.hub_link import HubBridge, HubLink
 from clairechan.hub_protocol.settings import HubSettings
 from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
@@ -198,7 +198,7 @@ class Core(QObject):
 	""" Carries out what her face asks of her conversations, her ears and her voice. """
 
 	def __init__(
-		self, face: Face, hooks: HookServer, tools: ActionServer, listener: Listener, voice: Voice, hub: HubLink | None = None,
+		self, face: Face, hooks: HookServer, tools: ActionServer, listener: Listener, voice: Voice, hub: link.HubLink | None = None,
 		engine: type[Session] = StreamSession,
 	) -> None:
 		super().__init__()
@@ -227,7 +227,7 @@ class Core(QObject):
 		except ValueError:
 			self.matrix = matrix.Matrix()
 		self.deny()
-		self.hub = parts.part("hub_bridge", HubBridge)(hub, self) if hub else None
+		self.hub = parts.part("hub_bridge", bridge.HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
 			self.hub.settled.connect(tell_settled)
@@ -834,7 +834,7 @@ def run() -> None:
 	)
 	settings = HubSettings.load()
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	hub = parts.part("hub_link", HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
+	hub = parts.part("hub_link", link.HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))

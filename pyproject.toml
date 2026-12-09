@@ -163,6 +163,8 @@ ignore = [
 "src/clairechan/conversations/copies.py" = ["TID251"]
 "src/clairechan/conversations/permission.py" = ["TID251"]
 "src/clairechan/app/core.py" = ["BLE001", "FBT001"]
+"src/clairechan/app/hub_link/bridge.py" = ["FBT001"]
+"src/clairechan/app/hub_link/link.py" = ["TID251"]
 "src/clairechan/app/sessions/hook_server.py" = ["TID251"]
 "src/clairechan/app/sessions/mcp_server.py" = ["TID251"]
 "src/clairechan/app/sessions/remote.py" = ["FBT001"]
@@ -178,7 +180,6 @@ ignore = [
 "src/clairechan/hub/ears.py" = ["TID251"]
 "src/clairechan/hub/server.py" = ["ANN401", "FBT001", "TID251"]
 "src/clairechan/hub/store.py" = ["TID251"]
-"src/clairechan/hub_link.py" = ["FBT001", "TID251"]
 "src/clairechan/hub_protocol/connection.py" = ["TID251"]
 "src/clairechan/importer.py" = ["FBT001"]
 "src/clairechan/matrix.py" = ["FBT001", "TID251"]
@@ -217,7 +218,6 @@ ignore = [
 "src/clairechan/app/core.py" = ["long-file"]
 "src/clairechan/assistant.py" = ["long-file"]
 "src/clairechan/hub/server.py" = ["long-file"]
-"src/clairechan/hub_link.py" = ["long-file"]
 "src/clairechan/overlay/avatar.py" = ["long-file"]
 "src/clairechan/overlay/menu.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
@@ -238,7 +238,6 @@ forbidden_modules = [
 	"clairechan.assistant",
 	"clairechan.face",
 	"clairechan.hub",
-	"clairechan.hub_link",
 	"clairechan.overlay",
 	"clairechan.runner",
 	"clairechan.services",
@@ -277,7 +276,6 @@ forbidden_modules = [
 	"clairechan.app",
 	"clairechan.assistant",
 	"clairechan.face",
-	"clairechan.hub_link",
 	"clairechan.overlay",
 	"clairechan.runner",
 	"clairechan.services",
@@ -298,7 +296,6 @@ forbidden_modules = [
 	"clairechan.face",
 	"clairechan.hub.server",
 	"clairechan.hub.store",
-	"clairechan.hub_link",
 	"clairechan.overlay",
 	"clairechan.services",
 	"clairechan.voice",
@@ -320,7 +317,6 @@ source_modules = [
 forbidden_modules = [
 	"clairechan.app",
 	"clairechan.hub.server",
-	"clairechan.hub_link",
 	"clairechan.runner",
 	"clairechan.voice.audio",
 	"clairechan.voice.listener",
@@ -333,16 +329,11 @@ name = "Processes over the bridges, the hub and the runners, the sessions, the p
 type = "layers"
 layers = [
 	"clairechan.app | clairechan.face | clairechan.setup | clairechan.importer",
-	"clairechan.hub_link | clairechan.windows",
+	"clairechan.windows",
 	"clairechan.hub | clairechan.runner | clairechan.assistant",
 	"clairechan.hub_protocol",
 	"clairechan.conversations",
 	"clairechan.claude_code",
 	"clairechan.config",
 	"clairechan.modules",
-]
-ignore_imports = [
-	# Until hub_link.py moves into app/ (lot 5.3b)
-	"clairechan.hub_link -> clairechan.app.sessions.prompt",
-	"clairechan.hub_link -> clairechan.app.sessions.session",
 ]

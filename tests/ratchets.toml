@@ -8,7 +8,7 @@
 "src/clairechan/hub/copying.py" = 321
 "src/clairechan/hub/server.py" = 1551
 "src/clairechan/hub/store.py" = 432
-"src/clairechan/hub_link.py" = 612
+"src/clairechan/app/hub_link/bridge.py" = 490
 "src/clairechan/overlay/avatar.py" = 685
 "src/clairechan/overlay/bubble.py" = 469
 "src/clairechan/overlay/markdown.py" = 384
@@ -28,7 +28,7 @@
 "src/clairechan/hub/copying.py" = 3
 "src/clairechan/hub/server.py" = 6
 "src/clairechan/hub/store.py" = 1
-"src/clairechan/hub_link.py" = 2
+"src/clairechan/app/hub_link/link.py" = 2
 "src/clairechan/hub_protocol/connection.py" = 3
 "src/clairechan/matrix.py" = 3
 "src/clairechan/overlay/sounds.py" = 1
@@ -72,14 +72,15 @@
 "src/clairechan/claude_code/transcripts.py" = 24
 "src/clairechan/claude_code/trust.py" = 7
 "src/clairechan/codex/protocol.py" = 20
-"src/clairechan/explorer.py" = 4
+"src/clairechan/app/hub_link/explorer.py" = 4
 "src/clairechan/face.py" = 5
 "src/clairechan/hub/copying.py" = 16
 "src/clairechan/hub/push.py" = 4
 "src/clairechan/hub/server.py" = 74
 "src/clairechan/hub_protocol/settings.py" = 2
 "src/clairechan/hub/store.py" = 13
-"src/clairechan/hub_link.py" = 25
+"src/clairechan/app/hub_link/bridge.py" = 23
+"src/clairechan/app/hub_link/link.py" = 3
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link.py" = 5

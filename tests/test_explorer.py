@@ -5,7 +5,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.explorer import locate
+from clairechan.app.hub_link.explorer import locate
 
 
 # Functions
