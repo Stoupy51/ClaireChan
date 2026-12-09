@@ -1,7 +1,7 @@
 """ The dream of the shared memory: started, its digest and proposals for the dream session, and the user's word on them. """
 # Imports
 from clairechan.face.actions.base import Action, Group, Parameter
-from clairechan.face.actions.dream import service as dream
+from clairechan.face.actions.dream import proposals, service as dream
 
 # Constants
 GROUP: Group = Group("dream", "Dream of the shared memory")
@@ -37,7 +37,7 @@ ACTIONS: list[Action] = [
 		name="dream_propose",
 		description="For the dream session only: records one change to the shared memory, CLAUDE.md, rules or skills, "
 		"as a proposal the user accepts or refuses. A new file outside memory/ is also left in place, uncommitted.",
-		run=lambda arguments: dream.propose(
+		run=lambda arguments: proposals.propose(
 			arguments["summary"] or "", arguments["reason"] or "", arguments["sessions"] or "", arguments["files"] or "[]",
 		),
 		parameters={
@@ -58,14 +58,14 @@ ACTIONS: list[Action] = [
 		description="Lists the proposals of the last dream that wait for the user's word, each with its number, reason and diff.",
 		phrases=r"(?:(?:montre(?:-moi)?|affiche|liste|show(?: me)?|list) )?(?:les |the )?"
 		r"(?:propositions(?: du rêve)?|(?:dream )?proposals)",
-		run=lambda _: dream.review(),
+		run=lambda _: proposals.review(),
 		threaded=True,
 	),
 	Action(
 		name="dream_apply",
 		description="Puts a proposal of the dream into the shared memory, and pushes it. Only when the user accepts that proposal.",
 		phrases=r"(?:applique|accepte|apply|accept) (?:la |the )?(?:proposition|proposal) (?:numéro |number )?(?P<number>\d+)",
-		run=lambda arguments: dream.apply(arguments["number"] or "0"),
+		run=lambda arguments: proposals.apply(arguments["number"] or "0"),
 		parameters={"number": Parameter("Its number in dream_review.", kind="integer", required=True)},
 		threaded=True,
 	),
@@ -74,7 +74,7 @@ ACTIONS: list[Action] = [
 		description="Refuses a proposal of the dream, with a reason the next dream reads. Only when the user refuses that proposal.",
 		phrases=r"(?:refuse|rejette|reject) (?:la |the )?(?:proposition|proposal) (?:numéro |number )?(?P<number>\d+)"
 		r"(?:\W+(?:parce que |parce qu'|car |because )?(?P<reason>.+))?",
-		run=lambda arguments: dream.reject(arguments["number"] or "0", arguments.get("reason") or ""),
+		run=lambda arguments: proposals.reject(arguments["number"] or "0", arguments.get("reason") or ""),
 		parameters={
 			"number": Parameter("Its number in dream_review.", kind="integer", required=True),
 			"reason": Parameter("Why the user refuses it, in their words."),

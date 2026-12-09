@@ -7,7 +7,6 @@ so it waits until the user is away from keyboard and mouse.
 # Imports
 import ctypes
 import functools
-import os
 import re
 import time
 from _ctypes import COMError
@@ -22,7 +21,8 @@ import comtypes.client
 import uiautomation as auto
 from PySide6.QtGui import QImage
 
-from clairechan.config import Config
+from clairechan.face.actions.desktop.consent import APPROVAL_S, NEVER, access, executable, level
+from clairechan.face.actions.desktop.presence import full_screen, idle_s, window_pid
 from clairechan.face.actions.report import Picture
 from clairechan.i18n import tr
 from clairechan.paths import CAPTURES
@@ -50,12 +50,8 @@ SHOWN: tuple[int, ...] = (auto.PropertyId.ControlTypeProperty, auto.PropertyId.N
 """ Properties `read_window` lists, read in the same request as the elements: one call each would take seconds. """
 DESCENDANTS: int = 4
 """ `TreeScope_Descendants`. """
-APPROVAL_S: float = 600.0
-""" How long the user's yes to acting in an application lasts. """
 APPROVED: dict[str, float] = {}
 """ When the user's yes to acting in an application, by its program, runs out. """
-GRANTED: dict[str, float] = {}
-""" When the user's spoken permission to act in an application the config only lets her read runs out. """
 SENSITIVE: re.Pattern[str] = re.compile(
 	r"\b(?:send|submit|pay|buy|purchase|checkout|order|confirm|delete|remove|erase|publish|post|transfer|password|sign in|log in"
 	r"|envoyer|valider|payer|acheter|commander|confirmer|supprimer|effacer|publier|virement|mot de passe|connexion|se connecter)\b",
@@ -63,8 +59,6 @@ SENSITIVE: re.Pattern[str] = re.compile(
 )
 """ Names of elements she asks about every time, whatever the application and the yes she already has. """
 ACTING_TOOLS: frozenset[str] = frozenset({"mcp__clairechan__press", "mcp__clairechan__fill"})
-NEVER: frozenset[str] = frozenset({"windowsterminal.exe", "openconsole.exe", "conhost.exe", "cmd.exe", "powershell.exe", "pwsh.exe"})
-""" Terminals, which would give her a shell outside Claude Code's permissions, whatever the config says. """
 LISTED_TYPES: frozenset[str] = frozenset({
 	"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem",
 })
@@ -78,9 +72,6 @@ QUIET_S: float = 3.0
 """ How long the user leaves keyboard and mouse alone before she does something that brings a window to the front. """
 QUIET_WAIT_S: float = 20.0
 """ How long she waits for that, within the 30 s a tool call has. """
-FULL_SCREEN_STATES: frozenset[int] = frozenset({2, 3, 4})
-""" `SHQueryUserNotificationState` values of a full screen application, a Direct3D game or a presentation. """
-PROCESS_QUERY_LIMITED_INFORMATION: int = 0x1000
 WM_SETTEXT: int = 0x000C
 WINDOW_VISITOR = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 """ The callback `EnumWindows` takes. """
@@ -101,11 +92,6 @@ class Element:
 
 class RefusedError(Exception):
 	""" Why she cannot do what the tool asks, told to the session as the tool's answer. """
-
-
-class LastInput(ctypes.Structure):
-	""" `LASTINPUTINFO`, the time of the user's last key press or mouse move. """
-	_fields_ = (("size", wintypes.UINT), ("ticks", wintypes.DWORD))
 
 
 # Functions
@@ -199,37 +185,6 @@ def permission(tool: str, tool_input: dict[str, object], name: str = "Claire") -
 	if APPROVED.get(found.app, 0.0) > time.monotonic():
 		return None
 	return f"{name} acts in {found.app} for the first time in {round(APPROVAL_S / 60)} min: {found.label}"
-
-
-def access(pid: int) -> tuple[str, str]:
-	""" The file name of the process's program in lower case, and what she may do in it: "read", "act", or "" for nothing. """
-	app = executable(pid)
-	return app, "" if pid == os.getpid() or app in NEVER else level(app)
-
-
-def level(app: str) -> str:
-	""" What the config lets her do in this program, "act" while the user's spoken permission lasts for a program set to "read". """
-	configured = Config.load().apps.get(app, "")
-	return "act" if configured == "read" and GRANTED.get(app, 0.0) > time.monotonic() else configured
-
-
-def allow_acting(application: str) -> str:
-	""" Lets her act for `APPROVAL_S` in an application the config only lets her read. """
-	app = application.strip().lower().removesuffix(".exe") + ".exe"
-	configured = Config.load().apps.get(app, "")
-	if configured != "read":
-		return tr(f"{app} is not set to read in the config.", f"{app} n'est pas en lecture dans la config.")
-	GRANTED[app] = time.monotonic() + APPROVAL_S
-	minutes = round(APPROVAL_S / 60)
-	return tr(f"Done, I can act in {app} for {minutes} min.", f"C'est fait, je peux agir dans {app} pendant {minutes} min.")
-
-
-def executable(pid: int) -> str:
-	process = windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
-	path = ctypes.create_unicode_buffer(1024)
-	windll.kernel32.QueryFullProcessImageNameW(process, 0, path, ctypes.byref(wintypes.DWORD(len(path))))
-	windll.kernel32.CloseHandle(process)
-	return Path(path.value).name.lower()
 
 
 def open_window(window: str) -> tuple[auto.Control, str, str]:
@@ -376,23 +331,4 @@ def press_now(control: auto.Control) -> None:
 		legacy.DoDefaultAction()
 	else:
 		raise RefusedError(tr("This element is gone: read the window again.", "Cet élément n'existe plus, relis la fenêtre."))
-
-
-def idle_s() -> float:
-	""" Seconds since the user last pressed a key or moved the mouse. """
-	last = LastInput(ctypes.sizeof(LastInput))
-	windll.user32.GetLastInputInfo(ctypes.byref(last))
-	return (windll.kernel32.GetTickCount() - last.ticks) % 2**32 / 1000
-
-
-def window_pid(handle: int) -> int:
-	pid = wintypes.DWORD()
-	windll.user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
-	return pid.value
-
-
-def full_screen() -> bool:
-	state = ctypes.c_int()
-	windll.shell32.SHQueryUserNotificationState(ctypes.byref(state))
-	return state.value in FULL_SCREEN_STATES
 

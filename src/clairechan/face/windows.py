@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QWidget
 
 from clairechan.config import Config, save_setting
 from clairechan.face import actions, avatar as avatar_module, sounds, tray as tray_module
-from clairechan.face.actions.desktop.service import full_screen
+from clairechan.face.actions.desktop.presence import full_screen
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar.pill import Pill
 from clairechan.i18n import tr

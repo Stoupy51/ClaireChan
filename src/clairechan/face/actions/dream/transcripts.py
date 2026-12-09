@@ -1,0 +1,125 @@
+""" What the dream reads of the sessions' transcripts: the digest of each, cut into the files a reader agent takes. """
+# Imports
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from stouputils.typing import JsonDict
+
+from clairechan.face.actions.dream.memory import HOME
+
+# Constants
+BATCH_CHARS: int = 300_000
+""" The most a digest file holds, which one reader agent reads whole. """
+TEXT_CHARS: dict[str, int] = {"USER": 4000, "CLAUDE": 600}
+""" How much of a message a digest keeps, by who wrote it. """
+ERROR_CHARS: int = 300
+ARGUMENT_CHARS: int = 200
+
+
+# Classes
+@dataclass(frozen=True)
+class Digest:
+	""" What one transcript holds between two of its bytes. """
+	path: Path
+	begin: int
+	end: int
+	""" The byte after its last whole line, where the next dream starts. """
+	header: str
+	lines: list[str]
+	""" Empty when nothing was said there, or when the transcript is one of the dream itself. """
+
+
+# Functions
+def first_dream_start(path: Path, since: float) -> int:
+	""" Where the first dream starts reading a transcript: its start if it was written since then, else its end. """
+	stat = path.stat()
+	return 0 if stat.st_mtime >= since else stat.st_size
+
+
+def read_transcript(path: Path, start: int) -> Digest:
+	""" What a transcript tells from a byte on, up to its last whole line.
+
+	Args:
+		start: Where the last dream stopped. A file shorter than that was written again, and is read from its first byte.
+	"""
+	begin = start if start <= path.stat().st_size else 0
+	with path.open("rb") as file:
+		file.seek(begin)
+		data = file.read()
+	whole = data[:data.rfind(b"\n") + 1]
+	rows: list[JsonDict] = [json.loads(line) for line in whole.splitlines()]
+	told = [(row, lines) for row in rows if (lines := digest_lines(row))]
+	if not told or Path(told[0][0]["cwd"]) == HOME:
+		return Digest(path, begin, end=begin + len(whole), header="", lines=[])
+
+	agent = path.parent.name == "subagents"
+	title = (
+		json.loads(path.with_suffix(".meta.json").read_text(encoding="utf-8"))["description"] if agent
+		else next((row[key] for row in reversed(rows) for key in ("customTitle", "aiTitle") if key in row), "")
+	)
+	header = (
+		f"## {f'Agent of session {path.parents[1].name}' if agent else f'Session {path.stem}'}: {title}\n"
+		f"Project: {told[0][0]['cwd']}\nFrom {told[0][0]['timestamp']} to {told[-1][0]['timestamp']}"
+	)
+	return Digest(path, begin, end=begin + len(whole), header=header, lines=[line for _, lines in told for line in lines])
+
+
+def digest_lines(row: JsonDict) -> list[str]:
+	""" The lines an entry of a transcript adds to a digest, none for what Claude Code writes for itself or for a tool that worked.
+
+	>>> digest_lines({"type": "user", "message": {"content": "Fix the build"}})
+	['USER: Fix the build']
+	>>> call = {"type": "tool_use", "name": "Bash", "input": {"command": "uv run pytest", "timeout": 60}}
+	>>> digest_lines({"type": "assistant", "message": {"content": [{"type": "text", "text": "On it."}, call]}})
+	['CLAUDE: On it.', 'TOOL Bash: uv run pytest']
+	>>> failed = {"type": "tool_result", "is_error": True, "content": "Exit code 1"}
+	>>> digest_lines({"type": "user", "toolDenialKind": "interrupted", "message": {"content": [failed]}})
+	['INTERRUPTED: Exit code 1']
+	>>> digest_lines({"type": "user", "message": {"content": [{"type": "tool_result", "content": "1 passed"}]}})
+	[]
+	>>> digest_lines({"type": "api-request-blob", "message": {"content": "Fix the build"}})
+	[]
+	"""
+	if row.get("type") not in ("user", "assistant") or row.get("isMeta") or row.get("isCompactSummary"):
+		return []
+	# What a background task or another session sent arrives as a user message too
+	if row.get("origin", {"kind": "human"})["kind"] != "human":
+		return []
+
+	speaker = "USER" if row["type"] == "user" else "CLAUDE"
+	content: str | list[JsonDict] = row["message"]["content"]
+	blocks: list[JsonDict] = [{"type": "text", "text": content}] if isinstance(content, str) else content
+	lines: list[str] = []
+	for block in blocks:
+		match block["type"]:
+			case "text":
+				lines.append(f"{speaker}: {block['text'][:TEXT_CHARS[speaker]]}")
+			case "tool_use":
+				argument = next((value for value in block["input"].values() if isinstance(value, str)), "")
+				lines.append(f"TOOL {block['name']}: {argument[:ARGUMENT_CHARS]}")
+			case "tool_result" if block.get("is_error"):
+				lines.append(f"{row.get('toolDenialKind', 'error').upper()}: {str(block['content'])[:ERROR_CHARS]}")
+			case _:
+				pass
+	return lines
+
+
+def batches(digests: list[Digest]) -> list[str]:
+	""" The digests as texts of `BATCH_CHARS` at most, a transcript cut between two of them keeping its header in both.
+
+	>>> long = Digest(Path("a.jsonl"), 0, 0, header="## Session a", lines=["USER: " + "x" * 200_000, "CLAUDE: " + "y" * 200_000])
+	>>> [text[:25] for text in batches([long])]
+	['## Session a\\nUSER: xxxxxx', '## Session a\\nCLAUDE: yyyy']
+	"""
+	texts: list[dict[str, list[str]]] = []
+	room = 0
+	for read in digests:
+		for line in read.lines:
+			if len(line) > room:
+				texts.append({})
+				room = BATCH_CHARS
+			texts[-1].setdefault(read.header, []).append(line)
+			room -= len(line)
+	return ["\n".join(line for header, lines in text.items() for line in (header, *lines)) for text in texts]
+

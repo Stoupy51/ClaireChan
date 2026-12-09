@@ -11,7 +11,7 @@ import uiautomation as auto
 from waiting import eventually
 
 from clairechan import config
-from clairechan.face.actions.desktop import service as desktop
+from clairechan.face.actions.desktop import consent, service as desktop
 
 # Constants
 SW_SHOWNOACTIVATE: int = 4
@@ -59,7 +59,7 @@ def edit_number(listing: str) -> str:
 def test_she_asks_again_after_ten_minutes_and_every_time_for_a_sensitive_element(monkeypatch: pytest.MonkeyPatch) -> None:
 	now = 1000.0
 	monkeypatch.setattr(time, "monotonic", lambda: now)
-	monkeypatch.setattr(desktop, "APPROVED", {"firefox.exe": now + desktop.APPROVAL_S})
+	monkeypatch.setattr(desktop, "APPROVED", {"firefox.exe": now + consent.APPROVAL_S})
 	harmless = desktop.Element(auto.Control(), "firefox.exe", "Edit Search")
 	sensitive = desktop.Element(auto.Control(), "firefox.exe", "Button Envoyer")
 	monkeypatch.setattr(desktop, "ELEMENTS", {"1": harmless, "2": sensitive})
@@ -67,7 +67,7 @@ def test_she_asks_again_after_ten_minutes_and_every_time_for_a_sensitive_element
 
 	assert desktop.permission("mcp__clairechan__press", {"element": "1"}) is None
 	assert desktop.permission("mcp__clairechan__press", {"element": "2"})
-	now += desktop.APPROVAL_S + 1
+	now += consent.APPROVAL_S + 1
 	assert desktop.permission("mcp__clairechan__press", {"element": "1"})
 
 
@@ -81,7 +81,7 @@ def test_a_desktop_permission_starts_with_her_name(monkeypatch: pytest.MonkeyPat
 def test_she_refuses_an_element_that_another_conversation_renumbered_since_she_was_allowed_it(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(desktop, "APPROVED", {"outlook.exe": time.monotonic() + desktop.APPROVAL_S})
+	monkeypatch.setattr(desktop, "APPROVED", {"outlook.exe": time.monotonic() + consent.APPROVAL_S})
 	monkeypatch.setattr(desktop, "JUDGED", {})
 	harmless = desktop.Element(auto.Control(), "outlook.exe", "Edit Search")
 	send = desktop.Element(auto.Control(), "outlook.exe", "Button Send")
@@ -96,8 +96,8 @@ def test_her_spoken_permission_lets_her_act_where_the_config_only_reads(tmp_path
 	user_config = tmp_path / "config.toml"
 	user_config.write_text('apps = { "firefox.exe" = "read" }' + chr(10), encoding="utf-8")
 	monkeypatch.setattr(config, "USER_CONFIG", user_config)
-	monkeypatch.setattr(desktop, "GRANTED", {})
-	assert desktop.level("firefox.exe") == "read"
-	desktop.allow_acting("Firefox")
-	assert desktop.level("firefox.exe") == "act"
+	monkeypatch.setattr(consent, "GRANTED", {})
+	assert consent.level("firefox.exe") == "read"
+	consent.allow_acting("Firefox")
+	assert consent.level("firefox.exe") == "act"
 

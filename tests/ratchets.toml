@@ -14,8 +14,7 @@
 "src/clairechan/face/menu/__init__.py" = 580
 "src/clairechan/face/tray/__init__.py" = 454
 "src/clairechan/runner/client.py" = 300
-"src/clairechan/face/actions/desktop/service.py" = 398
-"src/clairechan/face/actions/dream/service.py" = 468
+"src/clairechan/face/actions/desktop/service.py" = 334
 "src/clairechan/voice/listener.py" = 356
 
 [cast]
@@ -107,7 +106,9 @@
 "src/clairechan/runner/engine.py" = 2
 "src/clairechan/face/actions/agents/service.py" = 7
 "src/clairechan/face/actions/agents/children.py" = 4
-"src/clairechan/face/actions/dream/service.py" = 7
+"src/clairechan/face/actions/dream/memory.py" = 2
+"src/clairechan/face/actions/dream/proposals.py" = 2
+"src/clairechan/face/actions/dream/transcripts.py" = 5
 "src/clairechan/face/actions/minecraft/service.py" = 2
 "src/clairechan/face/actions/everyday/weather.py" = 3
 "src/clairechan/face/actions/tools.py" = 7
@@ -117,6 +118,6 @@
 [taskkill]
 
 [git_command]
-"src/clairechan/face/actions/dream/service.py" = 1
+"src/clairechan/face/actions/dream/memory.py" = 1
 
 [write_text_json]

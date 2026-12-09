@@ -1,7 +1,7 @@
 """ Other applications: launched, and their windows read, looked at, pressed and filled without the mouse. """
 # Imports
 from clairechan.face.actions.base import Action, Group, Parameter
-from clairechan.face.actions.desktop import programs, service as desktop
+from clairechan.face.actions.desktop import consent, programs, service as desktop
 
 # Constants
 WINDOW: Parameter = Parameter(
@@ -14,7 +14,7 @@ ACTIONS: list[Action] = [
 		name="allow_acting",
 		description="Lets her press and fill in an application the config only lets her read.",
 		phrases=r"(?:tu peux|vous pouvez|you can) (?:agir|utiliser|act|use|press|appuyer)(?: (?:dans|sur|in|on))? (?P<application>.+)",
-		run=lambda arguments: desktop.allow_acting(arguments["application"] or ""),
+		run=lambda arguments: consent.allow_acting(arguments["application"] or ""),
 		parameters={"application": Parameter("File name of its program.", required=True)},
 		spoken_only=True,
 	),
