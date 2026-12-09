@@ -75,6 +75,8 @@ public final class Bridge implements ClientModInitializer {
 			route(server, "/disconnect", body -> disconnect());
 			route(server, "/quit", body -> quit());
 			server.createContext("/screenshot", exchange -> answer(exchange, screenshot()));
+			route(server, "/record_start", Recording::start);
+			server.createContext("/record_stop", exchange -> answer(exchange, Recording.stop()));
 			server.start();
 			// Its dispatcher thread would keep the game from exiting.
 			ClientLifecycleEvents.CLIENT_STOPPING.register(client -> server.stop(0));

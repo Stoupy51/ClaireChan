@@ -1,0 +1,7 @@
+{
+	"required": true,
+	"package": "dev.stoupy.clairechan.bridge.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": ["GameRendererMixin"],
+	"injectors": {"defaultRequire": 1}
+}
