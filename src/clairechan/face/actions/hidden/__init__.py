@@ -2,8 +2,8 @@
 # Imports
 from collections.abc import Mapping
 
-from clairechan.actions.base import Action, Group, Parameter
-from clairechan.services import hidden_apps
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.hidden import apps as hidden_apps
 
 # Constants
 APP: Parameter = Parameter("The number the program printed when it was started.", kind="integer", required=True)

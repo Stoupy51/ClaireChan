@@ -13,10 +13,10 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import SESSION_ID, transcripts
 from clairechan.conversations import registry
 from clairechan.conversations.usage_log import KINDS, USAGE_LOG, last_lines
+from clairechan.face.actions.desktop import service as desktop
+from clairechan.face.actions.report import Report, Slice
 from clairechan.i18n import tr
 from clairechan.link import PEER
-from clairechan.report import Report, Slice
-from clairechan.services import desktop
 
 # Constants
 RECENT_S: int = 6 * 3600

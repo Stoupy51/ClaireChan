@@ -13,11 +13,10 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan import tools
-from clairechan.actions import ACTIONS, find
 from clairechan.app.sessions.mcp_server import ActionServer
+from clairechan.face.actions import ACTIONS, find, tools
+from clairechan.face.actions.report import Picture
 from clairechan.link import Link
-from clairechan.report import Picture
 
 
 # Functions

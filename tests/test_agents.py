@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 import clairechan.app.core as app_module
-from clairechan import actions, claude_code, matrix
+from clairechan import claude_code, matrix
 from clairechan.app.sessions import session
 from clairechan.claude_code import mcp_servers, stream, transcripts
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
+from clairechan.face import actions
 
 
 # Classes

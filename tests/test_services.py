@@ -15,13 +15,18 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan import i18n
-from clairechan.actions import find, route
+from clairechan import hidden_desktop, i18n
 from clairechan.claude_code import background, panels, terminal, transcripts
 from clairechan.conversations import registry
-from clairechan.report import Picture
-from clairechan.services import agents, alarms, children, claude, hidden_apps, hidden_desktop, minecraft, programs, weather
-from clairechan.services.alarms import ALARMS
+from clairechan.face.actions import find, route
+from clairechan.face.actions.agents import children, service as agents
+from clairechan.face.actions.desktop import programs
+from clairechan.face.actions.everyday import alarms, weather
+from clairechan.face.actions.everyday.alarms import ALARMS
+from clairechan.face.actions.hidden import apps as hidden_apps
+from clairechan.face.actions.minecraft import service as minecraft
+from clairechan.face.actions.report import Picture
+from clairechan.face.actions.session import claude
 
 
 # Functions
@@ -209,7 +214,7 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 	monkeypatch.setattr(hidden_apps, "CAPTURES", tmp_path)
 	note = tmp_path / "note.txt"
 	editor = Path(__file__).with_name("editor.py")
-	command = [sys.executable, "-m", "clairechan.services.hidden_desktop", sys.executable, str(editor), str(note)]
+	command = [sys.executable, "-m", "clairechan.hidden_desktop", sys.executable, str(editor), str(note)]
 	with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as launcher:
 		assert launcher.stdout
 		number = int(launcher.stdout.readline().split()[-1])

@@ -1,6 +1,6 @@
 """ The user's conversations: listed, started, switched to and renamed, which the core keeps. """
 # Imports
-from clairechan.actions.base import Action, Group, Parameter, ask_core
+from clairechan.face.actions.base import Action, Group, Parameter, ask_core
 
 # Constants
 GROUP: Group = Group("conversations", "Conversations", vital=True)

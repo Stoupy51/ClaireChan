@@ -2,8 +2,8 @@
 # Imports
 from collections.abc import Mapping
 
-from clairechan.actions.base import Action, Group, Parameter
-from clairechan.services import minecraft
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.minecraft import service as minecraft
 
 # Constants
 CLIENT: Parameter = Parameter("The test client's number, as minecraft_start gave it.", kind="integer", required=True)

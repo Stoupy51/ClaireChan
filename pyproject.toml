@@ -159,7 +159,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Frozen at today's findings: a file leaves this list when it no longer has one
 "scripts/**" = ["TID251"]
-"src/clairechan/actions/__init__.py" = ["FBT001", "TID251"]
+"src/clairechan/face/actions/__init__.py" = ["FBT001", "TID251"]
 "src/clairechan/app/core.py" = ["BLE001", "FBT001"]
 "src/clairechan/app/hub_link/bridge.py" = ["FBT001"]
 "src/clairechan/app/hub_link/link.py" = ["TID251"]
@@ -233,12 +233,10 @@ type = "forbidden"
 source_modules = ["clairechan.claude_code", "clairechan.codex"]
 forbidden_modules = [
 	"PySide6",
-	"clairechan.actions",
 	"clairechan.app",
 	"clairechan.face",
 	"clairechan.hub",
 	"clairechan.runner",
-	"clairechan.services",
 	"clairechan.voice",
 ]
 
@@ -259,11 +257,9 @@ source_modules = [
 	"clairechan.hub",
 ]
 forbidden_modules = [
-	"clairechan.actions",
 	"clairechan.app",
 	"clairechan.face",
 	"clairechan.runner",
-	"clairechan.services",
 	"clairechan.voice.audio",
 	"clairechan.voice.listener",
 	"clairechan.voice.speech",
@@ -274,12 +270,10 @@ name = "A runner loads nothing of the PC app, of the voice nor of the hub's serv
 type = "forbidden"
 source_modules = ["clairechan.runner"]
 forbidden_modules = [
-	"clairechan.actions",
 	"clairechan.app",
 	"clairechan.face",
 	"clairechan.hub.server",
 	"clairechan.hub.store",
-	"clairechan.services",
 	"clairechan.voice",
 ]
 
@@ -287,10 +281,7 @@ forbidden_modules = [
 name = "The face loads nothing of the core, so that a change there restarts the face alone"
 type = "forbidden"
 source_modules = [
-	"clairechan.actions",
 	"clairechan.face",
-	"clairechan.services",
-	"clairechan.tools",
 ]
 forbidden_modules = [
 	"clairechan.app",

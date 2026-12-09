@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from stouputils.typing import JsonDict
 
-from clairechan.actions.keys import VK_MUTE
 from clairechan.config import Config
 from clairechan.face import avatar as avatar_module
+from clairechan.face.actions.keys import VK_MUTE
 from clairechan.face.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant, Verdict
 from clairechan.i18n import tr
 

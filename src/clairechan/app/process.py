@@ -26,7 +26,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import Session, forget_files
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import probes
+from clairechan.claude_code import panels, probes
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.copies import Rules
 from clairechan.conversations.registry import name
@@ -38,7 +38,6 @@ from clairechan.modules import skins
 from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE
 from clairechan.runner import wsl
 from clairechan.runner.client import read_token
-from clairechan.services import claude
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.correction import Corrector
@@ -107,7 +106,7 @@ def report_ready(session: Session, listener: Listener, face: Face) -> None:
 		stp.info(f"Claude Code runs the conversation: {stp.CYAN}{name(session.conversation)}")
 		if session.link:
 			stp.info(f"Remote Control: {stp.CYAN}{session.link}")
-		stp.info(f"Plan usage: {claude.plan_usage()}")
+		stp.info(f"Plan usage: {panels.plan_usage()}")
 	else:
 		stp.warning("Claude Code did not start: run uv run clairechan-setup, then start the app again", file=sys.stdout)
 	if listener.loaded.wait(STARTUP_S):

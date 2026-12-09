@@ -1,4 +1,4 @@
-""" The programs that `services.hidden_desktop` runs on desktops of their own: looked at, clicked and typed into by window messages.
+""" The programs that `hidden_desktop` runs on desktops of their own: looked at, clicked and typed into by window messages.
 
 Only those desktops are opened, so no window of the user's is ever reached.
 """
@@ -14,13 +14,14 @@ from pathlib import Path
 import stouputils as stp
 from PySide6.QtGui import QImage, QPainter
 
+from clairechan import hidden_desktop
+from clairechan.face.actions.desktop import service as desktop
+from clairechan.face.actions.report import Answer, Picture
 from clairechan.i18n import tr
 from clairechan.paths import CAPTURES
-from clairechan.report import Answer, Picture
-from clairechan.services import desktop, hidden_desktop
 
 # Constants
-COMMAND: str = f'"{Path(sys.executable).with_name("python.exe")}" -m clairechan.services.hidden_desktop'
+COMMAND: str = f'"{Path(sys.executable).with_name("python.exe")}" -m clairechan.hidden_desktop'
 """ What starts a program on a hidden desktop, followed by the program and its arguments. """
 OVERLAYS: tuple[str, ...] = ("UAC", "Shell_")
 """ Starts of the classes of the windows Windows itself puts on every desktop. """

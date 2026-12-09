@@ -11,7 +11,7 @@ import uiautomation as auto
 from waiting import eventually
 
 from clairechan import config
-from clairechan.services import desktop
+from clairechan.face.actions.desktop import service as desktop
 
 # Constants
 SW_SHOWNOACTIVATE: int = 4

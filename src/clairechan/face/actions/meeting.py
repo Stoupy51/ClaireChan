@@ -1,6 +1,6 @@
 """ The transcription of a meeting, which the core runs beside her ears. """
 # Imports
-from clairechan.actions.base import Action, Group, ask_core
+from clairechan.face.actions.base import Action, Group, ask_core
 
 # Constants
 GROUP: Group = Group("meeting", "Meeting transcription")

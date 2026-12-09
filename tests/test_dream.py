@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from stouputils.typing import JsonDict
 
-from clairechan.actions import find, route
-from clairechan.report import Answer
-from clairechan.services import dream
+from clairechan.face.actions import find, route
+from clairechan.face.actions.dream import service as dream
+from clairechan.face.actions.report import Answer
 
 # Constants
 INDEX: str = "- [Cache](cache.md) - where the cache lives\n"

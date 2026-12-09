@@ -15,7 +15,7 @@ from types import ModuleType
 from typing import cast
 
 from clairechan import matrix, modules
-from clairechan.actions.base import Action, Group, Parameter
+from clairechan.face.actions.base import Action, Group, Parameter
 from clairechan.phrases import match_phrase
 
 # Constants

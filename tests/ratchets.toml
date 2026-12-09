@@ -1,7 +1,7 @@
 [lines]
 "src/clairechan/conversations/copies.py" = 411
 "src/clairechan/app/core.py" = 577
-"src/clairechan/face/assistant.py" = 802
+"src/clairechan/face/assistant.py" = 801
 "src/clairechan/claude_code/stream.py" = 428
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/config.py" = 308
@@ -13,15 +13,15 @@
 "src/clairechan/face/bubble.py" = 469
 "src/clairechan/face/markdown.py" = 384
 "src/clairechan/face/menu.py" = 802
-"src/clairechan/face/tray.py" = 531
+"src/clairechan/face/tray.py" = 530
 "src/clairechan/runner/client.py" = 300
-"src/clairechan/services/desktop.py" = 398
-"src/clairechan/services/dream.py" = 468
+"src/clairechan/face/actions/desktop/service.py" = 398
+"src/clairechan/face/actions/dream/service.py" = 468
 "src/clairechan/setup.py" = 557
 "src/clairechan/voice/listener.py" = 383
 
 [cast]
-"src/clairechan/actions/__init__.py" = 1
+"src/clairechan/face/actions/__init__.py" = 1
 "src/clairechan/conversations/copies.py" = 4
 "src/clairechan/conversations/permission.py" = 2
 "src/clairechan/claude_code/stream.py" = 5
@@ -34,11 +34,11 @@
 "src/clairechan/face/sounds.py" = 1
 "src/clairechan/parts.py" = 2
 "src/clairechan/runner/client.py" = 3
-"src/clairechan/services/hidden_apps.py" = 1
+"src/clairechan/face/actions/hidden/apps.py" = 1
 "src/clairechan/voice/dictation.py" = 1
 
 [Any]
-"src/clairechan/actions/hidden.py" = 1
+"src/clairechan/face/actions/hidden/__init__.py" = 1
 "src/clairechan/conversations/permission.py" = 1
 "src/clairechan/claude_code/transcripts.py" = 1
 "src/clairechan/hub/ears.py" = 4
@@ -50,7 +50,7 @@
 "src/clairechan/face/bubble.py" = 1
 "src/clairechan/parts.py" = 7
 "src/clairechan/runner/client.py" = 4
-"src/clairechan/services/desktop.py" = 1
+"src/clairechan/face/actions/desktop/service.py" = 1
 "src/clairechan/voice/mixer.py" = 5
 
 [JsonDict]
@@ -92,12 +92,12 @@
 "src/clairechan/runner/client.py" = 2
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/runner/engine.py" = 2
-"src/clairechan/services/agents.py" = 7
-"src/clairechan/services/children.py" = 4
-"src/clairechan/services/dream.py" = 7
-"src/clairechan/services/minecraft.py" = 2
-"src/clairechan/services/weather.py" = 3
-"src/clairechan/tools.py" = 7
+"src/clairechan/face/actions/agents/service.py" = 7
+"src/clairechan/face/actions/agents/children.py" = 4
+"src/clairechan/face/actions/dream/service.py" = 7
+"src/clairechan/face/actions/minecraft/service.py" = 2
+"src/clairechan/face/actions/everyday/weather.py" = 3
+"src/clairechan/face/actions/tools.py" = 7
 "src/clairechan/voice/engines/aivisspeech.py" = 2
 "src/clairechan/voice/japanese.py" = 5
 
@@ -105,6 +105,6 @@
 
 [git_command]
 "src/clairechan/conversations/copies.py" = 1
-"src/clairechan/services/dream.py" = 1
+"src/clairechan/face/actions/dream/service.py" = 1
 
 [write_text_json]

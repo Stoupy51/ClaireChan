@@ -14,18 +14,17 @@ from PySide6.QtCore import QObject, QPoint, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
 
-from clairechan import actions
-from clairechan.actions import screen as screen_actions, session as session_actions
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.conversations.permission import QUESTION_TOOL, questions_of
-from clairechan.face import avatar as avatar_module, markdown, sounds
+from clairechan.face import actions, avatar as avatar_module, markdown, sounds
+from clairechan.face.actions import screen as screen_actions, session as session_actions
+from clairechan.face.actions.agents.service import describe_tool, log_usage
+from clairechan.face.actions.report import Answer, Report
 from clairechan.face.permission.questions import Questionnaire
 from clairechan.face.permission.view import bubble_markdown, question_markdown
 from clairechan.i18n import tr
 from clairechan.modules import skins
-from clairechan.report import Answer, Report
-from clairechan.services.agents import describe_tool, log_usage
 from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 

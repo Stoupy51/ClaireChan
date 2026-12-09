@@ -5,8 +5,9 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from clairechan import actions, matrix, modules, tools
-from clairechan.actions import Action, Group
+from clairechan import matrix, modules
+from clairechan.face import actions
+from clairechan.face.actions import Action, Group, tools
 from clairechan.i18n import tr
 from clairechan.matrix import Matrix, Theme
 

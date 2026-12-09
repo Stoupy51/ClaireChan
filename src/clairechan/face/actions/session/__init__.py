@@ -5,9 +5,9 @@
 # Imports
 from collections.abc import Mapping
 
-from clairechan.actions.base import Action, Group, Parameter
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.session import claude
 from clairechan.i18n import tr
-from clairechan.services import claude
 
 # Constants
 MODELS: tuple[str, ...] = ("opus", "sonnet", "haiku")

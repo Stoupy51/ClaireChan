@@ -3,8 +3,8 @@
 import re
 
 from clairechan.claude_code import SESSION_ID, panels
+from clairechan.face.actions.report import Report, Slice
 from clairechan.i18n import tr
-from clairechan.report import Report, Slice
 
 # Constants
 CATEGORIES: dict[str, str] = {

@@ -9,10 +9,10 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
+from clairechan import hidden_desktop
+from clairechan.face.actions.report import Answer, Picture
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA, ROOT
-from clairechan.report import Answer, Picture
-from clairechan.services import hidden_desktop
 
 # Constants
 CLIENTS: int = 3

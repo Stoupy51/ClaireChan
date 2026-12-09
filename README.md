@@ -216,7 +216,7 @@ actions = ["minecraft", "keys"]
 servers = ["unityMCP"]                        # MCP servers, by the name Claude Code gives them
 ```
 
-A package installed beside ClaireChan adds a group through an entry point of `clairechan.actions` naming a module that holds a `GROUP` and a list `ACTIONS`, as `src/clairechan/actions/*.py` do; an action of the same name as a built-in one takes its place.
+A package installed beside ClaireChan adds a group through an entry point of `clairechan.actions` naming a module that holds a `GROUP` and a list `ACTIONS`, as the modules and packages of `src/clairechan/face/actions/` do; an action of the same name as a built-in one takes its place.
 
 ### 🗂️ Conversations and accounts
 

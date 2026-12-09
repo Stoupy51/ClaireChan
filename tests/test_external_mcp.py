@@ -12,8 +12,8 @@ from clairechan.app.sessions import session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import mcp_servers, stream, trust
 from clairechan.config import Config
-from clairechan.services import children
-from clairechan.services.children import Children
+from clairechan.face.actions.agents import children
+from clairechan.face.actions.agents.children import Children
 
 # Constants
 INIT: str = json.dumps({

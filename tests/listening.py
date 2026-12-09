@@ -3,8 +3,8 @@
 import pytest
 
 import clairechan.config
-from clairechan.actions import PHRASES
 from clairechan.config import DEFAULTS, Config
+from clairechan.face.actions import PHRASES
 from clairechan.voice.audio import Audio
 from clairechan.voice.listener import Listener
 

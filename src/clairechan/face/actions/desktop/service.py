@@ -23,9 +23,9 @@ import uiautomation as auto
 from PySide6.QtGui import QImage
 
 from clairechan.config import Config
+from clairechan.face.actions.report import Picture
 from clairechan.i18n import tr
 from clairechan.paths import CAPTURES
-from clairechan.report import Picture
 
 if TYPE_CHECKING:
 	from comtypes.gen.UIAutomationClient import IUIAutomation, IUIAutomationElement

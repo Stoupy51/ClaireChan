@@ -1,7 +1,7 @@
 """ The dream of the shared memory: started, its digest and proposals for the dream session, and the user's word on them. """
 # Imports
-from clairechan.actions.base import Action, Group, Parameter
-from clairechan.services import dream
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.dream import service as dream
 
 # Constants
 GROUP: Group = Group("dream", "Dream of the shared memory")

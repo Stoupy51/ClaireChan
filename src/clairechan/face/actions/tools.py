@@ -6,8 +6,8 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QImage, QImageWriter
 from stouputils.typing import JsonDict
 
-from clairechan.actions import Action, Parameter, enabled
-from clairechan.report import Answer, Picture
+from clairechan.face.actions import Action, Parameter, enabled
+from clairechan.face.actions.report import Answer, Picture
 
 # Constants
 LONGEST_SIDE: int = 1568

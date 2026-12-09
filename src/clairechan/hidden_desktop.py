@@ -1,7 +1,7 @@
 """ Starts a program on a Windows desktop of its own, so none of its windows reaches the user's screen, focus or cursor.
 
 Run as a module, it starts the program of its arguments on a desktop no other program shares, and ends with it:
-`services.hidden_apps` looks at it and types into it by the number it prints.
+`face/actions/hidden/apps.py` looks at it and types into it by the number it prints.
 """
 # Imports
 import ctypes

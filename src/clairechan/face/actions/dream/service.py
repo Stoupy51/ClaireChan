@@ -15,9 +15,9 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import PROJECTS
+from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
-from clairechan.services.children import CHILDREN
 
 # Constants
 REPO: Path = Path.home() / ".claude"

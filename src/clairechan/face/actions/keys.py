@@ -1,6 +1,6 @@
 """ Keys she presses for the user: ShadowPlay's clip and the PC's mute. """
 # Imports
-from clairechan.actions.base import Action, Group, press
+from clairechan.face.actions.base import Action, Group, press
 from clairechan.i18n import tr
 
 # Constants

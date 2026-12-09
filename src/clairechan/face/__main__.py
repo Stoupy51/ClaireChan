@@ -18,18 +18,19 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
-from clairechan import actions, i18n, matrix, modules, parts
+from clairechan import i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
+from clairechan.face import actions
+from clairechan.face.actions.agents.children import CHILDREN
+from clairechan.face.actions.desktop import service as desktop
+from clairechan.face.actions.everyday.alarms import ALARMS
+from clairechan.face.actions.report import Answer
+from clairechan.face.actions.tools import content, listed
 from clairechan.face.assistant import Assistant, Verdict
 from clairechan.face.windows import Windows
 from clairechan.link import PEER
 from clairechan.modules import skins
 from clairechan.paths import APP_DATA
-from clairechan.report import Answer
-from clairechan.services import desktop
-from clairechan.services.alarms import ALARMS
-from clairechan.services.children import CHILDREN
-from clairechan.tools import content, listed
 from clairechan.voice import mixer
 
 # Constants

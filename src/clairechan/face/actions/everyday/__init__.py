@@ -3,10 +3,10 @@
 import webbrowser
 from urllib.parse import quote_plus
 
-from clairechan.actions.base import Action, Group, Parameter
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.everyday import weather
+from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.i18n import tr
-from clairechan.services import weather
-from clairechan.services.alarms import ALARMS
 
 # Constants
 UNITS: dict[str, int] = {"s": 1, "m": 60, "h": 3600}

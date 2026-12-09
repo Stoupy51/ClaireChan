@@ -1,7 +1,7 @@
 """ Other applications: launched, and their windows read, looked at, pressed and filled without the mouse. """
 # Imports
-from clairechan.actions.base import Action, Group, Parameter
-from clairechan.services import desktop, programs
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.desktop import programs, service as desktop
 
 # Constants
 WINDOW: Parameter = Parameter(

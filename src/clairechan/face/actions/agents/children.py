@@ -16,10 +16,10 @@ from winpty import PtyProcess
 
 from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, transcripts, trust
 from clairechan.config import Config
+from clairechan.face.actions.agents import service as agents
 from clairechan.hub_protocol.events import shortened
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
-from clairechan.services import agents
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

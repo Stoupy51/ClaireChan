@@ -15,11 +15,11 @@ import clairechan.config
 from clairechan.config import Config
 from clairechan.conversations import registry
 from clairechan.face import windows as windows_module
+from clairechan.face.actions.agents import service as agents
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import Avatar, Pill
 from clairechan.face.bubble import PADDING, TOP_MARGIN
 from clairechan.face.menu import KeyPicker
-from clairechan.services import agents
 
 # Constants
 WIDE: QRect = QRect(0, 0, 2560, 1400)

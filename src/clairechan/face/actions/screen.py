@@ -4,11 +4,11 @@ from datetime import datetime
 
 from PySide6.QtGui import QGuiApplication
 
-from clairechan.actions.base import Action, Group, Parameter
 from clairechan.config import SCREENSHOTS
+from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.face.actions.report import Answer, Picture
 from clairechan.i18n import tr
 from clairechan.paths import CAPTURES
-from clairechan.report import Answer, Picture
 
 # Constants
 SCREENS: dict[str, int] = {"1": 1, "un": 1, "one": 1, "2": 2, "deux": 2, "two": 2, "3": 3, "trois": 3, "three": 3}

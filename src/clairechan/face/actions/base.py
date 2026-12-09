@@ -4,9 +4,9 @@ from collections.abc import Callable, Mapping
 from ctypes import windll
 from dataclasses import dataclass, field
 
+from clairechan.face.actions.report import Answer
 from clairechan.link import PEER
 from clairechan.matrix import Group
-from clairechan.report import Answer
 
 # Constants
 __all__: list[str] = ["Action", "Group", "Parameter", "ask_core", "press"]

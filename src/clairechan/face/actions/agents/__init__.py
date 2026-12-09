@@ -1,9 +1,9 @@
 """ Her background agents and sister sessions: how far they are, starting one, and what they used. """
 # Imports
-from clairechan.actions.base import Action, Group, Parameter
 from clairechan.claude_code import REPORTS
-from clairechan.services import agents
-from clairechan.services.children import CHILDREN
+from clairechan.face.actions.agents import service as agents
+from clairechan.face.actions.agents.children import CHILDREN
+from clairechan.face.actions.base import Action, Group, Parameter
 
 # Constants
 GROUP: Group = Group("agents", "Agents and sister sessions")
