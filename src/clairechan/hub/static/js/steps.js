@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state, unfolded } from "./state.js";
 import { element } from "./dom.js";
 import { LANG, stamp, t } from "./i18n.js";

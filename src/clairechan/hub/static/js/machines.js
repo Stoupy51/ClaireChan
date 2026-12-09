@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { t } from "./i18n.js";

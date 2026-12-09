@@ -1,3 +1,5 @@
+// @ts-check
+
 import { CONTEXT_KEY, save, state } from "./state.js";
 import { $, element } from "./dom.js";
 import { LANG, LOCALE, TEXT, t } from "./i18n.js";

@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { LOCALE, t } from "./i18n.js";
@@ -19,7 +21,7 @@ function hours(ms) {
 
 export async function showConsumption() {
 	showPage("consumption");
-	const days = Number($("usage-span").value);
+	const days = Number(/** @type {HTMLSelectElement} */ ($("usage-span")).value);
 	const body = $("consumption-body");
 	try {
 		renderConsumption(await (await api(`/api/usage?days=${days}`)).json());

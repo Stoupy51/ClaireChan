@@ -1,3 +1,5 @@
+// @ts-check
+
 import { CONTEXT_KEY, CURRENT_KEY, PLACES_KEY, save, state } from "./state.js";
 import { applyAppearance, hubText, t } from "./i18n.js";
 import { renew } from "./hub.js";

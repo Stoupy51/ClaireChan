@@ -1,3 +1,5 @@
+// @ts-check
+
 // Claire's PWA: her conversations on the hub, a thread per conversation, push to talk transcribed by the hub
 
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
@@ -45,15 +47,19 @@ function wire() {
 	languagePicker();
 	// A line of text holds about 1.04 characters per ch, the width of a "0"; left empty, the stylesheet's 85 stand
 	const setMeasure = (characters) => document.documentElement.style.setProperty("--measure", characters ? `${characters / 1.04}ch` : "");
-	$("measure").value = load(MEASURE_KEY);
-	setMeasure(Number($("measure").value));
-	$("measure").onchange = () => {
-		save(MEASURE_KEY, $("measure").value);
-		setMeasure(Number($("measure").value));
+	/** @type {HTMLInputElement} */
+	const measure = $("measure");
+	measure.value = load(MEASURE_KEY);
+	setMeasure(Number(measure.value));
+	measure.onchange = () => {
+		save(MEASURE_KEY, measure.value);
+		setMeasure(Number(measure.value));
 	};
-	$("seconds").checked = load(SECONDS_KEY) === "1";
-	$("seconds").onchange = () => {
-		save(SECONDS_KEY, $("seconds").checked ? "1" : "");
+	/** @type {HTMLInputElement} */
+	const seconds = $("seconds");
+	seconds.checked = load(SECONDS_KEY) === "1";
+	seconds.onchange = () => {
+		save(SECONDS_KEY, seconds.checked ? "1" : "");
 		renderThread();
 	};
 	$("hub-address").textContent = location.host;
@@ -70,35 +76,47 @@ function wire() {
 	});
 	const views = { "": () => showPage(""), consumption: showConsumption, settings: () => showSettings(true) };
 	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
-	for (const option of $("usage-span").options) option.textContent = t("lastDays", option.value);
-	$("usage-span").onchange = showConsumption;
-	$("speak").checked = load(SPEAK_KEY) === "1";
-	$("speak").onchange = () => {
-		save(SPEAK_KEY, $("speak").checked ? "1" : "");
+	/** @type {HTMLSelectElement} */
+	const span = $("usage-span");
+	for (const option of span.options) option.textContent = t("lastDays", option.value);
+	span.onchange = showConsumption;
+	/** @type {HTMLInputElement} */
+	const speak = $("speak");
+	speak.checked = load(SPEAK_KEY) === "1";
+	speak.onchange = () => {
+		save(SPEAK_KEY, speak.checked ? "1" : "");
 		listen();
-		if ($("speak").checked) unlockVoice().catch(() => {});
+		if (speak.checked) unlockVoice().catch(() => {});
 	};
-	document.addEventListener("pointerdown", () => $("speak").checked && unlockVoice().catch(() => {}), { once: true });
-	$("notify").onchange = () => ($("notify").checked ? subscribe() : unsubscribe());
-	$("text").oninput = grow;
-	$("text").onkeydown = (event) => {
+	document.addEventListener("pointerdown", () => speak.checked && unlockVoice().catch(() => {}), { once: true });
+	/** @type {HTMLInputElement} */
+	const notify = $("notify");
+	notify.onchange = () => (notify.checked ? subscribe() : unsubscribe());
+	/** @type {HTMLTextAreaElement} */
+	const text = $("text");
+	/** @type {HTMLFormElement} */
+	const composer = $("composer");
+	text.oninput = grow;
+	text.onkeydown = (event) => {
 		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 			event.preventDefault();
-			$("composer").requestSubmit();
+			composer.requestSubmit();
 		}
 	};
-	$("composer").onsubmit = (event) => {
+	composer.onsubmit = (event) => {
 		event.preventDefault();
-		if (prompt($("text").value)) {
-			$("text").value = "";
+		if (prompt(text.value)) {
+			text.value = "";
 			grow();
 			reloadIfIdle();
 		}
 	};
-	$("attach").onclick = () => $("file").click();
-	$("file").onchange = () => {
-		attach([...$("file").files]);
-		$("file").value = "";
+	/** @type {HTMLInputElement} */
+	const file = $("file");
+	$("attach").onclick = () => file.click();
+	file.onchange = () => {
+		attach([...file.files]);
+		file.value = "";
 	};
 	document.addEventListener("paste", (event) => {
 		const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
@@ -107,7 +125,7 @@ function wire() {
 			attach(files);
 		}
 	});
-	const main = document.querySelector(".main");
+	const main = document.querySelector("main");
 	main.addEventListener("dragover", (event) => {
 		event.preventDefault();
 		main.classList.add("dropping");
@@ -122,8 +140,10 @@ function wire() {
 	mic.addEventListener("pointerdown", startRecording);
 	for (const end of ["pointerup", "pointercancel", "pointerleave"]) mic.addEventListener(end, stopRecording);
 	mic.addEventListener("contextmenu", (event) => event.preventDefault());
+	/** @type {HTMLInputElement} */
+	const token = $("token");
 	$("pairing-form").onsubmit = () => {
-		state.token = $("token").value.trim();
+		state.token = token.value.trim();
 		save(TOKEN_KEY, state.token);
 		connect();
 	};
@@ -148,7 +168,7 @@ export function start() {
 	state.places = JSON.parse(load(PLACES_KEY) || "{}");
 	renderAll();
 	if (state.token) connect();
-	else $("pairing").showModal();
+	else /** @type {HTMLDialogElement} */ ($("pairing")).showModal();
 	watchVersion();
 	showSubscription();
 }
@@ -178,7 +198,7 @@ function watchVersion() {
 }
 
 function reloadIfIdle() {
-	if (state.outdated && !$("text").value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
+	if (state.outdated && !/** @type {HTMLTextAreaElement} */ ($("text")).value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
 }
 
 start();

@@ -1,3 +1,5 @@
+// @ts-check
+
 import { CHILDREN_KEY, CURRENT_KEY, save, state } from "./state.js";
 import { $, closeDrawer, element } from "./dom.js";
 import { t, when } from "./i18n.js";
@@ -52,7 +54,7 @@ export function title(conversation) {
 export function showPage(page) {
 	state.page = page;
 	for (const id of ["settings", "consumption"]) $(id).hidden = id !== page;
-	document.querySelector(".main").hidden = Boolean(page);
+	document.querySelector("main").hidden = Boolean(page);
 	for (const button of $("views").querySelectorAll("button")) {
 		if (button.dataset.view === page) button.setAttribute("aria-current", "page");
 		else button.removeAttribute("aria-current");
@@ -214,7 +216,7 @@ export function renderBar() {
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	$("listen").hidden = !pc || conversation.id === state.voice;
 	$("unlisten").hidden = !pc || conversation.id !== state.voice;
-	$("text").placeholder = t(child ? "writeToChild" : "writeTo");
+	/** @type {HTMLTextAreaElement} */ ($("text")).placeholder = t(child ? "writeToChild" : "writeTo");
 	const runner = conversation?.runner;
 	const away = Boolean(runner) && !child && !state.runners.includes(runner);
 	$("away").hidden = !away;

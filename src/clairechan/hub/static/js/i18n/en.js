@@ -1,3 +1,5 @@
+// @ts-check
+
 export const en = {
 	assistant: "Assistant",
 	voiceBadge: "The conversation Claire talks to on the PC, the one push to talk goes to",

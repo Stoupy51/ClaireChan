@@ -1,3 +1,5 @@
+// @ts-check
+
 export const TOKEN_KEY = "claire.token";
 export const SPEAK_KEY = "claire.speak";
 export const CURRENT_KEY = "claire.current";
@@ -9,11 +11,26 @@ export const LANG_KEY = "claire.lang";
 export const CONTEXT_KEY = "claire.context-choice";
 export const CHILDREN_KEY = "claire.children";
 
+/**
+ * What the hub tells of a conversation, kept as it comes
+ * @typedef {object} Conversation
+ * @property {string} id
+ * @property {string} [title]
+ * @property {string} [runner] The machine that holds it
+ * @property {string} [child] The state of a sister session, absent for a conversation of her own
+ * @property {string} [model]
+ * @property {string} [effort]
+ * @property {string} [account]
+ * @property {string} [cwd]
+ * @property {number} [updated] Seconds since the epoch
+ */
+
 export const state = {
 	token: "",
 	socket: null,
 	retry: 0,
 	failures: 0,
+	/** @type {Map<string, Conversation>} */
 	conversations: new Map(),
 	current: "",
 	runners: [],

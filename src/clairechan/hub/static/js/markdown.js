@@ -1,3 +1,5 @@
+// @ts-check
+
 import { element } from "./dom.js";
 import { t } from "./i18n.js";
 
@@ -123,7 +125,7 @@ function markdown(node, text) {
 		lists = [];
 		const heading = line.match(/^(#{1,6})\s+(.*)$/);
 		if (!line.trim()) flush();
-		else if (heading) (flush(), node.append(inline(element(`h${Math.min(heading[1].length + 2, 6)}`), heading[2])));
+		else if (heading) (flush(), node.append(inline(element(/** @type {"h3" | "h4" | "h5" | "h6"} */ (`h${Math.min(heading[1].length + 2, 6)}`)), heading[2])));
 		else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) (flush(), node.append(element("hr")));
 		else if (/^\s*>/.test(line)) (flush(), node.append(inline(element("blockquote"), line.replace(/^\s*>\s?/, ""))));
 		else if (line.includes("|") && TABLE_RULE.test(lines[index + 1] || "")) {
@@ -141,7 +143,7 @@ function listItem(node, lists, [, indent, marker, text]) {
 	lists = lists.slice(0, depth + 1);
 	if (!lists[depth] || lists[depth].tagName.toLowerCase() !== tag) {
 		const list = element(tag);
-		if (tag === "ol" && parseInt(marker, 10) > 1) list.start = parseInt(marker, 10);
+		if (list instanceof HTMLOListElement && parseInt(marker, 10) > 1) list.start = parseInt(marker, 10);
 		(depth ? lists[0].lastChild : node).append(list);
 		lists[depth] = list;
 	}

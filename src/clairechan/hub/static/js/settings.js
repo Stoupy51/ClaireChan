@@ -1,3 +1,5 @@
+// @ts-check
+
 import { LANG_KEY, ZONE_KEY, load, save, state } from "./state.js";
 import { $, element } from "./dom.js";
 import { stamp, t } from "./i18n.js";
@@ -14,10 +16,12 @@ export function languagePicker() {
 		option.value = code;
 		return option;
 	});
-	$("language").replaceChildren(own, ...languages);
-	$("language").value = load(LANG_KEY);
-	$("language").onchange = () => {
-		save(LANG_KEY, $("language").value);
+	/** @type {HTMLSelectElement} */
+	const picker = $("language");
+	picker.replaceChildren(own, ...languages);
+	picker.value = load(LANG_KEY);
+	picker.onchange = () => {
+		save(LANG_KEY, picker.value);
 		location.reload();
 	};
 }
@@ -27,14 +31,16 @@ export function zonePicker() {
 	const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf("timeZone") : [];
 	const own = element("option", "", t("deviceZone", device));
 	own.value = "";
-	$("zone").replaceChildren(own, ...zones.map((zone) => {
+	/** @type {HTMLSelectElement} */
+	const picker = $("zone");
+	picker.replaceChildren(own, ...zones.map((zone) => {
 		const option = element("option", "", zone);
 		option.value = zone;
 		return option;
 	}));
-	$("zone").value = load(ZONE_KEY) || "";
-	$("zone").onchange = () => {
-		save(ZONE_KEY, $("zone").value);
+	picker.value = load(ZONE_KEY) || "";
+	picker.onchange = () => {
+		save(ZONE_KEY, picker.value);
 		renderList();
 		renderThread();
 	};
@@ -65,7 +71,8 @@ function toolSwitch(label, path, live) {
 
 export function renderTools() {
 	const body = $("tools");
-	const open = new Set([...body.querySelectorAll("details[open]")].map((details) => details.dataset.theme));
+	const opened = /** @type {NodeListOf<HTMLDetailsElement>} */ (body.querySelectorAll("details[open]"));
+	const open = new Set([...opened].map((details) => details.dataset.theme));
 	body.replaceChildren();
 	if (!state.matrix) {
 		body.append(element("p", "muted", t("toolsUnknown")));
@@ -91,13 +98,15 @@ export function renderTools() {
 
 // Notifications: the browser subscribes with the hub's key, and the hub notifies it of each reply and permission request
 export async function showSubscription() {
+	/** @type {HTMLInputElement} */
+	const notify = $("notify");
 	if (!("PushManager" in window) || !("serviceWorker" in navigator)) {
-		$("notify").disabled = true;
-		$("notify").parentElement.title = t("noNotifications");
+		notify.disabled = true;
+		notify.parentElement.title = t("noNotifications");
 		return;
 	}
 	const registration = await navigator.serviceWorker.ready;
-	$("notify").checked = Boolean(await registration.pushManager.getSubscription()) && Notification.permission === "granted";
+	notify.checked = Boolean(await registration.pushManager.getSubscription()) && Notification.permission === "granted";
 }
 
 export async function subscribe() {
@@ -112,7 +121,7 @@ export async function subscribe() {
 			body: JSON.stringify(subscription),
 		});
 	} catch {
-		$("notify").checked = false;
+		/** @type {HTMLInputElement} */ ($("notify")).checked = false;
 		notice(t("notificationsFailed"));
 	}
 }

@@ -1,3 +1,5 @@
+// @ts-check
+
 import { en } from "./i18n/en.js";
 import { fr } from "./i18n/fr.js";
 import { LANG_KEY, SECONDS_KEY, ZONE_KEY, load } from "./state.js";
@@ -36,7 +38,7 @@ export function applyAppearance(appearance) {
 	herFace = appearance?.face || "/static/icon-192.png";
 	document.title = herName || "Claire";
 	document.getElementById("her-name").textContent = herName || "Claire";
-	for (const face of document.querySelectorAll("img[data-her-face]")) face.src = herFace;
+	for (const face of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll("img[data-her-face]"))) face.src = herFace;
 	translatePage();
 }
 
@@ -55,7 +57,7 @@ export const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);
 // The static page: `data-i18n` words an element's text, `data-i18n-<attribute>` one of its attributes
 export function translatePage() {
 	document.documentElement.lang = LANG;
-	for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
+	for (const node of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-i18n]"))) node.textContent = t(node.dataset.i18n);
 	for (const attribute of ["aria-label", "title", "placeholder", "alt"]) {
 		for (const node of document.querySelectorAll(`[data-i18n-${attribute}]`)) node.setAttribute(attribute, t(node.getAttribute(`data-i18n-${attribute}`)));
 	}
@@ -78,6 +80,7 @@ export function stamp(at) {
 	const date = new Date(at * 1000);
 	const zone = load(ZONE_KEY) || undefined;
 	const day = (moment) => moment.toLocaleDateString(LOCALE, { timeZone: zone });
+	/** @type {Intl.DateTimeFormatOptions} */
 	const options = { timeZone: zone, hour: "2-digit", minute: "2-digit" };
 	if (load(SECONDS_KEY) === "1") options.second = "2-digit";
 	if (day(date) !== day(new Date())) Object.assign(options, { day: "numeric", month: "short" });

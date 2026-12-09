@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state } from "./state.js";
 import { $, grow } from "./dom.js";
 import { LOCALE, t } from "./i18n.js";
@@ -10,9 +12,11 @@ const MIN_RECORDING_MS = 400;
 
 const voice = new Audio();
 
+const speaking = () => /** @type {HTMLInputElement} */ ($("speak")).checked;
+
 // The conversation whose replies the hub readies the sound of, as soon as they come
 export function listen() {
-	send({ kind: "speak", conversation: $("speak").checked ? state.current : "" });
+	send({ kind: "speak", conversation: speaking() ? state.current : "" });
 }
 
 // A phone plays a sound only after a touch has played one: a short silence played on the first touch lets later replies play
@@ -42,7 +46,7 @@ function play(sound) {
 }
 
 export async function say(event) {
-	if (!$("speak").checked) return;
+	if (!speaking()) return;
 	const turn = ++state.said;
 	voice.pause();
 	if ("speechSynthesis" in window) speechSynthesis.cancel();
@@ -114,6 +118,7 @@ async function transcribe() {
 
 // A dictation goes where the cursor is, between spaces, to be corrected and sent by hand
 function write(heard) {
+	/** @type {HTMLTextAreaElement} */
 	const text = $("text");
 	const { selectionStart: start, selectionEnd: end, value } = text;
 	const before = start && !/\s/.test(value[start - 1]) ? " " : "";

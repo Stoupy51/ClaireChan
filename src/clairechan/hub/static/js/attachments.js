@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state } from "./state.js";
 import { $, element, grow } from "./dom.js";
 import { t } from "./i18n.js";
@@ -92,6 +94,7 @@ async function upload({ file, name, folder }) {
 // Absolute paths put where the cursor is in the message, quoted when they hold a space
 function insertPaths(paths) {
 	if (!paths.length) return;
+	/** @type {HTMLTextAreaElement} */
 	const box = $("text");
 	const text = paths.map((path) => (path.includes(" ") ? `"${path}"` : path)).join(" ");
 	const start = box.selectionStart ?? box.value.length;
@@ -164,7 +167,7 @@ function view(name) {
 	viewer.index = Math.max(0, viewer.names.indexOf(name));
 	if (!viewer.names.length) viewer.names = [name];
 	showPicture();
-	$("viewer").showModal();
+	/** @type {HTMLDialogElement} */ ($("viewer")).showModal();
 }
 
 function showPicture() {
@@ -172,9 +175,11 @@ function showPicture() {
 	const many = viewer.names.length > 1;
 	$("viewer-count").textContent = `${viewer.index + 1}/${viewer.names.length}`;
 	$("viewer-count").hidden = $("viewer-previous").hidden = $("viewer-next").hidden = !many;
-	$("viewer-image").removeAttribute("src");
+	/** @type {HTMLImageElement} */
+	const image = $("viewer-image");
+	image.removeAttribute("src");
 	source(name).then((url) => {
-		if (viewer.names[viewer.index] === name) $("viewer-image").src = url;
+		if (viewer.names[viewer.index] === name) image.src = url;
 	}, () => {});
 }
 
@@ -185,9 +190,10 @@ function turnPicture(step) {
 }
 
 export function wireViewer() {
+	/** @type {HTMLDialogElement} */
 	const dialog = $("viewer");
 	dialog.onclick = () => dialog.close();
-	for (const [id, step] of [["viewer-previous", -1], ["viewer-next", 1]]) {
+	for (const [id, step] of /** @type {[string, number][]} */ ([["viewer-previous", -1], ["viewer-next", 1]])) {
 		$(id).onclick = (event) => {
 			event.stopPropagation();
 			turnPicture(step);

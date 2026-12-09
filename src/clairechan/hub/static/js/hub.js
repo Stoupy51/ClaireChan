@@ -1,3 +1,5 @@
+// @ts-check
+
 import { TOKEN_KEY, load, save, state } from "./state.js";
 import { $ } from "./dom.js";
 import { t } from "./i18n.js";
@@ -82,7 +84,9 @@ function forget(why = "") {
 	dropSocket();
 	$("pairing-error").textContent = why;
 	$("pairing-error").hidden = !why;
-	if (!$("pairing").open) $("pairing").showModal();
+	/** @type {HTMLDialogElement} */
+	const pairing = $("pairing");
+	if (!pairing.open) pairing.showModal();
 }
 
 // What a failed call tells the user: the hub's own answer, or that it did not answer at all

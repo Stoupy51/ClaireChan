@@ -1,3 +1,5 @@
+// @ts-check
+
 import { state, unfolded } from "./state.js";
 import { $, element } from "./dom.js";
 import { faceImage, hubText, stamp, t } from "./i18n.js";
@@ -47,7 +49,8 @@ export function renderThread() {
 	nodes.push(...(state.queues[state.current] || []).map(queued));
 	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
 	const stick = state.stick || events.length < 3;
-	const focused = document.activeElement?.dataset?.keep && document.activeElement;
+	const active = /** @type {HTMLElement | null} */ (document.activeElement);
+	const focused = active?.dataset?.keep && active;
 	thread.replaceChildren(...nodes);
 	if (focused) keepTyping(thread, focused);
 	if (stick) toBottom();
@@ -56,7 +59,8 @@ export function renderThread() {
 // The field of a card of questions the user was typing into, built again by a render, takes back the focus and the caret,
 // so that the phone's keyboard stays open
 function keepTyping(thread, before) {
-	const field = [...thread.querySelectorAll("input[data-keep]")].find((each) => each.dataset.keep === before.dataset.keep);
+	const fields = /** @type {NodeListOf<HTMLInputElement>} */ (thread.querySelectorAll("input[data-keep]"));
+	const field = [...fields].find((each) => each.dataset.keep === before.dataset.keep);
 	if (!field || field.disabled || !field.closest(".picked")) return;
 	field.focus({ preventScroll: true });
 	field.setSelectionRange(before.selectionStart, before.selectionEnd);
