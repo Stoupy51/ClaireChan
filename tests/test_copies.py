@@ -109,10 +109,12 @@ def test_only_a_conversation_of_the_users_own_repositories_or_out_of_any_is_copi
 	own = git_repository(tmp_path / "own", "git@github.com:me/site.git")
 	other = git_repository(tmp_path / "other", "git@example.org:someone/site.git")
 	(tmp_path / "plain").mkdir()
+	subprocess.run(["git", "init", "-q", str(tmp_path / "local")], check=True)
 	rules = Rules(own_remotes=(r"github\.com[:/]me/",), never_copied=(str(tmp_path / "plain" / "secret"),))
 	assert rules.folder_refusal(str(own)) == ""
 	assert rules.folder_refusal(str(tmp_path / "plain")) == ""
 	assert "not in one of your own repositories" in rules.folder_refusal(str(other))
+	assert "not in one of your own repositories" in rules.folder_refusal(str(tmp_path / "local"))
 	assert "is never copied" in rules.folder_refusal(str(tmp_path / "plain" / "secret" / "deeper"))
 	assert "cannot be checked" in rules.folder_refusal(str(tmp_path / "gone"))
 

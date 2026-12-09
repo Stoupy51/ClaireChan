@@ -12,6 +12,7 @@ import os
 import urllib.request
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import HOME, PROJECTS, transcripts
@@ -95,10 +96,10 @@ def main() -> None:
 	arguments = parser.parse_args()
 
 	conversations = entries(PROJECTS, "pc", resumable=True)
-	print(f"PC: {len(conversations)} sessions")
+	stp.info(f"PC: {len(conversations)} sessions")
 	for projects in wsl_projects():
 		found = entries(projects, "wsl", resumable=False)
-		print(f"WSL ({projects.parent.parent.name}): {len(found)} sessions")
+		stp.info(f"WSL ({projects.parent.parent.name}): {len(found)} sessions")
 		conversations += found
 	if arguments.dry_run:
 		return
@@ -109,7 +110,7 @@ def main() -> None:
 	if not token:
 		raise SystemExit(f"No token: set CLAIRECHAN_TERMINAL_TOKEN or write it in {TOKEN_FILE}")
 	changed = send(arguments.hub, token, conversations, refresh=arguments.refresh)
-	print(f"{'New or completed' if arguments.refresh else 'New'} conversations: {changed}")
+	stp.info(f"{'New or completed' if arguments.refresh else 'New'} conversations: {changed}")
 
 
 if __name__ == "__main__":

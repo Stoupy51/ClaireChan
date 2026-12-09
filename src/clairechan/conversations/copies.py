@@ -29,9 +29,10 @@ from functools import cache
 from pathlib import Path
 from typing import cast
 
+import stouputils as stp
 from stouputils.typing import JsonDict, is_generic_instance
 
-from clairechan.claude_code import NO_WINDOW, transcripts
+from clairechan.claude_code import transcripts
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.copies")
@@ -348,16 +349,15 @@ def normalized(folder: str) -> str:
 
 @cache
 def remotes_of(folder: str) -> tuple[str, ...] | None:
-	""" The URLs of the remotes of the git repository a folder is in, None when it is in none. """
-	def git(*arguments: str) -> subprocess.CompletedProcess[str]:
-		return subprocess.run(
-			["git", "-C", folder, *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace",
-			timeout=20, creationflags=NO_WINDOW, check=False,
-		)
+	""" The URLs of the remotes of the git repository a folder is in, none when it has none, None when it is in none. """
 	try:
-		if git("rev-parse", "--git-dir").returncode:
-			return None
-		listed = git("config", "--get-regexp", r"^remote\..*\.url$").stdout
+		stp.run_git_command(["rev-parse", "--git-dir"], folder, 20)
+	except (OSError, RuntimeError, subprocess.TimeoutExpired):
+		return None
+	try:
+		listed = stp.run_git_command(["config", "--get-regexp", r"^remote\..*\.url$"], folder, 20)
+	except RuntimeError:
+		return ()
 	except (OSError, subprocess.TimeoutExpired):
 		return None
 	return tuple(line.split(" ", 1)[1] for line in listed.splitlines() if " " in line)
