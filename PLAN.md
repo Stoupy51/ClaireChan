@@ -249,7 +249,7 @@ Les quatre acceptent le mode `auto`. Les demandes simples ne consomment rien : l
 - L'abonnement ne fonctionne que dans Claude Code et claude.ai. L'app pilote donc le vrai CLI, en `--print` et stream-json, ce qui reste conforme.
 - Stream-json (2.1.333) : une ligne `{"type": "user", ...}` par prompt, `/compact` compris, que Claude Code met en file derrière le tour en cours. Avec `--permission-prompt-tool stdio`, une permission arrive en `control_request` `can_use_tool` et attend un `control_response` (`allow` avec `updatedInput`, ou `deny` avec `message`). `rate_limit_event` donne l'utilisation des fenêtres `five_hour` et `seven_day` à chaque réponse. Les hooks HTTP se déclenchent comme dans le terminal, sauf `PermissionRequest`.
 - Retirer les variables d'une session imbriquée (`CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_MESSAGING_SOCKET`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CLAUDE_PID`) avant de lancer `claude`.
-- L'app tue une session (`taskkill /F /T`) avec les commandes qu'elle lance, et `--resume` la reprend.
+- L'app tue une session (`stp.kill_process_tree`) avec les commandes qu'elle lance, et `--resume` la reprend.
 - uv 0.12 avec Python 3.14 fait du `pythonw.exe` d'un venv une copie du `python.exe` console : un gui-script ouvre donc une console. `clairechan` est un script console qui relance l'app avec `CREATE_NO_WINDOW` et rend la main.
 - Le dialogue de confiance du dossier propose "No, exit" par défaut. L'app n'y répond pas : s'il s'affiche, il faut lancer `claude` une fois dans le dossier pour l'accepter.
 - Hooks `type: "http"` déclarés dans un fichier passé par `--settings`. `SessionStart` n'accepte que les hooks `command` et `mcp_tool`.

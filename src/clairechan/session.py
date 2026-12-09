@@ -350,8 +350,7 @@ class Session(QObject):
 
 	def close(self) -> None:
 		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with. """
-		kill = ["taskkill", "/F", "/T", "/PID", str(self.pid())]
-		subprocess.run(kill, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+		stp.kill_process_tree(self.pid())
 		for file in (self.settings, self.prompt):
 			file.unlink(missing_ok=True)
 

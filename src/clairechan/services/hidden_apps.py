@@ -4,7 +4,6 @@ Only those desktops are opened, so no window of the user's is ever reached.
 """
 # Imports
 import ctypes
-import subprocess
 import sys
 import threading
 import time
@@ -12,6 +11,7 @@ from collections.abc import Callable
 from ctypes import windll, wintypes
 from pathlib import Path
 
+import stouputils as stp
 from PySide6.QtGui import QImage, QPainter
 
 from clairechan.config import CAPTURES
@@ -143,8 +143,7 @@ def close(app: int) -> str:
 	if not (handle := opened(app)):
 		return missing(app)
 	windll.user32.CloseDesktop(handle)
-	command = ["taskkill", "/T", "/F", "/PID", str(app)]
-	subprocess.run(command, capture_output=True, check=False, creationflags=subprocess.CREATE_NO_WINDOW)
+	stp.kill_process_tree(app)
 	capture_of(app).unlink(missing_ok=True)
 	return tr("Closed.", "Fermé.")
 

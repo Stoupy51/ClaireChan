@@ -10,6 +10,7 @@ import sys
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
@@ -176,8 +177,7 @@ class Engine[Message]:
 		if process is None or process.returncode is not None:
 			return
 		if sys.platform == "win32":
-			kill = await asyncio.create_subprocess_exec("taskkill", "/F", "/T", "/PID", str(process.pid), creationflags=NO_WINDOW)
-			await kill.wait()
+			await asyncio.to_thread(stp.kill_process_tree, process.pid)
 		else:
 			os.killpg(process.pid, signal.SIGTERM)
 			try:

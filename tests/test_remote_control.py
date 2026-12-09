@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Self
 
 import pytest
+import stouputils as stp
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
@@ -31,7 +32,7 @@ from clairechan.session import HookServer, Session
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
 RUN: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-""" Runs a process, which the `session` fixture replaces to kill none. """
+""" Runs a process, which a test replaces to record what it runs. """
 WAIT_S: float = 20.0
 READY: str = "Remote Control active https://claude.ai/code/session_01AbC\r\n"
 
@@ -84,9 +85,8 @@ def trust_nothing(_folder: Path) -> None:
 	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
 
 
-def kill_nothing(*_arguments: Any, **_options: Any) -> subprocess.CompletedProcess[str]:
-	""" Stands in for `taskkill`, the fake terminal having no process. """
-	return subprocess.CompletedProcess([], 0)
+def kill_nothing(_pid: int) -> None:
+	""" Stands in for `stp.kill_process_tree`, the fake terminal having no process. """
 
 
 def hook(name: str, **fields: object) -> JsonDict:
@@ -103,7 +103,7 @@ def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 	""" The session on a `FakePty` that already shows Remote Control's address, its hooks followed as the core does. """
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
-	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
+	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
 	(tmp_path / "app_data").mkdir()
@@ -185,7 +185,7 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 
 	def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
 		ran.append(argv)
-		return RUN(argv, **options) if argv[0] == sys.executable else kill_nothing()
+		return RUN(argv, **options)
 
 	monkeypatch.setattr(subprocess, "run", run)
 	measured: list[JsonDict] = []
@@ -284,7 +284,7 @@ def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(remote_module, "READY_POLL_MS", 10)
-	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
+	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
 	(tmp_path / "app_data").mkdir()
