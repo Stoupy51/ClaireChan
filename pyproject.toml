@@ -177,7 +177,6 @@ ignore = [
 "src/clairechan/face/assistant.py" = ["BLE001"]
 "src/clairechan/face/sounds.py" = ["TID251"]
 "src/clairechan/face/tray/__init__.py" = ["FBT001"]
-"src/clairechan/face/tray/devices.py" = ["BLE001"]
 "src/clairechan/face/tray/startup.py" = ["FBT001"]
 "src/clairechan/face/windows.py" = ["FBT001"]
 "src/clairechan/hub/cli.py" = ["FBT001"]

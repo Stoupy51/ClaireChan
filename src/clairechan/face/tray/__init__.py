@@ -23,13 +23,14 @@ from clairechan.face import actions, sounds
 from clairechan.face.avatar import face
 from clairechan.face.menu import Menu
 from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
-from clairechan.face.tray.devices import chosen_devices, device_names, device_parts, voice_styles
+from clairechan.face.tray.devices import chosen_devices, device_parts, voice_styles
 from clairechan.face.tray.startup import start_with_windows, starts_with_windows
 from clairechan.matrix import SEPARATOR, Theme
 from clairechan.modules import characters, skins
 from clairechan.parts import part
 from clairechan.paths import APP_DATA, LOG_FILE
 from clairechan.voice import engines
+from clairechan.voice.devices import device_names
 
 # Constants
 SIZES: tuple[str, ...] = tuple(f"{choice:.0%}" for choice in ZOOM_CHOICES)
@@ -356,9 +357,7 @@ class Tray(QSystemTrayIcon):
 
 	def find_devices(self) -> None:
 		""" Lists the microphones and speakers Windows has now, checking those the config names, as the Meetings submenu opens. """
-		for row, parts, speakers in (
-			(self.microphones, self.meeting_microphones, False), (self.speakers, self.meeting_speakers, True),
-		):
+		for row, parts, speakers in (self.microphones, self.meeting_microphones, False), (self.speakers, self.meeting_speakers, True):
 			row.options = tuple(device_names(speakers=speakers))
 			row.chosen = chosen_devices(parts, row.options)
 

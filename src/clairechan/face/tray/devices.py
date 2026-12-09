@@ -1,4 +1,4 @@
-""" The voices and the audio devices the tray lists. """
+""" The voices the tray lists, and the devices it checks. """
 # Imports
 import json
 import logging
@@ -24,17 +24,6 @@ def voice_styles(api: str = API) -> list[tuple[int, str]]:
 		LOG.info("AivisSpeech lists no voices: %s", error)
 		return []
 	return [(int(style["id"]), f"{speaker['name']} ({style['name']})") for speaker in speakers for style in speaker["styles"]]
-
-
-def device_names(*, speakers: bool) -> list[str]:
-	""" The names Windows gives its speakers, or its microphones, as the meeting transcription matches them. """
-	import soundcard as sc
-
-	try:
-		return [device.name for device in (sc.all_speakers() if speakers else sc.all_microphones())]
-	except Exception as error:
-		LOG.warning("No sound devices listed: %s", error)
-		return []
 
 
 def chosen_devices(parts: tuple[str, ...], names: tuple[str, ...]) -> set[int]:

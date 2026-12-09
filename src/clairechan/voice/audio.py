@@ -159,11 +159,6 @@ def sound_device(name: str, *, speakers: bool) -> sc.Microphone:
 	return sc.get_microphone(name) if name else sc.default_microphone()
 
 
-def device_names(*, speakers: bool) -> list[str]:
-	""" The names Windows gives its speakers, or its microphones, which `sound_device` matches. """
-	return [device.name for device in (sc.all_speakers() if speakers else sc.all_microphones())]
-
-
 def recorded(device: sc.Microphone) -> Iterator[Audio]:
 	""" What a device hears or plays, at the microphone's rate, silence included.
 

@@ -16,7 +16,8 @@ import soundcard as sc
 from PySide6.QtCore import QStandardPaths
 
 from clairechan.i18n import tr
-from clairechan.voice.audio import RATE, Audio, device_names, load_whisper, recorded, sound_device, utterances
+from clairechan.voice.audio import RATE, Audio, load_whisper, recorded, sound_device, utterances
+from clairechan.voice.devices import device_names
 from clairechan.voice.diarization import DiarizationError, speaker_of, speaker_turns, stop_running
 
 

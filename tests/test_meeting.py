@@ -1,6 +1,7 @@
 """ A meeting's transcription: the devices it records, its lines and the copy naming the speakers of the PC. """
 # Imports
 import re
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -86,7 +87,10 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 		return iter(())
 
 	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
-	monkeypatch.setattr(audio, "sc", SoundCard())
+	sound_card = SoundCard()
+	monkeypatch.setattr(audio, "sc", sound_card)
+	# voice/devices.py imports soundcard only when it lists the devices
+	monkeypatch.setitem(sys.modules, "soundcard", sound_card)
 	monkeypatch.setattr(meeting, "recorded", record)
 	monkeypatch.setattr(meeting, "load_whisper", lambda: None)
 	return recorded
