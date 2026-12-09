@@ -2,6 +2,7 @@
 # Imports
 import json
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -22,23 +23,30 @@ TESTS_MEMORY: list[JsonDict] = [
 
 
 # Functions
+@pytest.fixture(scope="session")
+def committed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+	""" A repository made like the one of the shared memory, with one memory committed on `main`, copied by each test. """
+	repository = tmp_path_factory.mktemp("committed") / "claude"
+	(repository / "memory").mkdir(parents=True)
+	(repository / ".gitattributes").write_text("* text=auto eol=lf\nmemory/MEMORY.md merge=union\n", encoding="utf-8", newline="\n")
+	dream.git(repository, "init", "-b", "main")
+	dream.git(repository, "config", "user.name", "Claire")
+	dream.git(repository, "config", "user.email", "claire@example.com")
+	dream.git(repository, "add", ".gitattributes")
+	write_memory(repository / "memory", {"MEMORY.md": INDEX, "cache.md": "The cache lives on D:.\n"})
+	return repository
+
+
 @pytest.fixture
-def memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-	""" The `memory` folder of a repository the dream's tools take for the shared one, with one memory committed on `main`. """
+def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+	""" The `memory` folder of a copy of that repository, which the dream's tools take for the shared one. """
 	folders = {
 		"REPO": tmp_path / "claude", "HOME": tmp_path / "dream", "DIGESTS": tmp_path / "dream" / "digests",
 		"PROPOSALS": tmp_path / "dream_memory", "STATE": tmp_path / "dream.json", "PROJECTS": tmp_path / "projects",
 	}
 	for name, folder in folders.items():
 		monkeypatch.setattr(dream, name, folder)
-
-	(dream.REPO / "memory").mkdir(parents=True)
-	(dream.REPO / ".gitattributes").write_text("* text=auto eol=lf\nmemory/MEMORY.md merge=union\n", encoding="utf-8", newline="\n")
-	dream.git(dream.REPO, "init", "-b", "main")
-	dream.git(dream.REPO, "config", "user.name", "Claire")
-	dream.git(dream.REPO, "config", "user.email", "claire@example.com")
-	dream.git(dream.REPO, "add", ".gitattributes")
-	write_memory(dream.REPO / "memory", {"MEMORY.md": INDEX, "cache.md": "The cache lives on D:.\n"})
+	shutil.copytree(committed, dream.REPO)
 	return dream.REPO / "memory"
 
 
