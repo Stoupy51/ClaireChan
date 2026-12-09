@@ -77,7 +77,7 @@ def apply(assistant: Assistant, config: Config, changed: list[str]) -> None:
 		assistant.appear("happy", bubble=later.strip())
 	else:
 		return
-	assistant.dismiss.start(CONFIG_NOTICE_MS)
+	assistant.presence.stay(CONFIG_NOTICE_MS)
 
 
 def tell_error(assistant: Assistant, error: str) -> None:
@@ -86,5 +86,5 @@ def tell_error(assistant: Assistant, error: str) -> None:
 		f"I can't read your config, I'm keeping the settings I have: {error}",
 		f"Je n'arrive pas à lire ta config, je garde les réglages que j'ai : {error}",
 	))
-	assistant.dismiss.start(CONFIG_NOTICE_MS)
+	assistant.presence.stay(CONFIG_NOTICE_MS)
 

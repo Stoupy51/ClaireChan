@@ -70,7 +70,7 @@ def test_what_the_agents_write_stays_off_a_bubble_that_holds_her_reply_until_it_
 	assistant.on_hook(event("MessageDisplay", message_id="m1", delta="L'expert range.", final=True))
 	assert assistant.avatar.bubble.text == "Je confie ça à l'expert."
 
-	assistant.dismiss.stop()
+	assistant.presence.dismiss.stop()
 	assistant.on_hook(event("MessageDisplay", message_id="m2", delta="L'expert a fini.", final=True))
 	assert assistant.avatar.bubble.text == "L'expert a fini."
 

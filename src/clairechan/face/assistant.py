@@ -7,17 +7,18 @@ from collections import deque
 from collections.abc import Mapping
 
 import stouputils as stp
-from PySide6.QtCore import QObject, QPoint, QTimer, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 
 from clairechan.claude_code import REPORTS, hooks
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
-from clairechan.face import actions, avatar as avatar_module, markdown
+from clairechan.face import actions, avatar as avatar_module
 from clairechan.face.actions import screen as screen_actions, session as session_actions
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.actions.report import Answer, Report
 from clairechan.face.avatar.pill import Pill
 from clairechan.face.permission.asker import Asker
+from clairechan.face.presence import HEARD_MS, Presence, reading_ms
 from clairechan.i18n import tr
 from clairechan.voice.engines.base import Vowels
 
@@ -25,10 +26,6 @@ from clairechan.voice.engines.base import Vowels
 LOG: logging.Logger = logging.getLogger("clairechan")
 LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
-HEARD_MS: int = 4000
-""" How long the sentence she understood stays up when the session does not start on it right away. """
-SPOKEN_MS: int = 1500
-""" How long she stays once her voice has said a line. """
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
 FILLERS: tuple[tuple[str, str], ...] = (
@@ -71,6 +68,8 @@ class Assistant(QObject):
 		self.avatar = avatar
 		self.avatar.bubble.typing_speed = config.typing_speed
 		self.pill = pill
+		self.presence = Presence(avatar, pill)
+		self.presence.dismiss.timeout.connect(self.leave)
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
 		self.heard = ("", "", "")
@@ -78,8 +77,6 @@ class Assistant(QObject):
 		self.showing_whisper = False
 		self.busy = False
 		self.agents: set[str] = set()
-		self.listening = False
-		""" Whether the push to talk keys are down: she stays on screen until their release, whatever the session does meanwhile. """
 		self.compacting = False
 		""" Whether a compaction the user asked for runs, which a command waits for. """
 		self.terminal = False
@@ -90,7 +87,7 @@ class Assistant(QObject):
 		self.permissions.asked.connect(self.on_asked)
 		self.permissions.closed.connect(self.on_closed)
 		self.permissions.settled.connect(self.on_settled)
-		self.permissions.opened.connect(self.on_open_requests)
+		self.permissions.opened.connect(self.presence.on_open_requests)
 		self.worked = False
 		""" Whether the turn used a tool, which makes her present the result rather than smile. """
 		self.own_turn = False
@@ -109,10 +106,7 @@ class Assistant(QObject):
 		self.long_task = QTimer(self)
 		self.long_task.setSingleShot(True)
 		self.long_task.setInterval(LONG_TASK_MS)
-		self.long_task.timeout.connect(self.shrink_unless_showing)
-		self.dismiss = QTimer(self)
-		self.dismiss.setSingleShot(True)
-		self.dismiss.timeout.connect(self.leave)
+		self.long_task.timeout.connect(self.presence.shrink_unless_showing)
 		self.idle_timer = QTimer(self)
 		self.idle_timer.setSingleShot(True)
 		self.idle_timer.setInterval(COMPACT_IDLE_MS)
@@ -123,38 +117,38 @@ class Assistant(QObject):
 		self.hush.emit()
 		avatar_module.chime("wake")
 		self.appear("hello", bubble=tr("Yes?", "Oui ?"))
-		self.dismiss.start(round(FOLLOW_UP_S * 1000))
+		self.presence.stay(round(FOLLOW_UP_S * 1000))
 
 	def on_hold(self) -> None:
 		""" She listens as long as the push to talk keys stay down, so she does not leave after the usual wait. """
 		self.hush.emit()
 		avatar_module.chime("wake")
-		self.listening = True
+		self.presence.listening = True
 		self.appear("hello", bubble=tr("I'm listening...", "Je t'écoute..."))
-		self.dismiss.stop()
+		self.presence.dismiss.stop()
 
 	def on_release(self) -> None:
 		""" The push to talk keys went up: she stops listening at once, and leaves at the latest once Whisper had its time. """
-		self.listening = False
+		self.presence.listening = False
 		self.appear("thinking", bubble=tr("One moment...", "Un instant..."))
-		self.dismiss.start(round(TRANSCRIBING_S * 1000) + HEARD_MS)
+		self.presence.stay(round(TRANSCRIBING_S * 1000) + HEARD_MS)
 
 	def on_typing(self) -> None:
 		""" The keys type what is said: she stops talking, and steps aside if their press had brought her before Ctrl joined. """
 		self.hush.emit()
-		if self.listening:
-			self.listening = False
+		if self.presence.listening:
+			self.presence.listening = False
 			self.leave()
 
 	def on_dictation(self, text: str) -> None:
 		english_hint, french_hint = self.config.done_hints
 		self.appear("idle", bubble=tr(f'"{text}" Say "{english_hint}" to send.', f"« {text} » Dis « {french_hint} » pour envoyer."))
-		self.dismiss.stop()
+		self.presence.dismiss.stop()
 
 	def on_cancel(self) -> None:
 		LOG.info("Request cancelled")
 		self.appear("idle", bubble=tr("Okay, forget it.", "D'accord, j'oublie."))
-		self.dismiss.start(HEARD_MS)
+		self.presence.stay(HEARD_MS)
 
 	@stp.overridable
 	def on_command(self, text: str, misheard: str = "") -> None:
@@ -168,7 +162,7 @@ class Assistant(QObject):
 				return
 			said = self.run_action(action, arguments)
 			self.appear("present", bubble=said)
-			self.dismiss.start(reading_ms(str(said)))
+			self.presence.stay(reading_ms(str(said)))
 			return
 
 		if self.on_unknown_command(text):
@@ -190,7 +184,7 @@ class Assistant(QObject):
 			sent = tr(f'Whisper heard: "{misheard}"\n\nSent: {sent}', f"Whisper a entendu : « {misheard} »\n\nEnvoyé : {sent}")
 		mark = f" [{tr('back', 'retour') if whisper else tr('corrected', 'corrigé')}]({avatar_module.HEARD_LINK})" if misheard else ""
 		self.appear("idle", bubble=sent + mark + later)
-		self.dismiss.start(max(HEARD_MS, reading_ms(sent)))
+		self.presence.stay(max(HEARD_MS, reading_ms(sent)))
 
 	def on_heard_mark(self) -> None:
 		self.show_heard(whisper=not self.showing_whisper)
@@ -225,7 +219,7 @@ class Assistant(QObject):
 
 	def on_announce(self, text: Answer) -> None:
 		self.appear("present", bubble=text)
-		self.dismiss.start(reading_ms(str(text)))
+		self.presence.stay(reading_ms(str(text)))
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
@@ -272,7 +266,7 @@ class Assistant(QObject):
 				if not self.agents:
 					self.say_aloud(tr(*random.choice(FILLERS)))
 				self.agents.add(agent)
-				self.shrink_unless_showing()
+				self.presence.shrink_unless_showing()
 			case hooks.SubagentStop(agent_id=agent, transcript_path=transcript):
 				self.agents.discard(agent)
 				threading.Thread(target=log_usage, args=(transcript, agent), daemon=True).start()
@@ -297,7 +291,7 @@ class Assistant(QObject):
 		self.busy = True
 		self.worked = False
 		self.activity = ""
-		self.dismiss.stop()
+		self.presence.dismiss.stop()
 		self.long_task.start()
 		self.own_turn = prompt in self.typed
 		if self.own_turn:
@@ -310,7 +304,7 @@ class Assistant(QObject):
 		self.worked = True
 		if not self.own_turn:
 			return
-		if activity != self.activity and not self.asking and not self.pill.isVisible() and not self.showing_while_agents_run():
+		if activity != self.activity and not self.asking and not self.pill.isVisible() and not self.presence.covered(self.agents):
 			self.activity = activity
 			self.appear("working", bubble=activity)
 
@@ -322,26 +316,20 @@ class Assistant(QObject):
 
 	def on_asked(self, bubble: str, said: str) -> None:
 		""" She asks a permission request, or the next of Claude's questions: the commands wait for the answer. """
-		self.dismiss.stop()
+		self.presence.dismiss.stop()
 		self.long_task.stop()
 		self.appear("please", bubble)
 		self.say_aloud(said)
 
 	def on_closed(self, expression: str, bubble: str) -> None:
 		self.appear(expression, bubble)
-		self.dismiss.start(HEARD_MS)
+		self.presence.stay(HEARD_MS)
 
 	def on_settled(self) -> None:
 		""" She asks nothing, or the next request: the commands that waited may go. """
 		if not self.asking:
 			self.long_task.start()
 		self.flush()
-
-	def on_open_requests(self, count: int) -> None:
-		""" Requests stay open: her pill counts them, and shows when she has nothing else up. """
-		self.pill.set_waiting(count)
-		if count:
-			self.shrink_unless_showing()
 
 	def on_focus(self, *, busy: bool) -> None:
 		""" Her voice talks to another conversation, which runs a turn or not: what was waiting for the last one is dropped. """
@@ -355,7 +343,7 @@ class Assistant(QObject):
 	def on_text(self, message_id: str, delta: str, *, streaming: bool) -> None:
 		self.message = self.message + delta if message_id == self.message_id else delta
 		self.message_id = message_id
-		if not self.pill.isVisible() and not self.showing_while_agents_run():
+		if not self.pill.isVisible() and not self.presence.covered(self.agents):
 			self.appear("idle", bubble=self.message, talking=streaming)
 
 	@stp.overridable
@@ -365,7 +353,7 @@ class Assistant(QObject):
 		if not self.agents:
 			avatar_module.chime("done")
 		self.appear("present" if self.worked else "happy", bubble=reply)
-		self.dismiss.start(reading_ms(reply))
+		self.presence.stay(reading_ms(reply))
 		self.say_aloud(reply)
 		self.flush()
 		self.after_reply(reply)
@@ -374,7 +362,7 @@ class Assistant(QObject):
 		LOG.warning("Request failed: %s", error)
 		self.end_turn()
 		self.appear("sad", bubble=tr(f"Oops, the request failed ({error}).", f"Oups, la requête a échoué ({error})."))
-		self.dismiss.start(reading_ms(error))
+		self.presence.stay(reading_ms(error))
 		self.flush()
 		if error == "rate_limit":
 			self.announce(actions.find("plan_usage"), {})
@@ -386,11 +374,10 @@ class Assistant(QObject):
 	def on_speaking(self, vowels: Vowels) -> None:
 		""" Keeps her up until her voice has said the line, if she was going to leave before. """
 		self.permissions.on_speaking(vowels[-1][0])
-		if self.dismiss.isActive():
-			self.dismiss.start(max(self.dismiss.remainingTime(), round(1000 * vowels[-1][0]) + SPOKEN_MS))
+		self.presence.extend(vowels[-1][0])
 
 	def on_read(self) -> None:
-		if self.dismiss.isActive():
+		if self.presence.showing:
 			self.leave()
 
 	def end_turn(self) -> None:
@@ -439,31 +426,17 @@ class Assistant(QObject):
 		""" Called with a spoken request no action's phrase matches, before it goes to the session: True keeps it from it. """
 		return False
 
-	def showing_while_agents_run(self) -> bool:
-		""" Whether the bubble holds something she was asked for, which the tool calls and texts of the agents must not replace. """
-		return bool(self.agents) and self.dismiss.isActive()
-
-	def shrink_unless_showing(self) -> None:
-		""" Gives way to the pill, but not while the bubble holds something she was asked for, or while she listens. """
-		if not self.dismiss.isActive() and not self.listening:
-			self.shrink()
-
-	def shrink(self) -> None:
-		self.avatar.pop_out()
-		self.pill.show_at(self.avatar.home() + QPoint(self.avatar.width(), self.avatar.height()))
-
 	def leave(self) -> None:
 		""" Out of the way once nothing needs her: the pill while work goes on or requests stay open, hidden otherwise, never while she
 		listens. A turn that only waits for answers to open requests lets the changed code be applied. """
-		if self.listening:
+		if self.presence.listening:
 			return
 		if self.busy or self.agents or self.permissions.open:
-			self.shrink()
+			self.presence.shrink()
 			if self.permissions.open and not (self.asking or self.agents):
 				self.free.emit()
 			return
-		self.pill.hide()
-		self.avatar.pop_out()
+		self.presence.away()
 		if self.restart_pending:
 			self.restart_pending = False
 			self.restart.emit()
@@ -477,9 +450,4 @@ class Assistant(QObject):
 # Functions
 def screen_count() -> int:
 	return len(QGuiApplication.screens())
-
-
-def reading_ms(text: str) -> int:
-	""" How long a text stays up: 4 s, plus 50 ms per character, which the bubble scrolls through at that pace, 60 s at most. """
-	return min(4000 + 50 * len(markdown.plain(text)), 60_000)
 

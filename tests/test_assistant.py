@@ -445,12 +445,12 @@ def test_she_stays_until_her_voice_has_said_her_reply_but_never_leaves_for_it(as
 	assistant.on_hook(event("Stop", last_assistant_message="The tests pass."))
 	assistant.on_speaking(((0.0, "e"), (30.0, "")))
 	assert said == ["The tests pass."]
-	assert assistant.dismiss.remainingTime() > 30_000
+	assert assistant.presence.dismiss.remainingTime() > 30_000
 
 	assistant.on_hook(event("UserPromptSubmit", prompt="delete the build folder"))
 	ask(assistant, "Bash", {"command": "rm -r build", "description": "Delete it"})
 	assistant.on_speaking(((0.0, "e"), (5.0, "")))
-	assert not assistant.dismiss.isActive()
+	assert not assistant.presence.dismiss.isActive()
 
 
 def test_a_permission_request_the_core_refused_is_no_longer_asked(assistant: Assistant, core: list[to_core.ToCore]) -> None:
@@ -497,7 +497,7 @@ def test_a_dictation_never_brings_her_and_sends_her_away_when_ctrl_joins_the_key
 
 	assistant.on_hold()
 	assistant.on_typing()
-	assert not assistant.listening and assistant.avatar.vanishing
+	assert not assistant.presence.listening and assistant.avatar.vanishing
 
 
 def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant: Assistant) -> None:
@@ -530,12 +530,12 @@ def test_while_the_push_to_talk_keys_are_held_she_stays_whatever_the_session_doe
 	assistant.on_hook(event("Stop", last_assistant_message="Le projet est rangé."))
 	assistant.on_hook(event("UserPromptSubmit", prompt="Une autre session a fini."))
 	assistant.long_task.timeout.emit()
-	assistant.dismiss.timeout.emit()
+	assistant.presence.dismiss.timeout.emit()
 	assert not assistant.pill.isVisible() and freed == []
 
 	assistant.on_release()
 	assert assistant.avatar.bubble.text == "One moment..."
-	assistant.dismiss.timeout.emit()
+	assistant.presence.dismiss.timeout.emit()
 	assert assistant.pill.isVisible()
 
 

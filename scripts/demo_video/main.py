@@ -69,6 +69,7 @@ from words import ENGLISH
 
 import clairechan.config
 import clairechan.face.assistant
+import clairechan.face.presence
 import clairechan.voice.listener
 from clairechan import i18n
 from clairechan.claude_code import hooks
@@ -236,6 +237,7 @@ class Studio:
 
 		stack.enter_context(patch.object(clairechan.config, "USER_CONFIG", DEFAULTS))
 		stack.enter_context(patch.object(clairechan.face.assistant, "QTimer", ClockTimer))
+		stack.enter_context(patch.object(clairechan.face.presence, "QTimer", ClockTimer))
 		stack.enter_context(patch.object(clairechan.face.assistant, "log_usage", skip_usage_log))
 		stack.enter_context(patch.object(avatar_module, "chime", self.chime))
 		stack.enter_context(patch.object(clairechan.voice.listener, "time", SimpleNamespace(monotonic=lambda: Clock.seconds)))

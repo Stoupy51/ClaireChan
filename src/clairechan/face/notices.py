@@ -3,7 +3,8 @@
 import logging
 
 from clairechan.face import avatar as avatar_module
-from clairechan.face.assistant import HEARD_MS, Assistant, reading_ms
+from clairechan.face.assistant import Assistant
+from clairechan.face.presence import HEARD_MS, reading_ms
 from clairechan.i18n import tr
 
 # Constants
@@ -18,14 +19,14 @@ def tell_unheard(assistant: Assistant) -> None:
 		"Je n'ai pas pu transcrire à temps, la carte graphique a l'air occupée : redis-le-moi dans un instant.",
 	)
 	assistant.appear("sad", bubble=said)
-	assistant.dismiss.start(reading_ms(said))
+	assistant.presence.stay(reading_ms(said))
 
 
 def tell_alarm(assistant: Assistant, label: str) -> None:
 	avatar_module.chime("done")
 	done = tr(f"Your timer is done: {label}.", f"Ton minuteur est terminé : {label}.")
 	assistant.appear("present", bubble=done if label else tr("Your timer is done.", "Ton minuteur est terminé."))
-	assistant.dismiss.start(HEARD_MS)
+	assistant.presence.stay(HEARD_MS)
 
 
 def tell_background(assistant: Assistant, title: str, reply: str, *, failed: bool) -> None:
@@ -35,7 +36,7 @@ def tell_background(assistant: Assistant, title: str, reply: str, *, failed: boo
 		return
 	avatar_module.chime("done")
 	assistant.appear("sad" if failed else "present", bubble=f"{title}\n{reply}")
-	assistant.dismiss.start(reading_ms(reply))
+	assistant.presence.stay(reading_ms(reply))
 	assistant.say_aloud(tr(f"{title} is done.", f"{title} : c'est fini."))
 
 
@@ -45,14 +46,14 @@ def tell_account_switched(assistant: Assistant, account: str) -> None:
 		f"Ce compte a atteint ses limites : je continue avec le compte {account}.",
 	)
 	assistant.appear("present", bubble=said)
-	assistant.dismiss.start(reading_ms(said))
+	assistant.presence.stay(reading_ms(said))
 
 
 def tell_stopped(assistant: Assistant) -> None:
 	""" The turn was stopped from another device: she shows it ended, and sends what waited. """
 	assistant.end_turn()
 	assistant.appear("present", bubble=tr("Stopped.", "Arrêtée."))
-	assistant.dismiss.start(HEARD_MS)
+	assistant.presence.stay(HEARD_MS)
 	assistant.flush()
 
 
@@ -70,7 +71,7 @@ def tell_session_stuck(assistant: Assistant, screen: str) -> None:
 		"Ma session Claude ne prend pas tes demandes, son écran caché attend ceci :",
 	)
 	assistant.appear("sad", bubble=f"{said}\n\n{screen}")
-	assistant.dismiss.start(reading_ms(said + screen))
+	assistant.presence.stay(reading_ms(said + screen))
 	assistant.say_aloud(said)
 
 
@@ -83,7 +84,7 @@ def tell_claude_code_broke(assistant: Assistant, version: str, broken: dict[str,
 		f"Claude Code est passé en {version} et je ne sais plus lire : {surfaces}. Le journal dit pourquoi.",
 	)
 	assistant.appear("sad", bubble=said)
-	assistant.dismiss.start(reading_ms(said))
+	assistant.presence.stay(reading_ms(said))
 	assistant.say_aloud(said)
 	assistant.flush()
 
@@ -95,7 +96,7 @@ def tell_set_aside(assistant: Assistant, reason: str) -> None:
 		f"Un changement de mon code me cassait, je l'ai mis de côté dans git : {reason}",
 	)
 	assistant.appear("sad", bubble=said)
-	assistant.dismiss.start(reading_ms(said))
+	assistant.presence.stay(reading_ms(said))
 	assistant.say_aloud(said)
 
 
@@ -114,14 +115,14 @@ def tell_hub_outdated(assistant: Assistant) -> None:
 		"Mets à jour celui qui est en retard : le hub ou ce PC.",
 	)
 	assistant.appear("sad", bubble=said)
-	assistant.dismiss.start(reading_ms(said))
+	assistant.presence.stay(reading_ms(said))
 	assistant.say_aloud(said)
 
 
 def say_goodbye(assistant: Assistant, compacting_s: int) -> None:
 	""" The app quits once the conversation is compacted, within `compacting_s`, at once when it is 0: she shows it until then. """
 	assistant.quitting = True
-	assistant.dismiss.stop()
+	assistant.presence.dismiss.stop()
 	said = tr(
 		f"Closing... I compact our conversation first, {compacting_s // 60} min at most.",
 		f"Je me ferme... Je compacte d'abord notre conversation, {compacting_s // 60} min au plus.",
