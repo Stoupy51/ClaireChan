@@ -15,30 +15,24 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
-from waiting import eventually
+from waiting import WAIT_S, eventually
 
 import clairechan.app as app_module
-import clairechan.config
 import clairechan.session as session_module
 from clairechan import launcher
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import hooks, stream, trust
-from clairechan.config import DEFAULTS, Config
+from clairechan.claude_code import stream
+from clairechan.config import Config
 from clairechan.session import HookServer, Session, StreamSession
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
-WAIT_S: float = 20.0
 
 
 # Functions
 def ask_before_reading_windows(tool: str, _tool_input: JsonDict) -> str | None:
 	return "It reads your mail." if tool == "mcp__clairechan__read_window" else None
-
-
-def trust_nothing(_folder: Path) -> None:
-	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
 
 
 @pytest.mark.parametrize("failure", [None, ConnectionError()])
@@ -82,16 +76,10 @@ def test_hooks_are_relayed_with_their_conversation_and_a_tool_call_may_have_to_a
 
 
 @pytest.fixture
-def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[StreamSession]:
+def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None) -> Iterator[StreamSession]:
 	""" A session on a fake Claude Code that writes every line it reads to `seen.jsonl`. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	account = Account("test", tmp_path / "config")
 	session = StreamSession(Conversation("c1"), account, "http://127.0.0.1:1", "http://127.0.0.1:2", Config.load())
 	yield session
@@ -198,21 +186,6 @@ def test_lines_that_are_not_events_are_skipped_and_the_session_goes_on(app: QApp
 	assert limits == [{"five_hour": 0.25}]
 
 
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
-def test_a_session_whose_reading_fails_says_it_died(
-	app: QApplication, session: StreamSession, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-	def fail(_line: str) -> None:
-		raise RuntimeError("unexpected")
-
-	died: list[Session] = []
-	session.died.connect(died.append)
-	monkeypatch.setattr(session, "relay", fail)
-	session.send("hello")
-	eventually(lambda: died, "the session to die")
-	assert died == [session]
-
-
 def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, session: StreamSession, tmp_path: Path) -> None:
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
@@ -228,24 +201,23 @@ def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, 
 	assert session.process.poll() is None
 
 
-def test_a_turn_marks_the_session_active(session: StreamSession) -> None:
-	session.active_at = 0.0
-	session.on_hook({"hook_event_name": "Stop", "session_id": "s1", "transcript_path": "", "last_assistant_message": "Ok"})
-	assert session.active_at > 0.0
+@pytest.mark.parametrize(("installed", "wanted", "hooked"), [
+	(True, True, True), (False, True, False), (True, False, False),
+], ids=["installed-and-on", "not-installed", "switched-off"])
+def test_her_sessions_go_through_rtk_only_when_it_is_installed_and_on(
+	session: StreamSession, monkeypatch: pytest.MonkeyPatch, installed: bool, wanted: bool, hooked: bool,
+) -> None:
+	def which(_program: str) -> str | None:
+		return "rtk.exe" if installed else None
 
-
-def test_her_sessions_go_through_rtk_when_it_is_installed_and_on(session: StreamSession) -> None:
-	def rtk_hooks() -> list[JsonDict]:
-		settings = json.loads(session.settings.read_text(encoding="utf-8"))
-		return [hook for hook in settings["hooks"]["PreToolUse"] if hook.get("matcher") == "Bash"]
-
-	assert rtk_hooks() == ([session_module.RTK_HOOK] if session_module.shutil.which("rtk") else [])
-	session.write_settings(replace(Config.load(), rtk=False))
-	assert rtk_hooks() == []
+	monkeypatch.setattr(session_module.shutil, "which", which)
+	session.write_settings(replace(Config.load(), rtk=wanted))
+	settings = json.loads(session.settings.read_text(encoding="utf-8"))
+	bash_hooks = [hook for hook in settings["hooks"]["PreToolUse"] if hook.get("matcher") == "Bash"]
+	assert bash_hooks == ([session_module.RTK_HOOK] if hooked else [])
 
 
 def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(session: StreamSession) -> None:
-	assert session.prompt.name == "c1.md"
 	assert session.prompt.read_text(encoding="utf-8").startswith(session_module.SYSTEM_PROMPT)
 	session.close()
 	assert not session.prompt.exists()

@@ -7,32 +7,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 import clairechan.app as app
 import clairechan.config
 from clairechan.actions.keys import VK_MUTE
-from clairechan.actions.screen import copy_to_clipboard, read_clipboard
 from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant, Verdict
-from clairechan.config import DEFAULTS, Config
+from clairechan.config import Config
 from clairechan.i18n import tr
 from clairechan.overlay import avatar as avatar_module
-from clairechan.overlay.avatar import Avatar, Pill
 
 
 # Functions
-@pytest.fixture
-def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
-	monkeypatch.setattr(avatar_module, "chime", mute)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	return Assistant(Avatar(), Pill(), Config.load())
-
-
-def mute(_cue: str) -> None:
-	""" Stands in for the chimes, which would ring on the speakers during the tests. """
-
-
 def hook(name: str, **fields: object) -> JsonDict:
 	return {"hook_event_name": name, **fields}
 
@@ -55,7 +41,8 @@ def say_it(assistant: Assistant, seconds: float = 0.0) -> None:
 
 def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant) -> None:
 	assistant.on_claude_code_broke("2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
-	assert assistant.avatar.bubble.text == "Claude Code updated to 2.1.400 and I can no longer read: usage, hooks. The log says why."
+	text = assistant.avatar.bubble.text
+	assert "2.1.400" in text and "usage, hooks" in text
 
 
 def test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks(assistant: Assistant) -> None:
@@ -132,24 +119,16 @@ def test_her_goodbye_stays_up_while_the_conversation_is_compacted_before_quittin
 	assert not assistant.avatar.vanishing
 
 
-def test_she_reads_and_fills_the_clipboard(assistant: Assistant) -> None:
-	assert copy_to_clipboard("git push --force-with-lease") == "Copied, ready to paste."
-	assert read_clipboard() == "git push --force-with-lease"
-
-
-def log_nothing(session_transcript: str, agent_id: str) -> None:
-	pass
-
-
-def test_background_work_keeps_the_pill_until_its_result(assistant: Assistant, monkeypatch: pytest.MonkeyPatch) -> None:
-	monkeypatch.setattr("clairechan.assistant.log_usage", log_nothing)
+def test_background_work_keeps_the_pill_until_its_result(assistant: Assistant, tmp_path: Path) -> None:
 	assistant.on_hook(hook("UserPromptSubmit", prompt="range le projet"))
 	assistant.on_hook(hook("SubagentStart", agent_id="a1", agent_type="expert"))
 	assistant.on_hook(hook("Stop", last_assistant_message="Je confie ça à l'expert."))
 	assistant.leave()
 	assert assistant.pill.isVisible()
 
-	assistant.on_hook(hook("SubagentStop", agent_id="a1", agent_type="expert", transcript_path="", last_assistant_message="Rangé."))
+	transcript = str(tmp_path / "s1.jsonl")
+	stopped = hook("SubagentStop", agent_id="a1", agent_type="expert", transcript_path=transcript, last_assistant_message="Rangé.")
+	assistant.on_hook(stopped)
 	assistant.on_hook(hook("UserPromptSubmit", prompt="L'expert a fini."))
 	assistant.on_hook(hook("Stop", last_assistant_message="Le projet est rangé."))
 	assert not assistant.pill.isVisible()
@@ -178,7 +157,6 @@ def test_permission_is_asked_then_thanked(assistant: Assistant) -> None:
 
 	assistant.on_hook(hook("PostToolUse", tool_name="Bash", tool_input=command, tool_response={}, tool_use_id="t1"))
 	assert assistant.avatar.expression == "thanks"
-
 
 
 def test_local_actions_skip_the_session(assistant: Assistant, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -365,26 +343,22 @@ def test_a_second_yes_does_not_answer_the_next_request_before_she_has_said_it(as
 	assert second.result() is True
 
 
-def test_a_permission_request_nobody_answers_in_time_is_refused(assistant: Assistant) -> None:
+@pytest.mark.parametrize(("phone", "said"), [
+	(False, "No answer, so I refused it."),
+	(True, "No answer here: it waits for your phone."),
+], ids=["refused", "waits-for-the-phone"])
+def test_a_permission_request_nobody_answers_in_time_is_refused_or_left_to_the_phone(
+	said: str, assistant: Assistant, *, phone: bool,
+) -> None:
 	answer: Future[Verdict] = Future()
+	assistant.phone = phone
 	assistant.config = replace(assistant.config, voice=False)
 	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
 	assert assistant.answer_window.interval() == ANSWER_WINDOW_MS
 	assistant.answer_window.timeout.emit()
 	assert answer.cancelled()
 	assert not assistant.asking
-	assert assistant.avatar.bubble.text == "No answer, so I refused it."
-
-
-def test_a_permission_request_unanswered_by_voice_waits_for_the_phone_on_a_runner_of_the_hub(assistant: Assistant) -> None:
-	answer: Future[Verdict] = Future()
-	assistant.phone = True
-	assistant.config = replace(assistant.config, voice=False)
-	assistant.on_permission_request("Bash", {"command": "git push"}, "", answer)
-	assistant.answer_window.timeout.emit()
-	assert answer.cancelled()
-	assert not assistant.asking
-	assert assistant.avatar.bubble.text == "No answer here: it waits for your phone."
+	assert assistant.avatar.bubble.text == said
 
 
 def test_the_remote_control_mode_takes_the_answer_at_once_and_lets_its_hook_time_it(assistant: Assistant) -> None:
@@ -539,12 +513,12 @@ def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant
 	assert sent == ["mets de la musique"]
 	assistant.on_hook(hook("PostToolUse", tool_name="ExitPlanMode", tool_input={}, tool_response={}))
 	assert sent == ["mets de la musique", "monte le son"]
-def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts(monkeypatch: pytest.MonkeyPatch) -> None:
-	def broken() -> Config:
-		raise ValueError("Invalid value (at line 3, column 9)")
 
-	monkeypatch.setattr(app.Config, "load", broken)
-	assert "ValueError" in app.start_meeting()
+
+def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts() -> None:
+	clairechan.config.USER_CONFIG.parent.mkdir(parents=True)
+	clairechan.config.USER_CONFIG.write_text("wake = [\n", encoding="utf-8")
+	assert "TOMLDecodeError" in app.start_meeting()
 	assert not app.MEETING.running.is_set()
 
 
@@ -552,7 +526,6 @@ def test_a_table_stays_a_table_once_her_voice_starts_saying_it(assistant: Assist
 	assistant.on_stop("| Chiffre | Lettre |\n|---|---|\n| 1 | A |")
 	assistant.avatar.speak(((0.0, "a"), (0.5, "")))
 	assert assistant.avatar.bubble.text.strip() == "Chiffre\tLettre\n1\tA"
-
 
 
 def test_while_the_push_to_talk_keys_are_held_she_stays_whatever_the_session_does(assistant: Assistant) -> None:

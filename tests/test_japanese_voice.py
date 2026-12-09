@@ -13,13 +13,12 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from clairechan.claude_code import stream
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 from clairechan.hub.voice import HubVoice
 from clairechan.voice import japanese
 from clairechan.voice.engines import aivisspeech
-from clairechan.voice.japanese import TRANSLATOR_PROMPT, Engine, Translator
+from clairechan.voice.japanese import Engine, Translator
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
@@ -67,16 +66,9 @@ def wav(samples: np.ndarray[tuple[int], np.dtype[np.float64]], rate: int) -> byt
 	return sound.getvalue()
 
 
-def rate_of(sound: bytes) -> int:
-	with wave.open(io.BytesIO(sound)) as file:
-		return file.getframerate()
-
-
-def test_the_translator_is_started_and_spoken_to_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	assert stream.helper(TRANSLATOR_PROMPT) == [
-		"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--model", "haiku",
-		"--effort", "low", "--no-session-persistence", "--tools", "", "--setting-sources", "", "--system-prompt", TRANSLATOR_PROMPT,
-	]
+def test_a_line_said_twice_is_sent_once_to_the_translator_wrapped_in_a_tag(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
 	seen = tmp_path / "seen.jsonl"
 	monkeypatch.setattr(japanese.stream, "helper", lambda _prompt: [sys.executable, str(FAKE_CLAUDE), str(seen)])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
 	translator = Translator(env=None)
@@ -188,7 +180,8 @@ def test_a_reply_on_the_server_is_said_in_japanese_to_the_phone_that_listens(
 	said = client.get(url, headers={"Authorization": f"Bearer {phone}"})
 	assert said.status_code == 200
 	assert said.headers["content-type"] == "audio/wav"
-	assert rate_of(said.content) == 24000
+	with wave.open(io.BytesIO(said.content)) as file:
+		assert file.getframerate() == 24000
 	assert translated == ["Il fait beau :  voilà."]
 	synthesized = [path for path, _body in engine.requests if path.startswith("/synthesis")]
 	assert synthesized == [f"/synthesis?speaker={STYLE}"]

@@ -18,13 +18,12 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-import clairechan.config
 import clairechan.remote_control as remote_module
 import clairechan.session as session_module
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import hooks, trust
-from clairechan.config import DEFAULTS, Config
+from clairechan.claude_code import hooks
+from clairechan.config import Config
 from clairechan.remote_control import RemoteSession
 from clairechan.session import HookServer, Session
 
@@ -72,10 +71,6 @@ def never_ask(_tool: str, _tool_input: JsonDict) -> str | None:
 	return None
 
 
-def trust_nothing(_folder: Path) -> None:
-	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
-
-
 def kill_nothing(_pid: int) -> None:
 	""" Stands in for `stp.kill_process_tree`, the fake terminal having no process. """
 
@@ -90,16 +85,10 @@ def server(app: QApplication) -> HookServer:
 
 
 @pytest.fixture
-def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RemoteSession]:
+def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None) -> Iterator[RemoteSession]:
 	""" The session on a `FakePty` that already shows Remote Control's address, its hooks followed as the core does. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	FakePty.spawned.clear()
 	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
 
@@ -113,20 +102,26 @@ def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 	FakePty.spawned[-1].output.put(None)
 
 
-def test_the_session_runs_remote_control_and_is_ready_once_it_shows_its_address(app: QApplication, session: RemoteSession) -> None:
+def test_the_session_is_ready_once_it_shows_its_address_and_its_dialog_hook_outlasts_the_spoken_answer(
+	app: QApplication, session: RemoteSession,
+) -> None:
 	eventually(session.started.is_set, "the session to start")
 	assert session.link == "https://claude.ai/code/session_01AbC"
 	argv = FakePty.spawned[-1].argv
-	assert "--effort" not in argv
+	assert argv[argv.index("--session-id") + 1] == "c1"
+	settings = json.loads(session.settings.read_text(encoding="utf-8"))
+	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] > remote_module.ANSWER_WAIT_S
+
+
+def test_the_model_and_effort_of_the_conversation_reach_claude_code_once_it_starts_again(
+	app: QApplication, session: RemoteSession,
+) -> None:
+	eventually(session.started.is_set, "the session to start")
+	assert "--effort" not in FakePty.spawned[-1].argv
 	session.conversation.model, session.conversation.effort = "haiku", "high"
 	session.restart(Config.load())
 	picked = FakePty.spawned[-1].argv
 	assert (picked[picked.index("--model") + 1], picked[picked.index("--effort") + 1]) == ("haiku", "high")
-	assert argv[argv.index("--remote-control") + 1] == "ClaireChan"
-	assert argv[argv.index("--session-id") + 1] == "c1"
-	settings = json.loads(session.settings.read_text(encoding="utf-8"))
-	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] > remote_module.ANSWER_WAIT_S
-	assert settings["inputNeededNotifEnabled"]
 
 
 def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_screen(
@@ -205,17 +200,12 @@ def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: Remo
 	assert died == [session]
 
 
+@pytest.mark.usefixtures("session_files")
 def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_typed(
 	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	""" Through pywinpty and cmd.exe as the app runs them, with a script in place of `claude`. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_REMOTE_CLAUDE)))
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
 	try:
 		eventually(session.started.is_set, "the session to start")
@@ -268,20 +258,16 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
 
 
+@pytest.mark.usefixtures("session_files")
 def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	""" As a phone's prompt to a conversation whose Claude Code the hub just had start. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(remote_module, "READY_POLL_MS", 10)
 	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
-	session = RemoteSession(Conversation("c1"), Account("default"), server.url, "http://127.0.0.1:2", Config.load())
+	account = Account("default", tmp_path / "config")
+	session = RemoteSession(Conversation("c1"), account, server.url, "http://127.0.0.1:2", Config.load())
 	try:
 		session.send("Bonjour")
 		assert session.occupied

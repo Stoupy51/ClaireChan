@@ -4,24 +4,15 @@ from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
-import clairechan.config
 from clairechan.agents.events import asked_of
 from clairechan.agents.permission import MASK, PREVIEW_CHARS, detail_of
 from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import avatar as avatar_module
-from clairechan.overlay.avatar import Avatar, Pill
 from clairechan.services import permission_view
 from clairechan.services.permission_view import bubble_markdown
 
 
 # Functions
-def mute(_cue: str) -> None:
-	""" Stands in for the chimes, which would ring on the speakers during the tests. """
-
-
 @pytest.fixture
 def whole_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 	path = tmp_path / "permission.txt"
@@ -72,10 +63,7 @@ def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(w
 	assert detail_of("mcp__deploy__run", call)["fields"][1]["preview"] == MASK
 
 
-def test_her_bubble_asks_with_the_detail_of_the_call(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
-	monkeypatch.setattr(avatar_module, "chime", mute)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	assistant = Assistant(Avatar(), Pill(), Config.load())
+def test_her_bubble_asks_with_the_detail_of_the_call(assistant: Assistant) -> None:
 	assistant.on_permission_request("mcp__chat__send_message", {"recipient": "Alice", "text": "Salut"}, "Discord", Future())
 	assert assistant.avatar.expression == "please"
 	bubble = assistant.avatar.bubble.text

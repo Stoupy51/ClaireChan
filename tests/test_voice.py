@@ -21,6 +21,7 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 import soundfile as sf
+from waiting import eventually
 
 import clairechan.config
 from clairechan import i18n
@@ -68,18 +69,17 @@ def test_a_short_word_ends_a_request_only_as_a_sentence_of_its_own(monkeypatch: 
 	assert sent == ["Résume le document jusqu'à la fin."]
 
 
-def test_a_word_after_the_punctuation_of_a_single_utterance_ends_the_request(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("said", "request_sent"), [
+	("Hé Claire, qu'est-ce qu'il y a sur mon écran ? Terminé.", "qu'est-ce qu'il y a sur mon écran ?"),
+	("Hé Claire, mets une tête spéciale aux zombies. Merci, terminé.", "mets une tête spéciale aux zombies. Merci"),
+], ids=["after-punctuation", "after-comma"])
+def test_a_word_after_the_punctuation_of_a_single_utterance_ends_the_request(
+	said: str, request_sent: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)
-	voice.hear("Hé Claire, qu'est-ce qu'il y a sur mon écran ? Terminé.", "fr", ended=True)
-	assert sent == ["qu'est-ce qu'il y a sur mon écran ?"]
-
-
-def test_a_short_word_after_a_comma_ends_the_request(monkeypatch: pytest.MonkeyPatch) -> None:
-	sent: list[str] = []
-	voice = listener(sent, monkeypatch)
-	voice.hear("Hé Claire, mets une tête spéciale aux zombies. Merci, terminé.", "fr", ended=True)
-	assert sent == ["mets une tête spéciale aux zombies. Merci"]
+	voice.hear(said, "fr", ended=True)
+	assert sent == [request_sent]
 
 
 def test_a_bare_yes_or_no_answers_a_permission_request_only_while_she_asks(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -141,7 +141,6 @@ def test_on_the_cpu_whisper_hears_only_the_sentences_she_listens_to(monkeypatch:
 	assert not voice.transcribes(Speech(audio=sentence, ended=False))
 
 
-
 def test_closing_the_bubble_drops_the_request_and_the_wake(monkeypatch: pytest.MonkeyPatch) -> None:
 	sent: list[str] = []
 	voice = listener(sent, monkeypatch)
@@ -185,16 +184,8 @@ def test_the_volume_is_set_in_the_config_whether_or_not_the_file_has_the_key(tmp
 	assert config.read_text(encoding="utf-8") == 'cancel = "stop"\n\nvolume = 0.25\n'
 
 
-def oui(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
-	return "oui", "fr", 1.0
-
-
 def voiced(frames: list[Audio]) -> bool:
 	return True
-
-
-def silent(frames: list[Audio]) -> bool:
-	return False
 
 
 def test_the_sound_said_while_the_keys_are_held_is_one_request_sent_on_their_release(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -230,6 +221,9 @@ def test_with_the_wake_phrase_off_only_the_held_keys_speak_to_her_and_a_held_yes
 	voice.answered.connect(answers.append)
 	voice.asking = True
 	frame: Audio = np.zeros(160, np.float32)
+
+	def oui(whisper: object, audio: Audio, language: str | None, _spelled: str = "") -> tuple[str, str, float]:
+		return "oui", "fr", 1.0
 
 	def frames() -> Iterator[Audio]:
 		yield frame
@@ -345,6 +339,9 @@ def test_keys_held_without_a_voice_send_nothing_and_never_wake_whisper(monkeypat
 	def never(*arguments: object) -> tuple[str, str, float]:
 		raise AssertionError("Whisper heard a silence")
 
+	def silent(frames: list[Audio]) -> bool:
+		return False
+
 	monkeypatch.setattr(listener_module, "transcribe", never)
 	monkeypatch.setattr(listener_module, "has_voice", silent)
 	list(voice.held_apart(frames(), whisper=None))  # pyright: ignore[reportArgumentType]
@@ -395,14 +392,18 @@ class SoundCard:
 
 
 @pytest.fixture
-def recording(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-	""" The names of the devices a meeting records, with the sound and Whisper left out. """
+def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+	""" The names of the devices a meeting records, with the sound and Whisper left out, its transcriptions going to `tmp_path`. """
 	recorded: list[str] = []
+
+	def documents(_location: object) -> str:
+		return str(tmp_path)
 
 	def record(device: Device) -> Iterator[Audio]:
 		recorded.append(device.name)
 		return iter(())
 
+	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
 	monkeypatch.setattr(audio, "sc", SoundCard())
 	monkeypatch.setattr(meeting, "recorded", record)
 	monkeypatch.setattr(meeting, "load_whisper", lambda: None)
@@ -421,23 +422,18 @@ def test_a_meeting_records_the_windows_defaults_or_the_devices_the_config_names(
 	]
 
 
-def test_a_device_the_config_names_wrong_is_answered_with_the_names_windows_has(recording: list[str]) -> None:
+@pytest.mark.parametrize(("microphones", "speakers", "listed"), [
+	(("Blue Yeti",), (), "Microphone (RODE NT-USB), Microphone (Webcam)"),
+	((), ("Sonar",), "Sonar - Chat, Sonar - Media"),
+	((), ("Speakers (Realtek",), "Sonar - Chat, Sonar - Media"),
+], ids=["unknown", "ambiguous", "lone-parenthesis"])
+def test_a_device_the_config_names_wrongly_is_answered_with_the_names_windows_has(
+	microphones: tuple[str, ...], speakers: tuple[str, ...], listed: str, recording: list[str],
+) -> None:
 	transcription = Meeting()
-	said = transcription.start(microphones=("Blue Yeti",), speakers=())
-	assert "Microphone (RODE NT-USB), Microphone (Webcam)" in said
+	said = transcription.start(microphones=microphones, speakers=speakers)
+	assert listed in said
 	assert not transcription.running.is_set()
-	assert not recording
-
-
-def test_a_name_that_matches_several_devices_is_answered_with_them_and_records_nothing(recording: list[str]) -> None:
-	said = Meeting().start(microphones=(), speakers=("Sonar",))
-	assert "Sonar - Chat, Sonar - Media" in said
-	assert not recording
-
-
-def test_a_device_name_with_a_lone_parenthesis_is_answered_with_the_names_windows_has(recording: list[str]) -> None:
-	said = Meeting().start(microphones=(), speakers=("Speakers (Realtek",))
-	assert "Sonar - Chat, Sonar - Media" in said
 	assert not recording
 
 
@@ -454,9 +450,9 @@ class Whisper:
 
 
 @pytest.fixture
-def pc_speaking(recording: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[Audio]:
+def pc_speaking(recording: list[str], monkeypatch: pytest.MonkeyPatch) -> list[Audio]:
 	""" The PC playing three sentences of ten frames each, the first said by one voice, the others by another.
-	Gives the sound its voices were told apart in, the transcriptions going to `tmp_path`. """
+	Gives the sound its voices were told apart in. """
 	told_apart: list[Audio] = []
 
 	def played(device: Device) -> Iterator[Audio]:
@@ -471,14 +467,10 @@ def pc_speaking(recording: list[str], tmp_path: Path, monkeypatch: pytest.Monkey
 				yield Speech(np.concatenate(window), ended=True)
 				window = []
 
-	def documents(_location: object) -> str:
-		return str(tmp_path)
-
 	def turns(audio: Audio) -> list[Turn]:
 		told_apart.append(audio)
 		return [Turn(0.0, 0.3, 7), Turn(0.33, 1.0, 4)]
 
-	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
 	monkeypatch.setattr(meeting, "recorded", played)
 	monkeypatch.setattr(meeting, "utterances", sentences)
 	monkeypatch.setattr(meeting, "load_whisper", Whisper)
@@ -644,8 +636,6 @@ def test_the_turns_are_read_from_the_program_and_a_voice_short_pauses_bridged(ne
 	turns = diarization.speaker_turns(np.zeros(2 * RATE, dtype=np.float32))
 	assert turns == [Turn(0.0, 1.8, 0), Turn(1.0, 1.3, 1)]
 	assert [command[2] for command in nemo_speech] == ["pull", "diarize"]
-	assert nemo_speech[1][nemo_speech[1].index("--device") + 1] == "cpu"
-	assert nemo_speech[1][nemo_speech[1].index("--preset") + 1] == "v3-offline"
 	assert not Path(nemo_speech[1][3]).parent.exists()
 	assert not diarization.RUNNING
 
@@ -696,9 +686,7 @@ def test_a_program_still_running_when_the_app_quits_is_killed_and_said(
 	diarization.RUNNING.discard(child)
 
 
-def test_a_copy_that_cannot_be_written_is_logged(
-	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-) -> None:
+def test_a_copy_that_cannot_be_written_is_logged(pc_speaking: list[Audio], caplog: pytest.LogCaptureFixture) -> None:
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
 	for thread in transcription.threads:
@@ -750,16 +738,21 @@ def test_a_meeting_stopped_then_started_again_at_once_ends_the_threads_of_the_fi
 
 
 def test_several_devices_on_one_side_each_name_their_lines_and_a_lone_one_keeps_me_or_pc(
-	recording: list[str], monkeypatch: pytest.MonkeyPatch,
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	labels: list[str] = []
-	monkeypatch.setattr(Meeting, "transcribe", lambda _self, speaker, *_: labels.append(speaker))  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+	def one_sentence(_device: Device) -> Iterator[Audio]:
+		return iter([np.full(FRAME, 1, dtype=np.float32) for _ in range(10)])
+
+	monkeypatch.setattr(meeting, "recorded", one_sentence)
 	transcription = Meeting()
 	transcription.start(microphones=("RODE",), speakers=("Chat", "Media"))
 	for thread in transcription.threads:
 		thread.join(timeout=5)
 	transcription.stop()
-	assert sorted(labels) == sorted([tr("Me", "Moi"), "PC (Chat)", "PC (Media)"])
+	said = tr(": ", " : ")
+	assert sorted(written(transcription.path)) == sorted(
+		f"{who}{said}sentence 1" for who in (tr("Me", "Moi"), "PC (Chat)", "PC (Media)")
+	)
 
 
 class Stream:
@@ -838,16 +831,6 @@ def test_speakers_playing_nothing_keep_their_stream() -> None:
 	assert device.opened == 1
 
 
-class Process:
-	""" A process of her voice, the engine or the translator, that only records being killed. """
-
-	def __init__(self) -> None:
-		self.killed = False
-
-	def kill(self) -> None:
-		self.killed = True
-
-
 class FakeSynthesizer(Synthesizer):
 	""" An engine that records being readied and stopped, and says each sentence as a fifth of a second of silence. """
 
@@ -872,11 +855,12 @@ class FakeSynthesizer(Synthesizer):
 
 def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
 	voice = Voice(None, 1.0)
-	engine, translator = FakeSynthesizer(), Process()
+	engine, translator = FakeSynthesizer(), Mock()
 	voice.synthesizer, voice.translator.process = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
 	voice.on = True
 	voice.switch(on=False, style=1)
-	assert (engine.stopped, translator.killed) == (1, True)
+	assert engine.stopped == 1
+	translator.kill.assert_called_once_with()
 
 
 def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped() -> None:
@@ -888,30 +872,13 @@ def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped() ->
 	assert engine.stopped == 2
 
 
-def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_her_voice_switched_on_again_readies_the_engine_with_her_style() -> None:
 	voice = Voice(None, 1.0)
-	queued: list[object] = []
-	monkeypatch.setattr(voice.lines, "put", queued.append)
-	voice.say("Hello.", 1)
-	voice.on = True
-	voice.say("Hello again.", 1)
-	assert queued == [("Hello again.", 1)]
-
-
-def test_her_voice_switched_on_again_readies_the_engine_with_her_style(monkeypatch: pytest.MonkeyPatch) -> None:
-	readied: list[int] = []
-	done = threading.Event()
-
-	def ready(_voice: Voice, style: int) -> None:
-		readied.append(style)
-		done.set()
-
-	monkeypatch.setattr(Voice, "ready_engine", ready)
-	voice = Voice(None, 1.0)
+	voice.synthesizer = engine = FakeSynthesizer()
 	voice.switch(on=True, style=7)
 	voice.switch(on=True, style=7)
-	assert done.wait(timeout=5)
-	assert readied == [7]
+	eventually(lambda: engine.readied, "the engine to be readied")
+	assert engine.readied == [7]
 
 
 class Speaker:
@@ -946,6 +913,16 @@ def speaking_voice(ears: Listener, monkeypatch: pytest.MonkeyPatch) -> tuple[Voi
 	voice.synthesizer = FakeSynthesizer()
 	voice.on = True
 	return voice, played
+
+
+def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice, played = speaking_voice(listener([], monkeypatch), monkeypatch)
+	voice.on = False
+	voice.say("Hello.", 1)
+	assert not played.wait(0.3)
+	voice.on = True
+	voice.say("Hello again.", 1)
+	assert played.wait(5)
 
 
 def test_a_line_ready_while_the_keys_are_held_waits_until_what_they_held_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:

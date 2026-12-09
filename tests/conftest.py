@@ -17,8 +17,9 @@ from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations, usage_log
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import mcp_servers, trust
-from clairechan.config import Config
+from clairechan.assistant import Assistant
+from clairechan.claude_code import hooks, mcp_servers, trust
+from clairechan.config import DEFAULTS, Config
 from clairechan.link import Link
 from clairechan.overlay import avatar, skin, sounds
 from clairechan.session import StreamSession
@@ -84,6 +85,17 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(avatar, "QSettings", settings)
 
 
+@pytest.fixture
+def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
+	""" Her reactions on a bubble and a pill, her chimes muted, with the default config. """
+	def mute(_cue: str) -> None:
+		""" Stands in for the chimes, which would ring on the speakers during the tests. """
+
+	monkeypatch.setattr(avatar, "chime", mute)
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	return Assistant(avatar.Avatar(), avatar.Pill(), Config.load())
+
+
 @pytest.fixture(autouse=True)
 def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" Her own folder, where a conversation started nowhere works, in the test's `home`, the one the tests' sessions create:
@@ -102,19 +114,26 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	session.DENIED.clear()
 
 
-def trust_nothing(_folder: Path) -> None:
-	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
+@pytest.fixture
+def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	""" What a session writes, in the test's folder, with the default config and no folder trusted in the user's Claude Code. """
+	def trust_nothing(_folder: Path) -> None:
+		""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
+
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
+		monkeypatch.setattr(session, name, tmp_path / name.lower())
+	(tmp_path / "app_data").mkdir()
+	monkeypatch.setattr(trust, "trust", trust_nothing)
+	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 
 
 @pytest.fixture
 def started_session(
-	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None,
 ) -> Iterator[Callable[[Config], StreamSession]]:
 	""" Starts a session on a Claude Code that reads and says nothing, in the test's folders, and closes the ones it started. """
 	monkeypatch.setattr(session, "COMMAND", (sys.executable, "-c", "import sys; sys.stdin.read()"))
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session, name, tmp_path / name.lower())
 	started: list[StreamSession] = []
 
 	def start(config: Config) -> StreamSession:
