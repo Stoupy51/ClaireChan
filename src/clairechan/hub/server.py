@@ -40,13 +40,13 @@ from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
 from clairechan.agents.conversations import title_of
-from clairechan.agents.events import PICTURES, STOPPED, outcome_of, shortened
-from clairechan.agents.handoff import moved_notice
 from clairechan.claude_code import Choice, hooks
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears
 from clairechan.hub.push import DEFAULT_TITLE, notification
 from clairechan.hub.store import CHILD_STATES, FILE_BYTES, IMAGE_TYPES, Conversation, Device, Store
+from clairechan.hub_protocol.events import PICTURES, STOPPED, outcome_of, shortened
+from clairechan.hub_protocol.handoff import moved_notice
 from clairechan.paths import APP_DATA
 
 # Constants

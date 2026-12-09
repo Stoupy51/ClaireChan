@@ -13,7 +13,7 @@ from clairechan import config, setup
 from clairechan.agents import accounts
 from clairechan.agents.accounts import Pool
 from clairechan.hub import cli
-from clairechan.hub.settings import HubSettings
+from clairechan.hub_protocol.settings import HubSettings
 
 # Constants
 APP: tuple[str, ...] = ("--mode", "app")

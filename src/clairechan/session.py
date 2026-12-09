@@ -25,10 +25,10 @@ from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation, folder_of
-from clairechan.agents.events import PICTURES
 from clairechan.agents.permission import refusal
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
 from clairechan.config import SCREENSHOTS, USER_CONFIG, Config
+from clairechan.hub_protocol.events import PICTURES
 from clairechan.paths import APP_DATA, CAPTURES, ROOT
 
 # Constants

@@ -5,8 +5,8 @@ import uuid
 from collections.abc import Sequence
 
 from clairechan.agents.accounts import Account
-from clairechan.agents.events import STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.claude_code import effort, environment, instructions, stream, transcripts
+from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.runner.engine import PROMPT, Engine, Listener
 
 # Constants

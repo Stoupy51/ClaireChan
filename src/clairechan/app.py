@@ -36,8 +36,8 @@ from clairechan.claude_code import mcp_servers, probes, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.console import enable_colors
 from clairechan.hub import service
-from clairechan.hub.settings import HubSettings
 from clairechan.hub_link import HubBridge, HubLink
+from clairechan.hub_protocol.settings import HubSettings
 from clairechan.i18n import tr
 from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER

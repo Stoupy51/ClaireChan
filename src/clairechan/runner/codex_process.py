@@ -6,9 +6,9 @@ from collections.abc import Sequence
 from stouputils.typing import JsonDict
 
 from clairechan.agents.accounts import Account
-from clairechan.agents.events import STOPPED, asked_of, shortened
 from clairechan.claude_code import environment, stream
 from clairechan.codex import protocol
+from clairechan.hub_protocol.events import STOPPED, asked_of, shortened
 from clairechan.runner.engine import PROMPT, Engine, Listener
 
 # Constants

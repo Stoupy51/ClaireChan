@@ -17,7 +17,8 @@ import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
 from clairechan.agents.accounts import Account, Pool
 from clairechan.agents.permission import CHAT_ABOUT_IT
-from clairechan.runner.client import Runner, carry_out
+from clairechan.hub_protocol.connection import carry_out
+from clairechan.runner.client import Runner
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")

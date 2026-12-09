@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 from waiting import eventually
 
 from clairechan.hub import service
-from clairechan.hub.settings import HubSettings
+from clairechan.hub_protocol.settings import HubSettings
 
 # Constants
 APP: str = """

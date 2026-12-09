@@ -11,8 +11,8 @@ import pytest
 
 from clairechan import launcher, updater
 from clairechan.hub import cli
-from clairechan.hub.settings import HubSettings
 from clairechan.hub.store import Store
+from clairechan.hub_protocol.settings import HubSettings
 from clairechan.updater import git, update
 
 # Constants

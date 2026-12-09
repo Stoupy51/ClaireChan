@@ -14,9 +14,9 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
-from clairechan.agents.events import shortened
 from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, transcripts, trust
 from clairechan.config import Config
+from clairechan.hub_protocol.events import shortened
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
 from clairechan.services import agents

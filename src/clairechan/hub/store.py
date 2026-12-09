@@ -14,7 +14,7 @@ from typing import cast
 
 from stouputils.typing import JsonDict
 
-from clairechan.agents.handoff import handoff
+from clairechan.hub_protocol.handoff import handoff
 
 # Constants
 SCHEMA: str = """

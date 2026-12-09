@@ -14,7 +14,7 @@
 "src/clairechan/overlay/markdown.py" = 384
 "src/clairechan/overlay/menu.py" = 802
 "src/clairechan/overlay/tray.py" = 530
-"src/clairechan/runner/client.py" = 373
+"src/clairechan/runner/client.py" = 300
 "src/clairechan/services/desktop.py" = 398
 "src/clairechan/services/dream.py" = 468
 "src/clairechan/session.py" = 551
@@ -30,10 +30,11 @@
 "src/clairechan/hub/server.py" = 6
 "src/clairechan/hub/store.py" = 1
 "src/clairechan/hub_link.py" = 2
+"src/clairechan/hub_protocol/connection.py" = 3
 "src/clairechan/matrix.py" = 3
 "src/clairechan/overlay/sounds.py" = 1
 "src/clairechan/parts.py" = 2
-"src/clairechan/runner/client.py" = 6
+"src/clairechan/runner/client.py" = 3
 "src/clairechan/services/hidden_apps.py" = 1
 "src/clairechan/voice/dictation.py" = 1
 
@@ -72,7 +73,7 @@
 "src/clairechan/hub/copying.py" = 16
 "src/clairechan/hub/push.py" = 4
 "src/clairechan/hub/server.py" = 74
-"src/clairechan/hub/settings.py" = 2
+"src/clairechan/hub_protocol/settings.py" = 2
 "src/clairechan/hub/store.py" = 13
 "src/clairechan/hub_link.py" = 25
 "src/clairechan/importer.py" = 4

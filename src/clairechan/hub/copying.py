@@ -17,11 +17,11 @@ from starlette.websockets import WebSocket
 from stouputils.typing import JsonDict
 
 from clairechan.agents.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
-from clairechan.agents.events import usage_of
 from clairechan.claude_code import stream, transcripts
 from clairechan.hub.push import notification
-from clairechan.hub.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
 from clairechan.hub.store import Conversation, Store
+from clairechan.hub_protocol.events import usage_of
+from clairechan.hub_protocol.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
