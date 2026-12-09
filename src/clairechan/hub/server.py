@@ -9,7 +9,7 @@ It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the h
 `conversation`, `deleted`, `event` (`conversation`, `id`, `type`), `runners`,
 `voice` (the conversation the PC's voice talks to), `error`,
 and `context` (`conversation`, the fields of `usage.breakdown` and `added`, the tokens gained since the measure before).
-A runner, named after its device (`pc`, `server`), is sent the messages of `hub_protocol.to_runner`.
+A runner, named after its device (`pc`, `server`), is sent `hub_protocol.to_runner` messages and tells `hub_protocol.to_hub` ones.
 It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
 `adopt`, `focus` and `child` (`conversation`, `title`, `state`, `session`, `cwd`, `start`, `events`):
 a child session it started in the background, which clients see among the conversations with the steps it gained, and write to.

@@ -14,6 +14,7 @@ from typing import cast
 
 from stouputils.typing import JsonDict
 
+from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.handoff import handoff
 
 # Constants
@@ -331,10 +332,9 @@ class Store:
 		).fetchall()
 		return [{"id": row[0], "kind": row[1], "at": row[3], **json.loads(row[2])} for row in rows]
 
-	def add_usage(self, conversation_id: str, runner: str, fields: JsonDict) -> None:
-		""" Keeps what a turn used, as `runner.process.usage_of` tells it. """
-		numbers = [float(fields.get(name) or 0) if name == "cost" else int(fields.get(name) or 0) for name in USAGE]
-		row = (conversation_id, runner, str(fields.get("account") or ""), str(fields.get("model") or ""), *numbers, time.time())
+	def add_usage(self, conversation_id: str, runner: str, spent: to_hub.Usage) -> None:
+		""" Keeps what a turn used, as `hub_protocol.events.usage_of` tells it. """
+		row = (conversation_id, runner, spent.account, spent.model, *(getattr(spent, name) for name in USAGE), time.time())
 		columns = f"conversation, runner, account, model, {', '.join(USAGE)}, at"
 		with self.db:
 			self.db.execute(f"INSERT INTO usage ({columns}) VALUES ({', '.join('?' * len(row))})", row)
@@ -370,9 +370,9 @@ class Store:
 			"agents": self.agent_usage(since),
 		}
 
-	def set_agents(self, agents: list[JsonDict]) -> None:
+	def set_agents(self, agents: list[to_hub.Agent]) -> None:
 		""" Keeps what each background agent used, as the PC's log tells it: an agent told again takes its latest totals. """
-		rows = [(*(agent[name] for name in AGENT_COLUMNS),) for agent in agents]
+		rows = [tuple(getattr(agent, name) for name in AGENT_COLUMNS) for agent in agents]
 		with self.db:
 			self.db.executemany(
 				f"INSERT OR REPLACE INTO agents ({', '.join(AGENT_COLUMNS)}) VALUES ({', '.join('?' * len(AGENT_COLUMNS))})", rows,

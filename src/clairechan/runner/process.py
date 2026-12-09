@@ -6,7 +6,8 @@ from collections.abc import Sequence
 
 from clairechan.claude_code import effort, environment, instructions, stream, transcripts, usage
 from clairechan.conversations.accounts import Account
-from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, context_of, outcome_of, place_of, shortened, usage_of
 from clairechan.runner.engine import PROMPT, Engine, Listener
 
 # Constants
@@ -64,33 +65,35 @@ class Process(Engine[stream.Event]):
 		return stream.read(line)
 
 	async def on_message(self, message: stream.Event) -> None:
+		conversation = self.conversation
 		match message:
 			case stream.Started(session, model):
 				self.session, self.answering = session, model
-				await self.listener("session", {"session": session, "account": self.account.name})
+				await self.listener(to_hub.Session(conversation=conversation, session=session, account=self.account.name))
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener("asked", asked_of(request, tool, tool_input))
+				await self.listener(asked_of(conversation, request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
-				await self.listener("limits", {"used": used, "allowed": allowed, "account": self.account.name})
+				await self.listener(to_hub.Limits(conversation=conversation, used=used, allowed=allowed, account=self.account.name))
 			case stream.Said(text):
-				await self.listener("said", {"text": text})
+				await self.listener(to_hub.Said(conversation=conversation, text=text))
 			case stream.Used(tool, tool_input, use):
-				await self.listener("tool", {"tool": tool, "input": shortened(tool_input), "use": use})
+				await self.listener(to_hub.Tool(conversation=conversation, tool=tool, input=shortened(tool_input), use=use))
 			case stream.Result() as result:
-				await self.listener("result", outcome_of(result))
+				await self.listener(outcome_of(conversation, result))
 			case stream.Context(tokens):
 				self.context = tokens
 			case usage.Spent() as spent:
-				await self.listener("usage", usage_of(spent, self.context, self.answering, self.account.name))
+				await self.listener(usage_of(conversation, spent, self.context, self.answering, self.account.name))
 			case usage.Measured(breakdown):
-				await self.listener("context", breakdown)
+				await self.listener(context_of(conversation, breakdown))
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False
 				branch = await asyncio.to_thread(branch_of, self.cwd)
 				level = self.choice.effort or effort(self.account.config)
-				await self.listener("place", place_of(self.cwd, branch, self.answering, level))
-				await self.listener("failed" if failed else "reply", {"text": text})
+				await self.listener(place_of(conversation, self.cwd, branch, self.answering, level))
+				ended = to_hub.Failed if failed else to_hub.Reply
+				await self.listener(ended(conversation=conversation, text=text))
 				await self.measure()
 

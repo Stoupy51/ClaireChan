@@ -7,7 +7,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub import placement, runners
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
 
 if TYPE_CHECKING:
@@ -30,24 +30,23 @@ async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: 
 		hub.sent_pictures.setdefault(conversation.id, []).append((f"{text} {PICTURES}".lstrip(), pictures))
 
 
-async def on_child(hub: Hub, runner: str, message: JsonDict) -> None:
+async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	""" Shows a child session a runner started in the background: its name, whether it still works,
 	and its steps (`prompt`, `said`, `tool`, `reply`), the `events` that follow its `start` first ones.
 	The clients are sent the new steps as they come, or told to read its history again when it was rewritten. """
-	state, conversation_id = str(message.get("state") or ""), str(message.get("conversation") or "")
+	conversation_id = message.conversation
 	existing = hub.store.conversation(conversation_id)
-	if state not in CHILD_STATES or not conversation_id or (existing and not existing.child):
+	if message.state not in CHILD_STATES or not conversation_id or (existing and not existing.child):
 		return
-	conversation = existing or Conversation(conversation_id, title=str(message.get("title") or "").strip())
+	conversation = existing or Conversation(conversation_id, title=message.title.strip())
 	before = (conversation.child, conversation.session)
-	conversation.runner, conversation.child = runner, state
-	conversation.session = str(message.get("session") or conversation.session)
-	conversation.cwd = str(message.get("cwd") or conversation.cwd)
+	conversation.runner, conversation.child = runner, message.state
+	conversation.session = message.session or conversation.session
+	conversation.cwd = message.cwd or conversation.cwd
 	hub.store.save(conversation)
 
-	events: list[JsonDict] = message.get("events") or []
 	sent = hub.sent_pictures.get(conversation_id, [])
-	added, rewritten = follow_child(hub.store, conversation_id, int(message.get("start") or 0), events, sent)
+	added, rewritten = follow_child(hub.store, conversation_id, message.start, message.events, sent)
 	if existing and not added and before == (conversation.child, conversation.session):
 		return
 	conversation.updated = time.time()

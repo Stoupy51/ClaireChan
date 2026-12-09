@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import msgspec
 import stouputils as stp
 from fastapi import FastAPI, Response
 from fastapi.responses import FileResponse, JSONResponse
@@ -16,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from stouputils.typing import JsonDict
 
 from clairechan.hub.push import DEFAULT_TITLE
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -42,9 +43,10 @@ def matrix_file(hub: Hub) -> Path:
 	return hub.store.path.with_name("matrix.json")
 
 
-async def on_matrix(hub: Hub, message: JsonDict) -> None:
+async def on_matrix(hub: Hub, message: to_hub.Matrix) -> None:
 	""" Keeps the tool matrix the PC sent, and shows it on every client. """
-	hub.matrix = {key: value for key, value in message.items() if key != "kind"} | {"at": time.time()}
+	hub.matrix = msgspec.to_builtins(message) | {"at": time.time()}
+	del hub.matrix["kind"]
 	with stp.super_open(matrix_file(hub), "w") as file:
 		file.write(json.dumps(hub.matrix))
 	await hub.broadcast({"kind": "matrix", "matrix": hub.matrix})
@@ -54,20 +56,19 @@ def appearance_file(hub: Hub) -> Path:
 	return hub.store.path.with_name("appearance.json")
 
 
-async def on_appearance(hub: Hub, message: JsonDict) -> None:
+async def on_appearance(hub: Hub, message: to_hub.Appearance) -> None:
 	""" Keeps her name, face and icon as the PC sent them, images of reasonable size, and shows name and face to every client. """
-	face = str(message.get("face") or "")
+	face = message.face
 	kept = face.startswith(FACE_URL) and len(face) <= MAX_FACE
-	name, skin = str(message.get("name") or "")[:MAX_NAME], str(message.get("skin") or "")
-	hub.appearance = {"name": name, "skin": skin, "face": face if kept else ""}
+	hub.appearance = {"name": message.name[:MAX_NAME], "skin": message.skin, "face": face if kept else ""}
 	with stp.super_open(appearance_file(hub), "w") as file:
 		file.write(json.dumps(hub.appearance))
 	rename(hub)
 	if callable(learn := getattr(hub.ears, "learn", None)):
-		learn(message.get("glossary") or {}, correct=bool(message.get("correct")))
+		learn(message.glossary or {}, correct=message.correct or False)
 
 	# Her round icon is for the browser's tab only, so it stays out of what every client receives
-	icon = str(message.get("icon") or "")
+	icon = message.icon or ""
 	sized = icon.startswith(ICON_URL) and len(icon) <= MAX_FACE
 	try:
 		ico = base64.b64decode(icon.removeprefix(ICON_URL), validate=True) if sized else b""

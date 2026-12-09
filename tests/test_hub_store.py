@@ -5,6 +5,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+import msgspec
 import pytest
 from fastapi.testclient import TestClient
 from hub_clients import ears
@@ -12,6 +13,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Conversation, Store, digest
+from clairechan.hub_protocol import to_hub
 
 
 # Functions
@@ -89,12 +91,12 @@ def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversat
 		"description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900, "input": 5, "output": 7,
 		"cache_read": 100, "cache_write": 20, "at": time.time(),
 	}
-	store.set_agents([
+	store.set_agents(msgspec.convert([
 		{"agent": "a1", "session": "s1"} | used,
 		{"agent": "a2", "session": "s1"} | used | {"model": "claude-sonnet-5-5", "peak_context": 2000},
 		{"agent": "k1", "session": "k1"} | used | {"description": "Skills pack"},
-	])
-	store.set_agents([{"agent": "a1", "session": "s1"} | used | {"turns": 4}])
+	], list[to_hub.Agent]))
+	store.set_agents(msgspec.convert([{"agent": "a1", "session": "s1"} | used | {"turns": 4}], list[to_hub.Agent]))
 	agents: JsonDict = store.usage(0)["agents"]
 	assert agents["total"] == {
 		"agents": 3, "turns": 10, "peak_context": 2000, "input": 15, "output": 21, "cache_read": 300, "cache_write": 60,

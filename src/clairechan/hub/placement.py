@@ -182,12 +182,15 @@ def moved_folder(cwd: str, runner: str) -> str:
 
 
 def readable(images: list[JsonDict]) -> list[to_runner.Picture]:
-	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
+	""" The pictures the hub keeps of those a client gives it: see `fit`.
 
 	>>> [image.type for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
 	['image/png']
 	"""
-	kept = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
-	pictures = [to_runner.Picture(type=str(image["type"]), data=str(image.get("data"))) for image in kept]
-	return [picture for picture in pictures if len(picture.data) <= IMAGE_CHARS]
+	return fit([to_runner.Picture(type=str(image.get("type")), data=str(image.get("data"))) for image in images[:IMAGES]])
+
+
+def fit(pictures: list[to_runner.Picture]) -> list[to_runner.Picture]:
+	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long. """
+	return [picture for picture in pictures[:IMAGES] if picture.type in IMAGE_TYPES and len(picture.data) <= IMAGE_CHARS]
 

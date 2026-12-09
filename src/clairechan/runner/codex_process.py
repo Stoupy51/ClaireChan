@@ -8,7 +8,8 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import environment, stream, usage
 from clairechan.codex import protocol
 from clairechan.conversations.accounts import Account
-from clairechan.hub_protocol.events import STOPPED, asked_of, shortened
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import STOPPED, asked_of, context_of, shortened
 from clairechan.runner.engine import PROMPT, Engine, Listener
 
 # Constants
@@ -56,7 +57,7 @@ class CodexProcess(Engine[protocol.Message]):
 			if not thread.get("id"):
 				raise ConnectionError(f"Codex started no thread: {started.error or started.result}")
 			self.session = str(thread["id"])
-		await self.listener("session", {"session": self.session, "account": self.account.name})
+		await self.listener(to_hub.Session(conversation=self.conversation, session=self.session, account=self.account.name))
 
 	async def call(self, method: str, params: JsonDict) -> protocol.Answered:
 		""" Sends a request and waits for its answer. """
@@ -90,6 +91,7 @@ class CodexProcess(Engine[protocol.Message]):
 		return protocol.read(line)
 
 	async def on_message(self, message: protocol.Message) -> None:
+		conversation = self.conversation
 		match message:
 			case protocol.Answered(number) if (answer := self.pending.pop(number, None)) and not answer.done():
 				answer.set_result(message)
@@ -99,20 +101,22 @@ class CodexProcess(Engine[protocol.Message]):
 				self.turn = turn
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener("asked", asked_of(request, tool, tool_input))
+				await self.listener(asked_of(conversation, request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
 				if used or not allowed:
-					await self.listener("limits", {"used": used, "allowed": allowed, "account": self.account.name})
+					limits = to_hub.Limits(conversation=conversation, used=used, allowed=allowed, account=self.account.name)
+					await self.listener(limits)
 			case stream.Said(text):
-				await self.listener("said", {"text": text})
+				await self.listener(to_hub.Said(conversation=conversation, text=text))
 			case stream.Used(tool, tool_input):
-				await self.listener("tool", {"tool": tool, "input": shortened(tool_input)})
+				await self.listener(to_hub.Tool(conversation=conversation, tool=tool, input=shortened(tool_input)))
 			case usage.Measured(breakdown):
-				await self.listener("context", breakdown)
+				await self.listener(context_of(conversation, breakdown))
 			case stream.Finished(failed, text):
 				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
-				await self.listener("failed" if failed else "reply", {"text": text})
+				ended = to_hub.Failed if failed else to_hub.Reply
+				await self.listener(ended(conversation=conversation, text=text))
 			case _:
 				pass
 

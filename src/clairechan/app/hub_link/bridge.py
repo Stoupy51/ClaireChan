@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, assert_never
 
+import msgspec
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
@@ -18,7 +19,7 @@ from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks,
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.link import PEER, to_core, to_face
@@ -92,7 +93,7 @@ class HubBridge(QObject):
 		""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name. """
 		self.voice = ""
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
-		self.child_sessions: dict[str, JsonDict] = {}
+		self.child_sessions: dict[str, to_hub.Child] = {}
 		""" What the hub was last told of each child session, by its conversation's id, told again when the connection opens. """
 		link.received.connect(self.on_message)
 		link.opened.connect(self.adopt_all)
@@ -178,11 +179,11 @@ class HubBridge(QObject):
 	def copy(self, conversation_id: str) -> None:
 		""" Has the hub's copy of a conversation the PC holds brought up to date: one of hers, a child session's or a terminal's. """
 		conversation = self.core.registry.get(conversation_id)
-		child = self.child_sessions.get(conversation_id, {})
-		session = (conversation.session if conversation else "") or str(child.get("session") or "") or conversation_id
+		child = self.child_sessions.get(conversation_id)
+		session = (conversation.session if conversation else "") or (child.session if child else "") or conversation_id
 		live = self.core.sessions.get(conversation_id)
 		found = transcripts.sessions(session, live.account.projects if live else None) or transcripts.sessions(session)
-		cwd = (conversation.cwd if conversation else "") or str(child.get("cwd") or "")
+		cwd = (conversation.cwd if conversation else "") or (child.cwd if child else "")
 		cwd = cwd or (entry.cwd if (entry := self.known.get(conversation_id)) else "")
 		if found:
 			self.link.copy_later(conversation_id, found[0], cwd)
@@ -258,10 +259,10 @@ class HubBridge(QObject):
 		""" Tells the hub the conversations the PC holds, each time the connection opens. """
 		for conversation in self.core.registry.conversations:
 			if conversation.title or conversation.session:
-				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+				self.adopt(conversation)
 				self.copy(conversation.id)
 		for child in self.child_sessions.values():
-			self.link.send("child", **child)
+			self.link.send(child)
 		self.tell_matrix()
 		self.tell_appearance()
 		self.tell_agent_usage()
@@ -269,15 +270,15 @@ class HubBridge(QObject):
 
 	def tell_agent_usage(self) -> None:
 		""" Sends the hub what each background agent used, which its consumption page shows with the turns of the conversations. """
-		self.link.send("agents", agents=usage_log.for_hub())
+		self.link.send(to_hub.Agents(agents=msgspec.convert(usage_log.for_hub(), list[to_hub.Agent])))
 
 	def tell_appearance(self) -> None:
 		""" Sends the hub her name and the face of her skin, which the phones show in place of Claire's. """
-		self.link.send("appearance", **self.core.appearance())
+		self.link.send(msgspec.convert(self.core.appearance(), to_hub.Appearance))
 
 	def tell_matrix(self) -> None:
 		""" Sends the hub the whole tool matrix, which the PC owns: the hub shows it, and while the PC is away, its copy. """
-		self.link.send("matrix", **self.core.matrix_tree())
+		self.link.send(msgspec.convert(self.core.matrix_tree(), to_hub.Matrix))
 
 	def on_focus(self) -> None:
 		""" Tells the hub which conversation the PC's voice talks to, after telling it of that conversation,
@@ -285,28 +286,28 @@ class HubBridge(QObject):
 		conversation = self.core.registry.current()
 		self.voice = "" if conversation.blank else conversation.id
 		if self.voice:
-			self.link.send("adopt", conversation=conversation.id, title=conversation.title)
-		self.link.send("focus", conversation=self.voice)
+			self.adopt(conversation)
+		self.link.send(to_hub.Focus(conversation=self.voice))
 
 	def on_child(self, child: to_core.Child) -> None:
 		""" Tells the hub what a child session her face follows has done since the last time. All of its events are kept,
 		told again once reconnected. """
 		conversation_id = CHILD_PREFIX + child.id
-		message: JsonDict = {
-			"conversation": conversation_id, "title": child.name, "state": child.state,
-			"session": child.session, "cwd": child.cwd, "start": child.start, "events": child.events,
-		}
-		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
-		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:child.start] + child.events}
-		self.link.send("child", **message)
+		told = to_hub.Child(
+			conversation=conversation_id, title=child.name, state=child.state, session=child.session, cwd=child.cwd,
+			start=child.start, events=child.events,
+		)
+		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
+		self.child_sessions[conversation_id] = msgspec.structs.replace(told, start=0, events=known[:child.start] + child.events)
+		self.link.send(told)
 		if child.state != "running":
 			self.copy(conversation_id)
 
 	def on_child_refused(self, child: to_core.ChildRefused) -> None:
-		self.link.tell(CHILD_PREFIX + child.id, "failed", text=child.text)
+		self.link.send(to_hub.Failed(conversation=CHILD_PREFIX + child.id, text=child.text))
 
-	def on_renamed(self, conversation: Conversation) -> None:
-		self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+	def adopt(self, conversation: Conversation) -> None:
+		self.link.send(to_hub.Adopt(conversation=conversation.id, title=conversation.title))
 
 	def on_hook(self, conversation: Conversation, event: hooks.Event) -> bool:
 		""" Tells the hub a turn's prompt, tool calls and reply, the prompt only when it came another way than the hub.
@@ -317,19 +318,18 @@ class HubBridge(QObject):
 					self.remote.add(conversation.id)
 					return False
 				self.remote.discard(conversation.id)
-				self.link.send("adopt", conversation=conversation.id, title=conversation.title)
+				self.adopt(conversation)
 				if conversation.id == self.core.registry.focused != self.voice:
 					self.voice = conversation.id
-					self.link.send("focus", conversation=conversation.id)
+					self.link.send(to_hub.Focus(conversation=conversation.id))
 				origin = self.origin_of(conversation, prompt)
 				heard = self.core.listener.corrector.heard_as(prompt)
-				extra = {name: value for name, value in (("origin", origin), ("heard", heard)) if value}
-				self.link.tell(conversation.id, "prompt", text=prompt, **extra)
+				self.link.send(to_hub.Prompt.of(conversation.id, prompt, origin, heard))
 			case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
 				self.release(conversation)
-				self.link.tell(conversation.id, "tool", tool=tool, input=shortened(tool_input), use=use)
+				self.link.send(to_hub.Tool(conversation=conversation.id, tool=tool, input=shortened(tool_input), use=use))
 			case hooks.PostToolUse() | hooks.PostToolUseFailure() if result := hooks.result_of(event):
-				self.link.tell(conversation.id, "result", **outcome_of(result))
+				self.link.send(outcome_of(conversation.id, result))
 			case hooks.MessageDisplay():
 				self.tell_said(conversation, event)
 			case hooks.Stop():
@@ -338,14 +338,14 @@ class HubBridge(QObject):
 				return conversation.id in self.remote
 			case hooks.StopFailure(error=error):
 				self.release(conversation)
-				self.link.tell(conversation.id, "failed", text=error)
+				self.link.send(to_hub.Failed(conversation=conversation.id, text=error))
 				return conversation.id in self.remote
 			# A /compact asked for is no turn of the model: no hook but this one ends it
 			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
 				self.release(conversation)
 				sent = self.from_hub.get(conversation.id, [])
 				self.from_hub[conversation.id] = [text for text in sent if not text.startswith("/compact")]
-				self.link.tell(conversation.id, "reply", text=COMPACTED)
+				self.link.send(to_hub.Reply(conversation=conversation.id, text=COMPACTED))
 			case hooks.PostToolUse() | hooks.PostToolUseFailure() | hooks.PostCompact():
 				# A tool call that returned no picture, nor failed, and a compaction by Claude Code itself
 				pass
@@ -362,7 +362,7 @@ class HubBridge(QObject):
 		if not event.final:
 			self.saying[event.message_id] = text
 		elif text.strip():
-			self.link.tell(conversation.id, "said", text=text.strip())
+			self.link.send(to_hub.Said(conversation=conversation.id, text=text.strip()))
 
 	def on_stop(self, conversation: Conversation, event: hooks.Stop) -> None:
 		""" Tells the hub a turn's reply, where it ended and what it used, and has the conversation's copy brought up to date. """
@@ -374,7 +374,7 @@ class HubBridge(QObject):
 			level = session.choice.effort or effort(session.account.config)
 			told = (conversation.id, Path(event.cwd), session.model, level)
 			threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
-		self.link.tell(conversation.id, "reply", text=event.last_assistant_message or "")
+		self.link.send(to_hub.Reply(conversation=conversation.id, text=event.last_assistant_message or ""))
 		self.measure(conversation.id)
 		if event.transcript_path:
 			self.link.copy_later(conversation.id, Path(event.transcript_path), event.cwd)
@@ -394,7 +394,7 @@ class HubBridge(QObject):
 
 	def tell_place(self, conversation_id: str, folder: Path, model: str, level: str) -> None:
 		""" Tells the hub where a turn ended, on a thread of its own, as git may take seconds to name the branch. """
-		self.link.tell(conversation_id, "place", **place_of(folder, branch_of(folder), model, level))
+		self.link.send(place_of(conversation_id, folder, branch_of(folder), model, level))
 
 	def tell_terminal_turn(self, session: Session, folder: Path, transcript: Path) -> None:
 		""" Tells the hub what a turn of the remote control mode used, read from its transcript once Claude Code wrote its end
@@ -424,8 +424,8 @@ class HubBridge(QObject):
 		""" Keeps a prompt said during a turn until the turn's next step, and shows it on the hub, which may cancel it until then. """
 		self.numbers += 1
 		self.held.setdefault(conversation.id, []).append((self.numbers, text))
-		self.link.send("adopt", conversation=conversation.id, title=conversation.title)
-		self.link.tell(conversation.id, "waiting", text=text, key=self.numbers)
+		self.adopt(conversation)
+		self.link.send(to_hub.Waiting(conversation=conversation.id, text=text, key=self.numbers))
 
 	def release(self, conversation: Conversation) -> None:
 		""" Sends the session the prompts held for it, which Claude Code takes at its next step. """
@@ -435,26 +435,26 @@ class HubBridge(QObject):
 	def on_stopped(self, conversation: Conversation) -> None:
 		self.held.pop(conversation.id, None)
 		self.written.pop(conversation.id, None)
-		self.link.tell(conversation.id, "failed", text=STOPPED)
+		self.link.send(to_hub.Failed(conversation=conversation.id, text=STOPPED))
 
 	def on_session(self, conversation: Conversation) -> None:
-		self.link.tell(conversation.id, "session", session=conversation.session, account=conversation.account)
+		self.link.send(to_hub.Session(conversation=conversation.id, session=conversation.session, account=conversation.account))
 
 	def on_asked(self, conversation: Conversation, request: str, tool: str, tool_input: JsonDict) -> None:
-		self.link.tell(conversation.id, "asked", **asked_of(request, tool, tool_input))
+		self.link.send(asked_of(conversation.id, request, tool, tool_input))
 
 	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
-		self.link.tell(conversation.id, "limits", used=used, allowed=allowed, account=account)
+		self.link.send(to_hub.Limits(conversation=conversation.id, used=used, allowed=allowed, account=account))
 
 	def on_spent(self, session: Session, spent: Spent) -> None:
-		self.link.tell(session.conversation.id, "usage", **usage_of(spent, session.context, session.model, session.account.name))
+		self.link.send(usage_of(session.conversation.id, spent, session.context, session.model, session.account.name))
 
 	def on_lost(self, conversation: Conversation) -> None:
 		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """
 		self.held.pop(conversation.id, None)
 		self.from_hub.pop(conversation.id, None)
 		self.written.pop(conversation.id, None)
-		self.link.tell(conversation.id, "died")
+		self.link.send(to_hub.Died(conversation=conversation.id))
 
 
 # Functions

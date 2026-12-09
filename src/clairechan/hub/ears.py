@@ -3,7 +3,7 @@
 import asyncio
 import io
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -48,7 +48,7 @@ class Ears:
 		""" Has Whisper spell her name `name`, as the PC told the hub. """
 		self.spelling = f"{name}, question."
 
-	def learn(self, glossary: Mapping[str, list[str]], *, correct: bool) -> None:
+	def learn(self, glossary: Mapping[str, Sequence[str]], *, correct: bool) -> None:
 		""" Takes the glossary the PC sent, its terms each with the ways Whisper misheard it, and whether Haiku corrects with it. """
 		self.glossary = {
 			str(term)[:MAX_TERM]: tuple(str(heard)[:MAX_TERM] for heard in mistakes[:MAX_TERMS])

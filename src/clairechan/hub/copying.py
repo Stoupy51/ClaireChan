@@ -21,7 +21,7 @@ from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, l
 from clairechan.hub import runners
 from clairechan.hub.push import notification
 from clairechan.hub.store import Conversation
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.events import usage_of
 from clairechan.hub_protocol.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
 
@@ -105,9 +105,9 @@ class Copying:
 		if conversation.id in self.turns and piece.file == f"{piece.session}.jsonl":
 			await self.measure_turn(conversation, final=False)
 
-	async def on_uncopy(self, runner: str, message: JsonDict) -> None:
+	async def on_uncopy(self, runner: str, message: to_hub.Uncopy) -> None:
 		""" Deletes the copy of a conversation the rules of the machine that holds it keep there, and the PC's. """
-		conversation = self.hub.store.conversation(str(message["conversation"]))
+		conversation = self.hub.store.conversation(message.conversation)
 		if conversation is not None and conversation.runner == runner:
 			await self.delete(conversation.id)
 
@@ -115,16 +115,15 @@ class Copying:
 		await asyncio.to_thread(self.copies.delete, conversation_id)
 		await self.hub.send_runner(PC, to_runner.Uncopy(conversation=conversation_id))
 
-	async def on_mirror(self, runner: str, message: JsonDict) -> None:
+	async def on_mirror(self, runner: str, message: to_hub.Mirror) -> None:
 		""" Sends the PC, once it connects, what it lacks of the copies of the conversations other machines hold,
 		as it tells the sizes it has (`mirror`: `held`). """
 		if runner != PC:
 			return
-		mirrored: dict[str, dict[str, int]] = message.get("held") or {}
 		for conversation in self.hub.store.conversations():
 			if conversation.runner in ("", PC) or not self.copies.has(conversation.id):
 				continue
-			for piece in await asyncio.to_thread(list, self.pieces(conversation, mirrored.get(conversation.id, {}))):
+			for piece in await asyncio.to_thread(list, self.pieces(conversation, message.held.get(conversation.id, {}))):
 				if not await self.hub.send_runner(PC, piece):
 					return
 
@@ -175,15 +174,11 @@ class Copying:
 		if not spent.steps:
 			return
 
-		await runners.on_event(self.hub, conversation.runner, {
-			"conversation": conversation.id, "type": "usage", **usage_of(spent, context, model, conversation.account),
-		})
+		await runners.on_event(self.hub, conversation.runner, usage_of(conversation.id, spent, context, model, conversation.account))
 		fixed = await asyncio.to_thread(first_context, path)
-		await runners.on_event(self.hub, conversation.runner, {
-			"conversation": conversation.id, "type": "context", **self.estimate(model, context, fixed),
-		})
+		await runners.on_event(self.hub, conversation.runner, self.estimate(conversation.id, model, context, fixed))
 
-	def estimate(self, model: str, used: int, fixed: int) -> JsonDict:
+	def estimate(self, conversation_id: str, model: str, used: int, fixed: int) -> to_hub.Context:
 		""" What fills a terminal session's context, as `usage.breakdown` shapes it: the total its last step read,
 		what its first one read as the part it always reads, its system prompt, tools and memory, and the rest as messages.
 		The window is the one measured for a conversation on the same model, `WINDOW` until one was. """
@@ -193,14 +188,14 @@ class Copying:
 		window = max(window, used)
 		fixed = min(fixed, used)
 		categories = [
-			{"id": "fixed", "name": "System, tools and memory", "tokens": fixed, "kind": "used"},
-			{"id": "messages", "name": "Messages", "tokens": used - fixed, "kind": "used"},
-			{"id": "free_space", "name": "Free space", "tokens": window - used, "kind": "free"},
+			to_hub.Category(id="fixed", name="System, tools and memory", tokens=fixed, kind="used"),
+			to_hub.Category(id="messages", name="Messages", tokens=used - fixed, kind="used"),
+			to_hub.Category(id="free_space", name="Free space", tokens=window - used, kind="free"),
 		]
-		return {
-			"model": model, "used": used, "window": window, "categories": categories,
-			"mcp_tools": [], "mcp_deferred": [], "agents": [], "estimated": True,
-		}
+		return to_hub.Context(
+			conversation=conversation_id, model=model, used=used, window=window, categories=categories,
+			mcp_tools=[], mcp_deferred=[], agents=[], estimated=True,
+		)
 
 	# Moving a conversation with its copy
 	async def carry(self, conversation: Conversation, runner: str, cwd: str) -> JsonDict | None:

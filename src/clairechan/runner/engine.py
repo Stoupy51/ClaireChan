@@ -16,6 +16,7 @@ from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
+from clairechan.hub_protocol import to_hub
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -35,8 +36,8 @@ REFUSED: str = "The user refused it."
 UNANSWERED: str = "The user gave no answer in time."
 STOPPED_REASON: str = "The user stopped the turn."
 
-type Listener = Callable[[str, dict[str, object]], Awaitable[None]]
-""" Called with each event of the conversation: its type and its fields. """
+type Listener = Callable[[to_hub.Event], Awaitable[None]]
+""" Called with each event of the conversation. """
 
 
 # Classes
@@ -161,7 +162,7 @@ class Engine[Message]:
 		if process is self.process:
 			self.process = None
 			self.forget_requests()
-			await self.listener("died", {})
+			await self.listener(to_hub.Died(conversation=self.conversation))
 
 	async def log_errors(self, process: asyncio.subprocess.Process) -> None:
 		assert process.stderr

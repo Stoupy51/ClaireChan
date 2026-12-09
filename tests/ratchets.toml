@@ -1,11 +1,11 @@
 [lines]
-"src/clairechan/conversations/copies.py" = 411
+"src/clairechan/conversations/copies.py" = 317
 "src/clairechan/app/core.py" = 576
 "src/clairechan/face/assistant.py" = 801
 "src/clairechan/claude_code/stream.py" = 311
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/config.py" = 308
-"src/clairechan/hub/copying.py" = 307
+"src/clairechan/hub/copying.py" = 302
 "src/clairechan/hub/store.py" = 432
 "src/clairechan/app/hub_link/bridge.py" = 483
 "src/clairechan/face/avatar/__init__.py" = 559
@@ -26,13 +26,11 @@
 "src/clairechan/hub/clients.py" = 2
 "src/clairechan/hub/copying.py" = 3
 "src/clairechan/hub/imports.py" = 1
-"src/clairechan/hub/runners.py" = 1
 "src/clairechan/hub/security.py" = 1
 "src/clairechan/hub/store.py" = 1
 "src/clairechan/matrix.py" = 3
 "src/clairechan/face/sounds.py" = 1
 "src/clairechan/parts.py" = 2
-"src/clairechan/runner/client.py" = 1
 "src/clairechan/face/actions/hidden/apps.py" = 1
 "src/clairechan/voice/dictation.py" = 1
 
@@ -53,7 +51,7 @@
 "src/clairechan/voice/mixer.py" = 5
 
 [JsonDict]
-"src/clairechan/conversations/copies.py" = 6
+"src/clairechan/conversations/copies.py" = 4
 "src/clairechan/conversations/permission.py" = 5
 "src/clairechan/conversations/usage_log.py" = 3
 "src/clairechan/app/core.py" = 6
@@ -73,23 +71,21 @@
 "src/clairechan/claude_code/trust.py" = 7
 "src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
-"src/clairechan/hub/appearance.py" = 8
-"src/clairechan/hub/children.py" = 10
+"src/clairechan/hub/appearance.py" = 6
+"src/clairechan/hub/children.py" = 8
 "src/clairechan/hub/clients.py" = 6
-"src/clairechan/hub/copying.py" = 9
+"src/clairechan/hub/copying.py" = 6
 "src/clairechan/hub/imports.py" = 5
 "src/clairechan/hub/notifications.py" = 7
 "src/clairechan/hub/placement.py" = 6
 "src/clairechan/hub/push.py" = 4
 "src/clairechan/hub/queues.py" = 4
-"src/clairechan/hub/runners.py" = 12
+"src/clairechan/hub/runners.py" = 4
 "src/clairechan/hub/security.py" = 3
 "src/clairechan/hub/server.py" = 8
-"src/clairechan/hub/terminals.py" = 2
 "src/clairechan/hub_protocol/settings.py" = 2
-"src/clairechan/hub/store.py" = 13
-"src/clairechan/app/hub_link/bridge.py" = 8
-"src/clairechan/app/hub_link/link.py" = 2
+"src/clairechan/hub/store.py" = 11
+"src/clairechan/app/hub_link/bridge.py" = 5
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link/to_core.py" = 4

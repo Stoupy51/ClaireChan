@@ -7,13 +7,12 @@ import subprocess
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
 
 import msgspec
 import pytest
 import recording
 from claude_hooks import event
-from hub_clients import decoded
+from hub_clients import copied, decoded
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
@@ -29,7 +28,7 @@ from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
-from clairechan.hub_protocol import events as agent_events, to_runner
+from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
 from clairechan.link import to_core, to_face
 from clairechan.voice.correction import Corrector
 
@@ -117,9 +116,10 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 	sent: list[JsonDict] = []
 	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
 
-	def send(kind: str, **fields: Any) -> None:
-		recording.RECORDER.wire(recording.RUNNER_TO_HUB, json.dumps({"kind": kind, **fields}))
-		sent.append({"kind": kind, **fields})
+	def send(message: to_hub.Frame) -> None:
+		text = to_hub.ENCODER.encode(message).decode()
+		recording.RECORDER.wire(recording.RUNNER_TO_HUB, text)
+		sent.append(json.loads(text))
 
 	monkeypatch.setattr(link, "send", send)
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
@@ -508,7 +508,7 @@ def test_spoken_to_in_a_conversation_the_server_holds_the_pc_resumes_the_hubs_co
 	loop.close()
 	assert own.read_bytes() == ahead
 	assert "c1" not in core.sessions
-	assert [sent["offset"] for sent in hub.link.copier.pieces("c1", own)] == [0]
+	assert [sent.offset for sent in copied(hub.link.copier.pieces("c1", own))] == [0]
 
 
 def test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_cancel_it(

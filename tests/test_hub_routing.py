@@ -8,13 +8,13 @@ from typing import cast
 
 import pytest
 from claude_hooks import payload
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from hub_clients import ears, receive_until, runner
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan.hub import copying
+from clairechan.hub import copying, runners
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store
 from clairechan.hub_protocol import to_runner
@@ -403,6 +403,41 @@ def test_a_runner_whose_socket_died_is_not_sent_to_and_the_clients_are_told(stor
 	hub.clients.add(cast(WebSocket, phone))
 	assert not asyncio.run(hub.send_runner("pc", to_runner.Stop(conversation="c1")))
 	assert phone.sent == [{"kind": "error", "conversation": "c1", "text": "The pc runner is unreachable."}]
+
+
+class ScriptedSocket(DeadSocket):
+	""" A runner's socket that says what it is given one frame at a time, then goes away. """
+
+	def __init__(self, frames: list[str]) -> None:
+		super().__init__(dead=False)
+		self.frames = frames
+
+	async def accept(self) -> None:
+		""" Nothing to accept: the hub's `serve` is called with the socket already open. """
+
+	async def receive_text(self) -> str:
+		if not self.frames:
+			raise WebSocketDisconnect
+		return self.frames.pop(0)
+
+
+def test_a_frame_of_an_unknown_kind_or_type_or_missing_a_field_is_logged_and_dropped_and_the_next_one_is_still_followed(
+	store: Store, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+	hub, phone, held = Hub(store, tmp_path / "machines.toml"), DeadSocket(dead=False), store.create("Le site")
+	held.runner = "pc"
+	store.save(held)
+	hub.clients.add(cast(WebSocket, phone))
+	frames = [
+		f'{{"kind": "teleport", "conversation": "{held.id}"}}',
+		f'{{"kind": "event", "conversation": "{held.id}", "type": "levitate"}}',
+		f'{{"kind": "event", "conversation": "{held.id}", "type": "reply"}}',
+		"not even JSON",
+		f'{{"kind": "event", "conversation": "{held.id}", "type": "reply", "text": "Toujours là."}}',
+	]
+	asyncio.run(runners.serve(hub, cast(WebSocket, ScriptedSocket(frames)), "pc"))
+	assert caplog.text.count("Dropped a") == 4
+	assert [message["text"] for message in phone.sent if message.get("type") == "reply"] == ["Toujours là."]
 
 
 def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_queue_that_brings_it_back(

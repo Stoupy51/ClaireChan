@@ -9,12 +9,12 @@ import msgspec
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
-from stouputils.typing import JsonDict
 
 from clairechan.claude_code import hooks
 from clairechan.conversations.registry import title_of
 from clairechan.hub import runners, security
 from clairechan.hub.store import Conversation, Device
+from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED, outcome_of, shortened
 
 if TYPE_CHECKING:
@@ -45,11 +45,11 @@ async def on_hook(hub: Hub, machine: str, event: hooks.Event) -> bytes:
 	match event:
 		case hooks.PreToolUse() | hooks.PostToolUse() if session in hub.stopping:
 			hub.stopping.discard(session)
-			await runners.on_event(hub, machine, {"conversation": session, "type": "failed", "text": STOPPED})
+			await runners.on_event(hub, machine, to_hub.Failed(conversation=session, text=STOPPED))
 			return hooks.stop_order("Stopped from the phone.")
 		case hooks.PostToolUse() | hooks.PostToolUseFailure():
 			if session and (result := hooks.result_of(event)):
-				await runners.on_event(hub, machine, {"conversation": session, "type": "result", **outcome_of(result)})
+				await runners.on_event(hub, machine, outcome_of(session, result))
 			return b""
 		case hooks.UserPromptSubmit(prompt=prompt):
 			hub.stopping.discard(session)
@@ -74,25 +74,27 @@ async def on_hook(hub: Hub, machine: str, event: hooks.Event) -> bytes:
 		hub.store.save(conversation)
 		await hub.broadcast({"kind": "conversation", **conversation.public()})
 
-	await runners.on_event(hub, machine, {"conversation": session, **terminal_step(event)})
+	await runners.on_event(hub, machine, terminal_step(session, event))
 	if isinstance(event, hooks.Stop):
 		await hub.copying.terminal_turn_ended(session)
 	return b""
 
 
-def terminal_step(event: hooks.UserPromptSubmit | hooks.PreToolUse | hooks.Stop) -> JsonDict:
+def terminal_step(
+	conversation: str, event: hooks.UserPromptSubmit | hooks.PreToolUse | hooks.Stop,
+) -> to_hub.Prompt | to_hub.Tool | to_hub.Reply:
 	""" What a terminal session's `UserPromptSubmit`, `PreToolUse` or `Stop` hook tells, as a runner's event.
 
-	>>> terminal_step(hooks.Stop(session_id="s", transcript_path="", last_assistant_message="Fait."))
-	{'type': 'reply', 'text': 'Fait.'}
+	>>> terminal_step("s", hooks.Stop(session_id="s", transcript_path="", last_assistant_message="Fait."))
+	Reply(text='Fait.', kind='event', conversation='s')
 	"""
 	match event:
 		case hooks.UserPromptSubmit(prompt=prompt):
-			return {"type": "prompt", "text": prompt}
+			return to_hub.Prompt(conversation=conversation, text=prompt)
 		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
-			return {"type": "tool", "tool": tool, "input": shortened(tool_input), "use": use}
+			return to_hub.Tool(conversation=conversation, tool=tool, input=shortened(tool_input), use=use)
 		case hooks.Stop(last_assistant_message=text):
-			return {"type": "reply", "text": text or ""}
+			return to_hub.Reply(conversation=conversation, text=text or "")
 		case _:
 			assert_never(event)
 

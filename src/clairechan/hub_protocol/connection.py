@@ -2,7 +2,6 @@
 connecting again whenever the hub goes away, and carrying out each message it sends. """
 # Imports
 import asyncio
-import json
 import logging
 from typing import Protocol
 
@@ -10,7 +9,7 @@ import msgspec
 from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code.stream import Image
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -19,11 +18,6 @@ RETRY_S: tuple[float, ...] = (1, 2, 5, 10, 30)
 
 
 # Classes
-class Kind(msgspec.Struct):
-	""" The `kind` a frame says it is, to name the message that is dropped. """
-	kind: str = ""
-
-
 class Socket(Protocol):
 	async def send(self, message: str) -> None: ...
 
@@ -48,18 +42,6 @@ def images_of(pictures: list[to_runner.Picture]) -> list[Image]:
 	[('image/jpeg', '/9j/')]
 	"""
 	return [(picture.type, picture.data) for picture in pictures]
-
-
-def kind_of(line: str | bytes) -> str:
-	""" The kind a frame says it is, `?` when it is no JSON object that has one.
-
-	>>> kind_of('{"kind": "say", "text": 3}'), kind_of('{"text": "hi"}'), kind_of("hello")
-	('say', '?', '?')
-	"""
-	try:
-		return msgspec.json.decode(line, type=Kind).kind or "?"
-	except msgspec.DecodeError:
-		return "?"
 
 
 async def serve(runner: Handler, url: str, token: str) -> None:
@@ -89,16 +71,16 @@ async def carry_out(runner: Handler, socket: Socket, line: str | bytes) -> None:
 	try:
 		message = to_runner.DECODER.decode(line)
 	except msgspec.DecodeError as error:
-		LOG.warning("Dropped a message of kind %s from the hub: %s", kind_of(line), error)
+		LOG.warning("Dropped a message of kind %s from the hub: %s", to_hub.kind_of(line), error)
 		return
 	try:
 		await runner.handle(message)
 	except Exception as error:
-		LOG.exception("Could not carry out the hub's %s", kind_of(line))
+		LOG.exception("Could not carry out the hub's %s", to_hub.kind_of(line))
 		match message:
 			case to_runner.About(conversation=conversation) if conversation:
 				text = f"The runner failed: {str(error) or type(error).__name__}"
-				await socket.send(json.dumps({"kind": "event", "conversation": conversation, "type": "failed", "text": text}))
+				await socket.send(to_hub.ENCODER.encode(to_hub.Failed(conversation=conversation, text=text)).decode())
 			case _:
 				pass
 

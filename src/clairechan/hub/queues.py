@@ -57,7 +57,7 @@ async def release(hub: Hub, conversation_id: str) -> None:
 		await placement.prompt(hub, conversation_id, item["text"], item["images"])
 
 
-async def hold(hub: Hub, conversation_id: str, text: str, key: object) -> None:
+async def hold(hub: Hub, conversation_id: str, text: str, key: int) -> None:
 	""" Shows a prompt a runner holds during a turn, such as one said to the PC, until its session takes it.
 	Cancelled here, the runner is told to drop it by its `key`. """
 	hub.queued += 1

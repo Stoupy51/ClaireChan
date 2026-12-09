@@ -311,7 +311,7 @@ class Core(QObject):
 				self.registry.current().title = value.strip(" .!?")
 				self.registry.save()
 				if self.hub:
-					self.hub.on_renamed(self.registry.current())
+					self.hub.adopt(self.registry.current())
 				return tr(f"Renamed: {value}.", f"Renommée : {value}.")
 			case _:
 				return self.listing()
@@ -440,7 +440,7 @@ class Core(QObject):
 
 	def on_measured(self, session: Session, breakdown: JsonDict) -> None:
 		if self.hub:
-			self.hub.link.tell(session.conversation.id, "context", **breakdown)
+			self.hub.link.tell_context(session.conversation.id, breakdown)
 
 	def lost(self, session: Session) -> None:
 		""" Tells the hub the turn of a session that stops is lost, so that its conversation does not wait for it forever. """

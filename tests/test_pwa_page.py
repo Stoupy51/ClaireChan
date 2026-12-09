@@ -4,11 +4,13 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+import msgspec
 import pytest
 from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, asked, serve, shown
 from stouputils.typing import JsonDict
 
 from clairechan.hub.store import Conversation, Store
+from clairechan.hub_protocol import to_hub
 
 # Constants
 pytestmark: pytest.MarkDecorator = pytest.mark.browser
@@ -132,7 +134,7 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 			"agent": "a1", "session": "s1", "description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900,
 			"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
 		}
-		store.set_agents([used])
+		store.set_agents(msgspec.convert([used], list[to_hub.Agent]))
 		usage = store.usage(0)
 	return shown(tmp_path, serve({
 		"/api/usage": usage | {"days_shown": 7, "heavy_context": 100_000},

@@ -2,23 +2,24 @@
 # Imports
 import asyncio
 import concurrent.futures
-import json
 import logging
 import os
 import queue
 import threading
+from collections.abc import Mapping
 from pathlib import Path
 from typing import assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
-from stouputils.typing import JsonDict
 
 from clairechan.app.hub_link.explorer import locate_shown
 from clairechan.claude_code import PROJECTS, transcripts
-from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
-from clairechan.hub_protocol import to_runner
+from clairechan.conversations.copies import Copies, Rules, lower_priority
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
+from clairechan.hub_protocol.copier import Copier, Sent
+from clairechan.hub_protocol.events import context_of
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -62,7 +63,7 @@ class HubLink(QObject):
 		self.copier.lost()
 		if self.socket:
 			held = await asyncio.to_thread(lambda: self.mirror.held(self.mirror.conversations()))
-			await self.socket.send(json.dumps({"kind": "mirror", "held": held}))
+			await self.socket.send(to_hub.ENCODER.encode(to_hub.Mirror(held=held)).decode())
 		self.opened.emit()
 
 	async def handle(self, message: to_runner.Message) -> None:
@@ -76,7 +77,7 @@ class HubLink(QObject):
 			case to_runner.Locate(request=request, items=items) if self.socket:
 				# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
 				paths = await asyncio.to_thread(locate_shown, items)
-				await self.socket.send(json.dumps({"kind": "located", "request": request, "paths": paths}))
+				await self.socket.send(to_hub.ENCODER.encode(to_hub.Located(request=request, paths=paths)).decode())
 			case _:
 				self.received.emit(message)
 
@@ -120,23 +121,24 @@ class HubLink(QObject):
 					self.copier.lost()
 					break
 
-	def send_now(self, message: JsonDict) -> bool:
+	def send_now(self, message: to_runner.Copy | to_hub.Uncopy) -> bool:
 		""" Sends the hub a message from a thread other than the connection's, and says whether it went. """
 		socket, loop = self.socket, self.loop
 		if socket is None or loop is None:
 			return False
 		try:
-			asyncio.run_coroutine_threadsafe(socket.send(json.dumps(message)), loop).result(SEND_WAIT_S)
+			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), loop).result(SEND_WAIT_S)
 		except (OSError, TimeoutError, concurrent.futures.CancelledError) as error:
 			LOG.warning("A copy's piece could not reach the hub: %s", error)
 			return False
 		return True
 
-	def send(self, kind: str, **fields: object) -> None:
+	def send(self, message: to_hub.Frame) -> None:
 		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history. """
 		if self.socket and self.loop:
-			asyncio.run_coroutine_threadsafe(self.socket.send(json.dumps({"kind": kind, **fields})), self.loop)
+			asyncio.run_coroutine_threadsafe(self.socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
 
-	def tell(self, conversation: str, kind: str, **fields: object) -> None:
-		self.send("event", conversation=conversation, type=kind, **fields)
+	def tell_context(self, conversation: str, breakdown: Mapping[str, object]) -> None:
+		""" Tells the hub what fills a conversation's context, as `usage.breakdown` shapes it. """
+		self.send(context_of(conversation, breakdown))
 

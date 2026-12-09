@@ -7,21 +7,20 @@ or from the file `runner.token` of `APP_DATA`.
 import argparse
 import asyncio
 import concurrent.futures
-import json
 import logging
 import os
-from functools import partial
 from pathlib import Path
-from typing import Any, assert_never, cast
+from typing import Any, assert_never
 
 from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code import Choice, transcripts
 from clairechan.conversations.accounts import Pool
-from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
+from clairechan.conversations.copies import Copies, Rules, lower_priority
 from clairechan.conversations.registry import folder_of
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of, serve
+from clairechan.hub_protocol.copier import Copier, Sent
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings
 from clairechan.paths import APP_DATA
@@ -159,26 +158,34 @@ class Runner:
 		elif chosen != previous and session and chosen.engine == "claude":
 			transcripts.carry(session, previous.projects, chosen.projects)
 		engine = CodexProcess if chosen.engine == "codex" else Process
-		process = engine(conversation, session, chosen, self.model, self.machine, partial(self.tell, conversation), cwd)
+		process = engine(conversation, session, chosen, self.model, self.machine, self.tell, cwd)
 		process.choice = choice
 		self.processes[conversation] = process
 		return process
 
-	async def tell(self, conversation: str, kind: str, fields: dict[str, object]) -> None:
+	async def tell(self, event: to_hub.Event) -> None:
 		""" Passes a conversation's event to the hub, and moves the conversation to another account when its own hit its limits. """
+		conversation = event.conversation
 		process = self.processes.get(conversation)
-		if kind == "died":
-			# Before the await below, in which a prompt may start the conversation's agent again
-			self.processes.pop(conversation, None)
-		if kind == "limits" and process:
-			self.pool.update(process.account.name, dict_of_floats(fields["used"]), allowed=bool(fields["allowed"]))
-		if kind == "reply":
-			self.turns.setdefault(conversation, []).append(("Claire", str(fields.get("text", ""))))
-		await self.deliver(json.dumps({"kind": "event", "conversation": conversation, "type": kind, **fields}))
-		if kind in ("reply", "failed"):
-			self.copy_soon(conversation)
-		if kind == "failed" and process and process.limited:
-			await self.switch_account(process)
+		match event:
+			case to_hub.Died():
+				# Before the await below, in which a prompt may start the conversation's agent again
+				self.processes.pop(conversation, None)
+			case to_hub.Limits(used=used, allowed=allowed) if process:
+				self.pool.update(process.account.name, used, allowed=allowed)
+			case to_hub.Reply(text=text):
+				self.turns.setdefault(conversation, []).append(("Claire", text))
+			case _:
+				pass
+		await self.deliver(to_hub.ENCODER.encode(event).decode())
+		match event:
+			case to_hub.Failed() if process and process.limited:
+				self.copy_soon(conversation)
+				await self.switch_account(process)
+			case to_hub.Reply() | to_hub.Failed():
+				self.copy_soon(conversation)
+			case _:
+				pass
 
 	async def switch_account(self, process: Engine[Any]) -> None:
 		""" Goes on with another account that has room, of the same engine when one does, telling a new session the history. """
@@ -228,13 +235,13 @@ class Runner:
 		found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
 		return (found[0], cwd) if found else None
 
-	def send_now(self, piece: dict[str, object]) -> bool:
+	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy) -> bool:
 		""" Sends the hub a message from a thread, and says whether it went. """
 		socket, loop = self.socket, self.loop
 		if socket is None or loop is None:
 			return False
 		try:
-			asyncio.run_coroutine_threadsafe(socket.send(json.dumps(piece)), loop).result(SEND_WAIT_S)
+			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(piece).decode()), loop).result(SEND_WAIT_S)
 		except (OSError, WebSocketException, TimeoutError, concurrent.futures.CancelledError):
 			return False
 		return True
@@ -263,17 +270,6 @@ class Runner:
 
 
 # Functions
-def dict_of_floats(value: object) -> dict[str, float]:
-	""" The used share of each window of an account's limits, as a runner event carries them.
-
-	>>> dict_of_floats({"five_hour": 0.5}), dict_of_floats(None)
-	({'five_hour': 0.5}, {})
-	"""
-	if not isinstance(value, dict):
-		return {}
-	return {str(key): float(number) for key, number in cast(dict[object, float], value).items()}
-
-
 def read_token() -> str:
 	""" This machine's runner token, empty when it was never paired. """
 	return TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.exists() else ""

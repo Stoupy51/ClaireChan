@@ -1,11 +1,10 @@
 """ What a runner tells the hub, which keeps it in the conversation's history and passes it on to the clients. """
 # Imports
 import asyncio
-import json
 import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, assert_never
 
 import msgspec
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -15,7 +14,7 @@ from stouputils.typing import JsonDict
 from clairechan.conversations.registry import title_of
 from clairechan.hub import appearance, children, placement, queues, security, voice
 from clairechan.hub.store import Conversation, Device
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -40,11 +39,13 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 	await queues.resume_queues(hub, name)
 	try:
 		while True:
-			message = runner_message(await socket.receive_text())
+			text = await socket.receive_text()
 			try:
-				await on_message(hub, name, message)
-			except (KeyError, TypeError, ValueError, AttributeError, msgspec.ValidationError) as error:
-				LOG.warning("Malformed message from the %s runner, skipped: %r", name, error)
+				message = to_hub.decode(text)
+			except msgspec.DecodeError as error:
+				LOG.warning("Dropped a %s message of the %s runner: %s", to_hub.kind_of(text), name, error)
+				continue
+			await on_message(hub, name, message)
 	except WebSocketDisconnect:
 		pass
 	finally:
@@ -55,109 +56,119 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 		await asyncio.shield(leaving)
 
 
-async def on_message(hub: Hub, name: str, message: JsonDict | None) -> None:
-	if message is None:
-		raise ValueError("not a message")
-	if message.get("kind") == "event":
-		await on_event(hub, name, message)
-	elif message.get("kind") == "adopt":
-		await adopt(hub, name, message)
-	elif message.get("kind") in ("copy", "uncopy", "mirror"):
-		await on_copy_message(hub, name, message)
-	elif message.get("kind") == "child":
-		await children.on_child(hub, name, message)
-	elif message.get("kind") in ("located", "matrix", "appearance", "agents") and name == "pc":
-		await on_pc_message(hub, message)
-	elif message.get("kind") == "focus":
-		hub.voice = str(message.get("conversation") or "")
-		await hub.broadcast({"kind": "voice", "conversation": hub.voice})
+async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
+	match message:
+		case to_hub.Event():
+			await on_event(hub, name, message)
+		case to_hub.Adopt():
+			await adopt(hub, name, message)
+		case to_runner.Copy():
+			await hub.copying.on_copy(name, message)
+		case to_hub.Uncopy():
+			await hub.copying.on_uncopy(name, message)
+		case to_hub.Mirror():
+			await hub.copying.on_mirror(name, message)
+		case to_hub.Child():
+			await children.on_child(hub, name, message)
+		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
+			if name == "pc":
+				await on_pc_message(hub, message)
+		case to_hub.Focus(conversation=conversation):
+			hub.voice = conversation
+			await hub.broadcast({"kind": "voice", "conversation": hub.voice})
+		case _:
+			assert_never(message)
 
 
-async def on_event(hub: Hub, runner: str, message: JsonDict) -> None:
+async def on_event(hub: Hub, runner: str, event: to_hub.Events) -> None:
 	""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
-	conversation = hub.store.conversation(message["conversation"])
-	kind = message["type"]
-	if conversation is None or (conversation.runner != runner and kind != "prompt" and hub.busy.get(conversation.id) != runner):
+	conversation = hub.store.conversation(event.conversation)
+	if conversation is None:
 		return
+	match event:
+		case to_hub.Prompt():
+			await on_prompt(hub, runner, conversation, event)
+		case _ if conversation.runner != runner and hub.busy.get(conversation.id) != runner:
+			return
+		case _:
+			pass
 
-	if kind == "prompt":
-		await on_prompt(hub, runner, conversation, message)
+	kind, fields = fields_of(event)
+	match event:
+		case to_hub.Session(session=session, account=account):
+			conversation.session, conversation.account = session, account
+			hub.store.save(conversation)
+			return
+		case to_hub.Usage(context=context):
+			hub.store.add_usage(conversation.id, runner, event)
+			heavy = context > HEAVY_CONTEXT
+			await hub.broadcast({"kind": "usage", "conversation": conversation.id, "context": context, "heavy": heavy})
+			return
+		case to_hub.Context(used=used):
+			fields["added"] = added_since(hub.contexts.get(conversation.id), used)
+			hub.contexts[conversation.id] = fields
+			await hub.broadcast({"kind": "context", "conversation": conversation.id, **fields})
+			return
+		case to_hub.Waiting(text=text, key=key):
+			await queues.hold(hub, conversation.id, text, key)
+			return
+		case to_hub.Limits(account=account):
+			hub.limits[account] = fields
+		case to_hub.Result(images=images):
+			fields["images"] = keep_pictures(hub, images)
+		case (
+			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
+			| to_hub.Died()
+		):
+			pass
+		case _:
+			assert_never(event)
 
-	fields = {key: value for key, value in message.items() if key not in ("kind", "conversation", "type")}
-	if kind == "session":
-		conversation.session, conversation.account = fields["session"], fields.get("account", "")
-		hub.store.save(conversation)
-		return
-
-	if kind == "usage":
-		hub.store.add_usage(conversation.id, runner, fields)
-		context = int(fields.get("context") or 0)
-		heavy = context > HEAVY_CONTEXT
-		await hub.broadcast({"kind": "usage", "conversation": conversation.id, "context": context, "heavy": heavy})
-		return
-	if kind == "context":
-		fields["added"] = added_since(hub.contexts.get(conversation.id), fields)
-		hub.contexts[conversation.id] = fields
-		await hub.broadcast({"kind": "context", "conversation": conversation.id, **fields})
-		return
-	if kind == "limits":
-		hub.limits[fields.get("account", "")] = fields
-	if kind == "waiting":
-		await queues.hold(hub, conversation.id, str(fields.get("text", "")), fields.get("key"))
-		return
-
-	number = keep_event(hub, conversation.id, kind, fields)
-	event = {"kind": "event", "conversation": conversation.id, "id": number, "type": kind, "at": time.time()}
-	await hub.broadcast(event | fields)
-
-	if kind == "reply" and number and conversation.id in hub.listening.values():
-		voice.voice_of(hub, number, str(fields.get("text") or ""))
+	number = hub.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
+	await hub.broadcast({"kind": "event", "conversation": conversation.id, "id": number, "type": kind, "at": time.time()} | fields)
+	match event:
+		case to_hub.Reply(text=text) if number and conversation.id in hub.listening.values():
+			voice.voice_of(hub, number, text)
+		case _:
+			pass
 	await queues.follow_turn(hub, conversation.id, kind, runner)
 
 
-async def on_prompt(hub: Hub, runner: str, conversation: Conversation, message: JsonDict) -> None:
+async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to_hub.Prompt) -> None:
 	""" A prompt the runner was given by another way, such as the PC's microphone, makes it the one that holds the conversation,
 	which takes its title from it unless the app wrote it, such as a child session's report. """
 	conversation.runner, conversation.updated = runner, time.time()
-	if not message.get("origin"):
-		conversation.title = conversation.title or title_of(str(message.get("text", "")))
+	if not event.origin:
+		conversation.title = conversation.title or title_of(event.text)
 	hub.store.save(conversation)
 	await hub.broadcast({"kind": "conversation", **conversation.public()})
 
 
-async def adopt(hub: Hub, runner: str, message: JsonDict) -> None:
+async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
 	""" A conversation a runner started by itself, such as one the PC app's voice talks to: the hub lists it as held there. """
-	existing = hub.store.conversation(message["conversation"])
-	title = str(message.get("title") or "").strip()
+	existing = hub.store.conversation(message.conversation)
+	title = message.title.strip()
 	if existing and (not title or existing.title == title):
 		return
-	cwd = str(message.get("cwd") or "")
-	conversation = existing or Conversation(message["conversation"], runner=runner, updated=time.time(), cwd=cwd)
+	conversation = existing or Conversation(message.conversation, runner=runner, updated=time.time())
 	conversation.title = title or conversation.title
 	hub.store.save(conversation)
 	await hub.broadcast({"kind": "conversation", **conversation.public()})
 
 
-async def on_pc_message(hub: Hub, message: JsonDict) -> None:
+async def on_pc_message(hub: Hub, message: to_hub.Located | to_hub.Matrix | to_hub.Appearance | to_hub.Agents) -> None:
 	""" Handles what only the PC tells: the paths of dropped items, its tool matrix, her appearance and its agents' usage. """
-	if message["kind"] == "located":
-		await hub.broadcast({"kind": "located", "request": message.get("request"), "paths": message.get("paths") or []})
-	elif message["kind"] == "matrix":
-		await appearance.on_matrix(hub, message)
-	elif message["kind"] == "appearance":
-		await appearance.on_appearance(hub, message)
-	else:
-		hub.store.set_agents(message["agents"])
-
-
-async def on_copy_message(hub: Hub, name: str, message: JsonDict) -> None:
-	""" Hands a runner's message about the copies of its conversations to `copying`. """
-	if message["kind"] == "copy":
-		await hub.copying.on_copy(name, msgspec.convert(message, to_runner.Copy))
-	elif message["kind"] == "uncopy":
-		await hub.copying.on_uncopy(name, message)
-	else:
-		await hub.copying.on_mirror(name, message)
+	match message:
+		case to_hub.Located(request=request, paths=paths):
+			await hub.broadcast({"kind": "located", "request": request, "paths": paths})
+		case to_hub.Matrix():
+			await appearance.on_matrix(hub, message)
+		case to_hub.Appearance():
+			await appearance.on_appearance(hub, message)
+		case to_hub.Agents(agents=agents):
+			hub.store.set_agents(agents)
+		case _:
+			assert_never(message)
 
 
 async def left(hub: Hub, name: str, socket: WebSocket) -> None:
@@ -171,56 +182,35 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	await hub.broadcast({"kind": "runners", "runners": sorted(hub.runners)})
 
 
-def keep_event(hub: Hub, conversation_id: str, kind: str, fields: JsonDict) -> int:
-	""" Keeps an event of a runner in the conversation's history when it is of the `KEPT` kinds, and gives its number,
-	0 otherwise. The pictures of a tool's result are kept apart, the event holding their names. """
-	if kind == "result":
-		names: list[str] = []
-		for image in placement.readable(fields.get("images") or []):
-			try:
-				names.append(hub.store.keep_image(image.type, image.data))
-			except ValueError:
-				LOG.warning("A tool's picture could not be read")
-		fields["images"] = names
-	return hub.store.add_event(conversation_id, kind, fields) if kind in KEPT else 0
+def fields_of(event: to_hub.Events) -> tuple[str, JsonDict]:
+	""" The `type` of an event of a runner, and the fields it carries besides its `kind` and `conversation`,
+	as the hub keeps them and passes them on. """
+	fields: JsonDict = msgspec.to_builtins(event)
+	return fields.pop("type"), {name: value for name, value in fields.items() if name not in ("kind", "conversation")}
 
 
-def added_since(before: JsonDict | None, now: JsonDict) -> int:
+def keep_pictures(hub: Hub, pictures: list[to_runner.Picture]) -> list[str]:
+	""" Keeps the pictures of a tool's result apart, as the names the history holds in their place. """
+	names: list[str] = []
+	for image in placement.fit(pictures):
+		try:
+			names.append(hub.store.keep_image(image.type, image.data))
+		except ValueError:
+			LOG.warning("A tool's picture could not be read")
+	return names
+
+
+def added_since(before: JsonDict | None, used: int) -> int:
 	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
 
-	>>> added_since(None, {"used": 900}), added_since({"used": 900, "added": 0}, {"used": 1500})
+	>>> added_since(None, 900), added_since({"used": 900, "added": 0}, 1500)
 	(0, 600)
-	>>> added_since({"used": 1500, "added": 600}, {"used": 1500})
+	>>> added_since({"used": 1500, "added": 600}, 1500)
 	600
 	"""
 	if before is None:
 		return 0
-	return int(now["used"]) - int(before["used"]) if now["used"] != before["used"] else int(before.get("added") or 0)
-
-
-def runner_message(text: str) -> JsonDict | None:
-	""" A runner's message, None unless it is a JSON object whose `conversation`, which an event and an adoption need,
-	is a string, and whose `type`, for an event, too.
-
-	>>> runner_message('{"kind": "event", "conversation": "c1", "type": "reply"}')["type"]
-	'reply'
-	>>> runner_message('{"kind": "event", "type": "reply"}'), runner_message('{"kind": "adopt", "conversation": 4}')
-	(None, None)
-	>>> runner_message("["), runner_message('{"kind": "event", "conversation": "c1"}'), runner_message('{"kind": "focus"}')
-	(None, None, {'kind': 'focus'})
-	"""
-	try:
-		value: object = json.loads(text)
-	except ValueError:
-		return None
-	if not isinstance(value, dict):
-		return None
-
-	message = cast(JsonDict, value)
-	kind = message.get("kind")
-	if kind in ("event", "adopt", "copy", "uncopy") and not isinstance(message.get("conversation"), str):
-		return None
-	return None if kind == "event" and not isinstance(message.get("type"), str) else message
+	return used - int(before["used"]) if used != before["used"] else int(before.get("added") or 0)
 
 
 def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:

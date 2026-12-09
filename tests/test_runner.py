@@ -18,7 +18,7 @@ import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import CHAT_ABOUT_IT
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, carry_out
 from clairechan.runner.client import Runner
 
@@ -314,8 +314,8 @@ def test_events_told_while_the_hub_is_away_are_kept_and_sent_once_it_is_back(tmp
 	async def scenario() -> None:
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = ClosedHub()
-		await runner.tell("c1", "said", {"text": "Je regarde."})
-		await runner.tell("c1", "reply", {"text": "C'est fait."})
+		await runner.tell(to_hub.Said(conversation="c1", text="Je regarde."))
+		await runner.tell(to_hub.Reply(conversation="c1", text="C'est fait."))
 		hub = Hub()
 		runner.socket = hub
 		await runner.connected()
@@ -463,7 +463,7 @@ def test_an_agent_that_ignores_sigterm_is_killed_after_the_time_given_instead_of
 	monkeypatch.setattr(engine_module, "STOP_WAIT_S", 0.2)
 	program = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(600)"
 
-	async def told(kind: str, fields: dict[str, object]) -> None:
+	async def told(event: to_hub.Event) -> None:
 		return None
 
 	async def scenario() -> None:
