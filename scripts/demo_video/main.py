@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from typing import ClassVar, override
 from unittest.mock import patch
 
+import msgspec
 import numpy as np
 from mouse import Gesture, Move
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer
@@ -65,13 +66,13 @@ from screenplay import (
 	speaking_s,
 )
 from spoken import Clip, clips
-from stouputils.typing import JsonDict
 from words import ENGLISH
 
 import clairechan.config
 import clairechan.face.assistant
 import clairechan.voice.listener
 from clairechan import i18n
+from clairechan.claude_code import hooks
 from clairechan.config import DEFAULTS, Config
 from clairechan.face import avatar as avatar_module, sounds, tray as tray_module
 from clairechan.face.actions import PHRASES
@@ -359,14 +360,15 @@ class Studio:
 			case Outro():
 				self.outro_at = Clock.seconds
 
-	def post(self, event: JsonDict) -> None:
+	def post(self, event: hooks.Event) -> None:
 		""" Hands the event to her as the hook server does, a prompt being the command she last typed unless the event names one. """
-		if event["hook_event_name"] == "UserPromptSubmit":
-			event = {"prompt": self.sent[-1], **event}
-		if event["hook_event_name"] == "PermissionRequest":
-			self.assistant.on_permission_request(event["tool_name"], event["tool_input"], "", Future())
-			return
-		self.assistant.on_hook(event)
+		match event:
+			case hooks.UserPromptSubmit(prompt=""):
+				self.assistant.on_hook(msgspec.structs.replace(event, prompt=self.sent[-1]))
+			case hooks.PermissionRequest(tool_name=tool, tool_input=tool_input):
+				self.assistant.on_permission_request(tool, tool_input, "", Future())
+			case _:
+				self.assistant.on_hook(event)
 
 	def later(self, seconds: float, callback: object) -> None:
 		timer = ClockTimer()

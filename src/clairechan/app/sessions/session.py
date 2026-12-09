@@ -166,7 +166,7 @@ class Session(QObject):
 		return prompt
 
 	@stp.hook
-	def after_turn(self, event: JsonDict) -> None:
+	def after_turn(self, event: hooks.TurnEnd) -> None:
 		""" Called with the `Stop` or `StopFailure` hook that ends each turn. """
 
 	@stp.abstract
@@ -174,7 +174,7 @@ class Session(QObject):
 		""" Starts the engine's Claude Code with the options both engines share, in the conversation's folder. """
 
 	@staticmethod
-	def wait(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes | None:
+	def wait(relay: SignalInstance, conversation_id: str, event: hooks.Event) -> bytes | None:
 		""" What a hook that waits for the user gets back once relayed, from the hook server's thread, None for the others. """
 		return None
 
@@ -191,25 +191,28 @@ class Session(QObject):
 		self.close()
 		self.start(config)
 
-	def on_hook(self, event: JsonDict) -> None:
-		hooks.record(event)
-		self.transcript = event["transcript_path"]
-		match event["hook_event_name"]:
-			case "UserPromptSubmit" | "Stop" | "StopFailure" as hook:
+	def on_hook(self, event: hooks.Event) -> None:
+		self.transcript = event.transcript_path
+		match event:
+			case hooks.UserPromptSubmit():
 				with self.lock:
-					self.busy, self.taking = hook == "UserPromptSubmit", False
+					self.busy, self.taking = True, False
 				self.active_at = time.monotonic()
-				if hook != "UserPromptSubmit":
-					self.after_turn(event)
+			case hooks.TurnEnd():
+				with self.lock:
+					self.busy = self.taking = False
+				self.active_at = time.monotonic()
+				self.after_turn(event)
 			# Claude Code compacts on its own during a turn, which stays busy
-			case "PreCompact" if event["trigger"] != "auto":
+			case hooks.PreCompact(trigger=trigger) if trigger != "auto":
 				with self.lock:
 					self.busy = True
-			case "PostCompact" if event["trigger"] != "auto":
+			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
 				with self.lock:
 					self.busy = self.taking = False
 				self.compacted.emit()
 			case _:
+				# The session follows only the turns and the compactions
 				pass
 
 	@property

@@ -3,6 +3,7 @@ import logging
 import time
 
 import pytest
+from claude_hooks import event
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 from waiting import eventually
@@ -87,4 +88,14 @@ def test_a_line_that_does_not_decode_is_logged_and_dropped_and_the_next_message_
 		"Dropped a message of kind nonsense from the other end",
 		"Dropped a message of kind focus from the other end",
 	]
+
+
+def test_a_hook_event_crosses_the_line_as_the_event_it_is(app: QApplication, core: Link, server: QLocalServer) -> None:
+	face, _socket = connect(app, core, server)
+	arrived: list[to_face.Message] = []
+	face.received.connect(arrived.append)
+	stop = event("Stop", last_assistant_message="Fait.")
+	core.send(to_face.Hook(event=stop))
+	eventually(lambda: arrived, "the hook to arrive")
+	assert arrived == [to_face.Hook(event=stop)]
 

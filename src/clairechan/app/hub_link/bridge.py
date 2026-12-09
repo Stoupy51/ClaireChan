@@ -5,7 +5,7 @@ import math
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -310,14 +310,12 @@ class HubBridge(QObject):
 	def on_renamed(self, conversation: Conversation) -> None:
 		self.link.send("adopt", conversation=conversation.id, title=conversation.title)
 
-	def on_hook(self, conversation: Conversation, event: JsonDict) -> bool:
+	def on_hook(self, conversation: Conversation, event: hooks.Event) -> bool:
 		""" Tells the hub a turn's prompt, tool calls and reply, the prompt only when it came another way than the hub.
 		Says whether the turn that ends came from the hub, which her face then does not announce on the PC. """
-		if event["hook_event_name"] in ("PreToolUse", "Stop", "StopFailure") or compacted_by_hand(event):
-			self.release(conversation)
-		match event["hook_event_name"]:
-			case "UserPromptSubmit":
-				if took_sent(self.from_hub.get(conversation.id, []), event["prompt"]):
+		match event:
+			case hooks.UserPromptSubmit(prompt=prompt):
+				if took_sent(self.from_hub.get(conversation.id, []), prompt):
 					self.remote.add(conversation.id)
 					return False
 				self.remote.discard(conversation.id)
@@ -325,54 +323,63 @@ class HubBridge(QObject):
 				if conversation.id == self.core.registry.focused != self.voice:
 					self.voice = conversation.id
 					self.link.send("focus", conversation=conversation.id)
-				origin = self.origin_of(conversation, event["prompt"])
-				heard = self.core.listener.corrector.heard_as(event["prompt"])
+				origin = self.origin_of(conversation, prompt)
+				heard = self.core.listener.corrector.heard_as(prompt)
 				extra = {name: value for name, value in (("origin", origin), ("heard", heard)) if value}
-				self.link.tell(conversation.id, "prompt", text=event["prompt"], **extra)
-			case "PreToolUse":
-				use = str(event.get("tool_use_id") or "")
-				self.link.tell(conversation.id, "tool", tool=event["tool_name"], input=shortened(event["tool_input"]), use=use)
-			case "PostToolUse" | "PostToolUseFailure" if result := hooks.result_of(event):
+				self.link.tell(conversation.id, "prompt", text=prompt, **extra)
+			case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
+				self.release(conversation)
+				self.link.tell(conversation.id, "tool", tool=tool, input=shortened(tool_input), use=use)
+			case hooks.PostToolUse() | hooks.PostToolUseFailure() if result := hooks.result_of(event):
 				self.link.tell(conversation.id, "result", **outcome_of(result))
-			case "MessageDisplay":
+			case hooks.MessageDisplay():
 				self.tell_said(conversation, event)
-			case "Stop":
+			case hooks.Stop():
+				self.release(conversation)
 				self.on_stop(conversation, event)
 				return conversation.id in self.remote
-			case "StopFailure":
-				self.link.tell(conversation.id, "failed", text=event["error"])
+			case hooks.StopFailure(error=error):
+				self.release(conversation)
+				self.link.tell(conversation.id, "failed", text=error)
 				return conversation.id in self.remote
 			# A /compact asked for is no turn of the model: no hook but this one ends it
-			case "PostCompact" if compacted_by_hand(event):
+			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
+				self.release(conversation)
 				sent = self.from_hub.get(conversation.id, [])
 				self.from_hub[conversation.id] = [text for text in sent if not text.startswith("/compact")]
 				self.link.tell(conversation.id, "reply", text=COMPACTED)
-			case _:
+			case hooks.PostToolUse() | hooks.PostToolUseFailure() | hooks.PostCompact():
+				# A tool call that returned no picture, nor failed, and a compaction by Claude Code itself
 				pass
+			case hooks.SubagentStart() | hooks.SubagentStop() | hooks.PreCompact() | hooks.PermissionRequest():
+				# The hub follows the turns, not the agents, the compactions nor the permission dialogs
+				pass
+			case _:
+				assert_never(event)
 		return False
 
-	def tell_said(self, conversation: Conversation, event: JsonDict) -> None:
+	def tell_said(self, conversation: Conversation, event: hooks.MessageDisplay) -> None:
 		""" Tells the hub a text she wrote between two tool calls, once its last piece came. """
-		text = self.saying.pop(event["message_id"], "") + event["delta"]
-		if not event["final"]:
-			self.saying[event["message_id"]] = text
+		text = self.saying.pop(event.message_id, "") + event.delta
+		if not event.final:
+			self.saying[event.message_id] = text
 		elif text.strip():
 			self.link.tell(conversation.id, "said", text=text.strip())
 
-	def on_stop(self, conversation: Conversation, event: JsonDict) -> None:
+	def on_stop(self, conversation: Conversation, event: hooks.Stop) -> None:
 		""" Tells the hub a turn's reply, where it ended and what it used, and has the conversation's copy brought up to date. """
 		session = self.core.session_of(conversation)
 		if session.terminal:
-			ended = (session, Path(event["cwd"]), Path(event["transcript_path"]))
+			ended = (session, Path(event.cwd), Path(event.transcript_path))
 			threading.Thread(target=self.tell_terminal_turn, args=ended, daemon=True, name="turn").start()
 		else:
 			level = session.choice.effort or effort(session.account.config)
-			told = (conversation.id, Path(event["cwd"]), session.model, level)
+			told = (conversation.id, Path(event.cwd), session.model, level)
 			threading.Thread(target=self.tell_place, args=told, daemon=True, name="place").start()
-		self.link.tell(conversation.id, "reply", text=event["last_assistant_message"] or "")
+		self.link.tell(conversation.id, "reply", text=event.last_assistant_message or "")
 		self.measure(conversation.id)
-		if transcript := event.get("transcript_path"):
-			self.link.copy_later(conversation.id, Path(transcript), str(event.get("cwd") or ""))
+		if event.transcript_path:
+			self.link.copy_later(conversation.id, Path(event.transcript_path), event.cwd)
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
 		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,
@@ -469,17 +476,6 @@ def took_sent(sent: list[str], prompt: str) -> bool:
 		return False
 	sent.remove(found)
 	return True
-
-
-def compacted_by_hand(event: JsonDict) -> bool:
-	""" Whether the hook ends a `/compact` that was asked for, unlike the one Claude Code runs by itself within a turn.
-
-	>>> compacted_by_hand({"hook_event_name": "PostCompact", "trigger": "manual"})
-	True
-	>>> compacted_by_hand({"hook_event_name": "PostCompact", "trigger": "auto"})
-	False
-	"""
-	return event["hook_event_name"] == "PostCompact" and event["trigger"] != "auto"
 
 
 def resumes(session: Session) -> bool:

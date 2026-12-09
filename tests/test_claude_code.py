@@ -1,14 +1,24 @@
 """ The formats of Claude Code the app reads, and the probes that name the ones a new version changed. """
 # Imports
 import json
+import logging
 import subprocess
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from claude_hooks import body, payload
+from fastapi.testclient import TestClient
+from hub_clients import receive_until
+from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
+from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import background, hooks, panels, probes, stream, terminal, transcripts, trust
+from clairechan.hub.store import Store
 
 # Constants
 USAGE_PANEL: str = (
@@ -87,7 +97,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	(tmp_path / "projects" / "D--repo" / "abc.jsonl").write_text(
 		json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 1}}}), encoding="utf-8",
 	)
-	hooks.record({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "reason": "auto"})
+	hooks.record(body("PreCompact", session_id="a", transcript_path="b", reason="auto"))
 	stream.record(json.dumps({"type": "result", "is_error": False, "result": "Done."}))
 
 	def copy_not_found(_session: str) -> str:
@@ -135,4 +145,49 @@ def test_a_sessions_copy_is_put_where_resume_finds_it_once_over_any_other_of_its
 	again = transcripts.place("s1", copy, projects, Path("/elsewhere"))
 	assert transcripts.sessions("s1", projects) == [again]
 	assert again.read_text(encoding="utf-8") == '{"type":"user"}\n'
+
+
+def never_ask(_tool: str, _tool_input: JsonDict) -> str | None:
+	return None
+
+
+def test_the_hook_server_logs_a_payload_it_does_not_follow_and_answers_nothing_so_the_next_is_still_followed(
+	app: QApplication, caplog: pytest.LogCaptureFixture,
+) -> None:
+	server = HookServer(never_ask, StreamSession)
+	followed: list[hooks.Event] = []
+
+	def follow(_conversation: str, event: hooks.Event) -> None:
+		followed.append(event)
+
+	server.posted.connect(follow)
+
+	def post(payload: bytes) -> bytes:
+		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
+			return response.read()
+
+	with caplog.at_level(logging.WARNING, logger="clairechan"):
+		assert post(body("Notification", message="Needs you")) == b""
+		assert post(body("PreCompact")) == b""
+		assert post(b"not json") == b""
+	assert [record.getMessage().split()[2] for record in caplog.records] == ["Notification", "PreCompact", "?"]
+
+	assert post(body("PreCompact", trigger="manual")) == b""
+	eventually(lambda: followed, "the next payload to be followed")
+	assert followed == [hooks.PreCompact(session_id="s1", transcript_path="", trigger="manual")]
+
+
+def test_the_hubs_terminal_hooks_log_a_payload_they_do_not_follow_and_answer_nothing_so_the_next_is_still_followed(
+	store: Store, client: TestClient, caplog: pytest.LogCaptureFixture,
+) -> None:
+	terminal, phone = store.pair("pc-terminal", "terminal"), store.pair("phone", "client")
+	headers = {"Authorization": f"Bearer {terminal}"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, caplog.at_level(logging.WARNING, logger="clairechan.hub"):
+		assert client.post("/api/hook", json=payload("Notification", message="Needs you"), headers=headers).status_code == 204
+		assert client.post("/api/hook", json=payload("UserPromptSubmit"), headers=headers).status_code == 204
+		assert client.post("/api/hook", content=b"[1]", headers=headers).status_code == 400
+		assert [record.getMessage().split()[2] for record in caplog.records] == ["Notification", "UserPromptSubmit"]
+
+		assert client.post("/api/hook", json=payload("UserPromptSubmit", prompt="Range tout."), headers=headers).status_code == 204
+		assert receive_until(user, "event", "prompt")["text"] == "Range tout."
 

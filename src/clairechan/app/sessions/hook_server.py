@@ -1,6 +1,6 @@
 """ The local endpoint the sessions' hooks post to. """
 # Imports
-import json
+import logging
 import re
 import threading
 from collections.abc import Callable
@@ -8,11 +8,16 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, override
 
+import msgspec
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.session import Session
+from clairechan.claude_code import hooks
+
+# Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 
 
 # Classes
@@ -20,7 +25,7 @@ from clairechan.app.sessions.session import Session
 class HookServer(QObject):
 	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
 	the last part of the address its session posts to. """
-	posted = Signal(str, dict)
+	posted = Signal(str, object)
 
 	def __init__(self, ask_first: Callable[[str, JsonDict], str | None], engine: type[Session]) -> None:
 		""" Starts the endpoint.
@@ -37,8 +42,8 @@ class HookServer(QObject):
 				if not is_local_request(self.headers):
 					self.send_error(403)
 					return
-				event = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-				body = reply(relay, self.path.strip("/"), event, ask_first, engine)
+				payload = self.rfile.read(int(self.headers["Content-Length"]))
+				body = reply(relay, self.path.strip("/"), payload, ask_first, engine)
 				self.send_response(200)
 				self.send_header("Content-Length", str(len(body)))
 				self.end_headers()
@@ -56,17 +61,27 @@ class HookServer(QObject):
 
 # Functions
 def reply(
-	relay: SignalInstance, conversation_id: str, event: JsonDict,
+	relay: SignalInstance, conversation_id: str, payload: bytes,
 	ask_first: Callable[[str, JsonDict], str | None], engine: type[Session],
 ) -> bytes:
-	""" Relays a hook's event to the Qt thread, and returns what the hook gets back. """
+	""" Relays a hook's event to the Qt thread, and returns what the hook gets back: nothing for a payload the app does not follow,
+	which is logged, as Claude Code must never see a hook fail because the app reads it more strictly. """
+	hooks.record(payload)
+	try:
+		event = hooks.decode(payload)
+	except msgspec.DecodeError as error:
+		LOG.warning("Dropped a %s hook: %s", hooks.name_of(payload) or "?", error)
+		return b""
+
 	if (waited := engine.wait(relay, conversation_id, event)) is not None:
 		return waited
 	relay.emit(conversation_id, event)
-	if event["hook_event_name"] == "PreToolUse" and (reason := ask_first(event["tool_name"], event["tool_input"])):
-		decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
-		return json.dumps({"hookSpecificOutput": decision}).encode()
-	return b""
+	match event:
+		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input) if reason := ask_first(tool, tool_input):
+			return hooks.ask_decision(reason)
+		case _:
+			# Only a tool call can be asked about first
+			return b""
 
 
 def is_local_request(headers: Message) -> bool:

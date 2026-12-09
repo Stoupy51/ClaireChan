@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Self
 
 import pytest
 import stouputils as stp
+from claude_hooks import body, event
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -80,10 +81,6 @@ def kill_nothing(_pid: int) -> None:
 	""" Stands in for `stp.kill_process_tree`, the fake terminal having no process. """
 
 
-def hook(name: str, **fields: object) -> JsonDict:
-	return {"hook_event_name": name, "session_id": "s1", "transcript_path": "", **fields}
-
-
 @pytest.fixture
 def server(app: QApplication) -> HookServer:
 	return HookServer(never_ask, RemoteSession)
@@ -97,7 +94,7 @@ def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 	FakePty.spawned.clear()
 	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
 
-	def follow(_conversation: str, event: JsonDict) -> None:
+	def follow(_conversation: str, event: hooks.Event) -> None:
 		session.on_hook(event)
 
 	server.posted.connect(follow)
@@ -156,8 +153,8 @@ def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, ser
 	session.asked.connect(on_asked)
 
 	def post() -> JsonDict:
-		body = json.dumps(hook(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})).encode()
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", body)) as response:
+		payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
+		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
 			return json.loads(response.read())
 
 	with ThreadPoolExecutor() as pool:
@@ -235,8 +232,8 @@ def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_c
 	session.expired.connect(on_expired)
 
 	def post() -> JsonDict:
-		body = json.dumps(hook(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})).encode()
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", body)) as response:
+		payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
+		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
 			return json.loads(response.read())
 
 	with ThreadPoolExecutor() as pool:
@@ -254,7 +251,7 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
 	session.stop()
-	session.on_hook(hook("UserPromptSubmit", prompt="compte jusqu'à 100"))
+	session.on_hook(event("UserPromptSubmit", prompt="compte jusqu'à 100"))
 	session.stop()
 	assert stopped == [session]
 	assert not session.busy

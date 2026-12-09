@@ -25,13 +25,13 @@ menu: inheritable Menu
 menu: overridable paint_row(self, painter: PySide6.QtGui.QPainter, row: Row, rect: PySide6.QtCore.QRectF, *, hovered: bool) -> None
 core: inheritable Core
 hook_server: inheritable HookServer
-stream_session: hook after_turn(self, event: JsonDict) -> None
+stream_session: hook after_turn(self, event: clairechan.claude_code.hooks.TurnEnd) -> None
 stream_session: hook before_prompt(self, prompt: str) -> str
 stream_session: hook extra_arguments(self, config: clairechan.config.Config) -> list[str]
 stream_session: inheritable StreamSession
 stream_session: overridable resume(self) -> list[str]
 stream_session: overridable write_settings(self, config: clairechan.config.Config) -> None
-remote_session: hook after_turn(self, event: JsonDict) -> None
+remote_session: hook after_turn(self, event: clairechan.claude_code.hooks.TurnEnd) -> None
 remote_session: hook before_prompt(self, prompt: str) -> str
 remote_session: hook extra_arguments(self, config: clairechan.config.Config) -> list[str]
 remote_session: inheritable RemoteSession

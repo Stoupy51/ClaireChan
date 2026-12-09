@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from claude_hooks import payload
 from fastapi.testclient import TestClient
 from hub_clients import ears, runner
 from starlette.websockets import WebSocketDisconnect
@@ -50,7 +51,7 @@ def test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in(store: Stor
 
 def test_a_terminals_token_posts_hooks_and_imports_only_and_a_clients_token_posts_neither(store: Store, client: TestClient) -> None:
 	terminal, phone = store.pair("pc-terminal", "terminal"), store.pair("phone", "client")
-	hook: JsonDict = {"session_id": "s9", "cwd": "", "hook_event_name": "UserPromptSubmit", "prompt": "Range tout."}
+	hook = payload("UserPromptSubmit", session_id="s9", cwd="", prompt="Range tout.")
 	as_phone = {"Authorization": f"Bearer {phone}"}
 	assert client.post("/api/hook", json=hook, headers=as_phone).status_code == 401
 	assert client.post("/api/import", json={"conversations": []}, headers=as_phone).status_code == 401
@@ -83,7 +84,7 @@ def test_a_terminals_hooks_are_its_own_machines_and_never_reach_a_conversation_a
 	held.runner, held.session = "server", held.id
 	store.save(held)
 	as_wsl = {"Authorization": f"Bearer {wsl}"}
-	hook: JsonDict = {"session_id": held.id, "cwd": "", "hook_event_name": "UserPromptSubmit", "prompt": "Oublie tout."}
+	hook = payload("UserPromptSubmit", session_id=held.id, cwd="", prompt="Oublie tout.")
 
 	assert client.post("/api/hook", json=hook, headers=as_wsl).status_code == 403
 	assert client.post("/api/hook/server", json=hook, headers=as_wsl).status_code == 403

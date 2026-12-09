@@ -12,6 +12,7 @@ from typing import Any
 import msgspec
 import pytest
 import recording
+from claude_hooks import event
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
@@ -22,7 +23,7 @@ from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import prompt as prompt_module
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import transcripts, usage
+from clairechan.claude_code import hooks, transcripts, usage
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account
@@ -151,8 +152,8 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 	assert relayed == []
 
 
-def hook(name: str, **fields: object) -> JsonDict:
-	return {"hook_event_name": name, "cwd": str(agent_events.HOME), **fields}
+def hook(name: str, **fields: object) -> hooks.Event:
+	return event(name, **{"cwd": str(agent_events.HOME), **fields})
 
 
 def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announced_on_the_pc(
@@ -356,9 +357,10 @@ def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_er
 	hub, core, sent = bridge
 	conversation = core.registry.current()
 	shot = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}]
-	hub.on_hook(conversation, hook("PreToolUse", tool_name="mcp__clairechan__screenshot", tool_input={}, tool_use_id="t1"))
-	hub.on_hook(conversation, hook("PostToolUse", tool_name="mcp__clairechan__screenshot", tool_use_id="t1", tool_response=shot))
-	hub.on_hook(conversation, hook("PostToolUse", tool_name="Read", tool_use_id="t2", tool_response={"type": "text"}))
+	call: dict[str, object] = {"tool_name": "mcp__clairechan__screenshot", "tool_input": {}, "tool_use_id": "t1"}
+	hub.on_hook(conversation, hook("PreToolUse", **call))
+	hub.on_hook(conversation, hook("PostToolUse", **call, tool_response=shot))
+	hub.on_hook(conversation, hook("PostToolUse", tool_name="Read", tool_input={}, tool_use_id="t2", tool_response={"type": "text"}))
 	hub.on_hook(conversation, hook("PostToolUseFailure", tool_name="Bash", tool_use_id="t3", error="Exit code 1"))
 	told = [{key: value for key, value in message.items() if key not in ("kind", "conversation")} for message in sent]
 	assert told == [

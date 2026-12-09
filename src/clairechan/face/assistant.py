@@ -14,7 +14,7 @@ from PySide6.QtCore import QObject, QPoint, QTimer, Signal
 from PySide6.QtGui import QGuiApplication
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import REPORTS
+from clairechan.claude_code import REPORTS, hooks
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.conversations.permission import QUESTION_TOOL, questions_of
 from clairechan.face import actions, avatar as avatar_module, markdown, sounds
@@ -368,46 +368,46 @@ class Assistant(QObject):
 		self.restart_pending = False
 		self.restart.emit()
 
-	def on_hook(self, event: JsonDict) -> None:
+	def on_hook(self, event: hooks.Event) -> None:
 		if self.quitting:
 			return
 		self.idle_timer.start()
-		match event["hook_event_name"]:
-			case "UserPromptSubmit":
-				self.on_prompt(event["prompt"])
-			case "PreToolUse":
-				if self.terminal and event["tool_name"] in DIALOG_TOOLS:
-					self.dialog = event["tool_name"]
-				self.on_tool(describe_tool(event["tool_name"], event["tool_input"]))
-			case "PostToolUse" if event["tool_name"] == self.dialog:
+		match event:
+			case hooks.UserPromptSubmit(prompt=prompt):
+				self.on_prompt(prompt)
+			case hooks.PreToolUse(tool_name=tool, tool_input=tool_input):
+				if self.terminal and tool in DIALOG_TOOLS:
+					self.dialog = tool
+				self.on_tool(describe_tool(tool, tool_input))
+			case hooks.PostToolUse(tool_name=tool) if tool == self.dialog:
 				self.dialog = None
 				self.flush()
-			case "PostToolUse" if self.asking and (event["tool_name"], event["tool_input"]) == self.asked_tool:
+			case hooks.PostToolUse(tool_name=tool, tool_input=tool_input) if self.asking and (tool, tool_input) == self.asked_tool:
 				self.settle_permission()
 				self.appear("thanks", bubble=tr("Thanks!", "Merci !"))
-			case "MessageDisplay":
-				self.on_text(event["message_id"], event["delta"], streaming=not event["final"])
-			case "SubagentStart":
+			case hooks.MessageDisplay(message_id=message_id, delta=delta, final=final):
+				self.on_text(message_id, delta, streaming=not final)
+			case hooks.SubagentStart(agent_id=agent):
 				if not self.agents:
 					self.say_aloud(tr(*random.choice(FILLERS)))
-				self.agents.add(event["agent_id"])
+				self.agents.add(agent)
 				self.shrink_unless_showing()
-			case "SubagentStop":
-				self.agents.discard(event["agent_id"])
-				threading.Thread(target=log_usage, args=(event["transcript_path"], event["agent_id"]), daemon=True).start()
-			case "Stop":
-				self.on_stop(event["last_assistant_message"])
-			case "StopFailure":
-				self.on_failure(event["error"])
+			case hooks.SubagentStop(agent_id=agent, transcript_path=transcript):
+				self.agents.discard(agent)
+				threading.Thread(target=log_usage, args=(transcript, agent), daemon=True).start()
+			case hooks.Stop(last_assistant_message=text):
+				self.on_stop(text or "")
+			case hooks.StopFailure(error=error):
+				self.on_failure(error)
 			# Claude Code compacts on its own during a turn, which stays busy
-			case "PreCompact" if event["trigger"] != "auto":
+			case hooks.PreCompact(trigger=trigger) if trigger != "auto":
 				self.busy = True
 				self.compacting = True
-			case "PostCompact" if event["trigger"] != "auto":
+			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
 				self.end_turn()
 				self.flush()
 				self.leave()
-			case _:
+			case hooks.ToolEvent() | hooks.PostToolUseFailure() | hooks.PreCompact() | hooks.PostCompact():
 				pass
 
 	def on_prompt(self, prompt: str) -> None:

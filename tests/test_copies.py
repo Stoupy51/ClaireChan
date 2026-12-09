@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from claude_hooks import payload
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
@@ -204,7 +205,7 @@ def test_what_a_terminal_sessions_turn_used_and_its_context_are_worked_out_from_
 	terminal, phone, pc = store.pair("pc-terminal", "terminal"), store.pair("phone", "client"), store.pair("pc", "runner")
 	headers = {"Authorization": f"Bearer {terminal}"}
 	transcript = transcript_of(tmp_path / "projects", session="t1")
-	hook: JsonDict = {"session_id": "t1", "cwd": "/home/me/site", "hook_event_name": "UserPromptSubmit", "prompt": "Refais le menu."}
+	hook = payload("UserPromptSubmit", session_id="t1", cwd="/home/me/site", prompt="Refais le menu.")
 	copier = Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		copier.on_message(receive_until(on_pc, "copies"))

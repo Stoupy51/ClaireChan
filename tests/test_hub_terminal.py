@@ -1,6 +1,7 @@
 """ The sessions of a terminal and the past ones: what the hub shows of them and how it goes on with them. """
 # Imports
 
+from claude_hooks import payload
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 from stouputils.typing import JsonDict
@@ -47,7 +48,7 @@ def test_a_prompt_the_app_wrote_leaves_the_title_to_the_users_first_one(store: S
 def test_a_terminal_session_shows_live_and_goes_on_from_the_phone_in_its_folder(store: Store, client: TestClient) -> None:
 	terminal, phone, pc = store.pair("pc-terminal", "terminal"), store.pair("phone", "client"), store.pair("pc", "runner")
 	headers = {"Authorization": f"Bearer {terminal}"}
-	hook: JsonDict = {"session_id": "s9", "cwd": "D:\\dev\\site", "hook_event_name": "UserPromptSubmit", "prompt": "Corrige le menu."}
+	hook = payload("UserPromptSubmit", session_id="s9", cwd="D:\\dev\\site", prompt="Corrige le menu.")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		assert client.post("/api/hook", json=hook, headers=headers).status_code == 204
 		assert receive_until(user, "event", "prompt")["text"] == "Corrige le menu."
@@ -63,7 +64,7 @@ def test_a_terminal_session_shows_live_and_goes_on_from_the_phone_in_its_folder(
 def test_a_terminal_session_stopped_on_the_phone_is_told_to_stop_by_its_next_hook(store: Store, client: TestClient) -> None:
 	terminal, phone = store.pair("pc-terminal", "terminal"), store.pair("phone", "client")
 	headers = {"Authorization": f"Bearer {terminal}"}
-	hook: JsonDict = {"session_id": "s9", "cwd": "C:/projects/site", "hook_event_name": "UserPromptSubmit", "prompt": "Range tout."}
+	hook = payload("UserPromptSubmit", session_id="s9", cwd="C:/projects/site", prompt="Range tout.")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:
 		client.post("/api/hook", json=hook, headers=headers)
 		receive_until(user, "event", "prompt")

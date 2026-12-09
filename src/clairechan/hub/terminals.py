@@ -1,9 +1,11 @@
 """ The sessions `claire` runs in a terminal, followed by their hooks. """
 # Imports
+import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
+import msgspec
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
@@ -19,6 +21,7 @@ if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan.hub")
 TERMINAL: str = "-terminal"
 """ The end of the name of a terminal's device, such as `pc-terminal`, the rest being its machine. """
 HOOK_BYTES: int = 16_000_000
@@ -26,66 +29,72 @@ HOOK_BYTES: int = 16_000_000
 
 
 # Functions
-async def told_result(hub: Hub, machine: str, session: str, event: JsonDict) -> bool:
-	""" Passes on what a terminal session's tool call gave, as a runner tells it, and says whether the hook told one. """
-	result = hooks.result_of(event) if session else None
-	if result:
-		await runners.on_event(hub, machine, {"conversation": session, "type": "result", **outcome_of(result)})
-	return result is not None
-
-
-async def on_hook(hub: Hub, machine: str, event: JsonDict) -> JsonDict:
+async def on_hook(hub: Hub, machine: str, event: hooks.Event) -> bytes:
 	""" Follows a session started in a terminal of `machine` by `claire`: listed as held there, its turns shown live.
-	Answers an order to stop once the phone stopped its turn, which `claire` turns into what its hook prints to Claude Code.
+	Answers an order to stop once the phone stopped its turn, which `claire` turns into what its hook prints to Claude Code,
+	and nothing, empty, for the others.
 
 	Raises:
 		PermissionError: The session is a conversation another machine holds.
 	"""
-	session, hook = str(event.get("session_id", "")), event.get("hook_event_name")
+	session = event.session_id
 	held = hub.store.conversation(session) if session else None
 	if held and held.runner not in ("", machine):
 		raise PermissionError(session)
-	if session in hub.stopping and hook in ("PreToolUse", "PostToolUse"):
-		hub.stopping.discard(session)
-		await runners.on_event(hub, machine, {"conversation": session, "type": "failed", "text": STOPPED})
-		return {"continue": False, "stopReason": "Stopped from the phone."}
 
-	if await told_result(hub, machine, session, event):
-		return {}
-	if not session or hook not in ("UserPromptSubmit", "PreToolUse", "Stop"):
-		return {}
-	if hook in ("UserPromptSubmit", "Stop"):
-		hub.stopping.discard(session)
+	match event:
+		case hooks.PreToolUse() | hooks.PostToolUse() if session in hub.stopping:
+			hub.stopping.discard(session)
+			await runners.on_event(hub, machine, {"conversation": session, "type": "failed", "text": STOPPED})
+			return hooks.stop_order("Stopped from the phone.")
+		case hooks.PostToolUse() | hooks.PostToolUseFailure():
+			if session and (result := hooks.result_of(event)):
+				await runners.on_event(hub, machine, {"conversation": session, "type": "result", **outcome_of(result)})
+			return b""
+		case hooks.UserPromptSubmit(prompt=prompt):
+			hub.stopping.discard(session)
+			title = title_of(prompt)
+		case hooks.Stop():
+			hub.stopping.discard(session)
+			title = ""
+		case hooks.PreToolUse():
+			title = ""
+		case _:
+			# A terminal's session shows its prompts, tool calls, results and replies
+			return b""
+
+	if not session:
+		return b""
 
 	conversation = hub.store.conversation(session)
-	if hook == "UserPromptSubmit" or conversation is None:
-		title = title_of(str(event.get("prompt", "")))
-		conversation = conversation or Conversation(session, title=title, session=session, cwd=str(event.get("cwd", "")))
+	if isinstance(event, hooks.UserPromptSubmit) or conversation is None:
+		conversation = conversation or Conversation(session, title=title, session=session, cwd=event.cwd)
 		conversation.runner, conversation.updated = machine, time.time()
 		conversation.pinned = machine == "server"
 		hub.store.save(conversation)
 		await hub.broadcast({"kind": "conversation", **conversation.public()})
 
 	await runners.on_event(hub, machine, {"conversation": session, **terminal_step(event)})
-	if hook == "Stop":
+	if isinstance(event, hooks.Stop):
 		await hub.copying.terminal_turn_ended(session)
-	return {}
+	return b""
 
 
-def terminal_step(event: JsonDict) -> JsonDict:
+def terminal_step(event: hooks.UserPromptSubmit | hooks.PreToolUse | hooks.Stop) -> JsonDict:
 	""" What a terminal session's `UserPromptSubmit`, `PreToolUse` or `Stop` hook tells, as a runner's event.
 
-	>>> terminal_step({"hook_event_name": "Stop", "last_assistant_message": "Fait."})
+	>>> terminal_step(hooks.Stop(session_id="s", transcript_path="", last_assistant_message="Fait."))
 	{'type': 'reply', 'text': 'Fait.'}
 	"""
-	match event.get("hook_event_name"):
-		case "UserPromptSubmit":
-			return {"type": "prompt", "text": event.get("prompt", "")}
-		case "PreToolUse":
-			tool_input = shortened(event.get("tool_input") or {})
-			return {"type": "tool", "tool": event.get("tool_name", ""), "input": tool_input, "use": str(event.get("tool_use_id", ""))}
+	match event:
+		case hooks.UserPromptSubmit(prompt=prompt):
+			return {"type": "prompt", "text": prompt}
+		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
+			return {"type": "tool", "tool": tool, "input": shortened(tool_input), "use": use}
+		case hooks.Stop(last_assistant_message=text):
+			return {"type": "reply", "text": text or ""}
 		case _:
-			return {"type": "reply", "text": event.get("last_assistant_message") or ""}
+			assert_never(event)
 
 
 def machine_of(device: Device) -> str:
@@ -106,14 +115,22 @@ async def hook_answer(hub: Hub, device: Device | None, request: Request, named: 
 	if named and named != machine:
 		return JSONResponse({"error": f"this token posts for {machine}"}, status_code=403)
 
-	event = await security.json_of(request, HOOK_BYTES)
-	if isinstance(event, Response):
-		return event
+	body = await security.body_of(request, HOOK_BYTES)
+	if body is None:
+		return JSONResponse({"error": "too long"}, status_code=413)
+	try:
+		event = hooks.decode(body)
+	except msgspec.DecodeError as error:
+		if (name := hooks.name_of(body)) is None:
+			return JSONResponse({"error": "not a JSON object"}, status_code=400)
+		LOG.warning("Dropped a %s hook of %s: %s", name or "?", machine, error)
+		return Response(status_code=204)
+
 	try:
 		answer = await on_hook(hub, machine, event)
 	except PermissionError:
 		return JSONResponse({"error": "another machine holds this conversation"}, status_code=403)
-	return JSONResponse(answer) if answer else Response(status_code=204)
+	return Response(answer, media_type="application/json") if answer else Response(status_code=204)
 
 
 def add_terminals(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:

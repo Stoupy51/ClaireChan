@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from claude_hooks import body, event
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import WAIT_S, eventually
@@ -23,7 +24,7 @@ import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import stream
+from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
@@ -59,14 +60,14 @@ def test_hooks_are_relayed_with_their_conversation_and_a_tool_call_may_have_to_a
 	server = HookServer(ask_before_reading_windows, StreamSession)
 	posted: list[tuple[str, str]] = []
 
-	def relay(conversation: str, event: JsonDict) -> None:
-		posted.append((conversation, event["hook_event_name"]))
+	def relay(conversation: str, event: hooks.Event) -> None:
+		posted.append((conversation, type(event).__name__))
 
 	server.posted.connect(relay)
 
 	def post(tool: str) -> bytes:
-		body = json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {}}).encode()
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", body)) as response:
+		payload = body("PreToolUse", tool_name=tool, tool_input={})
+		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
 			return response.read()
 
 	with ThreadPoolExecutor() as pool:
@@ -193,7 +194,7 @@ def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, 
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
 	session.stop()
-	session.on_hook({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "transcript_path": "", "prompt": "work"})
+	session.on_hook(event("UserPromptSubmit", prompt="work"))
 	session.send("work")
 	session.stop()
 	eventually(lambda: stopped, "the session to stop")

@@ -5,6 +5,7 @@ from typing import dataclass_transform
 import msgspec
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code.hooks import Event
 from clairechan.link import Reply
 
 
@@ -36,8 +37,8 @@ class TellChild(ToFace, tag="tell_child"):
 
 
 class Hook(ToFace, tag="hook"):
-	""" A hook event of the conversation her voice talks to, which stays a plain dict as Claude Code's own format. """
-	event: JsonDict
+	""" A hook event of the conversation her voice talks to. """
+	event: Event
 
 
 class Permission(ToFace, tag="permission"):

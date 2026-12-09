@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from claude_hooks import payload
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from hub_clients import ears, receive_until, runner
@@ -446,7 +447,7 @@ def test_a_turn_stopped_on_the_phone_is_forgotten_once_its_runner_ends_it(store:
 		receive_until(on_pc, "stop")
 		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "failed", "text": "Stopped."})
 		receive_until(user, "event", "failed")
-	tool: JsonDict = {"session_id": conversation, "cwd": "", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}}
+	tool = payload("PreToolUse", session_id=conversation, cwd="", tool_name="Bash", tool_input={})
 	assert client.post("/api/hook/pc", json=tool, headers={"Authorization": f"Bearer {terminal}"}).status_code == 204
 
 

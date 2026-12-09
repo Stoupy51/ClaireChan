@@ -14,6 +14,7 @@ from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
 
+import msgspec
 import pyte
 import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
@@ -130,15 +131,16 @@ class RemoteSession(Session):
 			return "\n".join(self.screen.display)
 
 	@override
-	def on_hook(self, event: JsonDict) -> None:
+	def on_hook(self, event: hooks.Event) -> None:
 		super().on_hook(event)
-		match event["hook_event_name"]:
-			case "UserPromptSubmit":
+		match event:
+			case hooks.UserPromptSubmit():
 				self.submitted += 1
-			case hooks.PERMISSION_REQUEST:
-				self.requests.add(event["request"])
-				self.asked.emit(self, event["request"], event["tool_name"], event["tool_input"])
+			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
+				self.requests.add(request)
+				self.asked.emit(self, request, tool, tool_input)
 			case _:
+				# The terminal follows the prompts it typed and the dialogs it answers
 				pass
 
 	@override
@@ -215,8 +217,13 @@ class RemoteSession(Session):
 
 	@override
 	@staticmethod
-	def wait(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes | None:
-		return wait_for_answer(relay, conversation_id, event) if event["hook_event_name"] == hooks.PERMISSION_REQUEST else None
+	def wait(relay: SignalInstance, conversation_id: str, event: hooks.Event) -> bytes | None:
+		match event:
+			case hooks.PermissionRequest():
+				return wait_for_answer(relay, conversation_id, event)
+			case _:
+				# The other hooks do not wait for the user
+				return None
 
 	@override
 	def pid(self) -> int:
@@ -235,13 +242,13 @@ def session_name(title: str) -> str:
 	return f"{NAME} - {cleaned}" if cleaned else NAME
 
 
-def wait_for_answer(relay: SignalInstance, conversation_id: str, event: JsonDict) -> bytes:
+def wait_for_answer(relay: SignalInstance, conversation_id: str, event: hooks.PermissionRequest) -> bytes:
 	""" Relays a permission request with the id `settle` takes, and waits for the user's spoken answer to give it to Claude Code,
 	or leaves the request to Claude Code's own dialog after `ANSWER_WAIT_S`. """
 	request = secrets.token_hex(8)
 	answer: Future[bytes] = Future()
 	WAITING[request] = answer
-	relay.emit(conversation_id, event | {"request": request})
+	relay.emit(conversation_id, msgspec.structs.replace(event, request=request))
 	try:
 		return answer.result(ANSWER_WAIT_S)
 	except TimeoutError:

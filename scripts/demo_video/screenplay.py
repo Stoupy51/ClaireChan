@@ -2,8 +2,9 @@
 # Imports
 from dataclasses import dataclass, field
 
-from stouputils.typing import JsonDict
+import msgspec
 
+from clairechan.claude_code import hooks
 from clairechan.face.bubble import TYPING_S, TYPING_SPEED
 
 # Constants
@@ -66,7 +67,7 @@ class Speak:
 @dataclass(frozen=True)
 class Hook:
 	""" The hidden session posts a hook event, as Claude Code does while it works. """
-	event: JsonDict
+	event: hooks.Event
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,8 @@ class Timeline:
 		self.cue(Speak(text, language), then=speaking_s(text) + WHISPER_S + then)
 
 	def hook(self, name: str, then: float, **fields: object) -> None:
-		self.cue(Hook({"hook_event_name": name, **fields}), then=then)
+		payload = {"hook_event_name": name, "session_id": "demo", "transcript_path": "", **fields}
+		self.cue(Hook(hooks.decode(msgspec.json.encode(payload))), then=then)
 
 	def stream(self, pieces: tuple[str, ...], message_id: str, every: float) -> None:
 		""" The session's reply typed in, one piece every `every` seconds, then its Stop. """
@@ -233,7 +235,7 @@ def make_her_yours(play: Timeline, words: Words) -> None:
 	play.cue(wide)
 	play.cue(Title(5, words.chapters[4]), then=0.7)
 	play.say(words.tests, words.language, then=0.1)
-	play.hook("UserPromptSubmit", then=0.2)
+	play.hook("UserPromptSubmit", then=0.2, prompt="")
 	play.cue(Drag(by=(-700.0, -280.0), seconds=1.6), then=1.8)
 	play.cue(Frame(center=(1380.0, 776.0), zoom=1.6))
 	play.hook("SubagentStart", then=0.6, agent_id="tests", agent_type="worker")
@@ -250,6 +252,6 @@ def make_her_yours(play: Timeline, words: Words) -> None:
 def ask(play: Timeline, request: str, language: str) -> None:
 	""" The user asks, and the session takes the prompt as soon as Whisper hands it over, which the viewer then reads. """
 	play.say(request, language, then=0.0)
-	play.hook("UserPromptSubmit", then=0.0)
+	play.hook("UserPromptSubmit", then=0.0, prompt="")
 	play.cue(Read())
 

@@ -4,6 +4,7 @@ import base64
 from pathlib import Path
 
 import pytest
+from claude_hooks import payload
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 from stouputils.typing import JsonDict
@@ -49,11 +50,12 @@ def test_a_tools_pictures_and_failure_are_kept_with_the_call_they_answer_from_a_
 		results = [event for event in store.events(conversation) if event["kind"] == "result"]
 		assert [(event["use"], event["failed"], event["images"]) for event in results] == [("t1", True, []), ("t2", False, [name])]
 
-		hook: JsonDict = {"session_id": "s9", "cwd": "D:\\dev\\site", "hook_event_name": "UserPromptSubmit", "prompt": "Capture."}
+		hook = payload("UserPromptSubmit", session_id="s9", cwd="D:\\dev\\site", prompt="Capture.")
 		client.post("/api/hook/pc", json=hook, headers={"Authorization": f"Bearer {terminal}"})
 		response = [{"type": "image", "data": png, "mimeType": "image/png"}]
-		posted = {**hook, "hook_event_name": "PostToolUse", "tool_name": "mcp__x__shot", "tool_use_id": "t3"}
-		posted["tool_response"] = response
+		posted = payload(
+			"PostToolUse", session_id="s9", tool_name="mcp__x__shot", tool_input={}, tool_use_id="t3", tool_response=response,
+		)
 		client.post("/api/hook/pc", json=posted, headers={"Authorization": f"Bearer {terminal}"})
 		assert receive_until(user, "event", "result")["use"] == "t3"
 

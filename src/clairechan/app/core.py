@@ -23,7 +23,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import mcp_servers, stream, transcripts, usage
+from clairechan.claude_code import hooks as claude_hooks, mcp_servers, stream, transcripts, usage
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import answered
@@ -345,37 +345,36 @@ class Core(QObject):
 		if self.hub:
 			self.hub.on_focus()
 
-	def on_hook(self, conversation_id: str, event: JsonDict) -> None:
+	def on_hook(self, conversation_id: str, event: claude_hooks.Event) -> None:
 		""" Follows a session's hook event, which her face reacts to for the conversation her voice talks to. """
 		if not (session := self.sessions.get(conversation_id)):
 			return
 		session.on_hook(event)
 		conversation = session.conversation
-		if event["session_id"] != conversation.session:
-			conversation.session = event["session_id"]
+		if event.session_id != conversation.session:
+			conversation.session = event.session_id
 			self.registry.save()
 			if self.hub:
 				self.hub.on_session(conversation)
 
-		hook = event["hook_event_name"]
 		remote = self.hub.on_hook(conversation, event) if self.hub else False
-		if conversation_id == self.registry.focused:
-			self.on_focused_hook(event)
-		elif hook in ("Stop", "StopFailure") and not remote:
-			reply = event["last_assistant_message"] if hook == "Stop" else event["error"]
-			PEER.send(to_face.Background(title=name(conversation), reply=reply or "", failed=hook == "StopFailure"))
+		focused = conversation_id == self.registry.focused
+		if focused:
+			PEER.send(to_face.Hook(event=event))
+		if isinstance(event, claude_hooks.TurnEnd):
+			self.on_turn_end(session, event, focused=focused, remote=remote)
 
-		if hook == "StopFailure" and event["error"] == "rate_limit":
+	def on_turn_end(self, session: Session, event: claude_hooks.TurnEnd, *, focused: bool, remote: bool) -> None:
+		""" A turn ended: a reply of the conversation her voice talks to is kept for the corrections of the next requests,
+		another conversation's is told to her face unless the hub told its user, and a rate limit changes the account. """
+		if focused and not event.failed:
+			self.listener.corrector.remember(self.listener.config.name, event.text)
+		elif not focused and not remote:
+			PEER.send(to_face.Background(title=name(session.conversation), reply=event.text, failed=event.failed))
+		if event.failed and event.text == "rate_limit":
 			self.on_rate_limit(session)
-		elif hook in ("Stop", "StopFailure") and self.changes_waiting and conversation_id != self.registry.focused:
+		elif self.changes_waiting and not focused:
 			self.apply_when_free()
-
-	def on_focused_hook(self, event: JsonDict) -> None:
-		""" Her face reacts to a hook event of the conversation her voice talks to, whose replies her ears keep for the
-		corrections of the next requests. """
-		PEER.send(to_face.Hook(event=event))
-		if event["hook_event_name"] == "Stop":
-			self.listener.corrector.remember(self.listener.config.name, event["last_assistant_message"] or "")
 
 	def on_asked(self, session: Session, request: str, tool: str, tool_input: JsonDict) -> None:
 		self.asked_count += 1

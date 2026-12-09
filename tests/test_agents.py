@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
+from claude_hooks import event
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
@@ -15,7 +16,7 @@ from stouputils.typing import JsonDict
 import clairechan.app.core as app_module
 from clairechan import claude_code, matrix
 from clairechan.app.sessions import session
-from clairechan.claude_code import mcp_servers, stream, transcripts
+from clairechan.claude_code import hooks, mcp_servers, stream, transcripts
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
@@ -74,8 +75,8 @@ class FakeSession(QObject):
 	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
 		self.answers.append((request, allowed))
 
-	def on_hook(self, event: JsonDict) -> None:
-		self.busy, self.taking = event["hook_event_name"] == "UserPromptSubmit", False
+	def on_hook(self, event: hooks.Event) -> None:
+		self.busy, self.taking = isinstance(event, hooks.UserPromptSubmit), False
 
 	def stop(self) -> None:
 		self.stops += 1
@@ -89,7 +90,7 @@ class FakeSession(QObject):
 
 class Stub(QObject):
 	""" Stands in for her face, the hook and tool servers, her ears and her voice, which these tests do not use. """
-	posted = Signal(str, dict)
+	posted = Signal(str, object)
 	urls: ClassVar[dict[str, str]] = {"main": "http://127.0.0.1:2/main", "child": "http://127.0.0.1:2/child"}
 	url: str = "http://127.0.0.1:1"
 
@@ -224,10 +225,6 @@ def fake(session: object) -> FakeSession:
 	return session
 
 
-def hook(name: str, session_id: str, **fields: object) -> JsonDict:
-	return {"hook_event_name": name, "session_id": session_id, "transcript_path": "", **fields}
-
-
 def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_another_ends(
 	core: tuple[app_module.Core, Peer],
 ) -> None:
@@ -239,11 +236,11 @@ def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_ano
 
 	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
 	assert peer.sent[-1] == to_face.Focus(busy=False)
-	core_.on_hook(first.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
+	core_.on_hook(first.id, event("Stop", session_id="s1", last_assistant_message="Les tests passent."))
 	assert peer.sent[-1] == to_face.Background(title=first.title, reply="Les tests passent.", failed=False)
 	assert first.session == "s1"
 
-	core_.on_hook(core_.registry.focused, hook("UserPromptSubmit", "s2", prompt="Quel temps ?"))
+	core_.on_hook(core_.registry.focused, event("UserPromptSubmit", session_id="s2", prompt="Quel temps ?"))
 	assert peer.kinds()[-1] is to_face.Hook
 	assert core_.on_conversation("switch", "le projet") == f"Back to {first.title}."
 	assert core_.registry.current() is first
@@ -258,10 +255,10 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	assert isinstance(face, Stub)
 	core_.on_message(to_core.Free())
 	assert face.applied == 0
-	core_.on_hook(working.id, hook("UserPromptSubmit", "s1", prompt="Lance les tests."))
+	core_.on_hook(working.id, event("UserPromptSubmit", session_id="s1", prompt="Lance les tests."))
 	core_.on_message(to_core.Free())
 	assert face.applied == 0
-	core_.on_hook(working.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
+	core_.on_hook(working.id, event("Stop", session_id="s1", last_assistant_message="Les tests passent."))
 	assert face.applied == 1
 
 
@@ -313,7 +310,7 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 	conversation = core_.registry.current()
 	asking = core_.focused()
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
-	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
 	assert to_face.PermissionExpired(request=1) in peer.sent
 	assert not core_.permissions
 
@@ -349,7 +346,7 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	core_, peer = core
 	conversation = core_.registry.current()
 	first = core_.focused()
-	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
 	second = core_.sessions[conversation.id]
 	assert fake(first).closed
 	assert second is not first
@@ -391,7 +388,7 @@ def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[
 	core_.engine = TerminalSession  # type: ignore[assignment]
 	conversation = core_.registry.current()
 	only = core_.focused()
-	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
+	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
 	assert core_.sessions[conversation.id] is only
 	assert not fake(only).closed
 	assert conversation.account == "perso"
