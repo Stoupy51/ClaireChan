@@ -1,0 +1,9 @@
+{
+	"test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke": [
+		"file hook_payloads: {*: [str]}",
+		"file stream_lines: {*: [str]}"
+	],
+	"test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole": [
+		"file stream_lines: {*: [str]}"
+	]
+}

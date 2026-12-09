@@ -4,11 +4,14 @@ import asyncio
 import base64
 import json
 import subprocess
+import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+import recording
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
@@ -100,16 +103,22 @@ class FakeCore:
 
 # Functions
 @pytest.fixture
-def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[HubBridge, FakeCore, list[JsonDict]]:
+def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[HubBridge, FakeCore, list[JsonDict]]]:
 	sent: list[JsonDict] = []
 	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
 
 	def send(kind: str, **fields: Any) -> None:
+		recording.RECORDER.wire(recording.RUNNER_TO_HUB, json.dumps({"kind": kind, **fields}))
 		sent.append({"kind": kind, **fields})
 
 	monkeypatch.setattr(link, "send", send)
 	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
-	return HubBridge(link, core), core, sent  # type: ignore[arg-type]
+	yield HubBridge(link, core), core, sent  # type: ignore[arg-type]
+	# Where a turn ended goes to the hub from a thread of its own once git named the branch: the test waits for it,
+	# so that the recording of what was sent holds it on a fast machine and a slow one alike
+	for thread in threading.enumerate():
+		if thread.name in ("place", "turn"):
+			thread.join(timeout=10)
 
 
 def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread(
@@ -120,6 +129,7 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 			self.sent: list[JsonDict] = []
 
 		async def send(self, message: str) -> None:
+			recording.RECORDER.wire(recording.RUNNER_TO_HUB, message)
 			self.sent.append(json.loads(message))
 
 	link, socket = HubLink("token", "wss://hub.test/ws/runner"), Socket()

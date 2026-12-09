@@ -1,0 +1,15 @@
+{
+	"test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code": [
+		"file stream_lines: {*: [str]}"
+	],
+	"test_a_turn_marks_the_session_active": [
+		"file hook_payloads: {*: [str]}"
+	],
+	"test_lines_that_are_not_events_are_skipped_and_the_session_goes_on": [
+		"file stream_lines: {*: [str]}"
+	],
+	"test_stopping_a_turn_interrupts_it_and_keeps_the_session": [
+		"file hook_payloads: {*: [str]}",
+		"file stream_lines: {*: [str]}"
+	]
+}

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import recording
 from websockets.exceptions import ConnectionClosedError
 
 import clairechan.runner.codex_process as codex_module
@@ -30,6 +31,7 @@ class Hub:
 		self.sent: list[dict[str, object]] = []
 
 	async def send(self, message: str) -> None:
+		recording.RECORDER.wire(recording.RUNNER_TO_HUB, message)
 		self.sent.append(json.loads(message))
 
 	def types(self) -> list[object]:

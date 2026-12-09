@@ -1,0 +1,9 @@
+{
+	"test_a_question_fails_at_once_when_the_other_end_goes_away": [
+		"link reason: {ask: number, kind: str}"
+	],
+	"test_a_reply_to_a_number_from_before_a_restart_resolves_nothing": [
+		"link reason: {ask: number, kind: str}",
+		"link reply: {kind: str, reason: str, to: number}"
+	]
+}

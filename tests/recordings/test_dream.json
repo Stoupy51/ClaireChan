@@ -1,0 +1,38 @@
+{
+	"test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_code_keeps_for_itself": [
+		"file dream: {offsets: {*: number}, read: {*: number}}"
+	],
+	"test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one": [
+		"file dream: {offsets: {*: number}}"
+	],
+	"test_a_dream_without_an_index_still_digests_and_one_without_a_memory_repository_says_so": [
+		"file dream: {read: {}}"
+	],
+	"test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides": [
+		"file dream: {read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+	],
+	"test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder": [
+		"file dream: {read: {}}"
+	],
+	"test_a_proposal_waits_while_a_session_has_staged_a_memory": [
+		"file dream: {read: {}}"
+	],
+	"test_a_proposal_writes_the_index_when_the_memory_has_none_yet": [
+		"file dream: {read: {}}"
+	],
+	"test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dream": [
+		"file dream: {read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+	],
+	"test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside": [
+		"file dream: {read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+	],
+	"test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts[False]": [
+		"file dream: {read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+	],
+	"test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts[True]": [
+		"file dream: {read: {}}"
+	],
+	"test_the_first_dream_reads_the_transcripts_written_in_its_last_days": [
+		"file dream: {read: {*: number}}"
+	]
+}

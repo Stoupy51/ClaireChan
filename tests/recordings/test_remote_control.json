@@ -1,0 +1,11 @@
+{
+	"test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code": [
+		"file hook_payloads: {*: [str]}"
+	],
+	"test_a_permission_request_waits_for_the_spoken_answer": [
+		"file hook_payloads: {*: [str]}"
+	],
+	"test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file": [
+		"file hook_payloads: {*: [str]}"
+	]
+}

@@ -1,16 +1,21 @@
 # Imports
+import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import recording
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
+from starlette.testclient import WebSocketTestSession
+from starlette.types import Message
 
 import clairechan.config
 from clairechan import i18n, matrix, modules, session
-from clairechan.agents import conversations
+from clairechan.agents import conversations, usage_log
 from clairechan.claude_code import mcp_servers, trust
+from clairechan.link import Link
 from clairechan.overlay import avatar, skin, sounds
 
 
@@ -25,6 +30,40 @@ def app() -> Iterator[QApplication]:
 def english(monkeypatch: pytest.MonkeyPatch) -> None:
 	""" Her lines in English, the language of a fresh app, whatever language an earlier test heard. """
 	monkeypatch.setattr(i18n, "heard", "en")
+
+
+def pytest_runtest_setup(item: pytest.Item) -> None:
+	""" Tells the recording which test runs, as a fixture's request does not type its test. """
+	recording.RECORDER.module, recording.RECORDER.test = item.path.stem, item.name
+
+
+@pytest.fixture(autouse=True)
+def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+	""" The shapes of what the test sends over the hub's WebSockets and the line between the core and the face, and of its files.
+	They are compared at its end with `tests/recordings/`, and a change of format must be written there again on purpose. """
+	recorder = recording.RECORDER
+	recorder.seen.clear()
+	send, receive, send_link = WebSocketTestSession.send, WebSocketTestSession.receive, Link.send
+
+	def sent(socket: WebSocketTestSession, message: Message) -> None:
+		recorder.wire(f"hub {socket.scope['path'].removeprefix('/ws/')}>hub", message.get("text", message.get("bytes")))
+		send(socket, message)
+
+	def received(socket: WebSocketTestSession) -> Message:
+		message = receive(socket)
+		recorder.wire(f"hub hub>{socket.scope['path'].removeprefix('/ws/')}", message.get("text", message.get("bytes")))
+		return message
+
+	def sent_link(link: Link, kind: str, **fields: object) -> None:
+		recorder.note("link", json.loads(json.dumps({"kind": kind, **fields}, default=str)))
+		send_link(link, kind, **fields)
+
+	monkeypatch.setattr(WebSocketTestSession, "send", sent)
+	monkeypatch.setattr(WebSocketTestSession, "receive", received)
+	monkeypatch.setattr(Link, "send", sent_link)
+	yield
+	recorder.files(tmp_path)
+	recording.check(recorder.module, recorder.test, recorder.lines())
 
 
 @pytest.fixture(autouse=True)
@@ -59,6 +98,12 @@ def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" The user's config in a file of the test, so that no test reads or migrates the real one. """
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", tmp_path / "user" / "config.toml")
 	monkeypatch.setattr(clairechan.config, "APP_DATA", tmp_path / "user")
+
+
+@pytest.fixture(autouse=True)
+def own_usage_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The log of what background agents used in a file of the test, so that no test sends the hub the user's own agents. """
+	monkeypatch.setattr(usage_log, "USAGE_LOG", tmp_path / "user" / "usage.jsonl")
 
 
 @pytest.fixture(autouse=True)
