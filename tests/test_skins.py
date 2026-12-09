@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import modules
 from clairechan.config import Config
-from clairechan.face import windows as windows_module
+from clairechan.face import reconfigure, windows as windows_module
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import Avatar
 from clairechan.modules import skins
@@ -106,7 +106,7 @@ def test_a_skin_set_in_the_config_is_worn_at_once_by_her_pill_and_her_tray_icon(
 	windows.assistant = Assistant(windows.avatar, windows.pill, config)
 	windows.avatar.reskinned.connect(windows.follow_skin)
 	before = windows.pill.face.toImage()
-	windows.assistant.on_config(replace(config, skin="plain"), ["skin"])
+	reconfigure.apply(windows.assistant, replace(config, skin="plain"), ["skin"])
 	assert windows.avatar.skin.id == "plain"
 	assert set(windows.avatar.sprites) == set(POSES)
 	assert windows.pill.face.toImage() != before

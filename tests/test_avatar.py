@@ -14,7 +14,7 @@ from waiting import eventually
 import clairechan.config
 from clairechan.config import Config
 from clairechan.conversations import registry
-from clairechan.face import windows as windows_module
+from clairechan.face import reconfigure, windows as windows_module
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import Avatar
@@ -234,7 +234,7 @@ def test_the_tray_sliders_and_the_config_resize_her_bubble(app: QApplication, mo
 	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (300, 800)
 	assert (windows.assistant.config.bubble_width, windows.assistant.config.bubble_height) == (300, 800)
 
-	windows.assistant.on_config(replace(windows.assistant.config, bubble_width=500), ["bubble_width"])
+	reconfigure.apply(windows.assistant, replace(windows.assistant.config, bubble_width=500), ["bubble_width"])
 	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (500, 800)
 
 	windows.tray.pick_height(0.0)

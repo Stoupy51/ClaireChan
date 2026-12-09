@@ -14,15 +14,13 @@ from PySide6.QtGui import QGuiApplication
 
 from clairechan.claude_code import REPORTS, hooks
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
-from clairechan.face import actions, avatar as avatar_module, markdown, sounds
+from clairechan.face import actions, avatar as avatar_module, markdown
 from clairechan.face.actions import screen as screen_actions, session as session_actions
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.actions.report import Answer, Report
 from clairechan.face.avatar.pill import Pill
 from clairechan.face.permission.asker import Asker
 from clairechan.i18n import tr
-from clairechan.modules import skins
-from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 
 # Constants
@@ -33,12 +31,8 @@ HEARD_MS: int = 4000
 """ How long the sentence she understood stays up when the session does not start on it right away. """
 SPOKEN_MS: int = 1500
 """ How long she stays once her voice has said a line. """
-CONFIG_NOTICE_MS: int = 6000
-""" How long she stays up to say what she applied from the saved config. """
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
-SESSION_KEYS: frozenset[str] = frozenset({"agent_model", "prompt", "commit_changes", "rtk", "name", "intro", "tone"})
-""" Settings Claude Code reads only when it starts, applied by restarting the session on the same conversation. """
 FILLERS: tuple[tuple[str, str], ...] = (
 	("I'm on it, I'll tell you when it's done.", "Je m'en occupe, je te préviens."),
 	("Here we go, I'm looking into it.", "C'est parti, je regarde ça."),
@@ -163,56 +157,6 @@ class Assistant(QObject):
 		LOG.info("Request cancelled")
 		self.appear("idle", bubble=tr("Okay, forget it.", "D'accord, j'oublie."))
 		self.dismiss.start(HEARD_MS)
-
-	def on_config(self, config: Config, changed: list[str]) -> None:
-		LOG.info("Config changed: %s", ", ".join(changed))
-		self.config = self.permissions.config = config
-		self.avatar.bubble.typing_speed = config.typing_speed
-		if "avatar_zoom" in changed or "text_zoom" in changed:
-			self.avatar.set_zoom(config.avatar_zoom, config.text_zoom)
-			self.pill.set_zoom(config.avatar_zoom)
-		if "name" in changed:
-			self.avatar.bubble.name = config.name
-		if "skin" in changed:
-			self.avatar.set_skin(config.skin)
-		if not {"name", "skin"}.isdisjoint(changed):
-			mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
-		if "sounds" in changed:
-			sounds.use(config.sounds)
-			avatar_module.chime("done")
-		if "bubble_width" in changed or "bubble_height" in changed:
-			self.avatar.set_bubble_size(config.bubble_width, config.bubble_height)
-
-		if "fps" in changed:
-			self.avatar.set_fps(config.fps)
-			self.pill.set_fps(config.fps)
-
-		if "model" in changed:
-			self.switch_model(config.model)
-		restarting = not SESSION_KEYS.isdisjoint(changed)
-		self.restart_pending = self.restart_pending or restarting
-		told = [name for name in changed if name not in self.quiet]
-		self.quiet.difference_update(changed)
-		later = tr(
-			" I'll restart the Claude session to apply it once I have nothing running.",
-			" Je relance la session Claude pour l'appliquer dès que je n'ai plus rien en cours.",
-		) if self.restart_pending else ""
-		if told:
-			names = ", ".join(told)
-			self.appear("happy", bubble=tr(f"I reread your config: {names}.", f"J'ai relu ta config : {names}.") + later)
-		elif restarting:
-			self.appear("happy", bubble=later.strip())
-		else:
-			return
-		self.dismiss.start(CONFIG_NOTICE_MS)
-
-	def on_config_error(self, error: str) -> None:
-		LOG.warning("Config not applied: %s", error)
-		self.appear("sad", bubble=tr(
-			f"I can't read your config, I'm keeping the settings I have: {error}",
-			f"Je n'arrive pas à lire ta config, je garde les réglages que j'ai : {error}",
-		))
-		self.dismiss.start(CONFIG_NOTICE_MS)
 
 	@stp.overridable
 	def on_command(self, text: str, misheard: str = "") -> None:

@@ -10,7 +10,6 @@ import logging
 import os
 import sys
 from concurrent.futures import Future
-from dataclasses import fields
 from functools import partial
 from typing import assert_never
 
@@ -20,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
-from clairechan.face import actions, notices
+from clairechan.face import actions, notices, reconfigure
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
@@ -69,7 +68,7 @@ def run(core: str) -> None:
 	assistant = parts.part("assistant", Assistant)(windows.avatar, windows.pill, config)
 	windows.wire(assistant)
 	if config_error:
-		assistant.on_config_error(config_error)
+		reconfigure.tell_error(assistant, config_error)
 	if problems := modules.told():
 		notices.tell_module_problems(assistant, problems)
 
@@ -91,7 +90,7 @@ def run(core: str) -> None:
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
 	saved = QTimer(singleShot=True, interval=SAVED_MS)
-	saved.timeout.connect(partial(reload_config, watcher, assistant))
+	saved.timeout.connect(partial(reconfigure.reload, watcher, assistant))
 	watcher.fileChanged.connect(saved.start)
 	matrix_watcher = watch_matrix(assistant)
 	PEER.send(offered(to_core.Hello))
@@ -135,7 +134,7 @@ def reload_matrix(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
 	try:
 		changed = actions.reload_matrix()
 	except ValueError as error:
-		assistant.on_config_error(str(error))
+		reconfigure.tell_error(assistant, str(error))
 		return
 	if changed:
 		PEER.send(offered(to_core.Tools))
@@ -246,20 +245,6 @@ def reply_tool(number: int, answer: Future[Answer]) -> None:
 	else:
 		PEER.send(Reply(to=number, content=content(answer.result())))
 
-
-def reload_config(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
-	""" Applies the saved config to what her face holds of it. The core gives it to her ears and her voice. """
-	# Editors save by replacing the file, which drops it from the watch
-	watcher.addPath(str(USER_CONFIG))
-	try:
-		config = Config.load()
-	# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a number goes
-	except Exception as error:
-		assistant.on_config_error(f"{type(error).__name__}: {error}")
-		return
-	changed = [field.name for field in fields(Config) if getattr(config, field.name) != getattr(assistant.config, field.name)]
-	if changed:
-		assistant.on_config(config, changed)
 
 
 def log_qt_message(kind: QtMsgType, _context: QMessageLogContext, message: str) -> None:

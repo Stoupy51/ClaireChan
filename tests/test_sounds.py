@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import modules
 from clairechan.config import Config
-from clairechan.face import avatar as avatar_module, sounds
+from clairechan.face import avatar as avatar_module, reconfigure, sounds
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import Avatar
 from clairechan.face.avatar.pill import Pill
@@ -75,7 +75,7 @@ def test_a_pack_picked_in_the_config_rings_at_once(app: QApplication, monkeypatc
 	pack("clicks", 'wake = [440]\ndone = "done.wav"\n', wav="done.wav")
 	config = Config.load()
 	assistant = Assistant(Avatar(), Pill(), config)
-	assistant.on_config(replace(config, sounds="clicks"), ["sounds"])
+	reconfigure.apply(assistant, replace(config, sounds="clicks"), ["sounds"])
 	assert sounds.current().id == "clicks"
 	assert played == [([[0.5, -0.5], [0.0, 32767 / 32768], [-1.0, 0.0]], 22050)]
 	assistant.avatar.close()

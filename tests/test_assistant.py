@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
-from clairechan.face import avatar as avatar_module, notices
+from clairechan.face import avatar as avatar_module, notices, reconfigure
 from clairechan.face.actions.keys import VK_MUTE
 from clairechan.face.assistant import FILLERS, Assistant
 from clairechan.face.avatar import pill
@@ -407,12 +407,12 @@ def test_settings_of_a_new_app_restart_it_once_she_is_free(assistant: Assistant,
 	restarts: list[bool] = []
 	assistant.restart.connect(lambda: restarts.append(True))
 	config = Config.load()
-	assistant.on_config(config, ["wake"])
+	reconfigure.apply(assistant, config, ["wake"])
 	assistant.leave()
 	assert restarts == []
 
 	assistant.on_hook(event("UserPromptSubmit", prompt="range le projet"))
-	assistant.on_config(config, ["prompt"])
+	reconfigure.apply(assistant, config, ["prompt"])
 	assistant.leave()
 	assert restarts == []
 
@@ -426,12 +426,12 @@ def test_a_setting_changed_from_her_menu_is_applied_without_her_telling_it_unles
 ) -> None:
 	config = Config.load()
 	assistant.quiet |= {"wake_gate", "agent_model"}
-	assistant.on_config(config, ["wake_gate"])
+	reconfigure.apply(assistant, config, ["wake_gate"])
 	assert assistant.avatar.bubble.text == "" and assistant.quiet == {"agent_model"}
 
-	assistant.on_config(config, ["agent_model"])
+	reconfigure.apply(assistant, config, ["agent_model"])
 	assert assistant.avatar.bubble.text.startswith("I'll restart the Claude session")
-	assistant.on_config(config, ["wake"])
+	reconfigure.apply(assistant, config, ["wake"])
 	assert assistant.avatar.bubble.text.startswith("I reread your config: wake.")
 
 
