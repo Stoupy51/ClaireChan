@@ -1,5 +1,5 @@
 [lines]
-"src/clairechan/agents/copies.py" = 410
+"src/clairechan/agents/copies.py" = 411
 "src/clairechan/app.py" = 904
 "src/clairechan/assistant.py" = 801
 "src/clairechan/claude_code/stream.py" = 428
@@ -7,12 +7,12 @@
 "src/clairechan/config.py" = 308
 "src/clairechan/hub/copying.py" = 321
 "src/clairechan/hub/server.py" = 1551
-"src/clairechan/hub/store.py" = 431
+"src/clairechan/hub/store.py" = 432
 "src/clairechan/hub_link.py" = 611
 "src/clairechan/overlay/avatar.py" = 684
 "src/clairechan/overlay/bubble.py" = 469
-"src/clairechan/overlay/markdown.py" = 383
-"src/clairechan/overlay/menu.py" = 797
+"src/clairechan/overlay/markdown.py" = 384
+"src/clairechan/overlay/menu.py" = 802
 "src/clairechan/overlay/tray.py" = 530
 "src/clairechan/runner/client.py" = 373
 "src/clairechan/services/desktop.py" = 398

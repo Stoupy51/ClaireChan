@@ -93,6 +93,7 @@ class Device:
 	""" When its current token was issued. """
 
 
+# Changes as the hub receives its prompts, moves it and takes the user's choices
 @dataclass
 class Conversation:
 	id: str

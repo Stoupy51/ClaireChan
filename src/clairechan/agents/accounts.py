@@ -46,7 +46,7 @@ class Account:
 		return (self.config or CONFIG) / "projects"
 
 
-@dataclass
+@dataclass(frozen=True)
 class Pool:
 	""" The accounts, what each used of its limits as its sessions last told, and those left aside until a time. """
 	accounts: list[Account]

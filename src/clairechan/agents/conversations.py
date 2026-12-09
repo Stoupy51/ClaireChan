@@ -30,6 +30,7 @@ MATCH_CUTOFF: float = 0.5
 
 
 # Classes
+# Changes as its turns start and end and as the app names it and starts its session
 @dataclass
 class Conversation:
 	id: str

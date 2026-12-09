@@ -118,6 +118,7 @@ class Outro:
 type Cue = Speak | Hook | Leave | Read | Drag | Tune | Frame | Title | Outro
 
 
+# Grows as the screenplay adds its cues and moves `now` on
 @dataclass
 class Timeline:
 	""" The cues in order, each one `now` seconds into the video, which `say` moves forward and each `Read` played pushes back. """

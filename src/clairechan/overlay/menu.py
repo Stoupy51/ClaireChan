@@ -99,6 +99,7 @@ class Entry:
 	run: Callable[[], None]
 
 
+# Its value moves as the menu drags it
 @dataclass
 class Slider:
 	""" A row with a slider, whose `value`, from 0 to 1, the menu moves as it is dragged: by hundredths, or across `steps`. """
@@ -126,6 +127,7 @@ class Slider:
 		return round(min(1.0, max(0.0, value)) / self.step) * self.step if self.steps else round(100 * min(1.0, max(0.0, value))) / 100
 
 
+# Flips as the menu handles a click
 @dataclass
 class Switch:
 	""" A row with a switch, which the menu flips on a click. """
@@ -135,6 +137,7 @@ class Switch:
 	toggled: Callable[[bool], None]
 
 
+# Its keys change when a recording ends
 @dataclass
 class KeyPicker:
 	""" A row showing a keyboard shortcut, which a click records again from the keys held together next, once they are released.
@@ -147,6 +150,7 @@ class KeyPicker:
 	changed: Callable[[tuple[int, ...]], None]
 
 
+# Its index moves on a pick, its options when the tray lists the choices found
 @dataclass
 class Choice:
 	""" A row showing the one of its `options` at `index`, which a click lists under it for another click to pick one. """
@@ -157,6 +161,7 @@ class Choice:
 	picked: Callable[[int], None]
 
 
+# Its chosen options toggle on a click, its list is renewed when the tray lists the devices
 @dataclass
 class Checklist:
 	""" A row showing which of its `options` are `chosen`, which a click lists under it, each further click on one
@@ -185,7 +190,7 @@ class Checklist:
 		return f"{len(self.chosen)} chosen" if self.chosen else self.none
 
 
-@dataclass
+@dataclass(frozen=True)
 class Submenu:
 	""" A row that shows its own `sections` in a menu beside this one. """
 	label: str

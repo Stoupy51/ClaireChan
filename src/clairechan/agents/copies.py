@@ -96,6 +96,7 @@ class Rules:
 		return ""
 
 
+# Grows as the keeper reports sizes and as the transcript is scanned
 @dataclass
 class Sent:
 	""" What a sender knows of a conversation's copy on the keeper. """

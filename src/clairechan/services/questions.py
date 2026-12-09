@@ -29,6 +29,7 @@ NUMBERS: dict[str, int] = {
 
 
 # Classes
+# Fills as the user's answers are heard
 @dataclass
 class Questionnaire:
 	""" The questions of one call and the answers heard so far, filled in as the user speaks. """

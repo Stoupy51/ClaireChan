@@ -34,6 +34,7 @@ class Input(ctypes.Structure):
 	_fields_ = [("type", wintypes.DWORD), ("ki", KeyboardInput), ("padding", ctypes.c_ubyte * 8)]
 
 
+# Changes as the microphone thread feeds it transcriptions
 @dataclass
 class Dictation:
 	""" What a dictation typed so far, out of the transcriptions of the phrase being said, whose sound grows until a pause.

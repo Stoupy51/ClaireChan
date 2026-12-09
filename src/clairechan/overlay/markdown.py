@@ -63,6 +63,7 @@ Span = tuple[int, int, QColor, QColor | None]
 
 
 # Classes
+# Fills as the text is laid out and counts what is shown as typing reaches it
 @dataclass
 class Typing:
 	""" What a laid out text needs to be typed: its spans' colors, and the decorations to show as typing reaches them. """
