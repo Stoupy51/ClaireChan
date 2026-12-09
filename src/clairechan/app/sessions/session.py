@@ -93,8 +93,6 @@ class Session(QObject):
 		""" The tokens the model read for its last step. """
 		self.link = ""
 		""" Where the user follows this session from another device, empty when Claude's own apps do not show it. """
-		self.lock = threading.Lock()
-		""" Held to change `busy`, which the Qt thread and the thread reading the session both write. """
 		self.closed: object = None
 		""" The Claude Code process the session closed last: its end is not a death, and no later process is it. """
 		self.busy = False
@@ -208,21 +206,17 @@ class Session(QObject):
 		self.transcript = event.transcript_path
 		match event:
 			case hooks.UserPromptSubmit():
-				with self.lock:
-					self.busy, self.taking = True, False
+				self.busy, self.taking = True, False
 				self.active_at = time.monotonic()
 			case hooks.TurnEnd():
-				with self.lock:
-					self.busy = self.taking = False
+				self.busy = self.taking = False
 				self.active_at = time.monotonic()
 				self.after_turn(event)
 			# Claude Code compacts on its own during a turn, which stays busy
 			case hooks.PreCompact(trigger=trigger) if trigger != "auto":
-				with self.lock:
-					self.busy = True
+				self.busy = True
 			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
-				with self.lock:
-					self.busy = self.taking = False
+				self.busy = self.taking = False
 				self.compacted.emit()
 			case _:
 				# The session follows only the turns and the compactions

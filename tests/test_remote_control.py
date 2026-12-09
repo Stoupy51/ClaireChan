@@ -147,6 +147,19 @@ def test_the_model_and_effort_of_the_conversation_reach_claude_code_once_it_star
 	assert (picked[picked.index("--model") + 1], picked[picked.index("--effort") + 1]) == ("haiku", "high")
 
 
+def test_the_address_a_terminal_shows_after_a_restart_replaced_it_leaves_the_new_one_starting(
+	app: QApplication, session: RemoteSession,
+) -> None:
+	""" As when the thread reading the old terminal posted it just before the restart: a prompt typed then would be lost. """
+	eventually(session.started.is_set, "the session to start")
+	replaced = FakePty.spawned[-1]
+	session.restart(Config.load())
+	session.linked.emit(replaced, "https://claude.ai/code/session_old")
+	replaced.output.put(None)
+	assert not session.started.is_set()
+	assert session.link != "https://claude.ai/code/session_old"
+
+
 def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_screen(
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

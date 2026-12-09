@@ -465,8 +465,7 @@ class Core(QObject):
 		for conversation_id, session in list(self.sessions.items()):
 			if conversation_id == self.registry.focused:
 				self.lost(session)
-				with session.lock:
-					session.busy = session.taking = False
+				session.busy = session.taking = False
 				self.permissions.forget(session)
 				session.restart(self.listener.config)
 			elif not session.occupied:

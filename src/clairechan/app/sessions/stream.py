@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import override
 
 import stouputils as stp
+from PySide6.QtCore import Qt, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions import session
@@ -27,11 +28,18 @@ UNANSWERED: str = "The user did not answer."
 class StreamSession(session.Session):
 	""" The default engine: a headless `claude --print` in stream-json, its permission requests asked on its own pipes. """
 	intro = SYSTEM_PROMPT
+	lines = Signal(object)
+	""" What one line the session wrote tells (`stream.Event`s), read on the thread that reads its output. """
+	ended = Signal(object)
+	""" A Claude Code process ended, seen by the thread that read its output. """
 
 	@override
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
 		self.stopping = False
 		""" Whether the running turn was told to stop, which ends it without its Stop hook. """
+		# The reader threads only post to these, which run on the Qt thread: connected before one starts, and once
+		self.lines.connect(self.on_lines, Qt.ConnectionType.UniqueConnection)
+		self.ended.connect(self.on_ended, Qt.ConnectionType.UniqueConnection)
 		self.process = subprocess.Popen(
 			[*session.COMMAND, *stream.OPTIONS, *options], cwd=folder, env=variables,
 			stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -45,29 +53,20 @@ class StreamSession(session.Session):
 		self.started.set()
 
 	def read_output(self, process: subprocess.Popen[str]) -> None:
-		""" Reads and relays what the session writes, continuously so that it never blocks on a full pipe, then waits for its end. """
+		""" Reads what the session writes, continuously so that it never blocks on a full pipe, and posts it to the Qt thread,
+		which owns the session: this thread writes nothing of it. It then waits for the process's end. """
 		assert process.stdout
 		try:
 			with process.stdout:
 				for line in process.stdout:
-					self.relay(line)
+					if events := read_line(line):
+						self.lines.emit(events)
 		finally:
-			# Neither closed by the app nor replaced by the Claude Code a restart started since
-			if process is self.process and process is not self.closed:
-				self.died.emit(self)
+			self.ended.emit(process)
 			process.wait()
 
-	def relay(self, line: str) -> None:
-		""" Relays what a line of the session tells the app. A line it cannot read, whatever its shape, is logged and skipped. """
-		try:
-			events = stream.read(line)
-		except Exception:
-			LOG.warning("Unreadable line from Claude Code: %s", line[:300])
-			return
-		try:
-			stream.record(line)
-		except Exception:
-			LOG.exception("Could not record the fields of a line from Claude Code")
+	def on_lines(self, events: list[stream.Event]) -> None:
+		""" Follows what one line of the session tells the app. """
 		for event in events:
 			match event:
 				case stream.Started(_session, model):
@@ -88,13 +87,16 @@ class StreamSession(session.Session):
 				case _:
 					pass
 
+	def on_ended(self, process: subprocess.Popen[str]) -> None:
+		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
+		if process is self.process and process is not self.closed:
+			self.died.emit(self)
+
 	def on_finished(self) -> None:
 		""" A turn ended: the one told to stop, which has no Stop hook, ends here. """
-		with self.lock:
-			stopped, self.stopping = self.stopping, False
-			if stopped:
-				self.busy = self.taking = False
+		stopped, self.stopping = self.stopping, False
 		if stopped:
+			self.busy = self.taking = False
 			self.active_at = time.monotonic()
 			self.stopped.emit(self)
 
@@ -105,10 +107,9 @@ class StreamSession(session.Session):
 
 	@override
 	def stop(self) -> None:
-		with self.lock:
-			if not self.busy:
-				return
-			self.stopping = True
+		if not self.busy:
+			return
+		self.stopping = True
 		self.inbox.put(stream.interrupt(f"stop-{time.monotonic_ns()}"))
 
 	@override
@@ -133,6 +134,20 @@ class StreamSession(session.Session):
 
 
 # Functions
+def read_line(line: str) -> list[stream.Event]:
+	""" What a line of the session tells the app. A line it cannot read, whatever its shape, is logged and gives nothing. """
+	try:
+		events = stream.read(line)
+	except Exception:
+		LOG.warning("Unreadable line from Claude Code: %s", line[:300])
+		return []
+	try:
+		stream.record(line)
+	except Exception:
+		LOG.exception("Could not record the fields of a line from Claude Code")
+	return events
+
+
 def write_input(process: subprocess.Popen[str], inbox: queue.Queue[str | None]) -> None:
 	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading, then closes its input. """
 	assert process.stdin

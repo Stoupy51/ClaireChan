@@ -1,5 +1,6 @@
 """ Her sessions: the hook server that relays their events, and a `claude --print` played by `fake_claude.py`. """
 # Imports
+import io
 import json
 import subprocess
 import sys
@@ -203,6 +204,26 @@ def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, 
 	sent = [json.loads(line) for line in (tmp_path / "seen.jsonl").read_text(encoding="utf-8").splitlines()]
 	assert [row["type"] for row in sent] == ["user", "control_request"]
 	assert session.process.poll() is None
+
+
+def test_a_turn_told_to_stop_ends_on_the_qt_thread_whichever_thread_reads_its_last_line(
+	app: QApplication, session: StreamSession,
+) -> None:
+	stopped: list[Session] = []
+	session.stopped.connect(stopped.append)
+	session.on_hook(event("UserPromptSubmit", prompt="work"))
+	session.stopping = True
+	finished = '{"type": "result", "is_error": false, "result": "Ok"}\n'
+	process = SimpleNamespace(stdout=io.StringIO(finished), wait=lambda: 0)
+	reader = threading.Thread(target=session.read_output, args=(process,))
+	reader.start()
+	reader.join(WAIT_S)
+	assert session.busy
+	assert not stopped
+
+	app.processEvents()
+	assert not session.busy
+	assert stopped == [session]
 
 
 @pytest.mark.parametrize(("installed", "wanted", "hooked"), [

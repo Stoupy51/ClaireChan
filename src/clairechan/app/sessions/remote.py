@@ -17,7 +17,7 @@ from typing import ClassVar, override
 import msgspec
 import pyte
 import stouputils as stp
-from PySide6.QtCore import QTimer, SignalInstance
+from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
@@ -68,6 +68,10 @@ class RemoteSession(Session):
 	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
 	""" Remote Control notifies the user's phone when Claude Code waits for them. """
 	terminal = True
+	linked = Signal(object, str)
+	""" Remote Control's address, shown on the hidden screen of a pseudo-terminal, read on the thread that reads it. """
+	ended = Signal(object)
+	""" A pseudo-terminal ended, seen by the thread that reads it. """
 
 	@override
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
@@ -76,6 +80,9 @@ class RemoteSession(Session):
 		self.requests: set[str] = set()
 		""" The permission requests of this session whose hook waits for the user's answer. """
 		self.screen_lock = threading.Lock()
+		# The reader thread only posts to these, which run on the Qt thread: connected before it starts, and once
+		self.linked.connect(self.on_linked, Qt.ConnectionType.UniqueConnection)
+		self.ended.connect(self.on_ended, Qt.ConnectionType.UniqueConnection)
 		self.started.clear()
 		name = session_name(self.conversation.title)
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
@@ -90,10 +97,10 @@ class RemoteSession(Session):
 		return {hooks.PERMISSION_REQUEST: (self.permission_wait_s or ENDLESS_S) + MARGIN_S}
 
 	def read_output(self, pty: PtyProcess, screen: pyte.Screen) -> None:
-		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe,
-		then closes the terminal's two sockets once Claude Code ended. """
+		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe, and posts what it shows
+		to the Qt thread, which owns the session. It closes the terminal's two sockets once Claude Code ended. """
 		output_stream = pyte.Stream(screen)
-		resume_answered = False
+		resume_answered = linked = False
 		try:
 			while pty.isalive():
 				try:
@@ -107,17 +114,26 @@ class RemoteSession(Session):
 				if not resume_answered and terminal.asks_to_resume(shown):
 					resume_answered = True
 					pty.write("\r")
-				if not self.started.is_set() and (url := terminal.session_url(shown)):
-					self.link = url
-					self.started.set()
+				if not linked and (url := terminal.session_url(shown)):
+					linked = True
+					self.linked.emit(pty, url)
 
-			# Neither closed by the app nor replaced by the Claude Code a restart started since
-			if pty is self.pty and pty is not self.closed:
-				self.died.emit(self)
+			self.ended.emit(pty)
 		finally:
 			# pywinpty's close() does nothing once isalive() saw the end, which leaves its sockets to the garbage collector
 			pty.closed = False
 			pty.close(force=True)
+
+	def on_linked(self, pty: PtyProcess, url: str) -> None:
+		""" Claude Code started, unless that one was replaced by the one a restart started since. """
+		if pty is self.pty:
+			self.link = url
+			self.started.set()
+
+	def on_ended(self, pty: PtyProcess) -> None:
+		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
+		if pty is self.pty and pty is not self.closed:
+			self.died.emit(self)
 
 	def check_started(self, pty: PtyProcess) -> None:
 		if pty is self.pty and pty is not self.closed and not self.started.is_set():
@@ -162,10 +178,9 @@ class RemoteSession(Session):
 	@override
 	def stop(self) -> None:
 		""" Presses Escape, which interrupts the running turn without its Stop hook. """
-		with self.lock:
-			if not self.busy:
-				return
-			self.busy = self.taking = False
+		if not self.busy:
+			return
+		self.busy = self.taking = False
 		self.pty.write(ESCAPE)
 		self.active_at = time.monotonic()
 		self.stopped.emit(self)
