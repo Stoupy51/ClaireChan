@@ -1,0 +1,102 @@
+""" The pictures and files that pass through the hub, and where the items dropped into the page lie. """
+# Imports
+import base64
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
+from stouputils.typing import JsonDict
+
+from clairechan.hub import server
+from clairechan.hub.store import Store
+
+
+# Functions
+def test_a_pasted_picture_reaches_the_runner_and_shows_in_the_thread_for_paired_clients_only(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	png = base64.b64encode(b"\x89PNG fake picture").decode()
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Et ça ?", "images": [{"type": "image/png", "data": png}]})
+		prompt = receive_until(on_pc, "prompt")
+		assert prompt["images"] == [{"type": "image/png", "data": png}]
+		shown = receive_until(user, "event", "prompt")
+	(name,) = shown["images"]
+	headers = {"Authorization": f"Bearer {phone}"}
+	assert client.get(f"/api/images/{name}", headers=headers).content == b"\x89PNG fake picture"
+	assert client.get(f"/api/images/{name}").status_code == 401
+	assert client.get("/api/images/..%2Fhub.db", headers=headers).status_code == 404
+	assert store.events(prompt["conversation"])[0]["images"] == [name]
+
+
+def test_a_tools_pictures_and_failure_are_kept_with_the_call_they_answer_from_a_runner_or_a_terminal(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc, terminal = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("pc-terminal", "terminal")
+	png = base64.b64encode(b"\x89PNG screenshot").decode()
+	headers = {"Authorization": f"Bearer {phone}"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Montre-moi l'écran."})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "tool", "tool": "Bash", "input": {}, "use": "t1"})
+		failed = {"use": "t1", "failed": True, "text": "Exit code 1", "images": [{"type": "image/tiff", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **failed})
+		shot = {"use": "t2", "failed": False, "text": "", "images": [{"type": "image/png", "data": png}]}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **shot})
+		assert receive_until(user, "event", "result")["images"] == []
+		(name,) = receive_until(user, "event", "result")["images"]
+		assert client.get(f"/api/images/{name}", headers=headers).content == b"\x89PNG screenshot"
+		results = [event for event in store.events(conversation) if event["kind"] == "result"]
+		assert [(event["use"], event["failed"], event["images"]) for event in results] == [("t1", True, []), ("t2", False, [name])]
+
+		hook: JsonDict = {"session_id": "s9", "cwd": "D:\\dev\\site", "hook_event_name": "UserPromptSubmit", "prompt": "Capture."}
+		client.post("/api/hook/pc", json=hook, headers={"Authorization": f"Bearer {terminal}"})
+		response = [{"type": "image", "data": png, "mimeType": "image/png"}]
+		posted = {**hook, "hook_event_name": "PostToolUse", "tool_name": "mcp__x__shot", "tool_use_id": "t3"}
+		posted["tool_response"] = response
+		client.post("/api/hook/pc", json=posted, headers={"Authorization": f"Bearer {terminal}"})
+		assert receive_until(user, "event", "result")["use"] == "t3"
+
+
+def test_a_file_dropped_for_the_server_is_kept_in_its_own_folder_for_paired_clients_only(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	kept = client.post("/api/files?name=notes.md", content=b"# Notes", headers=headers)
+	path = Path(kept.json()["path"])
+	assert path.is_absolute() and path.name == "notes.md" and path.read_bytes() == b"# Notes"
+	assert path.parent.parent == store.files.resolve()
+	assert "access-control-allow-origin" not in kept.headers
+	assert client.post("/api/files?name=notes.md", content=b"x").status_code == 401
+	assert client.get(f"/api/files/{path.parent.name}/notes.md", headers=headers).status_code == 404
+
+
+def test_a_dropped_files_name_never_takes_it_out_of_its_folder(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	for name in ("../../hub.db", "..\\..\\evil.txt", "..", "/etc/passwd", ""):
+		path = Path(client.post("/api/files", params={"name": name}, content=b"x", headers=headers).json()["path"])
+		assert path.parent.parent == store.files.resolve() and path.name not in ("", ".", "..")
+
+
+def test_a_dropped_program_an_empty_or_too_large_file_is_refused(
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	refused = client.post("/api/files?name=setup.EXE", content=b"MZ", headers=headers)
+	assert refused.status_code == 415 and ".EXE" in refused.json()["error"]
+	assert client.post("/api/files?name=empty.txt", content=b"", headers=headers).status_code == 415
+	monkeypatch.setattr(server, "FILE_BYTES", 4)
+	assert client.post("/api/files?name=big.txt", content=b"12345", headers=headers).status_code == 413
+	assert not store.files.exists() or not any(path.is_file() for path in store.files.rglob("*"))
+
+
+def test_the_pc_tells_the_phone_where_the_items_dropped_into_its_page_lie(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	items: list[JsonDict] = [{"name": "site", "size": 0, "modified": 0, "folder": True}]
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		user.send_json({"kind": "locate", "request": "1", "items": items})
+		assert receive_until(user, "located") == {"kind": "located", "request": "1", "paths": []}
+		with runner(client, pc) as on_pc:
+			user.send_json({"kind": "locate", "request": "2", "items": items})
+			assert receive_until(on_pc, "locate") == {"kind": "locate", "request": "2", "items": items}
+			on_pc.send_json({"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]})
+			assert receive_until(user, "located") == {"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]}
+

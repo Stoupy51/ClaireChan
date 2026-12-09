@@ -44,5 +44,8 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1
       - run: uv sync --no-default-groups --group hub --group dev
       # What the server runs, without the PC group, whose fixtures conftest.py loads on Windows only
-      - run: uv run pytest tests/test_hub.py tests/test_runner.py tests/test_updater.py tests/test_push.py tests/test_pwa_i18n.py
+      - run: >-
+          uv run pytest tests/test_hub_access.py tests/test_hub_children.py tests/test_hub_ears.py tests/test_hub_files.py
+          tests/test_hub_phone_state.py tests/test_hub_routing.py tests/test_hub_store.py tests/test_hub_terminal.py
+          tests/test_runner.py tests/test_updater.py tests/test_push.py tests/test_pwa_i18n.py
 

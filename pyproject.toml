@@ -194,8 +194,8 @@ ignore = [
 "tests/test_characters.py" = ["TID251"]
 "tests/test_copies.py" = ["TID251"]
 "tests/test_dream.py" = ["FBT001"]
-"tests/test_hub.py" = ["TID251"]
 "tests/test_hub_link.py" = ["ANN401", "FBT001", "TID251"]
+"tests/test_hub_routing.py" = ["TID251"]
 "tests/test_matrix.py" = ["FBT001", "FBT002"]
 "tests/test_meeting.py" = ["FBT001", "FBT002"]
 "tests/test_push.py" = ["FBT001", "FBT002", "TID251"]
@@ -215,7 +215,6 @@ ignore = [
 "src/clairechan/hub_link.py" = ["long-file"]
 "src/clairechan/overlay/avatar.py" = ["long-file"]
 "src/clairechan/overlay/menu.py" = ["long-file"]
-"tests/test_hub.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
 "tests/test_pwa_browser.py" = ["long-file"]
 
