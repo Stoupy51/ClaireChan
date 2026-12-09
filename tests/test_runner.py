@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import recording
+from waiting import eventually_async
 from websockets.exceptions import ConnectionClosedError
 
 import clairechan.runner.codex_process as codex_module
@@ -52,9 +53,7 @@ class Stubborn(engine_module.Engine[str]):
 
 # Functions
 async def wait_for(hub: Hub, kind: str) -> dict[str, object]:
-	async with asyncio.timeout(WAIT_S):
-		while not (found := [message for message in hub.sent if message["type"] == kind]):
-			await asyncio.sleep(0.01)
+	found = await eventually_async(lambda: [message for message in hub.sent if message["type"] == kind], f"a {kind} told", WAIT_S)
 	return found[-1]
 
 
@@ -120,9 +119,7 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		assert (await wait_for(hub, "asked"))["input"] == {"file_path": "notes.txt"}
 		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True})
 		await wait_for(hub, "reply")
-		async with asyncio.timeout(WAIT_S):
-			while "control_response" not in seen.read_text(encoding="utf-8"):
-				await asyncio.sleep(0.01)
+		await eventually_async(lambda: "control_response" in seen.read_text(encoding="utf-8"), "the answer to reach the agent", WAIT_S)
 		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
 		answer = next(row for row in rows if row["type"] == "control_response")
 		assert answer["response"]["response"] == {"behavior": "allow", "updatedInput": {"file_path": "notes.txt"}}
@@ -289,9 +286,10 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "bonjour"})
 		await wait_for(hub, "reply")
 		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "limit"})
-		async with asyncio.timeout(WAIT_S):
-			while not [message for message in hub.sent if message.get("account") == "codex" and message["type"] == "session"]:
-				await asyncio.sleep(0.01)
+		await eventually_async(
+			lambda: [message for message in hub.sent if message.get("account") == "codex" and message["type"] == "session"],
+			"the conversation to move to codex", WAIT_S,
+		)
 		reply = await wait_for_text(hub, "Codex:")
 		assert reply.endswith("Continue.")
 		assert "User: bonjour\nClaire: Done: bonjour\nUser: limit" in reply
@@ -312,9 +310,7 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 
 async def wait_for_text(hub: Hub, start: str) -> str:
 	""" The text of the last reply that starts with `start`. """
-	async with asyncio.timeout(WAIT_S):
-		while not (found := [text for text in replies(hub) if text.startswith(start)]):
-			await asyncio.sleep(0.01)
+	found = await eventually_async(lambda: [text for text in replies(hub) if text.startswith(start)], f"a reply to {start}", WAIT_S)
 	return found[-1]
 
 
@@ -404,9 +400,7 @@ def test_a_codex_turn_stopped_from_the_hub_is_interrupted_and_ends_as_stopped(tm
 		runner = Runner("server", "", Pool([Account("codex", tmp_path / "codex", engine="codex")]))
 		runner.socket = hub
 		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "work"})
-		async with asyncio.timeout(WAIT_S):
-			while not runner.processes["c1"].turn:  # type: ignore[attr-defined]
-				await asyncio.sleep(0.01)
+		await eventually_async(lambda: runner.processes["c1"].turn, "the turn to start", WAIT_S)  # type: ignore[attr-defined]
 		await runner.handle({"kind": "stop", "conversation": "c1"})
 		assert (await wait_for(hub, "failed"))["text"] == "Stopped."
 		assert '"method": "turn/interrupt", "params": {"threadId": "th1", "turnId": "tu1"}' in seen.read_text(encoding="utf-8")

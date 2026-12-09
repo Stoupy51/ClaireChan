@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import uiautomation as auto
+from waiting import eventually
 
 from clairechan import config
 from clairechan.services import desktop
@@ -27,8 +28,12 @@ def test_she_asks_before_her_first_action_in_an_app_and_only_reads_one_left_to_r
 	startup = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=SW_SHOWNOACTIVATE)
 	notepad = subprocess.Popen(["notepad.exe"], startupinfo=startup)
 	try:
-		time.sleep(1.5)
-		window = next(line.split(":")[0] for line in desktop.list_windows().splitlines() if line.endswith("(notepad.exe, act)"))
+		window = eventually(
+			lambda: next(
+				(line.split(":")[0] for line in desktop.list_windows().splitlines() if line.endswith("(notepad.exe, act)")), "",
+			),
+			"Notepad to be listed",
+		)
 
 		field = edit_number(desktop.read_window(window))
 		assert desktop.permission("mcp__clairechan__fill", {"element": field})

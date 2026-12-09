@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, override
@@ -14,6 +13,7 @@ import pytest
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 from clairechan import i18n
 from clairechan.actions import find, route
@@ -34,14 +34,12 @@ def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_star
 	rang: list[str] = []
 	ALARMS.rang.connect(rang.append)
 	assert action.run({**arguments, "label": "les pâtes"}) == "0 s timer started."
-	while not rang:
-		app.processEvents()
+	eventually(lambda: rang, "the timer to ring")
 	assert rang == ["les pâtes"]
 
 	alarms.PENDING.write_text(json.dumps([[0.0, "le four"]]), encoding="utf-8")
 	ALARMS.resume()
-	while len(rang) < 2:
-		app.processEvents()
+	eventually(lambda: len(rang) == 2, "the resumed timer to ring")
 	assert rang == ["les pâtes", "le four"]
 	assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
 
@@ -180,11 +178,8 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp
 def test_a_program_started_on_the_hidden_desktop_runs_to_the_end(tmp_path: Path) -> None:
 	done = tmp_path / "done.txt"
 	hidden_desktop.run(f'cmd /c echo ok> "{done}"', str(tmp_path))
-	for _ in range(100):
-		if done.exists():
-			break
-		time.sleep(0.1)
-	assert done.read_text().strip() == "ok"
+	# The file exists as soon as cmd opens it, before it writes in it
+	assert eventually(lambda: done.exists() and done.read_text().strip(), "the program to write its file") == "ok"
 
 
 @pytest.mark.usefixtures("app")
@@ -199,19 +194,16 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 		assert launcher.stdout
 		number = int(launcher.stdout.readline().split()[-1])
 		try:
-			deadline = time.monotonic() + 10
-			while not isinstance(shown := hidden_apps.screenshot(number), Picture):
-				assert time.monotonic() < deadline, shown
-				time.sleep(0.1)
-			picture = QImage(str(shown.path))
+			path = eventually(
+				lambda: shot.path if isinstance(shot := hidden_apps.screenshot(number), Picture) else None,
+				"a screenshot of the program",
+			)
+			picture = QImage(str(path))
 
 			hidden_apps.click(number, picture.width() * 3 // 4, picture.height() * 3 // 4)
 			hidden_apps.write(number, "bonjour")
 			hidden_apps.press_keys(number, "ctrl+s")
-			deadline = time.monotonic() + 10
-			while (saved := note.read_text() if note.exists() else "") != "bonjour" and time.monotonic() < deadline:
-				time.sleep(0.1)
-			assert saved == "bonjour"
+			eventually(lambda: note.exists() and note.read_text() == "bonjour", "the program to save its note")
 		finally:
 			assert hidden_apps.close(number) == "Closed."
 		launcher.wait(timeout=10)

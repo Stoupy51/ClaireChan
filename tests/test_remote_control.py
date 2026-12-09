@@ -6,7 +6,6 @@ import json
 import queue
 import subprocess
 import sys
-import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +16,7 @@ import pytest
 import stouputils as stp
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 import clairechan.config
 import clairechan.remote_control as remote_module
@@ -33,7 +33,6 @@ FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
 RUN: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 """ Runs a process, which a test replaces to record what it runs. """
-WAIT_S: float = 20.0
 READY: str = "Remote Control active https://claude.ai/code/session_01AbC\r\n"
 
 
@@ -69,14 +68,6 @@ class FakePty:
 
 
 # Functions
-def wait_until(app: QApplication, done: Callable[[], bool]) -> None:
-	deadline = time.monotonic() + WAIT_S
-	while not done():
-		assert time.monotonic() < deadline, "timed out"
-		app.processEvents()
-		time.sleep(0.01)
-
-
 def never_ask(_tool: str, _tool_input: JsonDict) -> str | None:
 	return None
 
@@ -123,7 +114,7 @@ def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_the_session_runs_remote_control_and_is_ready_once_it_shows_its_address(app: QApplication, session: RemoteSession) -> None:
-	wait_until(app, session.started.is_set)
+	eventually(session.started.is_set, "the session to start")
 	assert session.link == "https://claude.ai/code/session_01AbC"
 	argv = FakePty.spawned[-1].argv
 	assert "--effort" not in argv
@@ -142,7 +133,7 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(remote_module, "SUBMIT_WAIT_MS", 600)
-	wait_until(app, session.started.is_set)
+	eventually(session.started.is_set, "the session to start")
 	stuck: list[str] = []
 
 	def on_stuck(_session: Session, screen: str) -> None:
@@ -150,7 +141,7 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 
 	session.stuck.connect(on_stuck)
 	session.send("hello")
-	wait_until(app, lambda: bool(stuck))
+	eventually(lambda: stuck, "the screen she is stuck on")
 	assert FakePty.spawned[-1].typed == ["hello", "\r"]
 	assert "Remote Control active" in stuck[0]
 
@@ -171,7 +162,7 @@ def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, ser
 
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post)
-		wait_until(app, reply.done)
+		eventually(reply.done, "the reply")
 	assert asked == ["Write"]
 	assert reply.result()["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": session_module.REFUSED}
 
@@ -198,7 +189,7 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 	assert not ran
 	session.transcript = str(tmp_path / "s1.jsonl")
 	session.measure()
-	wait_until(app, lambda: bool(measured))
+	eventually(lambda: measured, "the context to be measured")
 	assert (measured[0]["used"], measured[0]["window"], measured[0]["mcp_deferred"]) == (1200, 200_000, ["mcp__a__b"])
 	argv = ran[0]
 	assert argv[argv.index("--resume"):][:4] == ["--resume", "s1", "--fork-session", "--no-session-persistence"]
@@ -210,7 +201,7 @@ def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: Remo
 	died: list[Session] = []
 	session.died.connect(died.append)
 	FakePty.spawned[-1].output.put(None)
-	wait_until(app, lambda: bool(died))
+	eventually(lambda: died, "the session to die")
 	assert died == [session]
 
 
@@ -227,10 +218,10 @@ def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_t
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
 	try:
-		wait_until(app, session.started.is_set)
+		eventually(session.started.is_set, "the session to start")
 		assert session.link == "https://claude.ai/code/session_01Real"
 		session.send("bonjour, ça va ?")
-		wait_until(app, lambda: "Typed: bonjour, ça va ?" in session.text())
+		eventually(lambda: "Typed: bonjour, ça va ?" in session.text(), "the message to be typed")
 	finally:
 		session.close()
 
@@ -253,7 +244,7 @@ def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_c
 
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post)
-		wait_until(app, lambda: reply.done() and bool(expired))
+		eventually(lambda: reply.done() and expired, "the request to expire and the reply")
 	assert reply.result() == {}
 	assert not session.requests
 
@@ -262,7 +253,7 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
-	wait_until(app, session.started.is_set)
+	eventually(session.started.is_set, "the session to start")
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
 	session.stop()
@@ -296,7 +287,7 @@ def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 		assert session.occupied
 		assert FakePty.spawned[-1].typed == []
 		FakePty.spawned[-1].output.put(READY)
-		wait_until(app, lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"])
+		eventually(lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"], "the prompt to be typed")
 	finally:
 		session.close()
 		FakePty.spawned[-1].output.put(None)

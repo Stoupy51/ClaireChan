@@ -5,7 +5,6 @@ import base64
 import json
 import subprocess
 import threading
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,6 +14,7 @@ import recording
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 from clairechan import hub_link, session as session_module
 from clairechan.agents import usage_log
@@ -283,10 +283,7 @@ def test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch(
 
 def wait_for_place(sent: list[JsonDict]) -> JsonDict:
 	""" The place the bridge tells from its thread, once told. """
-	deadline = time.monotonic() + 10
-	while not (places := [message for message in sent if message.get("type") == "place"]) and time.monotonic() < deadline:
-		time.sleep(0.01)
-	return places[-1]
+	return eventually(lambda: [message for message in sent if message.get("type") == "place"], "the bridge to tell a place")[-1]
 
 
 def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_phone_asks(
@@ -608,9 +605,7 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 	transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
 	hub.on_hook(conversation, hook("Stop", last_assistant_message="Salut", transcript_path=str(transcript)))
 
-	deadline = time.monotonic() + 10
-	while not any(message.get("type") == "limits" for message in sent) and time.monotonic() < deadline:
-		time.sleep(0.01)
+	eventually(lambda: any(message.get("type") == "limits" for message in sent), "the bridge to tell the limits")
 	used = next(message for message in sent if message.get("type") == "usage")
 	assert (used["cache_read"], used["steps"], used["context"], used["model"]) == (9000, 1, 9503, "claude-haiku-5-5")
 	assert sent[-1] == {

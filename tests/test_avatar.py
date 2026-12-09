@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from waiting import eventually
 
 import clairechan.config
 from clairechan import windows as windows_module
@@ -103,10 +103,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	def click(picked: int) -> None:
 		windows.tray.pick_click(picked)
 		windows.pill.clicked.emit()
-		for _ in range(100):
-			if shown or closed:
-				return
-			QTest.qWait(20)
+		eventually(lambda: shown or closed, "the click to show a report or close her")
 
 	assert config.click == "conversations"
 	windows.avatar.clicked.emit()

@@ -5,7 +5,6 @@ import socket
 import ssl
 import subprocess
 import sys
-import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -16,6 +15,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from PySide6.QtWidgets import QApplication
+from waiting import eventually
 
 from clairechan.hub import service
 from clairechan.hub.settings import HubSettings
@@ -75,11 +75,9 @@ def test_the_hub_ends_once_the_app_has_however_it_ended(tmp_path: Path, url: str
 def wait_until(url: str, folder: Path, *, answering: bool) -> None:
 	context = ssl.create_default_context(cafile=folder / "fullchain.pem")
 	context.verify_flags &= ~ssl.VERIFY_X509_STRICT
-	deadline = time.monotonic() + 40
-	while answers(url, context) != answering:
-		log = folder / "ClaireChan" / "hub.log"
-		assert time.monotonic() < deadline, log.read_text(encoding="utf-8", errors="replace")
-		time.sleep(0.2)
+	log = folder / "ClaireChan" / "hub.log"
+	what = f"the hub to {'answer' if answering else 'stop'} (its log is {log})"
+	eventually(lambda: answers(url, context) == answering, what, timeout=40)
 
 
 def answers(url: str, context: ssl.SSLContext) -> bool:

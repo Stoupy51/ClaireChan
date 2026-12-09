@@ -4,9 +4,8 @@ import json
 import subprocess
 import sys
 import threading
-import time
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Any
 import pytest
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 import clairechan.app as app_module
 import clairechan.config
@@ -33,14 +33,6 @@ WAIT_S: float = 20.0
 
 
 # Functions
-def wait_until(app: QApplication, done: Callable[[], bool]) -> None:
-	deadline = time.monotonic() + WAIT_S
-	while not done():
-		assert time.monotonic() < deadline, "timed out"
-		app.processEvents()
-		time.sleep(0.01)
-
-
 def ask_before_reading_windows(tool: str, _tool_input: JsonDict) -> str | None:
 	return "It reads your mail." if tool == "mcp__clairechan__read_window" else None
 
@@ -82,8 +74,7 @@ def test_hooks_are_relayed_with_their_conversation_and_a_tool_call_may_have_to_a
 
 	with ThreadPoolExecutor() as pool:
 		asked, other = pool.submit(post, "mcp__clairechan__read_window"), pool.submit(post, "Read")
-		while not (asked.done() and other.done() and len(posted) == 2):
-			app.processEvents()
+		eventually(lambda: asked.done() and other.done() and len(posted) == 2, "both hooks to be answered")
 
 	assert json.loads(asked.result())["hookSpecificOutput"]["permissionDecision"] == "ask"
 	assert other.result() == b""
@@ -122,16 +113,16 @@ def test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code(
 	session.asked.connect(on_asked)
 	session.limited.connect(on_limited)
 	session.send("hello")
-	wait_until(app, lambda: bool(limits))
+	eventually(lambda: limits, "the limits to be told")
 	assert limits == [{"five_hour": 0.25}]
 
 	session.send("write notes.txt")
-	wait_until(app, lambda: bool(asked))
+	eventually(lambda: asked, "the permission request")
 	assert asked == [("r1", "Write", {"file_path": "notes.txt"})]
 
 	session.answer("r1", {"file_path": "notes.txt"}, allowed=False)
 	seen = tmp_path / "seen.jsonl"
-	wait_until(app, lambda: "control_response" in seen.read_text(encoding="utf-8"))
+	eventually(lambda: "control_response" in seen.read_text(encoding="utf-8"), "the answer to reach the agent")
 	sent = [json.loads(line) for line in seen.read_text(encoding="utf-8").splitlines()]
 	assert sent[0]["message"]["content"] == "hello"
 	assert sent[-1]["response"]["response"] == {"behavior": "deny", "message": session_module.REFUSED}
@@ -143,7 +134,7 @@ def test_a_session_whose_claude_code_stops_by_itself_says_so_unlike_one_the_app_
 	died: list[Session] = []
 	session.died.connect(died.append)
 	session.process.kill()
-	wait_until(app, lambda: bool(died))
+	eventually(lambda: died, "the session to die")
 	assert died == [session]
 
 	session.start(Config.load())
@@ -203,7 +194,7 @@ def test_lines_that_are_not_events_are_skipped_and_the_session_goes_on(app: QApp
 
 	session.limited.connect(on_limited)
 	session.send("junk")
-	wait_until(app, lambda: bool(limits))
+	eventually(lambda: limits, "the limits to be told")
 	assert limits == [{"five_hour": 0.25}]
 
 
@@ -218,7 +209,7 @@ def test_a_session_whose_reading_fails_says_it_died(
 	session.died.connect(died.append)
 	monkeypatch.setattr(session, "relay", fail)
 	session.send("hello")
-	wait_until(app, lambda: bool(died))
+	eventually(lambda: died, "the session to die")
 	assert died == [session]
 
 
@@ -229,7 +220,7 @@ def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, 
 	session.on_hook({"hook_event_name": "UserPromptSubmit", "session_id": "s1", "transcript_path": "", "prompt": "work"})
 	session.send("work")
 	session.stop()
-	wait_until(app, lambda: bool(stopped))
+	eventually(lambda: stopped, "the session to stop")
 	assert stopped == [session]
 	assert not session.busy
 	sent = [json.loads(line) for line in (tmp_path / "seen.jsonl").read_text(encoding="utf-8").splitlines()]

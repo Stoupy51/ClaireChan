@@ -1,7 +1,6 @@
 """ The actions offered to the sessions as MCP tools, their calls crossing the link between the app's two processes. """
 # Imports
 import json
-import time
 import urllib.error
 import urllib.request
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -12,6 +11,7 @@ from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 from clairechan import tools
 from clairechan.actions import ACTIONS, find
@@ -42,9 +42,8 @@ def post(url: str, method: str, params: JsonDict) -> JsonDict:
 		return json.load(response)
 
 
-def wait_for[T](app: QApplication, pending: Future[T]) -> T:
-	while not pending.done():
-		app.processEvents()
+def wait_for[T](pending: Future[T]) -> T:
+	eventually(pending.done, "the call to be answered")
 	return pending.result()
 
 
@@ -57,9 +56,9 @@ def test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools(app: 
 	server.offer({"main": tools.listed(child=False), "child": tools.listed(child=True)})
 
 	with ThreadPoolExecutor() as pool:
-		listed = wait_for(app, pool.submit(post, server.urls["child"], "tools/list", {}))
-		called = wait_for(app, pool.submit(post, server.urls["main"], "tools/call", {"name": "timer", "arguments": {"amount": 2}}))
-		refused = wait_for(app, pool.submit(post, server.urls["child"], "tools/call", {"name": "timer", "arguments": {}}))
+		listed = wait_for(pool.submit(post, server.urls["child"], "tools/list", {}))
+		called = wait_for(pool.submit(post, server.urls["main"], "tools/call", {"name": "timer", "arguments": {"amount": 2}}))
+		refused = wait_for(pool.submit(post, server.urls["child"], "tools/call", {"name": "timer", "arguments": {}}))
 
 	assert [tool["name"] for tool in listed["result"]["tools"]] == [action.name for action in ACTIONS if action.child]
 	assert called["result"]["content"] == [{"type": "text", "text": "tool timer {'amount': 2}"}]
@@ -74,8 +73,7 @@ def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_hav
 	assert server.offer({"main": listed[:1], "child": listed[:1]}) == []
 
 	with urllib.request.urlopen(server.urls["main"]) as stream:
-		while not server.streams:
-			time.sleep(0.01)
+		eventually(lambda: server.streams, "the stream to be registered")
 		assert server.offer({"main": listed, "child": listed}) == ["child"]
 		assert stream.readline() == b"event: message\n"
 		sent = json.loads(stream.readline().removeprefix(b"data: "))
