@@ -1,19 +1,30 @@
-""" The fixtures of the PC app, which `conftest.py` loads on Windows only: its windows, her place on screen and her chimes. """
+""" The fixtures of the PC app, which `conftest.py` loads on Windows only: its windows, her place on screen and her chimes.
+
+The helpers that drive her assistant are here too: its permission requests, the commands it sends and her voice. """
 # Imports
+import itertools
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
+from stouputils.typing import JsonDict
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
 from clairechan.face import avatar, sounds
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import pill
+from clairechan.face.permission import asker as asker_module
+from clairechan.link import to_core, to_face
 from clairechan.modules import skins
 from clairechan.voice.speech import Voice
+
+# Constants
+NUMBERS = itertools.count(1)
+""" The numbers the core gives the requests: never twice. """
 
 
 # Functions
@@ -52,6 +63,42 @@ def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
 	monkeypatch.setattr(avatar, "chime", mute)
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	return Assistant(avatar.Avatar(), pill.Pill(), Config.load())
+
+
+@pytest.fixture
+def core(monkeypatch: pytest.MonkeyPatch) -> list[to_core.ToCore]:
+	""" What her face tells the core while she asks permission requests. """
+	told: list[to_core.ToCore] = []
+	monkeypatch.setattr(asker_module, "PEER", SimpleNamespace(send=told.append))
+	return told
+
+
+def ask(assistant: Assistant, tool: str, tool_input: JsonDict, title: str = "", *, open_: bool = False) -> int:
+	""" The core gives her a permission request, which she asks, or shows as open when `open_`: its number. """
+	number = next(NUMBERS)
+	assistant.permissions.on_request(to_face.Permission(request=number, tool=tool, input=tool_input, title=title, open=open_))
+	return number
+
+
+def verdicts(core: list[to_core.ToCore]) -> list[tuple[int, bool | None]]:
+	""" The verdicts her face told the core, as their request and answer. """
+	return [(message.request, message.allowed) for message in core if isinstance(message, to_core.Verdict)]
+
+
+def sent_by(assistant: Assistant) -> list[str]:
+	""" The commands the assistant sends from now on. """
+	sent: list[str] = []
+
+	def keep(text: str, _origin: str) -> None:
+		sent.append(text)
+
+	assistant.send.connect(keep)
+	return sent
+
+
+def say_it(assistant: Assistant, seconds: float = 0.0) -> None:
+	""" Her voice starts saying a line that lasts `seconds`, as it tells her face. """
+	assistant.on_speaking(((0.0, "e"), (seconds, "")))
 
 
 @pytest.fixture(autouse=True)

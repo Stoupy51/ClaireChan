@@ -1,18 +1,16 @@
 """ Claire's reactions to the session's hook events, and the queue that keeps commands from being typed during a turn. """
 # Imports
 import gc
-import itertools
 import weakref
 import webbrowser
 from ctypes import windll
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from claude_hooks import event
+from pc_app import ask, say_it, sent_by, verdicts
 from PySide6.QtWidgets import QApplication
-from stouputils.typing import JsonDict
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
@@ -20,53 +18,12 @@ from clairechan.face import avatar as avatar_module
 from clairechan.face.actions.keys import VK_MUTE
 from clairechan.face.assistant import FILLERS, Assistant
 from clairechan.face.avatar import pill
-from clairechan.face.permission import asker as asker_module
 from clairechan.face.permission.asker import SPEECH_WAIT_MS
 from clairechan.i18n import tr
-from clairechan.link import to_core, to_face
-
-# Constants
-NUMBERS = itertools.count(1)
-""" The numbers the core gives the requests: never twice. """
+from clairechan.link import to_core
 
 
 # Functions
-@pytest.fixture
-def core(monkeypatch: pytest.MonkeyPatch) -> list[to_core.ToCore]:
-	""" What her face tells the core while she asks permission requests. """
-	told: list[to_core.ToCore] = []
-	monkeypatch.setattr(asker_module, "PEER", SimpleNamespace(send=told.append))
-	return told
-
-
-def ask(assistant: Assistant, tool: str, tool_input: JsonDict, title: str = "", *, open_: bool = False) -> int:
-	""" The core gives her a permission request, which she asks, or shows as open when `open_`: its number. """
-	number = next(NUMBERS)
-	assistant.permissions.on_request(to_face.Permission(request=number, tool=tool, input=tool_input, title=title, open=open_))
-	return number
-
-
-def verdicts(core: list[to_core.ToCore]) -> list[tuple[int, bool | None]]:
-	""" The verdicts her face told the core, as their request and answer. """
-	return [(message.request, message.allowed) for message in core if isinstance(message, to_core.Verdict)]
-
-
-def sent_by(assistant: Assistant) -> list[str]:
-	""" The commands the assistant sends from now on. """
-	sent: list[str] = []
-
-	def keep(text: str, _origin: str) -> None:
-		sent.append(text)
-
-	assistant.send.connect(keep)
-	return sent
-
-
-def say_it(assistant: Assistant, seconds: float = 0.0) -> None:
-	""" Her voice starts saying a line that lasts `seconds`, as it tells her face. """
-	assistant.on_speaking(((0.0, "e"), (seconds, "")))
-
-
 def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant) -> None:
 	assistant.on_claude_code_broke("2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
 	text = assistant.avatar.bubble.text
