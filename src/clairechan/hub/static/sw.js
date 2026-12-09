@@ -1,10 +1,15 @@
 // Keeps the page's shell for a start without network, and lets the API and the WebSockets go straight to the hub
-const SHELL = "claire-v78";
+const SHELL = "claire-v79";
 // A permission request carries its tool, which the notification words in the device's language
 const ASKS = (self.navigator.language || "en").toLowerCase().startsWith("fr") ? "Demande une permission : {0}" : "Asks for a permission: {0}";
 const FILES = [
-	"/", "/static/app.js", "/static/style.css", "/static/bricolage.woff2", "/manifest.webmanifest", "/face.png", "/favicon.ico",
+	"/", "/static/style.css", "/static/bricolage.woff2", "/manifest.webmanifest", "/face.png", "/favicon.ico",
 	"/static/icon-192.png", "/static/icon-512.png", "/static/maskable-192.png", "/static/maskable-512.png",
+	"/static/js/asks.js", "/static/js/attachments.js", "/static/js/context.js", "/static/js/conversations.js",
+	"/static/js/dom.js", "/static/js/hub.js", "/static/js/i18n.js", "/static/js/i18n/en.js",
+	"/static/js/i18n/fr.js", "/static/js/machines.js", "/static/js/main.js", "/static/js/markdown.js",
+	"/static/js/messages.js", "/static/js/settings.js", "/static/js/state.js", "/static/js/steps.js",
+	"/static/js/thread.js", "/static/js/usage.js", "/static/js/voice.js",
 ];
 
 self.addEventListener("install", (event) => {

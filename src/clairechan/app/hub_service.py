@@ -53,7 +53,7 @@ def reached(edited: list[str]) -> bool:
 def is_hub_code(path: Path) -> bool:
 	""" Whether a file is a module of the hub's process, which its pages are not: it reads them at each request.
 
-	>>> is_hub_code(HUB_CODE[0] / "store.py"), is_hub_code(HUB_CODE[1] / "events.py"), is_hub_code(HUB_CODE[0] / "static" / "app.js")
+	>>> is_hub_code(HUB_CODE[0] / "store.py"), is_hub_code(HUB_CODE[1] / "events.py"), is_hub_code(HUB_CODE[0] / "static/js/main.js")
 	(True, True, False)
 	"""
 	return path.suffix == ".py" and any(path.is_relative_to(folder) for folder in HUB_CODE)

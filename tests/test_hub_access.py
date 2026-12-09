@@ -17,7 +17,7 @@ from clairechan.hub.store import Store
 def test_the_pwa_is_served_with_headers_that_let_it_run_only_its_own_files(client: TestClient) -> None:
 	page = client.get("/")
 	assert page.status_code == 200
-	assert "/static/app.js" in page.text
+	assert "/static/js/main.js" in page.text
 	assert "script-src" not in page.headers["content-security-policy"]
 	assert "default-src 'self'" in page.headers["content-security-policy"]
 	assert "max-age" in page.headers["strict-transport-security"]

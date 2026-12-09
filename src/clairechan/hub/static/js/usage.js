@@ -1,0 +1,204 @@
+import { state } from "./state.js";
+import { $, element } from "./dom.js";
+import { LOCALE, t } from "./i18n.js";
+import { api, reason } from "./hub.js";
+import { notice } from "./thread.js";
+import { machineName } from "./machines.js";
+import { open, showPage } from "./conversations.js";
+
+// Consumption
+
+export const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 1 });
+const dollars = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+const read = (row) => row.input + row.cache_read + row.cache_write;
+
+function hours(ms) {
+	const minutes = Math.round(ms / 60000);
+	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
+
+export async function showConsumption() {
+	showPage("consumption");
+	const days = Number($("usage-span").value);
+	const body = $("consumption-body");
+	try {
+		renderConsumption(await (await api(`/api/usage?days=${days}`)).json());
+	} catch (error) {
+		body.replaceChildren(element("div", "alert", t("usageFailed", reason(error))));
+	}
+}
+
+function card(heading, ...children) {
+	const section = element("section", "card");
+	section.append(element("h3", "", heading), ...children);
+	return section;
+}
+
+function figure(label, value, note) {
+	const row = element("div", "figure");
+	row.append(element("span", "", label), element("strong", "", value));
+	if (note) row.title = note;
+	return row;
+}
+
+// A label, a track filled to `share` of its width, and the value it stands for
+function gauge(className, label, share, value, high = false) {
+	const line = element("div", className);
+	const track = element("div", "track");
+	const fill = element("div", high ? "fill high" : "fill");
+	fill.style.width = `${100 * share}%`;
+	track.append(fill);
+	line.append(label, track, value);
+	return line;
+}
+
+const dayName = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+
+// A column per day of the last `span`, days without use included, the hovered one saying its tokens read
+function dayChart(rows, span) {
+	const used = new Map(rows.map((row) => [row.day, read(row)]));
+	const noon = new Date();
+	noon.setHours(12, 0, 0, 0);
+	const days = Array.from({ length: span }, (_, index) => new Date(noon.getTime() - (span - 1 - index) * 86400000).toLocaleDateString("en-CA"));
+	const top = Math.max(1, ...used.values());
+	const columns = element("div", "day-columns");
+	columns.append(...days.map((iso) => {
+		const column = element("div", "day-column");
+		const fill = element("div", "fill");
+		fill.style.height = `${(100 * (used.get(iso) ?? 0)) / top}%`;
+		column.title = `${dayName(iso)} · ${compact.format(used.get(iso) ?? 0)}`;
+		column.append(fill);
+		return column;
+	}));
+	const axis = element("div", "day-axis");
+	axis.append(element("span", "", dayName(days[0])), element("span", "", dayName(days.at(-1))));
+	const peak = rows.reduce((best, row) => (read(row) > read(best) ? row : best), rows[0]);
+	return [columns, axis, element("p", "card-note", t("peakDay", compact.format(read(peak)), dayName(peak.day)))];
+}
+
+// The totals first, then the days, then the detail, so that the longest cards never push the totals down
+function renderConsumption(data) {
+	const parts = [
+		data.total.turns > 0 && turnCards(data),
+		data.agents.total.agents > 0 && agentCards(data.agents, data.days_shown),
+	].filter(Boolean);
+	$("consumption-body").replaceChildren(
+		...["totals", "days", "details"].flatMap((kind) => parts.flatMap((part) => part[kind])),
+		...(parts.length ? [] : [element("div", "empty-note", t("noUsage"))]),
+	);
+}
+
+function turnCards(data) {
+	const total = data.total;
+	const heavy = (row) => row.context > data.heavy_context;
+	const conversations = data.conversations.map((row) => {
+		const line = element("div", `usage-row${heavy(row) ? " heavy" : ""}`);
+		const name = element("button", "usage-name", row.title || t("removedConversation"));
+		name.type = "button";
+		if (state.conversations.has(row.id)) name.onclick = () => open(row.id);
+		else name.disabled = true;
+		const context = `${t("context")} ${compact.format(row.context)}${heavy(row) ? ` · ${t("heavy")}` : ""}`;
+		const details = `${row.turns} ${t("turns").toLowerCase()} · ${compact.format(read(row))} ${t("tokensRead").toLowerCase()} · ${dollars.format(row.cost)}`;
+		line.append(name, element("span", "usage-details", details), element("span", "usage-context", context));
+		return line;
+	});
+	const models = data.models.map((row) => figure(
+		[row.model || "?", row.account, machineName(row.runner)].filter(Boolean).join(" · "),
+		`${compact.format(read(row))} · ${dollars.format(row.cost)}`,
+	));
+	return {
+		totals: [card(t("inAll"),
+			figure(t("turns"), String(total.turns)),
+			figure(t("tokensRead"), compact.format(read(total))),
+			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
+			figure(t("tokensWritten"), compact.format(total.output)),
+			figure(t("apiCost"), dollars.format(total.cost), t("apiCostNote")),
+			figure(t("workTime"), hours(total.duration_ms)),
+			element("p", "card-note", t("apiCostNote")),
+		), card(t("byModel"), ...models)],
+		days: [card(t("byDay"), ...dayChart(data.days, data.days_shown))],
+		details: [card(t("byConversation"), ...conversations, element("p", "card-note", t("heavyNote", compact.format(data.heavy_context))))],
+	};
+}
+
+// A table of numbers, its first column naming the row, which scrolls sideways where the screen is narrow
+function dataTable(heads, rows) {
+	const line = (tag, cells) => {
+		const row = element("tr");
+		row.append(...cells.map((cell) => (cell instanceof Node ? cell : element(tag, "", String(cell)))));
+		return row;
+	};
+	const head = element("thead");
+	head.append(line("th", heads));
+	const body = element("tbody");
+	body.append(...rows.map((cells) => line("td", cells)));
+	const grid = element("table", "data-table");
+	grid.append(head, body);
+	const wrap = element("div", "table-wrap");
+	wrap.append(grid);
+	return wrap;
+}
+
+function agentCards(agents, span) {
+	const total = agents.total;
+	const heads = [t("agentCount"), t("turns"), t("largestContext"), t("tokensRead"), t("tokensWritten")];
+	const columns = (row) => [row.agents, row.turns, compact.format(row.peak_context), compact.format(read(row)), compact.format(row.output)];
+	const conversations = agents.conversations.map((row) => {
+		const link = element("button", "usage-name", row.title || (row.session ? row.session.slice(0, 8) : t("earlierAgents")));
+		link.type = "button";
+		if (row.id && state.conversations.has(row.id)) link.onclick = () => open(row.id);
+		else link.disabled = true;
+		const name = element("td");
+		name.append(link);
+		return [name, ...columns(row)];
+	});
+	return {
+		totals: [card(t("backgroundAgents"),
+			figure(t("agentCount"), String(total.agents)),
+			figure(t("turns"), String(total.turns)),
+			figure(t("largestContext"), compact.format(total.peak_context)),
+			figure(t("tokensRead"), compact.format(read(total))),
+			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
+			figure(t("tokensWritten"), compact.format(total.output)),
+		)],
+		days: [card(t("agentsByDay"), ...dayChart(agents.days, span))],
+		details: [
+			card(t("agentsByModel"), dataTable([t("modelName"), ...heads], agents.models.map((row) => [row.model || "?", ...columns(row)]))),
+			card(t("agentsByConversation"), dataTable([t("conversation"), ...heads], conversations)),
+		],
+	};
+}
+
+const warned = new Set();
+export function onUsage(message) {
+	if (!message.heavy || warned.has(message.conversation)) return;
+	warned.add(message.conversation);
+	if (message.conversation === state.current) notice(t("heavyContext", compact.format(message.context)));
+}
+
+// The windows of an account's limits, by the names Claude Code gives them; another one shows its name made readable
+const WINDOWS = {
+	"five_hour": "fiveHours",
+	"seven_day": "week",
+	"seven_day_opus": "weekOpus",
+	"seven_day_sonnet": "weekSonnet",
+};
+function windowName(period) {
+	if (WINDOWS[period]) return t(WINDOWS[period]);
+	const words = period.replaceAll("_", " ");
+	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+}
+
+export function renderUsage() {
+	const box = $("usage");
+	const accounts = Object.entries(state.limits).filter(([, limits]) => limits.used);
+	box.replaceChildren(...accounts.map(([name, limits]) => {
+		const block = element("div");
+		block.append(element("div", "account-name", name || t("account")));
+		for (const [period, used] of Object.entries(limits.used)) {
+			const percent = element("span", "", `${Math.round(used * 100)} %`);
+			block.append(gauge("meter", element("span", "", windowName(period)), used, percent, used >= 0.9));
+		}
+		return block;
+	}));
+}

@@ -1,0 +1,153 @@
+import { CONTEXT_KEY, CURRENT_KEY, PLACES_KEY, save, state } from "./state.js";
+import { applyAppearance, hubText, t } from "./i18n.js";
+import { renew } from "./hub.js";
+import { notice, renderThread } from "./thread.js";
+import { onLocated } from "./attachments.js";
+import { onUsage, renderUsage } from "./usage.js";
+import { contextOpen, renderContext } from "./context.js";
+import { machineName, renderRunners, setRunners } from "./machines.js";
+import { isChild, loadHistory, open, renderAll, renderBar, renderList } from "./conversations.js";
+import { renderTools } from "./settings.js";
+import { listen, say } from "./voice.js";
+
+export function receive(message) {
+	switch (message.kind) {
+		case "hello":
+			state.conversations = new Map(message.conversations.map((conversation) => [conversation.id, conversation]));
+			setRunners(message.runners);
+			state.machines = message.machines || {};
+			state.limits = message.limits || {};
+			state.voice = message.voice || "";
+			state.speech = Boolean(message.speech);
+			state.queues = message.queues || {};
+			state.late = new Set(message.late || []);
+			state.busy = new Set(message.busy || []);
+			state.matrix = message.matrix || null;
+			applyAppearance(message.appearance);
+			if (message.renew) renew();
+			// The thread on screen stays until its history comes again, the others are fetched once opened
+			state.loaded.clear();
+			state.loading.clear();
+			for (const id of state.events.keys()) if (id !== state.current) state.events.delete(id);
+			if (state.current && !state.conversations.has(state.current)) state.current = "";
+			listen();
+			renderAll();
+			renderTools();
+			if (state.current) open(state.current);
+			break;
+		case "conversation": {
+			const before = state.conversations.get(message.id);
+			state.conversations.set(message.id, { ...before, ...message });
+			if (message.child) onChild(message, before);
+			renderList();
+			renderBar();
+			break;
+		}
+		case "queue":
+			state.queues[message.conversation] = message.items;
+			if (message.late) state.late.add(message.conversation);
+			else if (state.late.delete(message.conversation)) state.keptWaiting.delete(message.conversation);
+			if (message.conversation === state.current) renderThread();
+			break;
+		case "located":
+			onLocated(message);
+			break;
+		case "takeover":
+			if (message.conversation === state.current) notice(t("takeover", machineName(state.conversations.get(message.conversation)?.runner || ""), machineName(message.runner)));
+			break;
+		case "voice":
+			state.voice = message.conversation || "";
+			renderList();
+			renderBar();
+			break;
+		case "deleted":
+			state.conversations.delete(message.conversation);
+			state.events.delete(message.conversation);
+			state.loaded.delete(message.conversation);
+			state.loading.delete(message.conversation);
+			if (message.conversation in state.contextChoice) {
+				delete state.contextChoice[message.conversation];
+				save(CONTEXT_KEY, JSON.stringify(state.contextChoice));
+			}
+			if (state.current === message.conversation) open("");
+			else renderList();
+			break;
+		case "matrix":
+			state.matrix = message.matrix;
+			renderTools();
+			break;
+		case "appearance":
+			applyAppearance(message.appearance);
+			renderAll();
+			break;
+		case "runners":
+			setRunners(message.runners);
+			renderRunners();
+			renderTools();
+			renderBar();
+			if (!state.current) renderThread();
+			break;
+		case "event":
+			onEvent(message);
+			break;
+		case "usage":
+			onUsage(message);
+			break;
+		case "context":
+			state.contexts[message.conversation] = message;
+			if (message.conversation === state.current && contextOpen()) renderContext();
+			break;
+		case "error":
+			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
+			if (message.conversation) state.busy.delete(message.conversation);
+			renderThread();
+			break;
+	}
+}
+
+// A child's steps come as events as it works: its history is read again only when the hub rewrote it
+function onChild(message, before) {
+	if (message.rewritten && state.loaded.has(message.id)) {
+		state.loaded.delete(message.id);
+		if (message.id === state.current) loadHistory(message.id);
+		else state.events.delete(message.id);
+	}
+	if (message.child !== "running") state.busy.delete(message.id);
+	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
+	if (message.id === state.current) renderThread();
+}
+
+function onEvent(event) {
+	const id = event.conversation;
+	if (event.type === "prompt" && !state.current && (event.text ?? "") === state.pending) {
+		state.current = id;
+		save(CURRENT_KEY, id);
+		state.pending = null;
+		state.loaded.add(id);
+		listen();
+	}
+	if (event.type === "limits") {
+		state.limits[event.account || ""] = event;
+		renderUsage();
+		return;
+	}
+	if (event.type === "place") {
+		state.places[id] = { cwd: event.cwd || "", branch: event.branch || "", model: event.model || "", effort: event.effort || "" };
+		save(PLACES_KEY, JSON.stringify(state.places));
+		renderBar();
+		return;
+	}
+	if (["prompt", "said", "tool", "asked"].includes(event.type)) state.busy.add(id);
+	if (["reply", "failed", "died"].includes(event.type)) state.busy.delete(id);
+	const item = { ...event, kind: event.type };
+	if (state.loaded.has(id)) state.events.set(id, [...(state.events.get(id) || []), item]);
+	else state.loading.get(id)?.push(item);
+	if (id === state.current) {
+		renderThread();
+		if (event.type === "reply" && !isChild(id)) say(event);
+	} else if (["reply", "asked", "failed"].includes(event.type)) {
+		state.unread.add(id);
+	}
+	renderList();
+	renderBar();
+}
