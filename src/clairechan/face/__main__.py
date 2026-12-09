@@ -19,8 +19,9 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 from clairechan import actions, i18n, matrix, modules, parts
-from clairechan.assistant import Assistant, Verdict
 from clairechan.config import USER_CONFIG, Config
+from clairechan.face.assistant import Assistant, Verdict
+from clairechan.face.windows import Windows
 from clairechan.link import PEER
 from clairechan.modules import skins
 from clairechan.paths import APP_DATA
@@ -30,7 +31,6 @@ from clairechan.services.alarms import ALARMS
 from clairechan.services.children import CHILDREN
 from clairechan.tools import content, listed
 from clairechan.voice import mixer
-from clairechan.windows import Windows
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

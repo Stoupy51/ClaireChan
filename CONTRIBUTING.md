@@ -47,7 +47,7 @@ A data folder is a folder holding a TOML manifest with a `format` number, as a M
 | `sounds` | `sounds.toml` | her chimes, `wake` and `done`, as notes in Hz or WAV files | `sounds`, the *Voice* menu |
 | `characters` | `character.toml` | her name, skin, chimes, voice, personality and wake phrase at once | `character`, the *Appearance* menu |
 
-The docstring at the top of `modules/skins.py`, `overlay/sounds.py` and `modules/characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
+The docstring at the top of `modules/skins.py`, `face/sounds.py` and `modules/characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
 
 For one id, three places are searched, the first winning:
 
@@ -124,7 +124,7 @@ Never rename or remove a marked member lightly. A new role goes in `parts.ROLES`
 
 - **A new action**: one `Action(...)` in its group's module of `actions/`, as *Adding an action* in [CLAUDE.md](CLAUDE.md) says, and a row in the README's table. Never list an action anywhere else.
 - **A Claude Code format** (a panel, a stream-json line, a transcript, a hook): only in `claude_code/`, with a probe in `claude_code/probes.py`, which her face runs when `claude --version` changes. `codex/` does the same for `codex app-server`.
-- **Something the face can do**: in the face (actions, services, overlay). A change to a module the core loads restarts the whole app and cuts the session's work; a change to the face restarts only the face.
+- **Something the face can do**: in the face (`face/`, actions, services). A change to a module the core loads restarts the whole app and cuts the session's work; a change to the face restarts only the face.
 - **A long task**: on a thread of its own, or `threaded=True` on its action, since actions run on the Qt thread.
 - **A sprite of the default skin**: through `tools/sprites/`, a separate project; a new skin is better shipped as a data folder.
 

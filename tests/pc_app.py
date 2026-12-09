@@ -8,10 +8,10 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 import clairechan.config
-from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
+from clairechan.face import avatar, sounds
+from clairechan.face.assistant import Assistant
 from clairechan.modules import skins
-from clairechan.overlay import avatar, sounds
 from clairechan.voice.speech import Voice
 
 

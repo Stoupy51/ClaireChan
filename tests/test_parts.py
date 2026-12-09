@@ -11,10 +11,10 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from clairechan import modules, parts
-from clairechan.assistant import Assistant
 from clairechan.config import Config
-from clairechan.overlay import avatar as avatar_module
-from clairechan.overlay.avatar import Avatar, Pill
+from clairechan.face import avatar as avatar_module
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar, Pill
 from clairechan.parts import ROLES, marked, part
 from clairechan.voice.listener import Listener
 

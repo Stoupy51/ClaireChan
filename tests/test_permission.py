@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from clairechan.assistant import Assistant
 from clairechan.conversations.permission import MASK, PREVIEW_CHARS, detail_of
+from clairechan.face.assistant import Assistant
+from clairechan.face.permission import view as permission_view
+from clairechan.face.permission.view import bubble_markdown
 from clairechan.hub_protocol.events import asked_of
-from clairechan.services import permission_view
-from clairechan.services.permission_view import bubble_markdown
 
 
 # Functions

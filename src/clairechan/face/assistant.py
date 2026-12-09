@@ -19,13 +19,13 @@ from clairechan.actions import screen as screen_actions, session as session_acti
 from clairechan.claude_code import REPORTS
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.conversations.permission import QUESTION_TOOL, questions_of
+from clairechan.face import avatar as avatar_module, markdown, sounds
+from clairechan.face.permission.questions import Questionnaire
+from clairechan.face.permission.view import bubble_markdown, question_markdown
 from clairechan.i18n import tr
 from clairechan.modules import skins
-from clairechan.overlay import avatar as avatar_module, markdown, sounds
 from clairechan.report import Answer, Report
 from clairechan.services.agents import describe_tool, log_usage
-from clairechan.services.permission_view import bubble_markdown, question_markdown
-from clairechan.services.questions import Questionnaire
 from clairechan.voice import mixer
 from clairechan.voice.engines.base import Vowels
 

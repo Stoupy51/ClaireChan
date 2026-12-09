@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from stouputils.typing import JsonDict
 
-from clairechan.overlay.bubble import TYPING_S, TYPING_SPEED
+from clairechan.face.bubble import TYPING_S, TYPING_SPEED
 
 # Constants
 WHISPER_S: float = 0.2

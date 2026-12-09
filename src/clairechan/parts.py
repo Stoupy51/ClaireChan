@@ -33,13 +33,13 @@ GROUP: str = "clairechan.parts"
 ABSTRACT: str = "stouputils.decorators.abstract@"
 """ The start of the name stouputils gives the code of a method marked `@stp.abstract`. """
 ROLES: dict[str, str] = {
-	"windows": "clairechan.windows:Windows",
-	"assistant": "clairechan.assistant:Assistant",
-	"avatar": "clairechan.overlay.avatar:Avatar",
-	"pill": "clairechan.overlay.avatar:Pill",
-	"bubble": "clairechan.overlay.bubble:Bubble",
-	"tray": "clairechan.overlay.tray:Tray",
-	"menu": "clairechan.overlay.menu:Menu",
+	"windows": "clairechan.face.windows:Windows",
+	"assistant": "clairechan.face.assistant:Assistant",
+	"avatar": "clairechan.face.avatar:Avatar",
+	"pill": "clairechan.face.avatar:Pill",
+	"bubble": "clairechan.face.bubble:Bubble",
+	"tray": "clairechan.face.tray:Tray",
+	"menu": "clairechan.face.menu:Menu",
 	"core": "clairechan.app.core:Core",
 	"hook_server": "clairechan.app.sessions.hook_server:HookServer",
 	"stream_session": "clairechan.app.sessions.stream:StreamSession",

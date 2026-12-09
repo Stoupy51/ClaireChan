@@ -10,12 +10,12 @@ from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QWidget
 
 from clairechan import actions
-from clairechan.assistant import Assistant
 from clairechan.config import Config, save_setting
+from clairechan.face import avatar as avatar_module, sounds, tray as tray_module
+from clairechan.face.assistant import Assistant
 from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.modules import skins
-from clairechan.overlay import avatar as avatar_module, sounds, tray as tray_module
 from clairechan.parts import part
 from clairechan.services.desktop import full_screen
 from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held

@@ -26,11 +26,11 @@ from clairechan.config import (
 	ZOOM_CHOICES,
 	Config,
 )
+from clairechan.face import sounds
+from clairechan.face.avatar import face
+from clairechan.face.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.matrix import SEPARATOR, Theme
 from clairechan.modules import characters, skins
-from clairechan.overlay import sounds
-from clairechan.overlay.avatar import face
-from clairechan.overlay.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
 from clairechan.parts import part
 from clairechan.paths import APP_DATA, LOG_FILE
 from clairechan.voice import engines

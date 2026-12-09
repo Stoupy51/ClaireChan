@@ -160,8 +160,6 @@ ignore = [
 # Frozen at today's findings: a file leaves this list when it no longer has one
 "scripts/**" = ["TID251"]
 "src/clairechan/actions/__init__.py" = ["FBT001", "TID251"]
-"src/clairechan/conversations/copies.py" = ["TID251"]
-"src/clairechan/conversations/permission.py" = ["TID251"]
 "src/clairechan/app/core.py" = ["BLE001", "FBT001"]
 "src/clairechan/app/hub_link/bridge.py" = ["FBT001"]
 "src/clairechan/app/hub_link/link.py" = ["TID251"]
@@ -170,11 +168,16 @@ ignore = [
 "src/clairechan/app/sessions/remote.py" = ["FBT001"]
 "src/clairechan/app/sessions/session.py" = ["FBT001"]
 "src/clairechan/app/sessions/stream.py" = ["BLE001"]
-"src/clairechan/assistant.py" = ["BLE001"]
 "src/clairechan/claude_code/hooks.py" = ["FBT001"]
 "src/clairechan/claude_code/probes.py" = ["BLE001"]
 "src/clairechan/claude_code/stream.py" = ["TID251"]
-"src/clairechan/face.py" = ["BLE001", "FBT001"]
+"src/clairechan/conversations/copies.py" = ["TID251"]
+"src/clairechan/conversations/permission.py" = ["TID251"]
+"src/clairechan/face/__main__.py" = ["BLE001", "FBT001"]
+"src/clairechan/face/assistant.py" = ["BLE001"]
+"src/clairechan/face/sounds.py" = ["TID251"]
+"src/clairechan/face/tray.py" = ["BLE001", "FBT001"]
+"src/clairechan/face/windows.py" = ["FBT001"]
 "src/clairechan/hub/cli.py" = ["FBT001"]
 "src/clairechan/hub/copying.py" = ["TID251"]
 "src/clairechan/hub/ears.py" = ["TID251"]
@@ -184,8 +187,6 @@ ignore = [
 "src/clairechan/importer.py" = ["FBT001"]
 "src/clairechan/matrix.py" = ["FBT001", "TID251"]
 "src/clairechan/modules/__init__.py" = ["BLE001"]
-"src/clairechan/overlay/sounds.py" = ["TID251"]
-"src/clairechan/overlay/tray.py" = ["BLE001", "FBT001"]
 "src/clairechan/parts.py" = ["TID251"]
 "src/clairechan/runner/client.py" = ["TID251"]
 "src/clairechan/runner/codex_process.py" = ["FBT001"]
@@ -194,7 +195,6 @@ ignore = [
 "src/clairechan/setup.py" = ["FBT001"]
 "src/clairechan/voice/listener.py" = ["BLE001"]
 "src/clairechan/voice/mixer.py" = ["TID251"]
-"src/clairechan/windows.py" = ["FBT001"]
 "tests/fake_codex.py" = ["TID251"]
 "tests/test_agents.py" = ["ANN401", "FBT001", "TID251"]
 "tests/test_characters.py" = ["TID251"]
@@ -216,10 +216,10 @@ ignore = [
 "CODING.md" = ["narrative-words"] # its rule against those words names them
 "scripts/demo_video/main.py" = ["long-file"]
 "src/clairechan/app/core.py" = ["long-file"]
-"src/clairechan/assistant.py" = ["long-file"]
+"src/clairechan/face/assistant.py" = ["long-file"]
+"src/clairechan/face/avatar.py" = ["long-file"]
+"src/clairechan/face/menu.py" = ["long-file"]
 "src/clairechan/hub/server.py" = ["long-file"]
-"src/clairechan/overlay/avatar.py" = ["long-file"]
-"src/clairechan/overlay/menu.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
 
 [tool.importlinter]
@@ -235,14 +235,11 @@ forbidden_modules = [
 	"PySide6",
 	"clairechan.actions",
 	"clairechan.app",
-	"clairechan.assistant",
 	"clairechan.face",
 	"clairechan.hub",
-	"clairechan.overlay",
 	"clairechan.runner",
 	"clairechan.services",
 	"clairechan.voice",
-	"clairechan.windows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -264,15 +261,12 @@ source_modules = [
 forbidden_modules = [
 	"clairechan.actions",
 	"clairechan.app",
-	"clairechan.assistant",
 	"clairechan.face",
-	"clairechan.overlay",
 	"clairechan.runner",
 	"clairechan.services",
 	"clairechan.voice.audio",
 	"clairechan.voice.listener",
 	"clairechan.voice.speech",
-	"clairechan.windows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -282,14 +276,11 @@ source_modules = ["clairechan.runner"]
 forbidden_modules = [
 	"clairechan.actions",
 	"clairechan.app",
-	"clairechan.assistant",
 	"clairechan.face",
 	"clairechan.hub.server",
 	"clairechan.hub.store",
-	"clairechan.overlay",
 	"clairechan.services",
 	"clairechan.voice",
-	"clairechan.windows",
 ]
 
 [[tool.importlinter.contracts]]
@@ -297,12 +288,9 @@ name = "The face loads nothing of the core, so that a change there restarts the 
 type = "forbidden"
 source_modules = [
 	"clairechan.actions",
-	"clairechan.assistant",
 	"clairechan.face",
-	"clairechan.overlay",
 	"clairechan.services",
 	"clairechan.tools",
-	"clairechan.windows",
 ]
 forbidden_modules = [
 	"clairechan.app",
@@ -319,8 +307,7 @@ name = "Processes over the bridges, the hub and the runners, the sessions, the p
 type = "layers"
 layers = [
 	"clairechan.app | clairechan.face | clairechan.setup | clairechan.importer",
-	"clairechan.windows",
-	"clairechan.hub | clairechan.runner | clairechan.assistant",
+	"clairechan.hub | clairechan.runner",
 	"clairechan.hub_protocol",
 	"clairechan.conversations",
 	"clairechan.claude_code",

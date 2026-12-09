@@ -20,9 +20,9 @@ from PySide6.QtGui import (
 	QRadialGradient,
 )
 
+from clairechan.face.avatar import face
+from clairechan.face.effects import ACCENT
 from clairechan.modules import skins
-from clairechan.overlay.avatar import face
-from clairechan.overlay.effects import ACCENT
 from clairechan.paths import ROOT
 
 # Constants

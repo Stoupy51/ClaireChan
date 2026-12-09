@@ -1,7 +1,7 @@
 [lines]
 "src/clairechan/conversations/copies.py" = 411
 "src/clairechan/app/core.py" = 577
-"src/clairechan/assistant.py" = 802
+"src/clairechan/face/assistant.py" = 802
 "src/clairechan/claude_code/stream.py" = 428
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/config.py" = 308
@@ -9,11 +9,11 @@
 "src/clairechan/hub/server.py" = 1551
 "src/clairechan/hub/store.py" = 432
 "src/clairechan/app/hub_link/bridge.py" = 490
-"src/clairechan/overlay/avatar.py" = 685
-"src/clairechan/overlay/bubble.py" = 469
-"src/clairechan/overlay/markdown.py" = 384
-"src/clairechan/overlay/menu.py" = 802
-"src/clairechan/overlay/tray.py" = 531
+"src/clairechan/face/avatar.py" = 685
+"src/clairechan/face/bubble.py" = 469
+"src/clairechan/face/markdown.py" = 384
+"src/clairechan/face/menu.py" = 802
+"src/clairechan/face/tray.py" = 531
 "src/clairechan/runner/client.py" = 300
 "src/clairechan/services/desktop.py" = 398
 "src/clairechan/services/dream.py" = 468
@@ -31,7 +31,7 @@
 "src/clairechan/app/hub_link/link.py" = 2
 "src/clairechan/hub_protocol/connection.py" = 3
 "src/clairechan/matrix.py" = 3
-"src/clairechan/overlay/sounds.py" = 1
+"src/clairechan/face/sounds.py" = 1
 "src/clairechan/parts.py" = 2
 "src/clairechan/runner/client.py" = 3
 "src/clairechan/services/hidden_apps.py" = 1
@@ -46,8 +46,8 @@
 "src/clairechan/hub/server.py" = 3
 "src/clairechan/app/sessions/hook_server.py" = 2
 "src/clairechan/app/sessions/mcp_server.py" = 2
-"src/clairechan/overlay/avatar.py" = 1
-"src/clairechan/overlay/bubble.py" = 1
+"src/clairechan/face/avatar.py" = 1
+"src/clairechan/face/bubble.py" = 1
 "src/clairechan/parts.py" = 7
 "src/clairechan/runner/client.py" = 4
 "src/clairechan/services/desktop.py" = 1
@@ -64,7 +64,7 @@
 "src/clairechan/app/sessions/remote.py" = 7
 "src/clairechan/app/sessions/session.py" = 8
 "src/clairechan/app/sessions/stream.py" = 2
-"src/clairechan/assistant.py" = 5
+"src/clairechan/face/assistant.py" = 5
 "src/clairechan/modules/characters.py" = 5
 "src/clairechan/claude_code/background.py" = 5
 "src/clairechan/claude_code/hooks.py" = 5
@@ -74,7 +74,7 @@
 "src/clairechan/claude_code/trust.py" = 7
 "src/clairechan/codex/protocol.py" = 20
 "src/clairechan/app/hub_link/explorer.py" = 4
-"src/clairechan/face.py" = 5
+"src/clairechan/face/__main__.py" = 5
 "src/clairechan/hub/copying.py" = 16
 "src/clairechan/hub/push.py" = 4
 "src/clairechan/hub/server.py" = 74
@@ -88,7 +88,7 @@
 "src/clairechan/matrix.py" = 9
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
-"src/clairechan/overlay/tray.py" = 2
+"src/clairechan/face/tray.py" = 2
 "src/clairechan/runner/client.py" = 2
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/runner/engine.py" = 2

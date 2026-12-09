@@ -68,17 +68,17 @@ from spoken import Clip, clips
 from stouputils.typing import JsonDict
 from words import ENGLISH
 
-import clairechan.assistant
 import clairechan.config
+import clairechan.face.assistant
 import clairechan.voice.listener
 from clairechan import i18n
 from clairechan.actions import PHRASES
-from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import avatar as avatar_module, sounds, tray as tray_module
-from clairechan.overlay.avatar import LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
-from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
-from clairechan.overlay.sounds import RATE as CHIME_RATE
+from clairechan.face import avatar as avatar_module, sounds, tray as tray_module
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
+from clairechan.face.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
+from clairechan.face.sounds import RATE as CHIME_RATE
 from clairechan.paths import ROOT
 from clairechan.voice.listener import Listener
 
@@ -230,8 +230,8 @@ class Studio:
 		self.blinks = [2.0 + sum(blink.uniform(2.5, 6.0) for _ in range(i)) for i in range(60)]
 
 		stack.enter_context(patch.object(clairechan.config, "USER_CONFIG", DEFAULTS))
-		stack.enter_context(patch.object(clairechan.assistant, "QTimer", ClockTimer))
-		stack.enter_context(patch.object(clairechan.assistant, "log_usage", skip_usage_log))
+		stack.enter_context(patch.object(clairechan.face.assistant, "QTimer", ClockTimer))
+		stack.enter_context(patch.object(clairechan.face.assistant, "log_usage", skip_usage_log))
 		stack.enter_context(patch.object(avatar_module, "chime", self.chime))
 		stack.enter_context(patch.object(clairechan.voice.listener, "time", SimpleNamespace(monotonic=lambda: Clock.seconds)))
 		stack.enter_context(patch.object(Avatar, "now", video_time))

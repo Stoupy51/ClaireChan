@@ -9,8 +9,8 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QFont, QImage, QPainter, QTextCursor, QTextTable
 from PySide6.QtWidgets import QApplication
 
-from clairechan.overlay.avatar import Avatar
-from clairechan.overlay.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
+from clairechan.face.avatar import Avatar
+from clairechan.face.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
 from clairechan.report import Report, Slice
 
 REPLY: str = "## Why MCP\nIt is **open**, and *plain*.\n- one\n  - nested\n1. first\n2. second\n\n> quoted\n\n```\nx = 1\n```"

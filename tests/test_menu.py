@@ -8,8 +8,8 @@ from PySide6.QtWidgets import QApplication, QToolTip
 from waiting import eventually
 
 from clairechan.config import Config
-from clairechan.overlay import menu as menu_module, tray as tray_module
-from clairechan.overlay.menu import (
+from clairechan.face import menu as menu_module, tray as tray_module
+from clairechan.face.menu import (
 	MAX_OPTIONS,
 	Checklist,
 	Choice,

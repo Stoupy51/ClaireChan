@@ -12,13 +12,13 @@ from PySide6.QtWidgets import QApplication
 from waiting import eventually
 
 import clairechan.config
-from clairechan import windows as windows_module
-from clairechan.assistant import Assistant
 from clairechan.config import Config
 from clairechan.conversations import registry
-from clairechan.overlay.avatar import Avatar, Pill
-from clairechan.overlay.bubble import PADDING, TOP_MARGIN
-from clairechan.overlay.menu import KeyPicker
+from clairechan.face import windows as windows_module
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar, Pill
+from clairechan.face.bubble import PADDING, TOP_MARGIN
+from clairechan.face.menu import KeyPicker
 from clairechan.services import agents
 
 # Constants

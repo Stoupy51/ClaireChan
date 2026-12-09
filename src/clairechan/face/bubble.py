@@ -21,8 +21,8 @@ from PySide6.QtGui import (
 	QTextDocument,
 )
 
-from clairechan.overlay.effects import ACCENT, halo, overshoot, star
-from clairechan.overlay.markdown import INK, Typing, render, reveal, shown_text
+from clairechan.face.effects import ACCENT, halo, overshoot, star
+from clairechan.face.markdown import INK, Typing, render, reveal, shown_text
 from clairechan.report import Report, Slice
 
 # Constants

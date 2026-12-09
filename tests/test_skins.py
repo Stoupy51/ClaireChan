@@ -8,11 +8,12 @@ import pytest
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
-from clairechan import modules, windows as windows_module
-from clairechan.assistant import Assistant
+from clairechan import modules
 from clairechan.config import Config
+from clairechan.face import windows as windows_module
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar
 from clairechan.modules import skins
-from clairechan.overlay.avatar import Avatar
 from clairechan.voice.engines.base import Vowels
 
 # Constants

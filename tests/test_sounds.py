@@ -9,10 +9,10 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from clairechan import modules
-from clairechan.assistant import Assistant
 from clairechan.config import Config
-from clairechan.overlay import avatar as avatar_module, sounds
-from clairechan.overlay.avatar import Avatar, Pill
+from clairechan.face import avatar as avatar_module, sounds
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar, Pill
 
 # Constants
 MANIFEST: str = 'format = 1\nname = "Clicks"\nlicense = "CC0-1.0"\n'
