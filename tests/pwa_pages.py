@@ -97,6 +97,12 @@ CHECKS: JsonDict = {
 
 
 # Functions
+class PageServer(ThreadingHTTPServer):
+	""" A server that queues every connection the page opens at once to load its modules, more than the 5 it would by default.
+	Windows refuses the others: the page then never runs, its first module failing to load. """
+	request_queue_size: int = 64
+
+
 def browser() -> str:
 	found = next((path for name in BROWSERS if (path := shutil.which(name))), None)
 	if found is None:
@@ -104,7 +110,7 @@ def browser() -> str:
 	return found
 
 
-def serve(api: dict[str, object], mock: str) -> ThreadingHTTPServer:
+def serve(api: dict[str, object], mock: str) -> PageServer:
 	""" A hub that serves the page, the `mock` script that stands in for its socket, and the JSON of `api`.
 	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub. """
 	class Hub(BaseHTTPRequestHandler):
@@ -129,12 +135,12 @@ def serve(api: dict[str, object], mock: str) -> ThreadingHTTPServer:
 		def log_message(self, format: str, *args: object) -> None:
 			pass
 
-	server = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+	server = PageServer(("127.0.0.1", 0), Hub)
 	threading.Thread(target=server.serve_forever, daemon=True).start()
 	return server
 
 
-def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
+def shown(tmp_path: Path, server: PageServer, query: str) -> JsonDict:
 	""" The report the mock script of `server` writes into the page, which a headless browser loads from it. """
 	try:
 		dumped = subprocess.run(
