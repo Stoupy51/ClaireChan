@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict, is_generic_instance
 
 # Constants
@@ -26,10 +27,9 @@ def trust(folder: Path) -> None:
 
 	for key in keys:
 		projects.setdefault(key, {})[KEY] = True
-	# Claude Code rewrites this file too: replacing it in one step never leaves it half written
-	draft = FILE.with_name(".claude.json.clairechan")
-	draft.write_text(json.dumps(settings, indent=2), encoding="utf-8")
-	draft.replace(FILE)
+	# Claude Code rewrites this file too: writing it whole never leaves it half written
+	with stp.super_open(FILE, "w") as file:
+		file.write(json.dumps(settings, indent=2))
 
 
 def matching(projects: JsonDict, folder: Path) -> JsonDict:

@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import trust
@@ -111,6 +112,6 @@ def merged(known: Mapping[str, list[str]], seen: Mapping[str, list[str]]) -> dic
 
 def remember(known: Mapping[str, list[str]], path: Path | None = None) -> None:
 	path = path or KNOWN
-	path.parent.mkdir(parents=True, exist_ok=True)
-	path.write_text(json.dumps(known, indent=1), encoding="utf-8")
+	with stp.super_open(path, "w") as file:
+		file.write(json.dumps(known, indent=1))
 

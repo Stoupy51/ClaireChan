@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import mcp_servers
@@ -404,7 +405,8 @@ def record(line: str) -> None:
 			seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
 		if set(seen.get(kind, ())) != set(row):
 			seen[kind] = list(row)
-			SEEN.write_text(json.dumps(seen), encoding="utf-8")
+			with stp.super_open(SEEN, "w") as file:
+				file.write(json.dumps(seen))
 
 
 def broken_lines() -> str | None:

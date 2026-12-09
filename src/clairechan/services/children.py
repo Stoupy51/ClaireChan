@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import pyte
+import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
@@ -147,7 +148,8 @@ class Children(QObject):
 	def save(self) -> None:
 		""" Writes `WAITING`, the lock held. """
 		saved = {child_id: {"name": name, "quiet": child_id in self.quiet} for child_id, name in self.waiting.items()}
-		WAITING.write_text(json.dumps(saved), encoding="utf-8")
+		with stp.super_open(WAITING, "w") as file:
+			file.write(json.dumps(saved))
 
 	def watch(self, child_id: str, name: str) -> None:
 		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended,

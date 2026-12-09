@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import msgspec
+import stouputils as stp
 
 from clairechan.agents.accounts import DEFAULT
 from clairechan.claude_code import HOME, SESSION_ID, Choice
@@ -86,7 +87,7 @@ class Registry:
 
 	def save(self) -> None:
 		saved = {"focused": self.focused, "conversations": [asdict(conversation) for conversation in self.conversations]}
-		self.file.write_text(json.dumps(saved, ensure_ascii=False, indent="\t"), encoding="utf-8")
+		stp.json_dump(saved, self.file, max_level=-1, suffix="")
 		session = self.current().session
 		if session:
 			self.session_id.write_text(session, encoding="utf-8")

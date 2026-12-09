@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 from urllib.parse import urlsplit
 
+import stouputils as stp
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -237,7 +238,8 @@ class Hub:
 	async def on_matrix(self, message: JsonDict) -> None:
 		""" Keeps the tool matrix the PC sent, and shows it on every client. """
 		self.matrix = {key: value for key, value in message.items() if key != "kind"} | {"at": time.time()}
-		self.matrix_file.write_text(json.dumps(self.matrix), encoding="utf-8")
+		with stp.super_open(self.matrix_file, "w") as file:
+			file.write(json.dumps(self.matrix))
 		await self.broadcast({"kind": "matrix", "matrix": self.matrix})
 
 	@property
@@ -250,7 +252,8 @@ class Hub:
 		kept = face.startswith(FACE_URL) and len(face) <= MAX_FACE
 		name, skin = str(message.get("name") or "")[:MAX_NAME], str(message.get("skin") or "")
 		self.appearance = {"name": name, "skin": skin, "face": face if kept else ""}
-		self.appearance_file.write_text(json.dumps(self.appearance), encoding="utf-8")
+		with stp.super_open(self.appearance_file, "w") as file:
+			file.write(json.dumps(self.appearance))
 		self.rename()
 		if callable(learn := getattr(self.ears, "learn", None)):
 			learn(message.get("glossary") or {}, correct=bool(message.get("correct")))

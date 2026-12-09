@@ -226,7 +226,8 @@ class Session(QObject):
 		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}} | self.engine_settings
 		if DENIED:
 			settings["permissions"] = {"deny": list(DENIED)}
-		self.settings.write_text(json.dumps(settings), encoding="utf-8")
+		with stp.super_open(self.settings, "w") as file:
+			file.write(json.dumps(settings))
 
 	def start(self, config: Config) -> None:
 		""" Starts Claude Code with the config's models and prompt, which it reads only then, resuming the conversation if any. """

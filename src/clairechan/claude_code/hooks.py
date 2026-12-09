@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
@@ -42,7 +43,8 @@ def record(event: JsonDict) -> None:
 	seen: dict[str, list[str]] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
 	if seen.get(event["hook_event_name"]) != list(event):
 		seen[event["hook_event_name"]] = list(event)
-		SEEN.write_text(json.dumps(seen), encoding="utf-8")
+		with stp.super_open(SEEN, "w") as file:
+			file.write(json.dumps(seen))
 
 
 def broken_payloads() -> str | None:

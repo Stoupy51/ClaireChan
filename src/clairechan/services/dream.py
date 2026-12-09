@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import PROJECTS
@@ -168,7 +169,8 @@ def digest() -> str:
 
 	# Kept aside until the dream is done, so that a dream that fails reads the same transcripts again
 	state["read"] = {str(read.path): read.end for read in reads}
-	STATE.write_text(json.dumps(state), encoding="utf-8")
+	with stp.super_open(STATE, "w") as file:
+		file.write(json.dumps(state))
 
 	megabytes = sum(read.end - read.begin for read in reads) / 1e6
 	index_file = REPO / INDEX
@@ -191,7 +193,8 @@ def done() -> str:
 	if "read" not in state:
 		return "Refused: no dream is under way, call dream_digest first."
 	state["offsets"] = state.pop("read")
-	STATE.write_text(json.dumps(state), encoding="utf-8")
+	with stp.super_open(STATE, "w") as file:
+		file.write(json.dumps(state))
 	return "Done: the next dream starts where this one stopped reading."
 
 
@@ -330,7 +333,8 @@ def set_aside(commit: str, reason: str) -> None:
 	state = read_state()
 	summary = git(REPO, "log", "-1", "--format=%s", commit).stdout.strip()
 	state.setdefault("rejected", []).append({"commit": commit, "summary": summary, "reason": reason})
-	STATE.write_text(json.dumps(state), encoding="utf-8")
+	with stp.super_open(STATE, "w") as file:
+		file.write(json.dumps(state))
 
 
 def remove_copies(commit: str) -> None:

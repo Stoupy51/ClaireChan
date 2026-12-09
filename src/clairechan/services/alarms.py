@@ -5,6 +5,7 @@ import time
 from functools import partial
 from pathlib import Path
 
+import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from clairechan.config import APP_DATA
@@ -35,12 +36,14 @@ class Alarms(QObject):
 
 	def arm(self, due: float, label: str) -> None:
 		self.pending.append((due, label))
-		PENDING.write_text(json.dumps(self.pending), encoding="utf-8")
+		with stp.super_open(PENDING, "w") as file:
+			file.write(json.dumps(self.pending))
 		QTimer.singleShot(max(0, round(1000 * (due - time.time()))), partial(self.ring, due, label))
 
 	def ring(self, due: float, label: str) -> None:
 		self.pending.remove((due, label))
-		PENDING.write_text(json.dumps(self.pending), encoding="utf-8")
+		with stp.super_open(PENDING, "w") as file:
+			file.write(json.dumps(self.pending))
 		self.rang.emit(label)
 
 
