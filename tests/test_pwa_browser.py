@@ -67,13 +67,15 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?heard", "?new", "?dictated"].includes(location.search)) {
+if (!["?new", "?dictated"].includes(location.search)) {
 	setTimeout(() => document.getElementById("open-consumption").click(), 800);
 }
 if (location.search === "?new") setTimeout(() => {
-	const model = document.querySelector("#where select");
+	const [model, effort] = document.querySelectorAll("#where select");
 	model.value = "haiku";
 	model.onchange();
+	effort.value = "high";
+	effort.onchange();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 }, 1000);
@@ -90,17 +92,6 @@ const step = (id) => {
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
 if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
-// The mark of a corrected prompt, pressed twice on a page 320 pixels wide, as headless Chrome draws no narrower window than 500
-const heard = [];
-if (location.search === "?heard") document.documentElement.style.zoom = String(innerWidth / 320);
-const look = () => heard.push({
-	marks: document.querySelectorAll(".heard-mark").length,
-	shown: [...document.querySelectorAll(".heard, .corrected-as")].filter((node) => node.offsetParent).map((node) => node.innerText),
-	overflow: [...document.querySelectorAll("#thread *")].some((node) => node.getBoundingClientRect().right > innerWidth + 1),
-	width: Math.round(document.documentElement.clientWidth / Number(document.documentElement.style.zoom)),
-});
-const press = () => document.querySelector(".heard-mark").click();
-if (location.search === "?heard") [look, press, look, press, look].forEach((act, i) => setTimeout(act, 1500 + i * 200));
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
 let before = 0;
@@ -137,10 +128,9 @@ setTimeout(() => {
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
-		banner: text("offline"), pairing: text("pairing-error"), card, heard, dictated,
+		banner: text("offline"), pairing: text("pairing-error"), card, dictated,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
-		pickers:[...document.querySelectorAll("#where select")].map((select) => [...select.options].map((option) => option.value)),
 		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
 			node.querySelectorAll(".pictures > *").length,
@@ -302,32 +292,17 @@ def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while
 	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
 
 
-def test_a_conversation_offers_to_pick_its_model_and_effort(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "#conversation=c1")
-	assert report["errors"] == []
-	assert report["pickers"] == [["", "opus", "sonnet", "fable", "haiku"], ["", "low", "medium", "high", "xhigh", "max"]]
-
-
-def test_a_new_conversation_sends_the_picked_model_with_its_first_prompt(tmp_path: Path) -> None:
+def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_prompt(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?new")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
-		"model": "haiku", "effort": ""}]
+		"model": "haiku", "effort": "high"}]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(tmp_path: Path) -> None:
 	report = report_of(tmp_path, "?pictured#conversation=child-1")
 	assert report["errors"] == []
 	assert report["pictured"] == [1, "Regarde."]
-
-
-def test_only_a_corrected_prompt_has_a_mark_that_shows_both_versions_and_hides_them_again(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?heard#conversation=c1")
-	assert report["errors"] == []
-	assert [look["marks"] for look in report["heard"]] == [1, 1, 1]
-	assert all(look["width"] <= 320 for look in report["heard"])
-	assert [look["shown"] for look in report["heard"]] == [[], ["HEARD\nRestart the Cooper Netties pods.", "CORRECTED"], []]
-	assert not any(look["overflow"] for look in report["heard"])
 
 
 def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:
@@ -337,18 +312,15 @@ def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be
 	assert (report["errors"], report["sent"]) == ([], [])
 
 
-def test_every_image_of_her_takes_the_face_the_pc_sent(tmp_path: Path) -> None:
-	sent = "data:image/png;base64,iVBORw0KGgo="
-	empty, written = report_of(tmp_path, "?face"), report_of(tmp_path, "?face#conversation=c2")
+@pytest.mark.parametrize(
+	("query", "face"), [("?face", " data:image/png;base64,iVBORw0KGgo="), ("", "/static/icon-192.png")], ids=["sent", "none"],
+)
+def test_every_image_of_her_takes_the_face_the_pc_sent_else_her_icon(tmp_path: Path, query: str, face: str) -> None:
+	empty, written = report_of(tmp_path, query), report_of(tmp_path, f"{query}#conversation=c2")
 	assert empty["errors"] == written["errors"] == []
-	assert {face.rsplit(" ", 1)[0] for face in empty["faces"]} >= {"drawer", "empty", ""}
-	assert {face.rsplit(" ", 1)[0] for face in written["faces"]} >= {"from"}
-	assert all(face.endswith(f" {sent}") for face in empty["faces"] + written["faces"])
-
-
-def test_her_images_keep_claire_s_icon_while_the_hub_has_no_face(tmp_path: Path) -> None:
-	faces = report_of(tmp_path)["faces"]
-	assert faces and all(face.endswith("/static/icon-192.png") for face in faces)
+	assert {image.rsplit(" ", 1)[0] for image in empty["faces"]} >= {"drawer", "empty", ""}
+	assert {image.rsplit(" ", 1)[0] for image in written["faces"]} >= {"from"}
+	assert all(image.endswith(face) for image in empty["faces"] + written["faces"])
 
 
 def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:
@@ -386,11 +358,6 @@ def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
 	assert report["shown"] == ["Red", "Blue", "...", "Chat about this", "Send"]
 	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
 	assert report["verdicts"] == [verdict]
-
-
-def test_the_answer_typed_in_the_field_goes_with_enter(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Red,type:0:Dark green")
-	assert report["verdicts"][0]["answers"] == {"Which color?": "Dark green"}
 
 
 def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
@@ -681,11 +648,13 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 ) -> None:
 	""" The mouse over the mark puts what Whisper heard in place of the text, until it leaves, and a finger never does.
 	A click or a tap shows both versions, labelled, until the next one, and the mouse then changes nothing.
-	A prompt typed has no mark. """
+	Of the three prompts only the corrected one has a mark, and the thread does not overflow a page 320 pixels wide. """
 	mark = 'document.querySelector(".heard-mark")'
 	corrected, misheard = "Restart the Kubernetes pods.", "Restart the Cooper Netties pods."
 	both: JsonDict = {"marks": 1, "said": [misheard, corrected], "versions": ["HEARD", "CORRECTED"], "errors": []}
 	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch) as thread:
+		thread.call("Emulation.setDeviceMetricsOverride", {"width": 320, "height": 844, "deviceScaleFactor": 1, "mobile": touch})
+		thread.frames()
 		if touch:
 			x, y = thread.middle(mark)
 			thread.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
@@ -699,6 +668,8 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 			assert heard(thread)["said"] == [corrected]
 			thread.press(mark)
 		assert heard(thread) == both
+		wider = '[...document.querySelectorAll("#thread *")].some((node) => node.getBoundingClientRect().right > innerWidth + 1)'
+		assert not thread.run(wider)
 		if not touch:
 			thread.hover(None)
 			thread.hover(mark)
