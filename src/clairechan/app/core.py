@@ -345,7 +345,8 @@ class Core(QObject):
 
 	def on_hook(self, conversation_id: str, event: claude_hooks.Event) -> None:
 		""" Follows a session's hook event, which her face reacts to for the conversation her voice talks to. """
-		if not (session := self.sessions.get(conversation_id)):
+		# Its hook ran on a thread of its own and may come after the Stop of its turn: shown now, it would follow the final reply
+		if not (session := self.sessions.get(conversation_id)) or (type(event) is claude_hooks.MessageDisplay and not session.busy):
 			return
 		session.on_hook(event)
 		conversation = session.conversation

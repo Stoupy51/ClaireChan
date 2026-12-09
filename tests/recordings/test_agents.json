@@ -2,18 +2,6 @@
 	"test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
-	"test_a_conversation_left_aside_closes_after_a_while_without_a_turn": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_conversation_that_only_waits_for_a_permission_does_not_hold_back_a_change_of_code": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_conversation_whose_account_hits_its_limits_goes_on_with_another": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_face_that_starts_again_is_given_the_requests_still_open_under_their_numbers": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
 	"test_a_file_of_conversations_written_before_is_loaded_and_written_back_as_it_was": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
@@ -23,59 +11,7 @@
 	"test_a_pending_timer_is_kept_as_a_pair_of_its_time_and_what_it_is_for": [
 		"file alarms: [[number, str]]"
 	],
-	"test_a_permission_answer_reaches_the_session_that_asked_and_a_late_one_answers_nothing": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_permission_her_voice_got_no_answer_to_goes_to_the_dialog_in_the_remote_control_mode_without_the_hub": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_permission_her_voice_got_no_answer_to_stays_open_for_a_click_on_a_headless_session_without_the_hub": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_permission_her_voice_got_no_answer_to_stays_open_for_the_phone_on_a_pc_with_the_hub": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_permission_her_voice_got_no_answer_to_stays_open_in_the_remote_control_mode_with_the_hub": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_permission_number_is_never_given_twice": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_to_the_hub[left-to-the-dialog]": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_to_the_hub[refused]": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_a_session_that_loads_a_new_server_makes_it_known_and_remembered": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"file mcp_servers: {*: [str]}"
-	],
-	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_another_ends": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_stopping_a_headless_conversation_interrupts_its_turn": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
 	"test_the_conversation_of_an_older_app_is_kept_and_new_ones_are_found_by_number_or_title": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_the_permission_requests_of_a_session_that_ends_leave_her_face": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_the_remote_control_mode_runs_a_session_per_conversation": [
-		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
-	],
-	"test_the_remote_control_mode_stays_on_its_account_at_its_limits": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	]
 }
