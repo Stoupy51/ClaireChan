@@ -1,23 +1,35 @@
 """ The prompts waiting for a turn or a runner, which the clients see and may cancel. """
 # Imports
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from stouputils.typing import JsonDict
-
-from clairechan.hub import placement
+from clairechan.hub import placement, to_client
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
 
-# Constants
+# Classes
+@dataclass(frozen=True)
+class Waiting:
+	""" A prompt the hub keeps until its conversation's turn ends or its runner comes back, with the pictures it carries. """
+	id: int
+	text: str
+	images: list[to_runner.Picture]
 
+
+@dataclass(frozen=True)
+class Held:
+	""" A prompt a runner gave its session during a turn, which the runner numbered `key`. """
+	id: int
+	text: str
+	key: int
 
 
 # Functions
-async def wait_for_runner(hub: Hub, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
+async def wait_for_runner(hub: Hub, conversation: Conversation, text: str, images: list[to_runner.Picture]) -> None:
 	""" Queues a prompt for the runner that holds the conversation while it is away, the clients told it is late after `grace`. """
 	await enqueue(hub, conversation.id, text, images)
 	if conversation.id not in hub.waits and conversation.id not in hub.late:
@@ -54,14 +66,14 @@ async def release(hub: Hub, conversation_id: str) -> None:
 		return
 	await tell_queue(hub, conversation_id)
 	for item in waiting:
-		await placement.prompt(hub, conversation_id, item["text"], item["images"])
+		await placement.prompt(hub, conversation_id, item.text, item.images)
 
 
 async def hold(hub: Hub, conversation_id: str, text: str, key: int) -> None:
 	""" Shows a prompt a runner holds during a turn, such as one said to the PC, until its session takes it.
 	Cancelled here, the runner is told to drop it by its `key`. """
 	hub.queued += 1
-	hub.held.setdefault(conversation_id, []).append({"id": hub.queued, "text": text, "images": [], "held": True, "key": key})
+	hub.held.setdefault(conversation_id, []).append(Held(id=hub.queued, text=text, key=key))
 	await tell_queue(hub, conversation_id)
 
 
@@ -77,21 +89,21 @@ async def took(hub: Hub, conversation_id: str, kind: str) -> None:
 	await tell_queue(hub, conversation_id)
 
 
-async def unqueue(hub: Hub, conversation_id: str, number: object) -> None:
+async def unqueue(hub: Hub, conversation_id: str, number: int) -> None:
 	""" Drops a waiting prompt: from the hub's queue, or from the runner that holds it. """
-	hub.queues[conversation_id] = [item for item in hub.queues.get(conversation_id, []) if item["id"] != number]
+	hub.queues[conversation_id] = [item for item in hub.queues.get(conversation_id, []) if item.id != number]
 	held = hub.held.get(conversation_id, [])
-	for item in [item for item in held if item["id"] == number]:
+	for item in [item for item in held if item.id == number]:
 		held.remove(item)
 		if conversation := hub.store.conversation(conversation_id):
-			await hub.tell_runner(conversation, to_runner.Unqueue(conversation=conversation_id, key=item["key"]))
+			await hub.tell_runner(conversation, to_runner.Unqueue(conversation=conversation_id, key=item.key))
 	await tell_queue(hub, conversation_id)
 
 
-async def enqueue(hub: Hub, conversation_id: str, text: str, images: list[JsonDict]) -> None:
+async def enqueue(hub: Hub, conversation_id: str, text: str, images: list[to_runner.Picture]) -> None:
 	""" Puts a prompt at the end of the conversation's queue, which the clients see. """
 	hub.queued += 1
-	hub.queues.setdefault(conversation_id, []).append({"id": hub.queued, "text": text, "images": images})
+	hub.queues.setdefault(conversation_id, []).append(Waiting(id=hub.queued, text=text, images=images))
 	await tell_queue(hub, conversation_id)
 
 
@@ -102,16 +114,14 @@ async def tell_queue(hub: Hub, conversation_id: str) -> None:
 		if wait := hub.waits.pop(conversation_id, None):
 			wait.cancel()
 	items = queue_of(hub, conversation_id)
-	await hub.broadcast({"kind": "queue", "conversation": conversation_id, "items": items, "late": conversation_id in hub.late})
+	await hub.broadcast(to_client.Queue(conversation=conversation_id, items=items, late=conversation_id in hub.late))
 
 
-def queue_of(hub: Hub, conversation_id: str) -> list[JsonDict]:
+def queue_of(hub: Hub, conversation_id: str) -> list[to_client.Queued]:
 	""" What a client is shown of a conversation's queue: each prompt's number, text, and how many pictures it carries. """
-	waiting = hub.held.get(conversation_id, []) + hub.queues.get(conversation_id, [])
-	return [
-		{"id": item["id"], "text": item["text"], "images": len(item["images"]), "held": item.get("held", False)}
-		for item in waiting
-	]
+	held = [to_client.Queued(id=item.id, text=item.text, images=0, held=True) for item in hub.held.get(conversation_id, [])]
+	waiting = hub.queues.get(conversation_id, [])
+	return held + [to_client.Queued(id=item.id, text=item.text, images=len(item.images), held=False) for item in waiting]
 
 
 async def follow_turn(hub: Hub, conversation_id: str, kind: str, runner: str) -> None:

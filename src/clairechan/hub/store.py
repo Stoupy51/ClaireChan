@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.handoff import handoff
 
 # Constants
@@ -115,13 +116,9 @@ class Conversation:
 	effort: str = ""
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 
-	def public(self) -> JsonDict:
+	def public(self) -> to_runner.Listed:
 		""" What a client is told of it. """
-		return {
-			"id": self.id, "title": self.title, "runner": self.runner, "account": self.account,
-			"updated": self.updated, "cwd": self.cwd, "session": self.session, "child": self.child,
-			"model": self.model, "effort": self.effort,
-		}
+		return msgspec.convert(self, to_runner.Listed, from_attributes=True)
 
 
 class Store:

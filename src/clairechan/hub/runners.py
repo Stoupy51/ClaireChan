@@ -9,10 +9,9 @@ from typing import TYPE_CHECKING, assert_never
 import msgspec
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
-from stouputils.typing import JsonDict
 
 from clairechan.conversations.registry import title_of
-from clairechan.hub import appearance, children, placement, queues, security, voice
+from clairechan.hub import appearance, children, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -35,7 +34,7 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 	hub.runners[name] = socket
 	await hub.send_runner(name, hub.listing())
 	await hub.copying.connected(name)
-	await hub.broadcast({"kind": "runners", "runners": sorted(hub.runners)})
+	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
 	await queues.resume_queues(hub, name)
 	try:
 		while True:
@@ -75,7 +74,7 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 				await on_pc_message(hub, message)
 		case to_hub.Focus(conversation=conversation):
 			hub.voice = conversation
-			await hub.broadcast({"kind": "voice", "conversation": hub.voice})
+			await hub.broadcast(to_client.Voice(conversation=conversation))
 		case _:
 			assert_never(message)
 
@@ -93,7 +92,7 @@ async def on_event(hub: Hub, runner: str, event: to_hub.Events) -> None:
 		case _:
 			pass
 
-	kind, fields = fields_of(event)
+	kind, fields = to_client.fields_of(event)
 	match event:
 		case to_hub.Session(session=session, account=account):
 			conversation.session, conversation.account = session, account
@@ -101,19 +100,16 @@ async def on_event(hub: Hub, runner: str, event: to_hub.Events) -> None:
 			return
 		case to_hub.Usage(context=context):
 			hub.store.add_usage(conversation.id, runner, event)
-			heavy = context > HEAVY_CONTEXT
-			await hub.broadcast({"kind": "usage", "conversation": conversation.id, "context": context, "heavy": heavy})
+			await hub.broadcast(to_client.Usage(conversation=conversation.id, context=context, heavy=context > HEAVY_CONTEXT))
 			return
-		case to_hub.Context(used=used):
-			fields["added"] = added_since(hub.contexts.get(conversation.id), used)
-			hub.contexts[conversation.id] = fields
-			await hub.broadcast({"kind": "context", "conversation": conversation.id, **fields})
+		case to_hub.Context():
+			await on_context(hub, conversation.id, event)
 			return
 		case to_hub.Waiting(text=text, key=key):
 			await queues.hold(hub, conversation.id, text, key)
 			return
-		case to_hub.Limits(account=account):
-			hub.limits[account] = fields
+		case to_hub.Limits(used=used, allowed=allowed, account=account):
+			hub.limits[account] = to_client.Limit(used=used, allowed=allowed, account=account)
 		case to_hub.Result(images=images):
 			fields["images"] = keep_pictures(hub, images)
 		case (
@@ -125,13 +121,29 @@ async def on_event(hub: Hub, runner: str, event: to_hub.Events) -> None:
 			assert_never(event)
 
 	number = hub.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
-	await hub.broadcast({"kind": "event", "conversation": conversation.id, "id": number, "type": kind, "at": time.time()} | fields)
+	await hub.broadcast(to_client.frame(conversation.id, kind, {"id": number, "at": time.time()} | fields))
 	match event:
-		case to_hub.Reply(text=text) if number and conversation.id in hub.listening.values():
-			voice.voice_of(hub, number, text)
+		case to_hub.Reply(text=text):
+			if hub.notifications:
+				hub.notifications.on_reply(conversation.id, text)
+			if number and conversation.id in hub.listening.values():
+				voice.voice_of(hub, number, text)
+		case to_hub.Asked(tool=tool, detail=detail) if hub.notifications:
+			hub.notifications.on_asked(conversation.id, tool, detail)
 		case _:
 			pass
 	await queues.follow_turn(hub, conversation.id, kind, runner)
+
+
+async def on_context(hub: Hub, conversation_id: str, event: to_hub.Context) -> None:
+	""" Tells the clients what fills a conversation's context, with the tokens it gained since the measure before. """
+	context = to_client.Context(
+		conversation=conversation_id, model=event.model, used=event.used, window=event.window, categories=event.categories,
+		mcp_tools=event.mcp_tools, mcp_deferred=event.mcp_deferred, agents=event.agents,
+		added=added_since(hub.contexts.get(conversation_id), event.used), estimated=event.estimated,
+	)
+	hub.contexts[conversation_id] = context
+	await hub.broadcast(context)
 
 
 async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to_hub.Prompt) -> None:
@@ -141,7 +153,7 @@ async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to
 	if not event.origin:
 		conversation.title = conversation.title or title_of(event.text)
 	hub.store.save(conversation)
-	await hub.broadcast({"kind": "conversation", **conversation.public()})
+	await hub.broadcast(to_client.changed(conversation))
 
 
 async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
@@ -153,14 +165,14 @@ async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
 	conversation = existing or Conversation(message.conversation, runner=runner, updated=time.time())
 	conversation.title = title or conversation.title
 	hub.store.save(conversation)
-	await hub.broadcast({"kind": "conversation", **conversation.public()})
+	await hub.broadcast(to_client.changed(conversation))
 
 
 async def on_pc_message(hub: Hub, message: to_hub.Located | to_hub.Matrix | to_hub.Appearance | to_hub.Agents) -> None:
 	""" Handles what only the PC tells: the paths of dropped items, its tool matrix, her appearance and its agents' usage. """
 	match message:
-		case to_hub.Located(request=request, paths=paths):
-			await hub.broadcast({"kind": "located", "request": request, "paths": paths})
+		case to_hub.Located():
+			await hub.broadcast(message)
 		case to_hub.Matrix():
 			await appearance.on_matrix(hub, message)
 		case to_hub.Appearance():
@@ -178,15 +190,8 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 		await queues.forget_turns(hub, name)
 		if name == "pc":
 			hub.voice = ""
-			await hub.broadcast({"kind": "voice", "conversation": ""})
-	await hub.broadcast({"kind": "runners", "runners": sorted(hub.runners)})
-
-
-def fields_of(event: to_hub.Events) -> tuple[str, JsonDict]:
-	""" The `type` of an event of a runner, and the fields it carries besides its `kind` and `conversation`,
-	as the hub keeps them and passes them on. """
-	fields: JsonDict = msgspec.to_builtins(event)
-	return fields.pop("type"), {name: value for name, value in fields.items() if name not in ("kind", "conversation")}
+			await hub.broadcast(to_client.Voice(conversation=""))
+	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
 
 
 def keep_pictures(hub: Hub, pictures: list[to_runner.Picture]) -> list[str]:
@@ -200,17 +205,20 @@ def keep_pictures(hub: Hub, pictures: list[to_runner.Picture]) -> list[str]:
 	return names
 
 
-def added_since(before: JsonDict | None, used: int) -> int:
+def added_since(before: to_client.Context | None, used: int) -> int:
 	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
 
-	>>> added_since(None, 900), added_since({"used": 900, "added": 0}, 1500)
+	>>> measured = to_client.Context(
+	... 	conversation="c1", model="m", used=900, window=1000, categories=[], mcp_tools=[], mcp_deferred=[], agents=[], added=0,
+	... )
+	>>> added_since(None, 900), added_since(measured, 1500)
 	(0, 600)
-	>>> added_since({"used": 1500, "added": 600}, 1500)
+	>>> added_since(msgspec.structs.replace(measured, used=1500, added=600), 1500)
 	600
 	"""
 	if before is None:
 		return 0
-	return used - int(before["used"]) if used != before["used"] else int(before.get("added") or 0)
+	return used - before.used if used != before.used else before.added
 
 
 def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:

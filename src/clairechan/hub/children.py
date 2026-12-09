@@ -3,9 +3,10 @@
 import time
 from typing import TYPE_CHECKING
 
+import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub import placement, runners
+from clairechan.hub import placement, runners, to_client
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
@@ -19,13 +20,13 @@ LIVE_STEPS: int = 20
 
 
 # Functions
-async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
+async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: list[to_runner.Picture]) -> None:
 	""" Has the runner type the message into a sister session.
 	Nothing is kept here: it comes back with the child's steps, once typed, and takes its pictures then. """
-	pictures = placement.readable(images)
+	pictures = placement.fit(images)
 	typed = to_runner.ChildPrompt(conversation=conversation.id, text=text, images=pictures)
 	if not await hub.send_runner(conversation.runner, typed):
-		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="No runner is connected."))
 	elif pictures:
 		hub.sent_pictures.setdefault(conversation.id, []).append((f"{text} {PICTURES}".lstrip(), pictures))
 
@@ -54,8 +55,10 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 
 	for event in [] if rewritten else added:
 		fields = {key: value for key, value in event.items() if key != "kind"}
-		await hub.broadcast({"kind": "event", "conversation": conversation_id, "type": event["kind"], **fields})
-	await hub.broadcast({"kind": "conversation", **conversation.public(), "rewritten": rewritten})
+		await hub.broadcast(to_client.frame(conversation_id, event["kind"], fields))
+		if event["kind"] == "reply" and hub.notifications:
+			hub.notifications.on_reply(conversation_id, str(event.get("text") or ""))
+	await hub.broadcast(to_client.ChildConversation(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
 
 
 def follow_child(

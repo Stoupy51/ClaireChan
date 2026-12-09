@@ -7,7 +7,7 @@ import json
 import struct
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import msgspec
 import stouputils as stp
@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from stouputils.typing import JsonDict
 
+from clairechan.hub import from_client, to_client
 from clairechan.hub.push import DEFAULT_TITLE
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -45,11 +46,10 @@ def matrix_file(hub: Hub) -> Path:
 
 async def on_matrix(hub: Hub, message: to_hub.Matrix) -> None:
 	""" Keeps the tool matrix the PC sent, and shows it on every client. """
-	hub.matrix = msgspec.to_builtins(message) | {"at": time.time()}
-	del hub.matrix["kind"]
+	hub.matrix = to_client.Switches(revision=message.revision, off=message.off, themes=message.themes, at=time.time())
 	with stp.super_open(matrix_file(hub), "w") as file:
-		file.write(json.dumps(hub.matrix))
-	await hub.broadcast({"kind": "matrix", "matrix": hub.matrix})
+		file.write(msgspec.json.encode(hub.matrix).decode())
+	await hub.broadcast(to_client.Matrix(matrix=hub.matrix))
 
 
 def appearance_file(hub: Hub) -> Path:
@@ -60,9 +60,9 @@ async def on_appearance(hub: Hub, message: to_hub.Appearance) -> None:
 	""" Keeps her name, face and icon as the PC sent them, images of reasonable size, and shows name and face to every client. """
 	face = message.face
 	kept = face.startswith(FACE_URL) and len(face) <= MAX_FACE
-	hub.appearance = {"name": message.name[:MAX_NAME], "skin": message.skin, "face": face if kept else ""}
+	hub.appearance = to_client.Look(name=message.name[:MAX_NAME], skin=message.skin, face=face if kept else "")
 	with stp.super_open(appearance_file(hub), "w") as file:
-		file.write(json.dumps(hub.appearance))
+		file.write(msgspec.json.encode(hub.appearance).decode())
 	rename(hub)
 	if callable(learn := getattr(hub.ears, "learn", None)):
 		learn(message.glossary or {}, correct=message.correct or False)
@@ -83,7 +83,7 @@ async def on_appearance(hub: Hub, message: to_hub.Appearance) -> None:
 		disc_file(hub).write_bytes(disc)
 	else:
 		disc_file(hub).unlink(missing_ok=True)
-	await hub.broadcast({"kind": "appearance", "appearance": hub.appearance})
+	await hub.broadcast(to_client.Appearance(appearance=hub.appearance))
 
 
 def icon_file(hub: Hub) -> Path:
@@ -98,20 +98,20 @@ def disc_file(hub: Hub) -> Path:
 
 def name(hub: Hub) -> str:
 	""" Her name as the PC last told it, Claire's before it ever did. """
-	return str(hub.appearance.get("name") or "") or DEFAULT_TITLE
+	return hub.appearance.name or DEFAULT_TITLE
 
 
 def rename(hub: Hub) -> None:
 	""" Tells her name to the notifications and to what else spells it. """
 	if hub.notifications:
-		hub.notifications.name = str(hub.appearance.get("name") or "")
+		hub.notifications.name = hub.appearance.name or ""
 	for renamed in hub.renamed:
 		renamed(name(hub))
 
 
 def face(hub: Hub) -> bytes | None:
 	""" Her face as the PC last sent it, a PNG, None before it did. """
-	face = str(hub.appearance.get("face") or "")
+	face = hub.appearance.face or ""
 	if not face.startswith(FACE_URL):
 		return None
 	try:
@@ -133,20 +133,19 @@ def manifest(hub: Hub) -> JsonDict:
 	return manifest
 
 
-async def set_switch(hub: Hub, message: JsonDict) -> None:
+async def set_switch(hub: Hub, message: from_client.MatrixSet) -> None:
 	""" Relays one switch of the matrix to the PC, which owns it and sends the matrix back; refused while the PC is away. """
-	switch = to_runner.MatrixSet(path=message["path"], on=message["on"], revision=message.get("revision") or 0)
+	switch = to_runner.MatrixSet(path=message.path, on=message.on, revision=message.revision)
 	if not await hub.send_runner("pc", switch):
-		await hub.broadcast({"kind": "error", "text": "The PC is off: its tools can change only while it is connected."})
+		await hub.broadcast(to_client.Error(text="The PC is off: its tools can change only while it is connected."))
 
 
-def read_matrix(path: Path) -> JsonDict | None:
-	""" The copy of the PC's tool matrix the hub kept, None before the PC ever sent one or when it does not read. """
+def read[T](path: Path, kind: type[T]) -> T | None:
+	""" What the PC told that the hub kept in `path`, None before the PC ever told it or when the file does not read. """
 	try:
-		matrix: object = json.loads(path.read_text(encoding="utf-8"))
-	except (OSError, ValueError):
+		return msgspec.json.decode(path.read_bytes(), type=kind)
+	except (OSError, msgspec.DecodeError):
 		return None
-	return cast(JsonDict, matrix) if isinstance(matrix, dict) else None
 
 
 def largest_png(ico: bytes) -> bytes:

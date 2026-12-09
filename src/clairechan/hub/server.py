@@ -1,18 +1,10 @@
 """ The hub's web server: the clients (her PWA, her PC) and the runners connect over WebSockets, from the VPN or the home network.
 
-A client sends `prompt` (`conversation`, empty for a new one, and `text`), `rename`, `delete`, `verdict`,
-`move` (`conversation`, `runner`), which hands a conversation to another machine, `voice`, which has the PC's voice talk to one,
-`context` (`conversation`), which asks what fills its context,
-and `speak` (`conversation`, empty for none), the conversation whose replies it says aloud: the hub readies their Japanese sound,
-served at `VOICE_URL`.
-It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the hub has a voice),
-`conversation`, `deleted`, `event` (`conversation`, `id`, `type`), `runners`,
-`voice` (the conversation the PC's voice talks to), `error`,
-and `context` (`conversation`, the fields of `usage.breakdown` and `added`, the tokens gained since the measure before).
+A client tells the hub the `from_client` messages and is told the `to_client` ones. Of those it sends, `speak` names the conversation
+whose replies it says aloud: the hub readies their Japanese sound, served at `VOICE_URL`.
 A runner, named after its device (`pc`, `server`), is sent `hub_protocol.to_runner` messages and tells `hub_protocol.to_hub` ones.
-It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
-`adopt`, `focus` and `child` (`conversation`, `title`, `state`, `session`, `cwd`, `start`, `events`):
-a child session it started in the background, which clients see among the conversations with the steps it gained, and write to.
+Among them, `child` is a sister session it started in the background, which clients see among the conversations
+with the steps it gained, and write to.
 """
 # Imports
 import asyncio
@@ -23,12 +15,11 @@ import tomllib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-import msgspec
 from fastapi import FastAPI, WebSocket
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
-from clairechan.hub import appearance, clients, imports, notifications, queues, runners, security, terminals, voice
+from clairechan.hub import appearance, clients, imports, notifications, queues, runners, security, terminals, to_client, voice
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears, Transcriber, add_ears
 from clairechan.hub.notifications import Notifications, Notifier
@@ -61,7 +52,7 @@ class Hub:
 		self.machines = machines
 		self.runners: dict[str, WebSocket] = {}
 		self.clients: set[WebSocket] = set()
-		self.limits: dict[str, JsonDict] = {}
+		self.limits: dict[str, to_client.Limit] = {}
 		""" What each account last told of its limits, by its name. """
 		self.voice = ""
 		""" The conversation the PC's voice talks to, which its push to talk goes to, while the PC is connected. """
@@ -72,12 +63,12 @@ class Hub:
 		""" The queues waiting for their runner to come back, by conversation. """
 		self.leaving: set[asyncio.Future[None]] = set()
 		""" The runners being forgotten, kept until done even when their handler is cancelled. """
-		self.queues: dict[str, list[JsonDict]] = {}
+		self.queues: dict[str, list[queues.Waiting]] = {}
 		""" The prompts sent while their conversation's turn runs, by conversation: shown at the bottom of its thread,
 		which the user may still cancel, until the turn's next step takes them, as Claude Code does with what is typed. """
 		self.stopping: set[str] = set()
 		""" The conversations whose turn the phone stopped, which a terminal session is told by its next hook. """
-		self.held: dict[str, list[JsonDict]] = {}
+		self.held: dict[str, list[queues.Held]] = {}
 		""" The prompts a runner gave its session during a turn, shown until the session takes them. """
 		self.sent_pictures: dict[str, list[tuple[str, list[to_runner.Picture]]]] = {}
 		""" The pictures sent to a sister session, with how its prompt will start, until that prompt comes back. """
@@ -89,11 +80,11 @@ class Hub:
 		""" The conversation each client says the replies of aloud. """
 		self.voices: dict[int, asyncio.Task[bytes | None]] = {}
 		""" The sounds of the last replies, by event, ready or being made. """
-		self.contexts: dict[str, JsonDict] = {}
+		self.contexts: dict[str, to_client.Context] = {}
 		""" What last filled each conversation's context, as its runner told it. """
-		self.matrix = appearance.read_matrix(appearance.matrix_file(self))
+		self.matrix = appearance.read(appearance.matrix_file(self), to_client.Switches)
 		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
-		self.appearance = appearance.read_matrix(appearance.appearance_file(self)) or {}
+		self.appearance = appearance.read(appearance.appearance_file(self), to_client.Look) or to_client.Look()
 		""" Her name and face as the PC last told them, which the phones show, empty for Claire's. """
 		self.renamed: list[Callable[[str], object]] = []
 		""" What is told her name as the PC changes it, such as the hub's ears and its translator. """
@@ -106,20 +97,22 @@ class Hub:
 	def notifier(self) -> CopyNotifier | None:
 		return self.notifications
 
-	async def broadcast(self, message: JsonDict) -> None:
+	async def broadcast(self, message: to_client.Message | to_client.EventFrame) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too:
-		those two are handed to the runners as they are, which read them as `to_runner.Conversation` and `to_runner.Deleted`. """
+		those two are handed to the runners as they are. """
+		text = to_client.encode(message)
 		for client in list(self.clients):
 			try:
-				await client.send_json(message)
+				await client.send_text(text)
 			except clients.SOCKET_ERRORS:
 				self.clients.discard(client)
-		if message["kind"] == "event" and self.notifications:
-			self.notifications.on_event(message)
-		if message["kind"] in ("conversation", "deleted"):
-			for socket in list(self.runners.values()):
-				with contextlib.suppress(*clients.SOCKET_ERRORS):
-					await socket.send_json(message)
+		match message:
+			case to_runner.Conversation() | to_runner.Deleted():
+				for socket in list(self.runners.values()):
+					with contextlib.suppress(*clients.SOCKET_ERRORS):
+						await socket.send_text(text)
+			case _:
+				pass
 
 	async def send_runner(self, name: str, message: to_runner.Message) -> bool:
 		""" Sends a connected runner a message, and says whether it went: the clients are told of a conversation's that did not. """
@@ -132,7 +125,7 @@ class Hub:
 			LOG.warning("Runner %s unreachable: %s", name, error)
 			match message:
 				case to_runner.About(conversation=conversation) if conversation:
-					await self.broadcast({"kind": "error", "conversation": conversation, "text": f"The {name} runner is unreachable."})
+					await self.broadcast(to_client.Error(conversation=conversation, text=f"The {name} runner is unreachable."))
 				case _:
 					pass
 			return False
@@ -140,9 +133,7 @@ class Hub:
 
 	def listing(self) -> to_runner.Conversations:
 		""" The conversations, as a runner is told them when it connects. """
-		return to_runner.Conversations(
-			conversations=[msgspec.convert(conversation.public(), to_runner.Listed) for conversation in self.store.conversations()],
-		)
+		return to_runner.Conversations(conversations=[conversation.public() for conversation in self.store.conversations()])
 
 	async def tell_runner(self, conversation: Conversation, message: to_runner.Message) -> None:
 		""" Tells the runner that holds the conversation, when it is connected, what became of it. """
@@ -160,17 +151,16 @@ class Hub:
 			return {}
 		return {str(key): str(value) for key, value in names.items()}
 
-	def hello(self) -> JsonDict:
-		conversations = [conversation.public() for conversation in self.store.conversations()]
-		return {
-			"kind": "hello", "conversations": conversations, "runners": sorted(self.runners),
-			"limits": self.limits, "voice": self.voice, "busy": sorted(self.busy), "machines": self.machine_names(),
-			"speech": self.speaker is not None,
-			"queues": {
+	def hello(self) -> to_client.Hello:
+		return to_client.Hello(
+			conversations=[conversation.public() for conversation in self.store.conversations()], runners=sorted(self.runners),
+			limits=self.limits, voice=self.voice, busy=sorted(self.busy), machines=self.machine_names(),
+			speech=self.speaker is not None,
+			queues={
 				conversation: queue for conversation in {*self.queues, *self.held} if (queue := queues.queue_of(self, conversation))
 			},
-			"late": sorted(self.late), "matrix": self.matrix, "appearance": self.appearance,
-		}
+			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance,
+		)
 
 
 # Functions

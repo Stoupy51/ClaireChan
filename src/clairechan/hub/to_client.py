@@ -1,0 +1,197 @@
+""" What the hub tells the PWA, over the page's WebSocket: the conversations, what happens in them, and what the PC shows.
+
+One frozen `Struct` per message, tagged with its `kind`. The `conversation` and `deleted` messages are those the runners read
+(`to_runner`) and `located` is the one the PC sent (`to_hub`), each passed on as it is. The `event` frame is a `dict`:
+it carries the fields of the event it tells, which msgspec cannot flatten into a struct, and `frame` builds it.
+"""
+# Imports
+from typing import dataclass_transform
+
+import msgspec
+
+from clairechan.hub.store import Conversation
+from clairechan.hub_protocol import to_hub, to_runner
+
+
+# Classes
+# Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too
+@dataclass_transform(frozen_default=True)
+class ToClient(msgspec.Struct, frozen=True, tag_field="kind"):
+	""" A message of the hub to a client. """
+
+
+class Queued(msgspec.Struct, frozen=True):
+	""" A prompt waiting for its conversation's turn or its runner, as a client shows it. """
+	id: int
+	text: str
+	images: int
+	""" How many pictures it carries. """
+	held: bool
+	""" Whether a runner holds it for its session, rather than the hub for a turn. """
+
+
+class Limit(msgspec.Struct, frozen=True):
+	""" How much of its windows an account used, and whether its calls still pass, as its runner last told. """
+	used: dict[str, float]
+	allowed: bool
+	account: str
+
+
+class Switches(msgspec.Struct, frozen=True):
+	""" The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. """
+	revision: int
+	off: list[str]
+	themes: list[to_hub.Theme]
+	at: float
+
+
+class Look(msgspec.Struct, frozen=True):
+	""" Her name, skin and face as the PC last told them, none of them before it ever did. """
+	name: str | msgspec.UnsetType = msgspec.UNSET
+	skin: str | msgspec.UnsetType = msgspec.UNSET
+	face: str | msgspec.UnsetType = msgspec.UNSET
+	""" A PNG as a data URL, empty when what the PC sent was refused. """
+
+
+class Hello(ToClient, tag="hello"):
+	""" Everything a client needs to show the conversations, told when it connects and when conversations were imported.
+	`renew` asks the client for a new token, set only when it connects. """
+	conversations: list[to_runner.Listed]
+	runners: list[str]
+	limits: dict[str, Limit]
+	""" By account. """
+	voice: str
+	""" The conversation the PC's voice talks to. """
+	busy: list[str]
+	machines: dict[str, str]
+	""" The name to show for each machine, by its id. """
+	speech: bool
+	""" Whether the hub has a voice. """
+	queues: dict[str, list[Queued]]
+	late: list[str]
+	""" The conversations whose runner is away past the hub's grace. """
+	matrix: Switches | None
+	appearance: Look
+	renew: bool | msgspec.UnsetType = msgspec.UNSET
+
+
+class ChildConversation(to_runner.Conversation, kw_only=True):
+	""" A sister session, with whether the hub rewrote the steps it keeps of it, which the clients then read again. """
+	rewritten: bool
+
+
+class Usage(ToClient, tag="usage"):
+	""" The size of a conversation after a turn, and whether it is large enough for the PWA to suggest a new one. """
+	conversation: str
+	context: int
+	heavy: bool
+
+
+class Context(ToClient, tag="context"):
+	""" What fills the conversation's context, with the tokens it gained since the measure before. """
+	conversation: str
+	model: str
+	used: int
+	window: int
+	categories: list[to_hub.Category]
+	mcp_tools: list[str]
+	mcp_deferred: list[str]
+	agents: list[str]
+	added: int
+	estimated: bool | msgspec.UnsetType = msgspec.UNSET
+
+
+class Voice(ToClient, tag="voice"):
+	""" The conversation the PC's voice talks to, none when it is empty. """
+	conversation: str
+
+
+class Queue(ToClient, tag="queue"):
+	""" The prompts waiting in a conversation, and whether the runner they wait for is late. """
+	conversation: str
+	items: list[Queued]
+	late: bool
+
+
+class Runners(ToClient, tag="runners"):
+	""" The runners that are connected. """
+	runners: list[str]
+
+
+class Matrix(ToClient, tag="matrix"):
+	""" The PC's tool matrix, as it last told it. """
+	matrix: Switches
+
+
+class Appearance(ToClient, tag="appearance"):
+	""" Her name and face. """
+	appearance: Look
+
+
+class Takeover(ToClient, tag="takeover"):
+	""" The machine that holds a conversation stayed away: another one may resume it. """
+	conversation: str
+	runner: str
+	""" The machine that may. """
+
+
+class Error(ToClient, tag="error"):
+	""" Something the user asked failed, as a line for the page, about a conversation when it has one. """
+	text: str
+	conversation: str | msgspec.UnsetType = msgspec.UNSET
+
+
+# Constants
+Message = (
+	Hello | to_runner.Conversation | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
+	| Matrix | Appearance | Takeover | Error
+)
+""" Every message of the hub to a client but its events. """
+type Fields = dict[str, object]
+""" What an event carries besides its `kind` and `conversation`. """
+type EventFrame = dict[str, object]
+""" The `event` message: what happened in a conversation, with its `type` and the fields of that type. """
+ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
+""" Writes a message to a client, which goes out as a text frame. """
+
+
+# Functions
+def encode(message: Message | EventFrame) -> str:
+	""" A message of the hub as the text frame a socket sends.
+
+	>>> encode(Voice(conversation="c1"))
+	'{"kind":"voice","conversation":"c1"}'
+	>>> encode(Error(text="No runner is connected."))
+	'{"kind":"error","text":"No runner is connected."}'
+	"""
+	return ENCODER.encode(message).decode()
+
+
+def changed(conversation: Conversation) -> to_runner.Conversation:
+	""" The message that tells the clients and the runners a conversation was created or changed.
+
+	>>> changed(Conversation("c1", title="Le site", runner="pc")).runner
+	'pc'
+	"""
+	return to_runner.Conversation(**msgspec.structs.asdict(conversation.public()))
+
+
+def frame(conversation: str, kind: str, fields: Fields) -> EventFrame:
+	""" The `event` message of a `kind` of event, with its `fields`, among which the number and time the hub gave it.
+
+	>>> frame("c1", "reply", {"id": 3, "text": "Fait."})
+	{'kind': 'event', 'conversation': 'c1', 'type': 'reply', 'id': 3, 'text': 'Fait.'}
+	"""
+	return {"kind": "event", "conversation": conversation, "type": kind} | fields
+
+
+def fields_of(event: to_hub.Events) -> tuple[str, Fields]:
+	""" The `type` of an event of a runner, and the fields it carries besides its `kind` and `conversation`,
+	as the hub keeps them and passes them on.
+
+	>>> fields_of(to_hub.Reply(conversation="c1", text="Fait."))
+	('reply', {'text': 'Fait.'})
+	"""
+	fields: Fields = msgspec.to_builtins(event)
+	return str(fields.pop("type")), {name: value for name, value in fields.items() if name not in ("kind", "conversation")}
+

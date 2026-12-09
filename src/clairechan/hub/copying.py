@@ -18,7 +18,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.claude_code import transcripts, usage
 from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
-from clairechan.hub import runners
+from clairechan.hub import runners, to_client
 from clairechan.hub.push import notification
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_hub, to_runner
@@ -182,8 +182,7 @@ class Copying:
 		""" What fills a terminal session's context, as `usage.breakdown` shapes it: the total its last step read,
 		what its first one read as the part it always reads, its system prompt, tools and memory, and the rest as messages.
 		The window is the one measured for a conversation on the same model, `WINDOW` until one was. """
-		same = [known for known in self.hub.contexts.values() if known.get("model") == model and known.get("window")]
-		measured = [int(known["window"]) for known in same]
+		measured = [known.window for known in self.hub.contexts.values() if known.model == model and known.window]
 		window = measured[-1] if measured else WINDOW
 		window = max(window, used)
 		fixed = min(fixed, used)
@@ -253,7 +252,7 @@ class Copying:
 			if not others:
 				return
 
-			await self.hub.broadcast({"kind": "takeover", "conversation": conversation_id, "runner": others[0]})
+			await self.hub.broadcast(to_client.Takeover(conversation=conversation_id, runner=others[0]))
 			if notifier := self.hub.notifier():
 				minutes = round(self.takeover_s / 60)
 				text = f"{conversation.runner} is away for {minutes} min: open it to resume it on {others[0]}."

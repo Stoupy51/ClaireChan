@@ -1,0 +1,104 @@
+""" What the PWA tells the hub, over the page's WebSocket: what the user does to a conversation.
+
+One frozen `Struct` per message, tagged with its `kind`. The hub decodes a frame once, in `clients.serve`,
+and `clients.on_message` matches on the class it gets.
+"""
+# Imports
+from typing import dataclass_transform
+
+import msgspec
+
+from clairechan.hub_protocol.to_runner import Dropped, Picture
+
+
+# Classes
+# Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too
+@dataclass_transform(frozen_default=True)
+class FromClient(msgspec.Struct, frozen=True, tag_field="kind"):
+	""" A message of a client to the hub. """
+
+
+class About(FromClient):
+	""" A message about one conversation. """
+	conversation: str
+
+
+class Prompt(FromClient, tag="prompt"):
+	""" A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. """
+	conversation: str = ""
+	text: str = ""
+	images: list[Picture] = []
+	runner: str = ""
+	model: str = ""
+	effort: str = ""
+
+
+class Speak(FromClient, tag="speak"):
+	""" The conversation whose replies the client says aloud, none when it is empty. """
+	conversation: str = ""
+
+
+class Unqueue(About, tag="unqueue"):
+	""" The user cancelled a prompt waiting in the conversation, by the number the hub gave it. """
+	id: int
+
+
+class Stop(About, tag="stop"):
+	""" The user stopped the conversation's turn. """
+
+
+class Delete(About, tag="delete"):
+	""" The user deleted the conversation. """
+
+
+class Rename(About, tag="rename"):
+	title: str
+
+
+class Verdict(About, tag="verdict"):
+	""" The user's answer to the permission request `request`, with the `answers` picked for a question. """
+	request: str
+	allowed: bool
+	answers: dict[str, str] | None = None
+
+
+class Move(About, tag="move"):
+	""" The user handed the conversation to another machine. """
+	runner: str = ""
+
+
+class Voice(FromClient, tag="voice"):
+	""" The user has the PC's voice talk to this conversation, to none when it is empty. """
+	conversation: str
+
+
+class Context(About, tag="context"):
+	""" The user opened what fills the conversation's context. """
+
+
+class Locate(FromClient, tag="locate"):
+	""" Items dropped into the page, whose paths only the PC can tell. """
+	request: str
+	items: list[Dropped]
+
+
+class MatrixSet(FromClient, tag="matrix_set"):
+	""" The user flipped a switch of the PC's tool matrix, as `revision` of it showed it. """
+	path: str
+	on: bool
+	revision: int = 0
+
+
+class Model(About, tag="model"):
+	""" The user picked the model and effort of the conversation's next turn. """
+	model: str = ""
+	effort: str = ""
+
+
+# Constants
+Known = Stop | Delete | Rename | Move | Context | Model
+""" The messages about a conversation the hub must have, and ignores otherwise. """
+Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Known
+""" Every message of a client. """
+DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
+

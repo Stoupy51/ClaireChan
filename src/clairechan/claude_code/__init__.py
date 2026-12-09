@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import subprocess
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,20 +54,11 @@ class Choice:
 	effort: str = ""
 
 	@classmethod
-	def of(cls, message: Mapping[str, object]) -> Choice:
-		""" The `model` and `effort` of a message. A value that is not offered is left out, as they reach a line cmd.exe reads.
-
-		>>> Choice.of({"model": "sonnet", "effort": "high & del *"})
-		Choice(model='sonnet', effort='')
-		"""
-		return cls.offered(str(message.get("model")), str(message.get("effort")))
-
-	@classmethod
 	def offered(cls, model: str, effort: str) -> Choice:
-		""" A model and effort, each left out when it is not offered.
+		""" A model and effort, each left out when it is not offered, as they reach a line cmd.exe reads.
 
-		>>> Choice.offered("opus", "turbo")
-		Choice(model='opus', effort='')
+		>>> Choice.offered("opus", "turbo"), Choice.offered("sonnet", "high & del *")
+		(Choice(model='opus', effort=''), Choice(model='sonnet', effort=''))
 		"""
 		return cls(model if model in MODELS else "", effort if effort in EFFORTS else "")
 

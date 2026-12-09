@@ -5,11 +5,10 @@ import time
 from typing import TYPE_CHECKING
 
 import msgspec
-from stouputils.typing import JsonDict
 
 from clairechan.claude_code import Choice
 from clairechan.conversations.registry import title_of
-from clairechan.hub import children, queues
+from clairechan.hub import children, from_client, queues, to_client
 from clairechan.hub.store import IMAGE_TYPES, Conversation
 from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import moved_notice
@@ -40,7 +39,7 @@ def place(hub: Hub, conversation: Conversation) -> str | None:
 
 
 async def prompt(
-	hub: Hub, conversation_id: str, text: str, images: list[JsonDict] | None = None, picked: str = "", choice: Choice = UNPICKED,
+	hub: Hub, conversation_id: str, text: str, images: list[to_runner.Picture], picked: str = "", choice: Choice = UNPICKED,
 ) -> None:
 	""" Sends a prompt to the runner of its conversation, with the history that a runner which cannot resume it puts before it.
 	A new conversation goes to the `picked` runner when the user picked one, else to the preferred one,
@@ -52,17 +51,17 @@ async def prompt(
 		conversation.runner = picked
 		# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 		conversation.pinned = picked == "server" and "pc" in hub.runners
-		await hub.broadcast({"kind": "conversation", **conversation.public()})
+		await hub.broadcast(to_client.changed(conversation))
 	if conversation.child:
-		await children.prompt_child(hub, conversation, text, images or [])
+		await children.prompt_child(hub, conversation, text, images)
 		return
 
 	runner = place(hub, conversation)
 	if runner is None:
-		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="No runner is connected."))
 		return
 	if runner not in hub.runners:
-		await queues.wait_for_runner(hub, conversation, text, images or [])
+		await queues.wait_for_runner(hub, conversation, text, images)
 		return
 
 	history = hub.store.handoff(conversation.id)
@@ -73,17 +72,16 @@ async def prompt(
 	conversation.updated = time.time()
 	hub.store.save(conversation)
 
-	pictures = readable(images or [])
+	pictures = fit(images)
 	try:
 		names = [hub.store.keep_image(picture.type, picture.data) for picture in pictures]
 	except ValueError:
-		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "A picture could not be read."})
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="A picture could not be read."))
 		return
-	fields: JsonDict = ({"text": text, "images": names} if names else {"text": text}) | heard(hub, text)
+	fields: to_client.Fields = {"text": text, **({"images": names} if names else {}), **heard(hub, text)}
 	number = hub.store.add_event(conversation.id, "prompt", fields)
-	event = {"kind": "event", "conversation": conversation.id, "id": number, "type": "prompt", "at": time.time()}
-	await hub.broadcast(event | fields)
-	await hub.broadcast({"kind": "conversation", **conversation.public()})
+	await hub.broadcast(to_client.frame(conversation.id, "prompt", {"id": number, "at": time.time()} | fields))
+	await hub.broadcast(to_client.changed(conversation))
 
 	# What the runner is sent: the history for a session that does not resume it, or what a copy that moved left behind
 	servers = [str(server) for server in notice["servers"]] if notice else []
@@ -97,7 +95,7 @@ async def prompt(
 		hub.busy[conversation.id] = runner
 
 
-def heard(hub: Hub, prompt: str) -> JsonDict:
+def heard(hub: Hub, prompt: str) -> to_client.Fields:
 	""" What Whisper wrote of a prompt said to the phone that Haiku corrected, as the `heard` field of its event. """
 	heard = heard_as(prompt) if callable(heard_as := getattr(hub.ears, "heard_as", None)) else ""
 	return {"heard": heard} if heard else {}
@@ -119,13 +117,13 @@ async def move(hub: Hub, conversation: Conversation, runner: str) -> None:
 	if conversation.runner == runner or runner not in hub.runners:
 		return
 	if conversation.id in hub.busy:
-		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "It runs a turn: move it once done."})
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="It runs a turn: move it once done."))
 		return
 	await carry(hub, conversation, runner)
 	conversation.runner = runner
 	conversation.pinned = runner == "server"
 	hub.store.save(conversation)
-	await hub.broadcast({"kind": "conversation", **conversation.public()})
+	await hub.broadcast(to_client.changed(conversation))
 	await queues.release(hub, conversation.id)
 
 
@@ -139,21 +137,23 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 	conversation.cwd, conversation.session = cwd, str(moved["session"]) if moved else ""
 	if moved:
 		hub.notices[conversation.id] = moved
-	fields = {**(moved or {"from": conversation.runner, "runner": runner, "folder": cwd, "servers": []}), "whole": bool(moved)}
+	fields: to_client.Fields = {
+		**(moved or {"from": conversation.runner, "runner": runner, "folder": cwd, "servers": []}), "whole": bool(moved),
+	}
 	number = hub.store.add_event(conversation.id, "moved", fields)
-	await hub.broadcast({"kind": "event", "conversation": conversation.id, "id": number, "type": "moved", **fields})
+	await hub.broadcast(to_client.frame(conversation.id, "moved", {"id": number} | fields))
 	return moved is not None
 
 
-async def choose_model(hub: Hub, conversation: Conversation, message: JsonDict) -> None:
+async def choose_model(hub: Hub, conversation: Conversation, message: from_client.Model) -> None:
 	""" Keeps the model and effort the user picked for a conversation, which its next turn runs with.
 	A conversation that runs a turn keeps its own, the clients told so again. """
 	if conversation.id not in hub.busy:
-		choice = Choice.of(message)
+		choice = Choice.offered(message.model, message.effort)
 		conversation.model, conversation.effort = choice.model, choice.effort
 		hub.store.save(conversation)
 		await hub.tell_runner(conversation, to_runner.Model(conversation=conversation.id, model=choice.model, effort=choice.effort))
-	await hub.broadcast({"kind": "conversation", **conversation.public()})
+	await hub.broadcast(to_client.changed(conversation))
 
 
 def moved_folder(cwd: str, runner: str) -> str:
@@ -181,16 +181,12 @@ def moved_folder(cwd: str, runner: str) -> str:
 	return ""
 
 
-def readable(images: list[JsonDict]) -> list[to_runner.Picture]:
-	""" The pictures the hub keeps of those a client gives it: see `fit`.
+def fit(pictures: list[to_runner.Picture]) -> list[to_runner.Picture]:
+	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
 
-	>>> [image.type for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
+	>>> given = [to_runner.Picture(type="image/png", data="iVBO"), to_runner.Picture(type="image/tiff", data="SUkq")]
+	>>> [picture.type for picture in fit(given)]
 	['image/png']
 	"""
-	return fit([to_runner.Picture(type=str(image.get("type")), data=str(image.get("data"))) for image in images[:IMAGES]])
-
-
-def fit(pictures: list[to_runner.Picture]) -> list[to_runner.Picture]:
-	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long. """
 	return [picture for picture in pictures[:IMAGES] if picture.type in IMAGE_TYPES and len(picture.data) <= IMAGE_CHARS]
 

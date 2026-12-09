@@ -5,11 +5,13 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlsplit
 
+import msgspec
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
+from clairechan.conversations.permission import Detail
 from clairechan.hub import security
 from clairechan.hub.push import notification
 from clairechan.hub.store import Device, Store
@@ -43,13 +45,18 @@ class Notifications:
 		self.name = ""
 		""" Her name as the PC last told it, the title of a conversation that has none, empty for Claire's. """
 
-	def on_event(self, message: JsonDict) -> None:
-		conversation = self.store.conversation(message["conversation"])
-		if conversation is None or message.get("type") not in ("reply", "asked"):
+	def on_reply(self, conversation_id: str, text: str) -> None:
+		""" Notifies the reply that ended a conversation's turn. """
+		self.notify(conversation_id, text, "")
+
+	def on_asked(self, conversation_id: str, tool: str, detail: Detail | msgspec.UnsetType) -> None:
+		""" Notifies a tool call waiting for the user's permission. """
+		self.notify(conversation_id, "", notified_tool(tool, detail))
+
+	def notify(self, conversation_id: str, text: str, tool: str) -> None:
+		conversation = self.store.conversation(conversation_id)
+		if conversation is None:
 			return
-		asking = message["type"] == "asked"
-		text = "" if asking else str(message.get("text") or "")
-		tool = notified_tool(message) if asking else ""
 		task = asyncio.create_task(self.send(notification(conversation.title or self.name, text, conversation.id, tool)))
 		self.sending.add(task)
 		task.add_done_callback(self.sending.discard)
@@ -63,18 +70,17 @@ class Notifications:
 
 
 # Functions
-def notified_tool(message: JsonDict) -> str:
+def notified_tool(tool: str, detail: Detail | msgspec.UnsetType) -> str:
 	""" The tool a permission request's notification names: an MCP tool by its readable name and its server.
 
-	>>> notified_tool({"tool": "mcp__chat__send_message", "detail": {"tool": "Send message", "server": "chat"}})
+	>>> notified_tool("mcp__chat__send_message", {"tool": "Send message", "server": "chat"})
 	'Send message (chat)'
-	>>> notified_tool({"tool": "Bash", "detail": {"tool": "Run a command", "server": ""}})
-	'Bash'
+	>>> notified_tool("Bash", {"tool": "Run a command", "server": ""}), notified_tool("Bash", msgspec.UNSET)
+	('Bash', 'Bash')
 	"""
-	detail: JsonDict = message.get("detail") or {}
-	if detail.get("server"):
+	if detail and detail["server"]:
 		return f"{detail['tool']} ({detail['server']})"
-	return str(message.get("tool", ""))
+	return tool
 
 
 def push_service(endpoint: str) -> bool:

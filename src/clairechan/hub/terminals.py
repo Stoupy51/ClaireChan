@@ -12,7 +12,7 @@ from starlette.requests import HTTPConnection
 
 from clairechan.claude_code import hooks
 from clairechan.conversations.registry import title_of
-from clairechan.hub import runners, security
+from clairechan.hub import runners, security, to_client
 from clairechan.hub.store import Conversation, Device
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED, outcome_of, shortened
@@ -72,7 +72,7 @@ async def on_hook(hub: Hub, machine: str, event: hooks.Event) -> bytes:
 		conversation.runner, conversation.updated = machine, time.time()
 		conversation.pinned = machine == "server"
 		hub.store.save(conversation)
-		await hub.broadcast({"kind": "conversation", **conversation.public()})
+		await hub.broadcast(to_client.changed(conversation))
 
 	await runners.on_event(hub, machine, terminal_step(session, event))
 	if isinstance(event, hooks.Stop):

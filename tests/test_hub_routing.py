@@ -14,7 +14,7 @@ from hub_clients import ears, receive_until, runner
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan.hub import copying, runners
+from clairechan.hub import clients, copying, runners
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store
 from clairechan.hub_protocol import to_runner
@@ -438,6 +438,22 @@ def test_a_frame_of_an_unknown_kind_or_type_or_missing_a_field_is_logged_and_dro
 	asyncio.run(runners.serve(hub, cast(WebSocket, ScriptedSocket(frames)), "pc"))
 	assert caplog.text.count("Dropped a") == 4
 	assert [message["text"] for message in phone.sent if message.get("type") == "reply"] == ["Toujours là."]
+
+
+def test_a_frame_of_a_client_of_an_unknown_kind_or_missing_a_field_or_of_a_wrong_type_is_logged_and_dropped_and_the_next_is_followed(
+	store: Store, tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+	hub, held = Hub(store, tmp_path / "machines.toml"), store.create("Le site")
+	frames = [
+		f'{{"kind": "teleport", "conversation": "{held.id}"}}',
+		f'{{"kind": "rename", "conversation": "{held.id}"}}',
+		f'{{"kind": "rename", "conversation": "{held.id}", "title": 4}}',
+		"not even JSON",
+		f'{{"kind": "rename", "conversation": "{held.id}", "title": "Le palais"}}',
+	]
+	asyncio.run(clients.serve(hub, cast(WebSocket, ScriptedSocket(frames))))
+	assert caplog.text.count("Dropped a") == 4
+	assert store.conversations()[0].title == "Le palais"
 
 
 def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_queue_that_brings_it_back(
