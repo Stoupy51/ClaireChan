@@ -2,6 +2,7 @@
 # Imports
 import base64
 import binascii
+import hashlib
 import json
 import struct
 import time
@@ -28,6 +29,11 @@ FACE_URL: str = "data:image/png;base64,"
 ICON_URL: str = "data:image/x-icon;base64,"
 STATIC: Path = Path(__file__).with_name("static")
 """ The PWA: a page, its script and style, its manifest, its service worker and icons, without a build step. """
+NOT_LOADED: frozenset[str] = frozenset({"sw.js", "bricolage-OFL.txt"})
+""" What the page never loads, so that the service worker neither keeps it nor counts it in its version:
+itself and the font's licence. """
+ROUTES: dict[str, str] = {"index.html": "/", "manifest.webmanifest": "/manifest.webmanifest"}
+""" The files of `STATIC` the hub serves at the root, which the service worker keeps under that address. """
 
 
 # Functions
@@ -154,6 +160,19 @@ def largest_png(ico: bytes) -> bytes:
 	return image if image.startswith(b"\x89PNG\r\n\x1a\n") else b""
 
 
+def service_worker() -> str:
+	""" The service worker, preceded by the line that defines its `SHELL` and its `FILES`.
+	`SHELL` changes with any file of `STATIC` the page loads, and `FILES` are those it keeps for a start without network. """
+	names = sorted(path.relative_to(STATIC).as_posix() for path in STATIC.rglob("*") if path.is_file())
+	names = [name for name in names if name not in NOT_LOADED]
+	files = ["/", "/manifest.webmanifest", "/face.png", "/favicon.ico", *(f"/static/{name}" for name in names if name not in ROUTES)]
+	digest = hashlib.sha256()
+	for name in names:
+		digest.update(name.encode() + b"\0" + (STATIC / name).read_bytes())
+	definitions = f'const SHELL = "claire-{digest.hexdigest()[:12]}"; const FILES = {json.dumps(files)};\n'
+	return definitions + (STATIC / "sw.js").read_text(encoding="utf-8")
+
+
 def add_pages(app: FastAPI, hub: Hub) -> None:
 	""" Serves the PWA.
 	Its manifest and its icons `/face.png`, `/icon.png` and `/favicon.ico` take her name and face once the PC told them. """
@@ -186,7 +205,7 @@ def add_pages(app: FastAPI, hub: Hub) -> None:
 		return FileResponse(disc_file(hub), media_type="image/png", headers={"Cache-Control": "no-cache"})
 
 	@app.get("/sw.js")
-	async def service_worker() -> FileResponse:
+	async def serve_service_worker() -> Response:
 		# At the root, so that it controls the whole site
-		return FileResponse(STATIC / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+		return Response(service_worker(), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 

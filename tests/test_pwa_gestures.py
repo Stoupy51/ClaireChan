@@ -340,3 +340,24 @@ def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_sho
 			assert (heard(thread, mark)["said"], thread.middle(node)) == ([said], before)
 			thread.hover(None)
 
+
+def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Gestures) -> None:
+	""" 127.0.0.1 is a secure origin for a browser, so the service worker registers on this plain HTTP server. """
+	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK, worker=True)
+	with opened(chrome, server) as page:
+		url = f"http://127.0.0.1:{server.server_port}/"
+		page.call("Page.navigate", {"url": url})
+		installed = "navigator.serviceWorker.ready.then((worker) => Boolean(worker.active))"
+		eventually(lambda: page.run(installed), "the service worker to install")
+
+		# Controlled by the worker, this load is kept too, the mock script of the socket included
+		page.call("Page.navigate", {"url": url})
+		eventually(lambda: page.run("Boolean(navigator.serviceWorker.controller)"), "the worker to control the page")
+		eventually(lambda: page.run("caches.match('/mock.js').then(Boolean)"), "the worker to keep the scripts")
+
+		server.shutdown()
+		server.server_close()
+		page.call("Page.navigate", {"url": url})
+		eventually(lambda: page.run("document.body?.textContent.includes('Missions') ?? false"), "the shell to run from the cache")
+		assert page.run("window.__errors") == []
+

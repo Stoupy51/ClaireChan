@@ -14,6 +14,8 @@ from pathlib import Path
 import pytest
 from stouputils.typing import JsonDict
 
+from clairechan.hub.appearance import service_worker
+
 # Constants
 STATIC: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static"
 BROWSERS: tuple[str, ...] = (
@@ -32,6 +34,10 @@ EVENTS: dict[str, list[JsonDict]] = {
 	"/api/conversations/c2/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
 }
 """ The history of each conversation the hub serves: a spoken prompt Haiku corrected, one typed, and one the app wrote. """
+ROOT_FILES: dict[str, str] = {
+	"/manifest.webmanifest": "manifest.webmanifest", "/face.png": "icon-192.png", "/favicon.ico": "icon-192.png",
+}
+""" The files of the shell the hub serves at the root, which its service worker keeps, as a file of `STATIC`. """
 QUESTIONS_MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -115,15 +121,21 @@ def browser() -> str:
 	return found
 
 
-def serve(api: dict[str, object], mock: str) -> PageServer:
+def serve(api: dict[str, object], mock: str, *, worker: bool = False) -> PageServer:
 	""" A hub that serves the page, the `mock` script that stands in for its socket, and the JSON of `api`.
-	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub. """
+	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub.
+	With `worker`, it serves its service worker and the files of the shell too,
+	which the page then keeps for a start without network. """
 	class Hub(BaseHTTPRequestHandler):
 		def do_GET(self) -> None:
 			if answer := next((value for path, value in api.items() if self.path.startswith(path)), None):
 				body, kind = json.dumps(answer).encode(), "application/json"
 			elif self.path == "/mock.js":
 				body, kind = mock.encode(), "text/javascript"
+			elif worker and self.path == "/sw.js":
+				body, kind = service_worker().encode(), "text/javascript"
+			elif worker and self.path in ROOT_FILES:
+				body, kind = (STATIC / ROOT_FILES[self.path]).read_bytes(), "application/octet-stream"
 			elif self.path.split("?")[0] == "/":
 				page = (STATIC / "index.html").read_text(encoding="utf-8")
 				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
