@@ -1,0 +1,162 @@
+""" What the tests of the phone page in a browser share: Chrome, the hub serving the page with a mock of its socket, its histories. """
+# Imports
+import html
+import json
+import mimetypes
+import re
+import shutil
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+from stouputils.typing import JsonDict
+
+# Constants
+STATIC: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static"
+BROWSERS: tuple[str, ...] = (
+	"google-chrome", "chromium", "chromium-browser", "chrome", "msedge",
+	r"C:\Program Files\Google\Chrome\Application\chrome.exe", r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+)
+MODULE: str = '<script type="module"'
+MOCKED: str = '<script src="/mock.js"></script>'
+EVENTS: dict[str, list[JsonDict]] = {
+	"/api/conversations/child-1/events": [{"id": 1, "kind": "prompt", "text": "Write it", "at": 1}],
+	"/api/conversations/c1/events": [
+		{"id": 1, "kind": "prompt", "text": "Restart the Kubernetes pods.", "heard": "Restart the Cooper Netties pods.", "at": 1},
+		{"id": 2, "kind": "reply", "text": "Done.", "at": 2},
+		{"id": 3, "kind": "prompt", "text": "Typed on the phone, already right.", "at": 3},
+	],
+	"/api/conversations/c2/events": [{"id": 1, "kind": "prompt", "text": "Read the report", "origin": "child", "at": 1}],
+}
+""" The history of each conversation the hub serves: a spoken prompt Haiku corrected, one typed, and one the app wrote. """
+QUESTIONS_MOCK: str = """
+window.__errors = [];
+window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+const sent = [];
+const hello = {
+	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
+	conversations: [{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" }],
+};
+window.WebSocket = class {
+	static OPEN = 1;
+	readyState = 1;
+	constructor() {
+		window.__socket = this;
+		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
+	}
+	send(data) {
+		sent.push(JSON.parse(data));
+		window.__sent = sent;
+	}
+	close() {}
+};
+for (const [key, value] of Object.entries({ token: "token", lang: "en", current: "c1" })) localStorage.setItem(`claire.${key}`, value);
+// An image that loads scrolls the thread to its bottom, which moves a choice between the press and the release of the mouse
+const loaded = new Set();
+for (const kind of ["load", "error"]) document.addEventListener(kind, (event) => loaded.add(event.target), true);
+const settled = () => document.fonts.status === "loaded" && [...document.images].every((image) => !image.src || loaded.has(image));
+const choices = () => [...document.querySelectorAll(".ask .option, .ask .send")];
+const label = (node) => node.querySelector("input")?.placeholder ?? (node.querySelector(".body > span") ?? node).textContent;
+const press = (text) => choices().find((node) => label(node) === text).click();
+const type = (place, text) => {
+	const field = document.querySelectorAll(".ask .own-answer input")[place];
+	field.value = text;
+	field.dispatchEvent(new Event("input"));
+	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+};
+const steps = location.search.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
+setTimeout(() => {
+	const shown = choices().map(label);
+	try {
+		for (const step of steps) step.startsWith("type:") ? type(...step.slice(5).split(":")) : press(step);
+	} catch (error) {
+		window.__errors.push(String(error));
+	}
+	const report = document.createElement("pre");
+	report.id = "report";
+	report.textContent = JSON.stringify({ errors: window.__errors, shown, verdicts: sent.filter((each) => each.kind === "verdict") });
+	document.body.append(report);
+}, 2500);
+"""
+CHROME: tuple[str, ...] = (
+	"--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-background-networking", "--lang=en-US",
+)
+""" How the tests start Chrome: headless, in English, and without the requests of its own services, which slow every start. """
+COLOR: JsonDict = {
+	"header": "Color", "question": "Which color?", "multiSelect": False,
+	"options": [{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}],
+}
+CHECKS: JsonDict = {
+	"header": "Checks", "question": "Which checks?", "multiSelect": True,
+	"options": [{"label": "Tests", "description": ""}, {"label": "Lint", "description": ""}],
+}
+
+
+# Functions
+def browser() -> str:
+	found = next((path for name in BROWSERS if (path := shutil.which(name))), None)
+	if found is None:
+		pytest.skip("no Chrome or Edge is installed")
+	return found
+
+
+def serve(api: dict[str, object], mock: str) -> ThreadingHTTPServer:
+	""" A hub that serves the page, the `mock` script that stands in for its socket, and the JSON of `api`.
+	Each answer of `api` goes to the paths that start with its key, which the page reads as it would from the real hub. """
+	class Hub(BaseHTTPRequestHandler):
+		def do_GET(self) -> None:
+			if answer := next((value for path, value in api.items() if self.path.startswith(path)), None):
+				body, kind = json.dumps(answer).encode(), "application/json"
+			elif self.path == "/mock.js":
+				body, kind = mock.encode(), "text/javascript"
+			elif self.path.split("?")[0] == "/":
+				page = (STATIC / "index.html").read_text(encoding="utf-8")
+				body, kind = page.replace(MODULE, MOCKED + MODULE, 1).encode(), "text/html"
+			elif (file := STATIC / self.path.removeprefix("/static/")).is_file() and self.path.startswith("/static/"):
+				body, kind = file.read_bytes(), mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+			else:
+				self.send_error(404)
+				return
+			self.send_response(200)
+			self.send_header("Content-Type", kind)
+			self.end_headers()
+			self.wfile.write(body)
+
+		def log_message(self, format: str, *args: object) -> None:
+			pass
+
+	server = ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+	threading.Thread(target=server.serve_forever, daemon=True).start()
+	return server
+
+
+def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
+	""" The report the mock script of `server` writes into the page, which a headless browser loads from it. """
+	try:
+		dumped = subprocess.run(
+			[
+				browser(), *CHROME, f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
+			],
+			capture_output=True, text=True, check=True, timeout=120,
+		).stdout
+	finally:
+		server.shutdown()
+	match = re.search(r'<pre id="report">(.*?)</pre>', dumped, re.DOTALL)
+	assert match, "the page never ran its scripts"
+	return json.loads(html.unescape(match.group(1)))
+
+
+def asked(questions: list[JsonDict]) -> JsonDict:
+	""" The event of a call to AskUserQuestion waiting for the user, as the hub sends it. """
+	detail: JsonDict = {
+		"tool": "Ask you questions", "name": "AskUserQuestion", "server": "", "subtitle": "", "fields": [], "hidden": 0,
+	}
+	return {
+		"id": 1, "kind": "asked", "at": time.time(), "request": "r1", "tool": "AskUserQuestion", "input": {"questions": questions},
+		"detail": detail | {"questions": questions},
+	}
+

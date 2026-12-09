@@ -1,0 +1,220 @@
+""" The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
+# Imports
+import time
+from pathlib import Path
+
+import pytest
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, asked, serve, shown
+from stouputils.typing import JsonDict
+
+from clairechan.hub.store import Conversation, Store
+
+# Constants
+pytestmark: pytest.MarkDecorator = pytest.mark.browser
+MOCK: str = """
+window.__errors = [];
+window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
+const hello = {
+	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	appearance: { name: "Claire", face }, machines: { pc: "PC" },
+	conversations: [
+		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
+		{ id: "child-1", title: "Skills pack", runner: "pc", account: "", updated: 1, cwd: "work", session: "s2", child: "done" },
+		{ id: "c2", title: "Reports", runner: "pc", account: "", updated: 0, cwd: "", session: "s3", child: "" },
+	],
+};
+const closing = { "?unreachable": 1006, "?refused": 4401 }[location.search];
+window.WebSocket = class {
+	static OPEN = 1;
+	readyState = 1;
+	constructor() {
+		window.__socket = this;
+		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
+	}
+	send(line) { (window.__sent ??= []).push(JSON.parse(line)); }
+	close() {}
+};
+localStorage.setItem("claire.token", "token");
+localStorage.setItem("claire.lang", "en");
+if (!["?new", "?dictated"].includes(location.search)) {
+	setTimeout(() => document.getElementById("open-consumption").click(), 800);
+}
+if (location.search === "?new") setTimeout(() => {
+	const [model, effort] = document.querySelectorAll("#where select");
+	model.value = "haiku";
+	model.onchange();
+	effort.value = "high";
+	effort.onchange();
+	document.getElementById("text").value = "Salut";
+	document.getElementById("composer").requestSubmit();
+}, 1000);
+if (location.search === "?pictured") setTimeout(() => {
+	const message = { kind: "event", type: "prompt", conversation: "child-1", id: 2, images: ["a.png"], at: 2 };
+	window.__socket.onmessage({ data: JSON.stringify({ ...message, text: "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)" }) });
+}, 1500);
+// A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
+const card = [];
+const step = (id) => {
+	const message = { kind: "event", type: "tool", conversation: "child-1", id, tool: "Bash", input: { command: "ls" } };
+	window.__socket.onmessage({ data: JSON.stringify(message) });
+	card.push(document.querySelector("details.child-prompt")?.open);
+};
+const tap = () => document.querySelector("details.child-prompt summary")?.click();
+if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
+// A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
+const dictated = {};
+let before = 0;
+if (location.search === "?dictated") {
+	Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({}) } });
+	window.MediaRecorder = class {
+		mimeType = "audio/webm";
+		start() {}
+		stop() {
+			this.ondataavailable({ data: new Blob(["audio"]) });
+			this.onstop();
+		}
+	};
+	const fetched = window.fetch;
+	const said = { text: `Stoupy${", then merge it into dev once every check passes".repeat(6)}` };
+	const answer = () => Promise.resolve(new Response(JSON.stringify(said)));
+	window.fetch = (path, init) => (path === "/api/transcribe" ? answer() : fetched(path, init));
+	const box = () => document.getElementById("text");
+	const hold = (kind) => document.getElementById("mic").dispatchEvent(new PointerEvent(kind, { cancelable: true }));
+	setTimeout(() => {
+		box().value = "Ask to review the PR.";
+		box().setSelectionRange(3, 3);
+		before = box().offsetHeight;
+		hold("pointerdown");
+	}, 1500);
+	setTimeout(() => hold("pointerup"), 2000);
+	setTimeout(() => Object.assign(dictated, {
+		value: box().value, focused: document.activeElement === box(), grew: box().offsetHeight > before,
+	}), 2500);
+}
+setTimeout(() => {
+	const report = document.createElement("pre");
+	report.id = "report";
+	const text = (id) => document.getElementById(id).innerText;
+	report.textContent = JSON.stringify({
+		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
+		banner: text("offline"), pairing: text("pairing-error"), card, dictated,
+		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
+		placeholder: document.getElementById("text").placeholder,
+		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
+		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
+			node.querySelectorAll(".pictures > *").length,
+			node.querySelector("p")?.textContent,
+		]),
+		faces:[...document.querySelectorAll("img[src]")].map(
+			(image) => `${image.closest("dialog, .drawer, .empty, .from")?.className} ${image.src}`,
+		),
+	});
+	document.body.append(report);
+}, 3000);
+"""
+
+
+# Functions
+def report_of(tmp_path: Path, query: str = "") -> JsonDict:
+	""" What the page showed, in a browser that loaded it from a hub that holds a conversation and an agent's usage. """
+	store = Store(tmp_path / "hub.db")
+	store.save(Conversation(id="c1", title="Missions", session="s1"))
+	used: JsonDict = {
+		"agent": "a1", "session": "s1", "description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900,
+		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
+	}
+	store.set_agents([used])
+	return shown(tmp_path, serve({
+		"/api/usage": store.usage(0) | {"days_shown": 7, "heavy_context": 100_000},
+		**EVENTS,
+	}, MOCK), query)
+
+
+def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(tmp_path: Path) -> None:
+	report = report_of(tmp_path)
+	assert report["errors"] == []
+	assert "Missions" in report["list"]
+	assert "SISTER SESSIONS" in report["children"]
+	assert "claude-opus-5-5" in report["consumption"]
+	assert report["banner"] == ""
+
+
+def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?child#conversation=child-1")
+	assert report["errors"] == []
+	assert report["card"] == [True, True]
+	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
+
+
+def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_prompt(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?new")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
+		"model": "haiku", "effort": "high"}]
+
+
+def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?pictured#conversation=child-1")
+	assert report["errors"] == []
+	assert report["pictured"] == [1, "Regarde."]
+
+
+def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?dictated")
+	said = f"Stoupy{', then merge it into dev once every check passes' * 6}"
+	assert report["dictated"] == {"value": f"Ask {said} to review the PR.", "focused": True, "grew": True}
+	assert (report["errors"], report["sent"]) == ([], [])
+
+
+@pytest.mark.parametrize(
+	("query", "face"), [("?face", " data:image/png;base64,iVBORw0KGgo="), ("", "/static/icon-192.png")], ids=["sent", "none"],
+)
+def test_every_image_of_her_takes_the_face_the_pc_sent_else_her_icon(tmp_path: Path, query: str, face: str) -> None:
+	empty, written = report_of(tmp_path, query), report_of(tmp_path, f"{query}#conversation=c2")
+	assert empty["errors"] == written["errors"] == []
+	assert {image.rsplit(" ", 1)[0] for image in empty["faces"]} >= {"drawer", "empty", ""}
+	assert {image.rsplit(" ", 1)[0] for image in written["faces"]} >= {"from"}
+	assert all(image.endswith(face) for image in empty["faces"] + written["faces"])
+
+
+def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?unreachable")
+	assert report["errors"] == []
+	assert "unreachable" in report["banner"]
+
+
+def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?refused")
+	assert report["errors"] == []
+	assert "refused this device's token" in report["pairing"]
+
+
+def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
+	""" The labels of the choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
+	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
+	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
+
+
+def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Send,Red,Blue,Send")
+	assert report["errors"] == []
+	assert report["shown"] == ["Red", "Blue", "...", "Chat about this", "Send"]
+	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
+	assert report["verdicts"] == [verdict]
+
+
+def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this,Send")
+	assert report["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
+
+
+def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
+	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
+	assert report["shown"] == ["Tests", "Lint", "...", "Red", "Blue", "...", "Chat about this", "Send"]
+	assert report["verdicts"] == [{
+		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,
+		"answers": {"Which checks?": "Tests, Docs", "Which color?": "Red"},
+	}]
+
