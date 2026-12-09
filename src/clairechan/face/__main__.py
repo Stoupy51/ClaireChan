@@ -9,6 +9,8 @@ import json
 import logging
 import os
 import sys
+import threading
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from functools import partial
 from typing import assert_never
@@ -232,11 +234,24 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 
 
 def call_tool(assistant: Assistant, call: to_face.Tool) -> None:
-	""" Runs the action a session called as a tool, and replies with what it answers once it has. """
+	""" Runs the action a session called as a tool, without interrupting what she shows, and replies with its answer or its error. """
+	action = actions.find(call.name)
+	LOG.info("Tool called: %s", action.name)
+	arguments = {name: value if isinstance(value, str) else json.dumps(value) for name, value in call.arguments.items()}
 	answer: Future[Answer] = Future()
 	answer.add_done_callback(partial(reply_tool, call.ask))
-	arguments = {name: value if isinstance(value, str) else json.dumps(value) for name, value in call.arguments.items()}
-	assistant.on_tool_call(actions.find(call.name), arguments, answer)
+	run: Callable[[Mapping[str, str | None]], Answer] = action.run if action.threaded else partial(assistant.run_action, action)
+
+	def settle() -> None:
+		try:
+			answer.set_result(run(arguments))
+		except Exception as error:
+			answer.set_exception(error)
+
+	if action.threaded:
+		threading.Thread(target=settle, daemon=True).start()
+	else:
+		settle()
 
 
 def reply_tool(number: int, answer: Future[Answer]) -> None:

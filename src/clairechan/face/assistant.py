@@ -4,9 +4,7 @@ import logging
 import random
 import threading
 from collections import deque
-from collections.abc import Callable, Mapping
-from concurrent.futures import Future
-from functools import partial
+from collections.abc import Mapping
 
 import stouputils as stp
 from PySide6.QtCore import QObject, QPoint, QTimer, Signal
@@ -238,21 +236,6 @@ class Assistant(QObject):
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
 		), "child"))
 		self.flush()
-
-	def on_tool_call(self, action: actions.Action, arguments: dict[str, str], answer: Future[Answer]) -> None:
-		""" The session called the action as a tool: she does it without interrupting what she shows. """
-		LOG.info("Tool called: %s", action.name)
-		if action.threaded:
-			threading.Thread(target=self.settle, args=(action.run, arguments, answer), daemon=True).start()
-		else:
-			self.settle(partial(self.run_action, action), arguments, answer)
-
-	def settle(self, run: Callable[[Mapping[str, str | None]], Answer], arguments: dict[str, str], answer: Future[Answer]) -> None:
-		""" Sets on the future what the action answers, or what it raised, for the session to read either. """
-		try:
-			answer.set_result(run(arguments))
-		except Exception as error:
-			answer.set_exception(error)
 
 	def stop_all(self) -> None:
 		""" Drops the queued commands and what the session runs: a headless session without agents stops its turn and goes on,
