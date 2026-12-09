@@ -5,11 +5,12 @@ and the hub restarts its service.
 """
 # Imports
 import logging
-import os
 import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+
+import stouputils as stp
 
 from clairechan.claude_code import NO_WINDOW
 
@@ -35,14 +36,10 @@ def git(repository: Path, *arguments: str, timeout: int = GIT_S) -> str:
 	""" The output of a git command run in the repository, which never asks for a password.
 
 	Raises:
-		subprocess.CalledProcessError: The command failed.
+		RuntimeError: The command failed.
 		subprocess.TimeoutExpired: The command took longer than `timeout`.
 	"""
-	run = subprocess.run(
-		["git", *arguments], cwd=repository, capture_output=True, text=True, check=True, timeout=timeout,
-		creationflags=NO_WINDOW, env=os.environ | {"GIT_TERMINAL_PROMPT": "0"},
-	)
-	return run.stdout.strip()
+	return stp.run_git_command(list(arguments), repository, timeout)
 
 
 def update(repository: Path, branch: str, sync: Sequence[str] = ("uv", "sync"), *, verify: bool = True) -> bool:
@@ -68,9 +65,8 @@ def update(repository: Path, branch: str, sync: Sequence[str] = ("uv", "sync"), 
 		return False
 	try:
 		return pull(repository, branch, sync, verify=verify)
-	except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
-		detail = (error.stderr or "").strip() if isinstance(error, subprocess.CalledProcessError) else error
-		LOG.warning("Update of %s skipped, git or the dependencies failed: %s", branch, detail)
+	except (RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as error:
+		LOG.warning("Update of %s skipped, git or the dependencies failed: %s", branch, error)
 		return False
 
 
@@ -119,7 +115,7 @@ def unverified(repository: Path) -> str:
 	for commit in git(repository, "rev-list", "--first-parent", "--reverse", "HEAD..FETCH_HEAD").split():
 		try:
 			git(repository, "verify-commit", commit)
-		except subprocess.CalledProcessError:
+		except RuntimeError:
 			return commit
 	return ""
 

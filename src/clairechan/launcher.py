@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 # Constants
@@ -86,7 +87,7 @@ def set_aside(files: list[str], since: str) -> None:
 	repository = Path(files[0]).parent
 	try:
 		git(repository, "rev-parse", "--is-inside-work-tree")
-	except (subprocess.CalledProcessError, OSError):
+	except (RuntimeError, OSError):
 		logging.info("Not put aside, as no git clone holds it: %s", ", ".join(files))
 		return
 	if git(repository, "status", "--porcelain", "--", *files):
@@ -97,10 +98,7 @@ def set_aside(files: list[str], since: str) -> None:
 
 def git(repository: Path, *arguments: str) -> str:
 	""" The output of a git command run in the repository holding the `repository` folder. """
-	run = subprocess.run(
-		["git", *arguments], cwd=repository, capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
-	)
-	return run.stdout.strip()
+	return stp.run_git_command(list(arguments), repository)
 
 
 if __name__ == "__main__":

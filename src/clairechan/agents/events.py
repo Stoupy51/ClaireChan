@@ -6,14 +6,18 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
+import stouputils as stp
+
 from clairechan.agents.permission import detail_of
-from clairechan.claude_code import HOME, NO_WINDOW, stream
+from clairechan.claude_code import HOME, stream
 
 # Constants
 STOPPED: str = "Stopped."
 """ What the hub shows of a turn stopped from a device. """
 COMPACTED: str = "Conversation compacted."
 """ What the hub shows of a `/compact` asked for, which ends without a reply of the model. """
+BRANCH_S: float = 5.0
+""" Seconds git has to tell the branch of a folder. """
 INPUT_CHARS: int = 300
 """ The most of a tool's input told to the hub, which only shows what the tool works on. """
 PICTURES: str = "(pictures: "
@@ -54,12 +58,9 @@ def outcome_of(result: stream.Result) -> dict[str, object]:
 def branch_of(folder: Path) -> str:
 	""" The git branch checked out in the folder, empty outside a repository or on a detached head. """
 	try:
-		done = subprocess.run(
-			["git", "-C", str(folder), "branch", "--show-current"], capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW,
-		)
-	except (OSError, subprocess.TimeoutExpired):
+		return stp.run_git_command(["branch", "--show-current"], folder, BRANCH_S)
+	except (RuntimeError, OSError, subprocess.TimeoutExpired):
 		return ""
-	return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def place_of(folder: Path, branch: str, model: str = "", effort: str = "") -> dict[str, object]:
