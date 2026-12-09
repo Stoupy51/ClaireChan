@@ -54,6 +54,7 @@ The architecture and clean-up plan of #80 is decided, and lands lot by lot, one 
 - **Boundaries.** What comes from another process, a file or a format of Claude Code is decoded once, at the edge, into typed values, then dispatched by `match` on its class and closed by `assert_never`. `claude_code/stream.py` and `codex/protocol.py` show the model. Past the edge, no `.get()` fallback, `str()` coercion or `isinstance` for what the types say. Values are frozen dataclasses, and a union of messages becomes one frozen `msgspec.Struct` per message with lot 6 (#86).
 - **Formats.** A message or a file that crosses machines changes in two steps, as machines run different versions for a while: the reader that accepts both forms first, the writer of the new form next. A refactor changes no byte of them.
 - **Threads.** Each piece of mutable data has one owning thread. Another thread posts it an immutable message (a Qt signal, `asyncio.run_coroutine_threadsafe`) and waits on a `Future` for an answer. The owner decides questions of identity ("is this still the right process?", "does this request still wait?"), and after an `await`, what was read before it is checked again. Only a class that hides its own lock, as `Link` does, shares data across threads.
+- **Ratchets.** `tests/ratchets.toml` and the `per-file-ignores` of `pyproject.toml` freeze the length of a file, its `cast`, `Any` and `JsonDict`, and its ruff findings at today's value. Never raise a ceiling to pass: split the file or type the value, and lower the ceiling in the same diff when a count goes down.
 - **Permissions.** The decided policy (#87): a request waits without end by default; asked aloud, it takes a spoken yes or no for 15 s, then stays pending on the screen and the phone; both delays are settings that default to no limit; the hub is told of an expiry; and a pending request never blocks the reload of the code. Until lot 7 brings it, add no expiry of your own.
 
 ## stouputils
@@ -75,7 +76,9 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 
 ## Checks
 
-All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy src --failed --max-complexity-allowed 15`.
+All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`.
+
+`CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_ratchets.py` writes `tests/ratchets.toml` again after a count went down: the diff shows which ones moved.
 
 Before writing or reviewing code, read `CODING.md`: its rules apply to every change, whoever writes it. Then tabs, and a `.py` file ends with two newlines.
 

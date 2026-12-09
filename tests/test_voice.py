@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar, override
+from typing import ClassVar, Self, override
 from unittest.mock import Mock
 
 import numpy as np
@@ -769,7 +769,7 @@ class Stream:
 		self.frames = iter(frames)
 		self.fails = fails
 
-	def __enter__(self) -> Stream:
+	def __enter__(self) -> Self:
 		if self.fails:
 			raise RuntimeError("AUDCLNT_E_DEVICE_INVALIDATED")
 		return self
@@ -920,7 +920,7 @@ class Speaker:
 	def __init__(self, played: threading.Event) -> None:
 		self.played = played
 
-	def __enter__(self) -> Speaker:
+	def __enter__(self) -> Self:
 		return self
 
 	def __exit__(self, *_error: object) -> None:

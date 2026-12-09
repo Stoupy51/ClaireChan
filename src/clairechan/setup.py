@@ -448,7 +448,7 @@ def claude_account() -> str:
 	folder.mkdir(parents=True, exist_ok=True)
 	if shutil.which("claude"):
 		stp.progress(f"Claude Code opens its sign-in page: sign in with the account {name}.")
-		subprocess.run(["claude", "auth", "login"], env=os.environ | {"CLAUDE_CONFIG_DIR": str(folder)})
+		subprocess.run(["claude", "auth", "login"], env=os.environ | {"CLAUDE_CONFIG_DIR": str(folder)}, check=False)
 	else:
 		stp.warning(f'Install Claude Code, then sign in with CLAUDE_CONFIG_DIR="{folder}" claude auth login')
 	token = "" if sys.platform == "win32" else ask("File of its claude setup-token login, which lasts on a server (empty: none)", "")
@@ -537,12 +537,12 @@ def prepare_claude() -> None:
 		return
 	if not signed_in():
 		stp.progress("Claude Code opens its sign-in page: sign in with your Claude Pro or Max account.")
-		subprocess.run(["claude", "auth", "login"])
+		subprocess.run(["claude", "auth", "login"], check=False)
 	# The decision stays with the user: Claude Code shows its own dialog, and records the answer in a file it keeps rewriting
 	if not trust.is_trusted(HOME):
 		stp.progress('Claude Code opens in her folder and asks if you trust it: pick "Yes, I trust this folder", then type /exit')
 		HOME.mkdir(parents=True, exist_ok=True)
-		subprocess.run(["claude"], cwd=HOME)
+		subprocess.run(["claude"], cwd=HOME, check=False)
 
 	if signed_in() and trust.is_trusted(HOME):
 		stp.info(f"Claude Code is ready. Start the app with: {stp.CYAN}uv run clairechan")
@@ -552,6 +552,6 @@ def prepare_claude() -> None:
 
 def signed_in() -> bool:
 	""" Whether Claude Code is signed in with a Claude subscription, which the app needs instead of an API key. """
-	status = json.loads(subprocess.run(["claude", "auth", "status"], capture_output=True, text=True).stdout)
+	status = json.loads(subprocess.run(["claude", "auth", "status"], capture_output=True, text=True, check=False).stdout)
 	return status.get("authMethod") == "claude.ai"
 

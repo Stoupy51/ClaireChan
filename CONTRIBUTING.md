@@ -16,7 +16,7 @@ uv run pyright
 uv run lint-imports
 uv run pytest --doctest-modules src tests
 uv run stouputils check
-uvx complexipy src --failed --max-complexity-allowed 15
+uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
 ```
 
 Tests mock only I/O (network, key presses, the microphone), as `tests/test_services.py` does. A function whose behaviour fits in a line or two gets a `>>>` example in its docstring, which the doctests run. `tests/conftest.py` points the user's config and data folders at the test's own folder, so no test reads or writes yours.

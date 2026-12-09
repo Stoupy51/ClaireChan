@@ -370,7 +370,7 @@ def git(folder: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 	""" A git command run in a folder of the memory's repository, whose failure is the caller's to read. """
 	return subprocess.run(
 		["git", *arguments], cwd=folder, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
-		creationflags=subprocess.CREATE_NO_WINDOW,
+		creationflags=subprocess.CREATE_NO_WINDOW, check=False,
 	)
 
 

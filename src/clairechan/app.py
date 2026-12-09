@@ -876,7 +876,7 @@ def run() -> None:
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
 	saved = QTimer(singleShot=True, interval=SAVED_MS)
 	saved.timeout.connect(partial(core.reload_config, watcher))
-	watcher.fileChanged.connect(lambda: saved.start())
+	watcher.fileChanged.connect(saved.start)
 	threading.Thread(target=listener.run, args=(microphone(),), daemon=True).start()
 	threading.Thread(
 		target=push_to_talk.watch,

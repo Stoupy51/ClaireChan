@@ -67,8 +67,8 @@ Span = tuple[int, int, QColor, QColor | None]
 class Typing:
 	""" What a laid out text needs to be typed: its spans' colors, and the decorations to show as typing reaches them. """
 
-	spans: list[Span] = field(default_factory=lambda: list[Span]())
-	decorations: list[tuple[int, Callable[[], None]]] = field(default_factory=lambda: list[tuple[int, Callable[[], None]]]())
+	spans: list[Span] = field(default_factory=list[Span])
+	decorations: list[tuple[int, Callable[[], None]]] = field(default_factory=list[tuple[int, Callable[[], None]]])
 	""" A position of the document, and what shows a decoration that starts there, in the order of the document. """
 	solid: int = 0
 	""" How many letters are shown in their own color already. """

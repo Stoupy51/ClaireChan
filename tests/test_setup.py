@@ -202,7 +202,7 @@ def test_a_hub_alone_keeps_its_branch_and_voice_and_pairs_a_runner_only_when_it_
 def test_the_guide_adds_a_claude_account_signed_in_from_its_own_folder(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	logins: list[str] = []
 
-	def login(_command: list[str], env: dict[str, str]) -> None:
+	def login(_command: list[str], env: dict[str, str], *, check: bool) -> None:
 		logins.append(env["CLAUDE_CONFIG_DIR"])
 
 	monkeypatch.setattr(setup.shutil, "which", found)

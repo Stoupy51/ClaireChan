@@ -22,7 +22,8 @@ MAX_CRASHES: int = 3
 """ Crashes in a row, of an app that had got ready, after which the launcher gives up instead of looping. """
 CHANGED: str = "changed: "
 """ Start of the line an app quitting with `RESTART` writes, then the JSON `{"files": [...], "since": commit}` of the change. """
-LAUNCHER_LOG: Path = Path(os.environ["APPDATA"]) / "ClaireChan" / "launcher.log"
+# The folder of paths.APP_DATA, written again as the launcher imports nothing of the app: the server, where APPDATA is unset, tests it
+LAUNCHER_LOG: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan" / "launcher.log"
 """ What became of each run of the app, beside the app's own log: a crash that kills the app leaves nothing in that one. """
 SET_ASIDE: str = "CLAIRECHAN_SET_ASIDE"
 """ Variable giving an app the names of the files whose change broke the app before it, and was put aside. """

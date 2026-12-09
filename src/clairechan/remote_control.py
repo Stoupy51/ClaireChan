@@ -178,6 +178,7 @@ class RemoteSession(Session):
 				[*session.COMMAND, *stream.OPTIONS, *copy], input=stream.measure(f"context-{time.monotonic_ns()}"),
 				cwd=folder_of(self.conversation.cwd), env=environment(self.account.config, self.account.token),
 				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
+				check=False,
 			)
 		except subprocess.TimeoutExpired:
 			return

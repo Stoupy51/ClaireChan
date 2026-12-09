@@ -103,6 +103,6 @@ def run(
 	""" Runs `claude` to its end with the arguments, never waiting for input. """
 	return subprocess.run(
 		["claude", *arguments], cwd=cwd, env=environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-		encoding="utf-8", timeout=timeout, creationflags=creationflags,
+		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
 

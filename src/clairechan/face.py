@@ -92,7 +92,7 @@ def run(core: str) -> None:
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
 	saved = QTimer(singleShot=True, interval=SAVED_MS)
 	saved.timeout.connect(partial(reload_config, watcher, assistant))
-	watcher.fileChanged.connect(lambda: saved.start())
+	watcher.fileChanged.connect(saved.start)
 	matrix_watcher = watch_matrix(assistant)
 	PEER.send("hello", **offered())
 	code = app.exec()
@@ -118,7 +118,7 @@ def watch_matrix(assistant: Assistant) -> QFileSystemWatcher:
 	saved.timeout.connect(partial(reload_matrix, watcher, assistant))
 	# The folder also changes as the log is written, which must not keep pushing the reading back
 	watcher.directoryChanged.connect(lambda: saved.isActive() or saved.start())
-	watcher.fileChanged.connect(lambda: saved.start())
+	watcher.fileChanged.connect(saved.start)
 	return watcher
 
 

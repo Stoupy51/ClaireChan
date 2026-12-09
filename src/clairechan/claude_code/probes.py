@@ -119,7 +119,7 @@ def measure_copy(session: str) -> str:
 	done = subprocess.run(
 		["claude", *stream.OPTIONS, "--resume", session, "--fork-session", "--no-session-persistence"],
 		input=stream.measure("probe"), cwd=HOME, env=environment(), capture_output=True, text=True, encoding="utf-8",
-		errors="replace", timeout=RESUME_WAIT_S, creationflags=PROBE_FLAGS,
+		errors="replace", timeout=RESUME_WAIT_S, creationflags=PROBE_FLAGS, check=False,
 	)
 	return done.stdout
 

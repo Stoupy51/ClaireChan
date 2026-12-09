@@ -126,6 +126,14 @@ select = [
 	"TRY203",
 	"S110",
 	"PLR5501",
+	"FBT001",
+	"FBT002",
+	"BLE001",
+	"ANN401",
+	"PLW1510",
+	"PLW0108",
+	"PYI034",
+	"TID251",
 ]
 ignore = [
 	"T201",
@@ -133,6 +141,61 @@ ignore = [
 	"N803",
 	"N806",
 ]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"typing.Any".msg = "Write object or a precise type"
+"typing.cast".msg = "Write stp.is_generic_instance (stouputils) to narrow a value instead of casting it"
+
+[tool.ruff.lint.per-file-ignores]
+# Frozen at today's findings: a file leaves this list when it no longer has one
+"scripts/**" = ["TID251"]
+"src/clairechan/actions/__init__.py" = ["FBT001", "TID251"]
+"src/clairechan/agents/copies.py" = ["TID251"]
+"src/clairechan/agents/permission.py" = ["TID251"]
+"src/clairechan/app.py" = ["BLE001", "FBT001"]
+"src/clairechan/assistant.py" = ["BLE001"]
+"src/clairechan/claude_code/hooks.py" = ["FBT001"]
+"src/clairechan/claude_code/probes.py" = ["BLE001"]
+"src/clairechan/claude_code/stream.py" = ["TID251"]
+"src/clairechan/face.py" = ["BLE001", "FBT001"]
+"src/clairechan/hub/cli.py" = ["FBT001"]
+"src/clairechan/hub/copying.py" = ["TID251"]
+"src/clairechan/hub/ears.py" = ["TID251"]
+"src/clairechan/hub/server.py" = ["ANN401", "FBT001", "TID251"]
+"src/clairechan/hub/store.py" = ["TID251"]
+"src/clairechan/hub_link.py" = ["FBT001", "TID251"]
+"src/clairechan/importer.py" = ["FBT001"]
+"src/clairechan/matrix.py" = ["FBT001", "TID251"]
+"src/clairechan/mcp.py" = ["TID251"]
+"src/clairechan/modules.py" = ["BLE001"]
+"src/clairechan/overlay/sounds.py" = ["TID251"]
+"src/clairechan/overlay/tray.py" = ["BLE001", "FBT001"]
+"src/clairechan/parts.py" = ["TID251"]
+"src/clairechan/remote_control.py" = ["FBT001"]
+"src/clairechan/runner/client.py" = ["TID251"]
+"src/clairechan/runner/codex_process.py" = ["FBT001"]
+"src/clairechan/runner/engine.py" = ["FBT001"]
+"src/clairechan/runner/process.py" = ["FBT001"]
+"src/clairechan/session.py" = ["BLE001", "FBT001", "TID251"]
+"src/clairechan/setup.py" = ["FBT001"]
+"src/clairechan/voice/listener.py" = ["BLE001"]
+"src/clairechan/voice/mixer.py" = ["TID251"]
+"src/clairechan/windows.py" = ["FBT001"]
+"tests/fake_codex.py" = ["TID251"]
+"tests/test_agents.py" = ["ANN401", "FBT001", "TID251"]
+"tests/test_characters.py" = ["TID251"]
+"tests/test_copies.py" = ["TID251"]
+"tests/test_dream.py" = ["FBT001"]
+"tests/test_hub.py" = ["TID251"]
+"tests/test_hub_link.py" = ["ANN401", "FBT001", "TID251"]
+"tests/test_matrix.py" = ["FBT001", "FBT002"]
+"tests/test_push.py" = ["FBT001", "FBT002", "TID251"]
+"tests/test_pwa_browser.py" = ["ANN401", "FBT001", "FBT002", "TID251"]
+"tests/test_remote_control.py" = ["ANN401", "TID251"]
+"tests/test_services.py" = ["TID251"]
+"tests/test_session.py" = ["ANN401", "FBT001", "TID251"]
+"tests/test_voice.py" = ["FBT001", "FBT002"]
+"tools/sprites/**" = ["ANN401", "FBT001", "FBT002", "TID251"]
 
 [tool.stouputils.check.per-file-ignores]
 # The findings of the rules stouputils 26.14 brought, frozen file by file: a fix removes its file's rule

@@ -351,7 +351,7 @@ def remotes_of(folder: str) -> tuple[str, ...] | None:
 	def git(*arguments: str) -> subprocess.CompletedProcess[str]:
 		return subprocess.run(
 			["git", "-C", folder, *arguments], capture_output=True, text=True, encoding="utf-8", errors="replace",
-			timeout=20, creationflags=NO_WINDOW,
+			timeout=20, creationflags=NO_WINDOW, check=False,
 		)
 	try:
 		if git("rev-parse", "--git-dir").returncode:
