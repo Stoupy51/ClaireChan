@@ -1,5 +1,6 @@
 """ The changes to the app's code, and which of its two processes they reach. """
 # Imports
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -40,6 +41,8 @@ def test_a_change_is_seen_until_applied_and_reaches_a_process_only_through_a_mod
 @pytest.mark.skipif(sys.platform != "win32", reason="COM's thread mode exists only on Windows")
 def test_the_core_imports_in_a_fresh_process_as_the_launcher_starts_it() -> None:
 	""" An audio library imported before `voice.mixer` sets COM's thread mode first, and the app then fails to start. """
-	started = subprocess.run([sys.executable, "-c", "import clairechan.app"], capture_output=True, text=True, check=False)
+	# The launcher never runs in the development mode, whose debug allocator stops CTranslate2's Python at its exit
+	plain = os.environ | {"PYTHONDEVMODE": ""}
+	started = subprocess.run([sys.executable, "-c", "import clairechan.app"], capture_output=True, text=True, check=False, env=plain)
 	assert started.returncode == 0, started.stderr[-2000:]
 

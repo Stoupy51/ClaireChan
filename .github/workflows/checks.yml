@@ -36,6 +36,19 @@ jobs:
       # The slowest tests of the run, each of which should take less than 5 s (#84)
       - run: uv run pytest --doctest-modules src tests --numprocesses auto --durations=15
 
+  # The same tests in Python's development mode: asyncio's debug checks, and the debug memory allocator
+  # that catches a write past a buffer of a C extension
+  development-mode:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDEVMODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest --doctest-modules src tests --numprocesses auto
+
   server:
     runs-on: ubuntu-latest
     steps:
