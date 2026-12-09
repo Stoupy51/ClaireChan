@@ -57,7 +57,7 @@ class CodexProcess(Engine[protocol.Message]):
 			if not thread.get("id"):
 				raise ConnectionError(f"Codex started no thread: {started.error or started.result}")
 			self.session = str(thread["id"])
-		await self.listener(to_hub.Session(conversation=self.conversation, session=self.session, account=self.account.name))
+		await self.report(to_hub.Session(session=self.session, account=self.account.name))
 
 	async def call(self, method: str, params: JsonDict) -> protocol.Answered:
 		""" Sends a request and waits for its answer. """
@@ -91,7 +91,6 @@ class CodexProcess(Engine[protocol.Message]):
 		return protocol.read(line)
 
 	async def on_message(self, message: protocol.Message) -> None:
-		conversation = self.conversation
 		match message:
 			case protocol.Answered(number) if (answer := self.pending.pop(number, None)) and not answer.done():
 				answer.set_result(message)
@@ -101,22 +100,21 @@ class CodexProcess(Engine[protocol.Message]):
 				self.turn = turn
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener(asked_of(conversation, request, tool, tool_input))
+				await self.report(asked_of(request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
 				if used or not allowed:
-					limits = to_hub.Limits(conversation=conversation, used=used, allowed=allowed, account=self.account.name)
-					await self.listener(limits)
+					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name))
 			case stream.Said(text):
-				await self.listener(to_hub.Said(conversation=conversation, text=text))
+				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input):
-				await self.listener(to_hub.Tool(conversation=conversation, tool=tool, input=shortened(tool_input)))
+				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input)))
 			case usage.Measured(breakdown):
-				await self.listener(context_of(conversation, breakdown))
+				await self.report(context_of(breakdown))
 			case stream.Finished(failed, text):
 				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
 				ended = to_hub.Failed if failed else to_hub.Reply
-				await self.listener(ended(conversation=conversation, text=text))
+				await self.report(ended(text=text))
 			case _:
 				pass
 

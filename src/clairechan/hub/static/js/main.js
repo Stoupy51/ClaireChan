@@ -5,7 +5,7 @@
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $, closeDrawer, grow } from "./dom.js";
 import { t, translatePage } from "./i18n.js";
-import { connect, send, signOut } from "./hub.js";
+import { connect, reloadIfIdle, send, signOut } from "./hub.js";
 import { renderThread, toBottom } from "./thread.js";
 import { attach, dropped, wireViewer } from "./attachments.js";
 import { showConsumption } from "./usage.js";
@@ -195,10 +195,6 @@ function watchVersion() {
 		state.outdated = true;
 		reloadIfIdle();
 	});
-}
-
-function reloadIfIdle() {
-	if (state.outdated && !/** @type {HTMLTextAreaElement} */ ($("text")).value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
 }
 
 start();

@@ -1,8 +1,8 @@
 """ What the hub tells the PWA, over the page's WebSocket: the conversations, what happens in them, and what the PC shows.
 
 One frozen `Struct` per message, tagged with its `kind`. The `conversation` and `deleted` messages are those the runners read
-(`to_runner`) and `located` is the one the PC sent (`to_hub`), each passed on as it is. The `event` frame is a `dict`:
-it carries the fields of the event it tells, which msgspec cannot flatten into a struct, and `frame` builds it.
+(`to_runner`) and `located` is the one the PC sent (`to_hub`), each passed on as it is. The `event` message holds
+the step it tells as the history API gives it, a `dict` of its `id`, `kind` and `at` and the fields of its kind.
 """
 # Imports
 from typing import dataclass_transform
@@ -63,6 +63,8 @@ class Hello(ToClient, tag="hello"):
 	voice: str
 	""" The conversation the PC's voice talks to. """
 	busy: list[str]
+	protocol: int
+	""" The version of the hub's protocol, which a page of another version reloads for. """
 	machines: dict[str, str]
 	""" The name to show for each machine, by its id. """
 	speech: bool
@@ -135,6 +137,12 @@ class Takeover(ToClient, tag="takeover"):
 	""" The machine that may. """
 
 
+class Event(ToClient, tag="event"):
+	""" What happened in a conversation, as a step of its history. """
+	conversation: str
+	event: Fields
+
+
 class Error(ToClient, tag="error"):
 	""" Something the user asked failed, as a line for the page, about a conversation when it has one. """
 	text: str
@@ -144,19 +152,17 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | to_runner.Conversation | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| Matrix | Appearance | Takeover | Error
+	| Matrix | Appearance | Takeover | Event | Error
 )
-""" Every message of the hub to a client but its events. """
+""" Every message of the hub to a client. """
 type Fields = dict[str, object]
-""" What an event carries besides its `kind` and `conversation`. """
-type EventFrame = dict[str, object]
-""" The `event` message: what happened in a conversation, with its `type` and the fields of that type. """
+""" What a step carries besides its `kind`. """
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
 """ Writes a message to a client, which goes out as a text frame. """
 
 
 # Functions
-def encode(message: Message | EventFrame) -> str:
+def encode(message: Message) -> str:
 	""" A message of the hub as the text frame a socket sends.
 
 	>>> encode(Voice(conversation="c1"))
@@ -176,22 +182,21 @@ def changed(conversation: Conversation) -> to_runner.Conversation:
 	return to_runner.Conversation(**msgspec.structs.asdict(conversation.public()))
 
 
-def frame(conversation: str, kind: str, fields: Fields) -> EventFrame:
-	""" The `event` message of a `kind` of event, with its `fields`, among which the number and time the hub gave it.
+def frame(conversation: str, kind: str, fields: Fields) -> Event:
+	""" The `event` message of a `kind` of step, with its `fields`, among which the number and time the hub gave it.
 
-	>>> frame("c1", "reply", {"id": 3, "text": "Fait."})
-	{'kind': 'event', 'conversation': 'c1', 'type': 'reply', 'id': 3, 'text': 'Fait.'}
+	>>> encode(frame("c1", "reply", {"id": 3, "text": "Fait."}))
+	'{"kind":"event","conversation":"c1","event":{"kind":"reply","id":3,"text":"Fait."}}'
 	"""
-	return {"kind": "event", "conversation": conversation, "type": kind} | fields
+	return Event(conversation=conversation, event={"kind": kind} | fields)
 
 
 def fields_of(event: to_hub.Events) -> tuple[str, Fields]:
-	""" The `type` of an event of a runner, and the fields it carries besides its `kind` and `conversation`,
-	as the hub keeps them and passes them on.
+	""" The `kind` of an event of a runner, and the fields it carries, as the hub keeps them and passes them on.
 
-	>>> fields_of(to_hub.Reply(conversation="c1", text="Fait."))
+	>>> fields_of(to_hub.Reply(text="Fait."))
 	('reply', {'text': 'Fait.'})
 	"""
 	fields: Fields = msgspec.to_builtins(event)
-	return str(fields.pop("type")), {name: value for name, value in fields.items() if name not in ("kind", "conversation")}
+	return str(fields.pop("kind")), fields
 

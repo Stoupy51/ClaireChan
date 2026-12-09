@@ -174,11 +174,11 @@ class Copying:
 		if not spent.steps:
 			return
 
-		await runners.on_event(self.hub, conversation.runner, usage_of(conversation.id, spent, context, model, conversation.account))
+		await runners.on_event(self.hub, conversation.runner, conversation.id, usage_of(spent, context, model, conversation.account))
 		fixed = await asyncio.to_thread(first_context, path)
-		await runners.on_event(self.hub, conversation.runner, self.estimate(conversation.id, model, context, fixed))
+		await runners.on_event(self.hub, conversation.runner, conversation.id, self.estimate(model, context, fixed))
 
-	def estimate(self, conversation_id: str, model: str, used: int, fixed: int) -> to_hub.Context:
+	def estimate(self, model: str, used: int, fixed: int) -> to_hub.Context:
 		""" What fills a terminal session's context, as `usage.breakdown` shapes it: the total its last step read,
 		what its first one read as the part it always reads, its system prompt, tools and memory, and the rest as messages.
 		The window is the one measured for a conversation on the same model, `WINDOW` until one was. """
@@ -192,8 +192,7 @@ class Copying:
 			to_hub.Category(id="free_space", name="Free space", tokens=window - used, kind="free"),
 		]
 		return to_hub.Context(
-			conversation=conversation_id, model=model, used=used, window=window, categories=categories,
-			mcp_tools=[], mcp_deferred=[], agents=[], estimated=True,
+			model=model, used=used, window=window, categories=categories, mcp_tools=[], mcp_deferred=[], agents=[], estimated=True,
 		)
 
 	# Moving a conversation with its copy

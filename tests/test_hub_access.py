@@ -9,7 +9,7 @@ from hub_clients import ears, runner
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
-from clairechan.hub import terminals
+from clairechan.hub import security, terminals
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 
@@ -47,6 +47,23 @@ def test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in(store: Stor
 	outside = TestClient(create_app(store, ["10.8.0.0/24"], ears), client=("192.168.1.14", 50000))
 	with outside, pytest.raises(WebSocketDisconnect), runner(outside, pc) as socket:
 		socket.receive_json()
+
+
+def test_a_runner_must_announce_the_hubs_version_of_the_protocol_or_is_closed_with_the_code_that_says_to_update(
+	store: Store, client: TestClient,
+) -> None:
+	pc = store.pair("pc", "runner")
+	for offered in (["clairechan.2"], []):
+		with (
+			pytest.raises(WebSocketDisconnect) as refused,
+			client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {pc}"}, subprotocols=offered) as socket,
+		):
+			socket.receive_json()
+		assert refused.value.code == security.UPGRADE_REQUIRED
+		assert refused.value.reason == f"The hub speaks clairechan.1, not {offered[0] if offered else 'none'}"
+
+	with runner(client, pc) as socket:
+		assert socket.receive_json()["kind"] == "conversations"
 
 
 def test_a_terminals_token_posts_hooks_and_imports_only_and_a_clients_token_posts_neither(store: Store, client: TestClient) -> None:

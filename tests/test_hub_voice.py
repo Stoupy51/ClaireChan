@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fake_engine import STYLE, FakeEngine
 from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
 
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
@@ -30,19 +31,15 @@ def hub(store: Store, tmp_path: Path, speaker: HubVoice | None) -> TestClient:
 def reply_on_server(client: TestClient, store: Store, text: str, *, listening: bool) -> tuple[str, int, str]:
 	""" The conversation, the reply's number and the phone's token, once the server's runner replied `text` to the phone. """
 	phone, server = store.pair("phone", "client"), store.pair("server", "runner")
-	with client.websocket_connect(f"/ws/client?token={phone}") as user, \
-		client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {server}"}) as runner:
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
 		user.receive_json()
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Quel temps fait-il ?"})
-		while (message := runner.receive_json())["kind"] != "prompt":
-			pass
-		conversation = message["conversation"]
+		conversation = receive_until(on_server, "prompt")["conversation"]
 		if listening:
 			user.send_json({"kind": "speak", "conversation": conversation})
-		runner.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": text})
-		while (event := user.receive_json()).get("type") != "reply":
-			pass
-	return conversation, event["id"], phone
+		on_server.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": text}})
+		number = receive_until(user, "event", "reply")["id"]
+	return conversation, number, phone
 
 
 @pytest.fixture

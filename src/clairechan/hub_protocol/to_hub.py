@@ -1,11 +1,10 @@
 """ What a runner tells the hub, `clairechan-runner` or the PC app's core as one: the conversations it holds and what they do.
 
-One frozen `Struct` per message, tagged with its `kind`. The `event` kind carries a second discriminator, its `type`,
-which msgspec cannot read in the same union: an `Event` struct has the tag `type`, and `decode` reads a frame's `kind` first,
-then decodes it as a message or as an event. The hub decodes a frame once, and its dispatchers match on the class it gets.
+One frozen `Struct` per message, tagged with its `kind`. The `event` message carries what happened in one conversation
+as a `Struct` of its own, tagged with its `kind` too. The hub decodes a frame once, and its dispatchers match on the class it gets.
 """
 # Imports
-from typing import Literal, dataclass_transform
+from typing import dataclass_transform
 
 import msgspec
 
@@ -21,16 +20,8 @@ class ToHub(msgspec.Struct, frozen=True, tag_field="kind"):
 
 
 @dataclass_transform(frozen_default=True)
-class Event(msgspec.Struct, frozen=True, tag_field="type", kw_only=True):
-	""" What happened in a conversation the runner holds, the `event` kind of the messages: one subclass for each `type`. """
-	kind: Literal["event"] = "event"
-	conversation: str
-
-
-class Kinded(msgspec.Struct):
-	""" The `kind` and `type` a frame says it is, to choose how it is decoded and to name the one that is dropped. """
-	kind: str = ""
-	type: str = ""
+class Happened(msgspec.Struct, frozen=True, tag_field="kind"):
+	""" What happened in a conversation the runner holds: one subclass for each `kind` of event. """
 
 
 class Adopt(ToHub, tag="adopt"):
@@ -128,7 +119,13 @@ class Focus(ToHub, tag="focus"):
 	conversation: str
 
 
-class Prompt(Event, tag="prompt"):
+class Event(ToHub, tag="event"):
+	""" What happened in a conversation the runner holds. """
+	conversation: str
+	event: Events
+
+
+class Prompt(Happened, tag="prompt"):
 	""" A prompt the runner was given another way than by the hub, such as said to the PC's microphone. """
 	text: str
 	origin: str | msgspec.UnsetType = msgspec.UNSET
@@ -137,22 +134,22 @@ class Prompt(Event, tag="prompt"):
 	""" What Whisper wrote of it when Haiku corrected it. """
 
 	@classmethod
-	def of(cls, conversation: str, text: str, origin: str, heard: str) -> Prompt:
+	def of(cls, text: str, origin: str, heard: str) -> Prompt:
 		""" The prompt, with who wrote it and what Whisper heard of it only when there is one.
 
-		>>> Prompt.of("c1", "Salut", "", "").origin
+		>>> Prompt.of("Salut", "", "").origin
 		UNSET
 		"""
-		return cls(conversation=conversation, text=text, origin=origin or msgspec.UNSET, heard=heard or msgspec.UNSET)
+		return cls(text=text, origin=origin or msgspec.UNSET, heard=heard or msgspec.UNSET)
 
 
-class Session(Event, tag="session"):
+class Session(Happened, tag="session"):
 	""" The session its machine resumes the conversation from, and the account it runs on. """
 	session: str
 	account: str = ""
 
 
-class Usage(Event, tag="usage"):
+class Usage(Happened, tag="usage"):
 	""" What a turn used, the size of the conversation after it, and the model and account that ran it. """
 	input: int = 0
 	output: int = 0
@@ -175,7 +172,7 @@ class Category(msgspec.Struct, frozen=True):
 	""" One of `used`, `free`, `buffer` (kept for compaction) or `deferred` (tools out of the window). """
 
 
-class Context(Event, tag="context"):
+class Context(Happened, tag="context"):
 	""" What fills the conversation's context, in the shape `claude_code.usage.breakdown` gives. """
 	model: str
 	used: int
@@ -188,25 +185,25 @@ class Context(Event, tag="context"):
 	""" Set when the hub worked it out from a terminal session's copy, which cannot be asked. """
 
 
-class Limits(Event, tag="limits"):
+class Limits(Happened, tag="limits"):
 	""" How much of its windows the account used, and whether its calls still pass. """
 	used: dict[str, float]
 	allowed: bool
 	account: str
 
 
-class Waiting(Event, tag="waiting"):
+class Waiting(Happened, tag="waiting"):
 	""" A prompt the runner holds during a turn until its session takes it, which the hub shows and may cancel by its `key`. """
 	text: str
 	key: int
 
 
-class Said(Event, tag="said"):
+class Said(Happened, tag="said"):
 	""" A text written between two tool calls. """
 	text: str
 
 
-class Tool(Event, tag="tool"):
+class Tool(Happened, tag="tool"):
 	""" A tool call, its input shortened. """
 	tool: str
 	input: dict[str, object]
@@ -214,7 +211,7 @@ class Tool(Event, tag="tool"):
 	""" The id its result carries, which Codex gives none. """
 
 
-class Result(Event, tag="result"):
+class Result(Happened, tag="result"):
 	""" What a tool call returned, next to the call whose `use` it shares. """
 	use: str
 	failed: bool
@@ -222,7 +219,7 @@ class Result(Event, tag="result"):
 	images: list[Picture]
 
 
-class Asked(Event, tag="asked"):
+class Asked(Happened, tag="asked"):
 	""" A tool call waiting for the user's permission, which `request` names in the verdict. """
 	request: str
 	tool: str
@@ -230,7 +227,7 @@ class Asked(Event, tag="asked"):
 	detail: Detail | msgspec.UnsetType = msgspec.UNSET
 
 
-class Place(Event, tag="place"):
+class Place(Happened, tag="place"):
 	""" Where and how a conversation works, which the hub shows above its thread. """
 	cwd: str
 	branch: str
@@ -238,17 +235,17 @@ class Place(Event, tag="place"):
 	effort: str
 
 
-class Reply(Event, tag="reply"):
+class Reply(Happened, tag="reply"):
 	""" The reply that ends a turn. """
 	text: str
 
 
-class Failed(Event, tag="failed"):
+class Failed(Happened, tag="failed"):
 	""" The turn failed or was stopped. """
 	text: str
 
 
-class Died(Event, tag="died"):
+class Died(Happened, tag="died"):
 	""" The conversation's session stopped before its turn ended. """
 
 
@@ -259,42 +256,9 @@ Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Place | Reply | Failed | Died
 )
 """ Every event of a runner. """
-Frame = Message | Events
+Frame = Message | Event
 """ Everything a runner sends. """
-MESSAGES: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
-EVENTS: msgspec.json.Decoder[Events] = msgspec.json.Decoder(Events)
+DECODER: msgspec.json.Decoder[Frame] = msgspec.json.Decoder(Frame)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
 """ Writes a frame of a runner, which goes out as a text frame. """
-
-
-# Functions
-def decode(line: str | bytes) -> Frame:
-	""" A frame of a runner, read once as the event or the message it says it is.
-
-	Raises:
-		msgspec.DecodeError: The frame is no JSON, or no message of a runner.
-
-	>>> decode('{"kind": "focus", "conversation": "c1"}')
-	Focus(conversation='c1')
-	>>> decode('{"kind": "event", "type": "reply", "conversation": "c1", "text": "Fait."}')
-	Reply(text='Fait.', kind='event', conversation='c1')
-	"""
-	if msgspec.json.decode(line, type=Kinded).kind == "event":
-		return EVENTS.decode(line)
-	return MESSAGES.decode(line)
-
-
-def kind_of(line: str | bytes) -> str:
-	""" What a frame says it is, its `kind` and its `type` for an event, `?` when it is no JSON object that has a kind.
-
-	>>> kind_of('{"kind": "event", "type": "reply", "text": 3}'), kind_of('{"kind": "say"}'), kind_of('{"text": "hi"}')
-	('event/reply', 'say', '?')
-	>>> kind_of("hello")
-	'?'
-	"""
-	try:
-		said = msgspec.json.decode(line, type=Kinded)
-	except msgspec.DecodeError:
-		return "?"
-	return f"{said.kind}/{said.type}" if said.type else said.kind or "?"
 

@@ -65,11 +65,13 @@ class Recorder:
 		self.test: str = ""
 
 	def note(self, boundary: str, message: object, field: str = "") -> None:
-		""" A message goes under its kind, and under its type when it has one, which are names rather than values. """
+		""" A message goes under its kind, and under the kind of the event it holds when it has one: names rather than values. """
 		shown = shape(message, field)
 		fields: dict[str, object] = message if is_generic_instance(message, dict[str, object]) else {}
+		event = fields.get("event")
+		step: dict[str, object] = event if is_generic_instance(event, dict[str, object]) else {}
 		if isinstance(kind := fields.get("kind"), str):
-			boundary += f" {kind}" + (f"/{name}" if isinstance(name := fields.get("type"), str) else "")
+			boundary += f" {kind}" + (f"/{name}" if isinstance(name := step.get("kind"), str) else "")
 		self.seen.add(f"{boundary}: {shown}")
 
 	def wire(self, boundary: str, text: str | bytes | None) -> None:

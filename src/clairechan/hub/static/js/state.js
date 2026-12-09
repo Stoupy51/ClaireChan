@@ -11,6 +11,9 @@ export const LANG_KEY = "claire.lang";
 export const CONTEXT_KEY = "claire.context-choice";
 export const CHILDREN_KEY = "claire.children";
 
+// The version of the hub's protocol this page speaks, that of `PROTOCOL` in `hub_protocol/__init__.py`
+export const PROTOCOL = 1;
+
 /**
  * What the hub tells of a conversation, kept as it comes
  * @typedef {object} Conversation

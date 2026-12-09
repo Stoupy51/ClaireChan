@@ -55,7 +55,7 @@ def test_a_long_argument_is_cut_and_its_whole_text_reached_by_a_link(whole_file:
 def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(whole_file: Path) -> None:
 	token = "ghp_" + "a1B2c3D4e5" * 4
 	call = {"api_key": "hunter2", "command": f"curl https://x.io --password=hunter2 -H 'X: {token}' " + "y" * 300}
-	detail = asked_of("c1", "r1", "mcp__deploy__run", call).detail
+	detail = asked_of("r1", "mcp__deploy__run", call).detail
 	shown = str(detail) + bubble_markdown("mcp__deploy__run", call) + whole_file.read_text(encoding="utf-8")
 	assert "hunter2" not in shown
 	assert token not in shown

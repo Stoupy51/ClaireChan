@@ -29,6 +29,9 @@ SECURITY_HEADERS: dict[str, str] = {
 }
 UNAUTHORIZED: int = 4401
 """ The WebSocket close code of an unknown token, a device of the wrong role, or an address outside the networks of `hub.toml`. """
+UPGRADE_REQUIRED: int = 4426
+""" The WebSocket close code of a runner that announces another version of the protocol than the hub's, or none:
+its reason names both versions, and the one that is behind must be updated. """
 
 
 # Functions

@@ -46,7 +46,7 @@ async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> No
 			try:
 				message = from_client.DECODER.decode(text)
 			except msgspec.DecodeError as error:
-				LOG.warning("Dropped a %s message of a client: %s", to_hub.kind_of(text), error)
+				LOG.warning("Dropped a message of a client: %s", error)
 				continue
 			await on_message(hub, socket, message)
 	except SOCKET_ERRORS:

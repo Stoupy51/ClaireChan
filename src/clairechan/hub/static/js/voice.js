@@ -45,14 +45,14 @@ function play(sound) {
 	return voice.play();
 }
 
-export async function say(event) {
+export async function say(conversation, event) {
 	if (!speaking()) return;
 	const turn = ++state.said;
 	voice.pause();
 	if ("speechSynthesis" in window) speechSynthesis.cancel();
 	if (state.speech) {
 		try {
-			const url = `/api/conversations/${encodeURIComponent(event.conversation)}/events/${event.id}/voice`;
+			const url = `/api/conversations/${encodeURIComponent(conversation)}/events/${event.id}/voice`;
 			const response = await api(url);
 			if (turn !== state.said) return;
 			await play(await response.blob());

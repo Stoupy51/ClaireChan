@@ -77,6 +77,11 @@ export async function signOut() {
 	forget();
 }
 
+// A page that speaks another version than the hub reloads to get the hub's own, once the composer is empty so that nothing typed is lost
+export function reloadIfIdle() {
+	if (state.outdated && !/** @type {HTMLTextAreaElement} */ ($("text")).value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
+}
+
 // The token is dropped, and the pairing dialog opens, saying why when the hub refused it
 function forget(why = "") {
 	save(TOKEN_KEY, "");

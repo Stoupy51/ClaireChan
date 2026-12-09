@@ -1,0 +1,3149 @@
+{
+	"from_client": {
+		"components": {
+			"Context": {
+				"description": "The user opened what fills the conversation's context. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"context"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Context",
+				"type": "object"
+			},
+			"Delete": {
+				"description": "The user deleted the conversation. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"delete"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Delete",
+				"type": "object"
+			},
+			"Dropped": {
+				"description": "An item dropped into the hub's page, as a browser describes it: never with its path. ",
+				"properties": {
+					"folder": {
+						"default": false,
+						"type": "boolean"
+					},
+					"modified": {
+						"default": 0.0,
+						"type": "number"
+					},
+					"name": {
+						"type": "string"
+					},
+					"size": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"title": "Dropped",
+				"type": "object"
+			},
+			"Locate": {
+				"description": "Items dropped into the page, whose paths only the PC can tell. ",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Dropped"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"locate"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"items"
+				],
+				"title": "Locate",
+				"type": "object"
+			},
+			"MatrixSet": {
+				"description": "The user flipped a switch of the PC's tool matrix, as `revision` of it showed it. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"matrix_set"
+						]
+					},
+					"on": {
+						"type": "boolean"
+					},
+					"path": {
+						"type": "string"
+					},
+					"revision": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"path",
+					"on"
+				],
+				"title": "MatrixSet",
+				"type": "object"
+			},
+			"Model": {
+				"description": "The user picked the model and effort of the conversation's next turn. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"model"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Model",
+				"type": "object"
+			},
+			"Move": {
+				"description": "The user handed the conversation to another machine. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"move"
+						]
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Move",
+				"type": "object"
+			},
+			"Picture": {
+				"description": "A picture pasted into a prompt. ",
+				"properties": {
+					"data": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"type",
+					"data"
+				],
+				"title": "Picture",
+				"type": "object"
+			},
+			"Prompt": {
+				"description": "A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. ",
+				"properties": {
+					"conversation": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"images": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Picture"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"prompt"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"text": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Prompt",
+				"type": "object"
+			},
+			"Rename": {
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"rename"
+						]
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"title"
+				],
+				"title": "Rename",
+				"type": "object"
+			},
+			"Speak": {
+				"description": "The conversation whose replies the client says aloud, none when it is empty. ",
+				"properties": {
+					"conversation": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"speak"
+						]
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Speak",
+				"type": "object"
+			},
+			"Stop": {
+				"description": "The user stopped the conversation's turn. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"stop"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Stop",
+				"type": "object"
+			},
+			"Unqueue": {
+				"description": "The user cancelled a prompt waiting in the conversation, by the number the hub gave it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"kind": {
+						"enum": [
+							"unqueue"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"id"
+				],
+				"title": "Unqueue",
+				"type": "object"
+			},
+			"Verdict": {
+				"description": "The user's answer to the permission request `request`, with the `answers` picked for a question. ",
+				"properties": {
+					"allowed": {
+						"type": "boolean"
+					},
+					"answers": {
+						"anyOf": [
+							{
+								"additionalProperties": {
+									"type": "string"
+								},
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"verdict"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"request",
+					"allowed"
+				],
+				"title": "Verdict",
+				"type": "object"
+			},
+			"Voice": {
+				"description": "The user has the PC's voice talk to this conversation, to none when it is empty. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"voice"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Voice",
+				"type": "object"
+			}
+		},
+		"schema": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Prompt"
+				},
+				{
+					"$ref": "#/$defs/Speak"
+				},
+				{
+					"$ref": "#/$defs/Unqueue"
+				},
+				{
+					"$ref": "#/$defs/Verdict"
+				},
+				{
+					"$ref": "#/$defs/Voice"
+				},
+				{
+					"$ref": "#/$defs/Locate"
+				},
+				{
+					"$ref": "#/$defs/MatrixSet"
+				},
+				{
+					"$ref": "#/$defs/Stop"
+				},
+				{
+					"$ref": "#/$defs/Delete"
+				},
+				{
+					"$ref": "#/$defs/Rename"
+				},
+				{
+					"$ref": "#/$defs/Move"
+				},
+				{
+					"$ref": "#/$defs/Context"
+				},
+				{
+					"$ref": "#/$defs/Model"
+				}
+			],
+			"discriminator": {
+				"mapping": {
+					"context": "#/$defs/Context",
+					"delete": "#/$defs/Delete",
+					"locate": "#/$defs/Locate",
+					"matrix_set": "#/$defs/MatrixSet",
+					"model": "#/$defs/Model",
+					"move": "#/$defs/Move",
+					"prompt": "#/$defs/Prompt",
+					"rename": "#/$defs/Rename",
+					"speak": "#/$defs/Speak",
+					"stop": "#/$defs/Stop",
+					"unqueue": "#/$defs/Unqueue",
+					"verdict": "#/$defs/Verdict",
+					"voice": "#/$defs/Voice"
+				},
+				"propertyName": "kind"
+			}
+		}
+	},
+	"protocol": 1,
+	"to_client": {
+		"components": {
+			"Appearance": {
+				"description": "Her name and face. ",
+				"properties": {
+					"appearance": {
+						"$ref": "#/$defs/Look"
+					},
+					"kind": {
+						"enum": [
+							"appearance"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"appearance"
+				],
+				"title": "Appearance",
+				"type": "object"
+			},
+			"Category": {
+				"description": "A part of what fills a context. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"tokens": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"tokens",
+					"kind"
+				],
+				"title": "Category",
+				"type": "object"
+			},
+			"Context": {
+				"description": "What fills the conversation's context, with the tokens it gained since the measure before. ",
+				"properties": {
+					"added": {
+						"type": "integer"
+					},
+					"agents": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"categories": {
+						"items": {
+							"$ref": "#/$defs/Category"
+						},
+						"type": "array"
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"estimated": {
+						"type": "boolean"
+					},
+					"kind": {
+						"enum": [
+							"context"
+						]
+					},
+					"mcp_deferred": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"mcp_tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"model": {
+						"type": "string"
+					},
+					"used": {
+						"type": "integer"
+					},
+					"window": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"model",
+					"used",
+					"window",
+					"categories",
+					"mcp_tools",
+					"mcp_deferred",
+					"agents",
+					"added"
+				],
+				"title": "Context",
+				"type": "object"
+			},
+			"Conversation": {
+				"description": "A conversation was created or changed. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"child": {
+						"default": "",
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"conversation"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"updated": {
+						"default": 0.0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				],
+				"title": "Conversation",
+				"type": "object"
+			},
+			"Deleted": {
+				"description": "A client deleted the conversation. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"deleted"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Deleted",
+				"type": "object"
+			},
+			"Error": {
+				"description": "Something the user asked failed, as a line for the page, about a conversation when it has one. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"error"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Error",
+				"type": "object"
+			},
+			"Event": {
+				"description": "What happened in a conversation, as a step of its history. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"event": {
+						"additionalProperties": {
+							"description": "Any JSON value."
+						},
+						"type": "object"
+					},
+					"kind": {
+						"enum": [
+							"event"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"event"
+				],
+				"title": "Event",
+				"type": "object"
+			},
+			"Hello": {
+				"description": "Everything a client needs to show the conversations, told when it connects and when conversations were imported.\n`renew` asks the client for a new token, set only when it connects. ",
+				"properties": {
+					"appearance": {
+						"$ref": "#/$defs/Look"
+					},
+					"busy": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"conversations": {
+						"items": {
+							"$ref": "#/$defs/Listed"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"hello"
+						]
+					},
+					"late": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"limits": {
+						"additionalProperties": {
+							"$ref": "#/$defs/Limit"
+						},
+						"type": "object"
+					},
+					"machines": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object"
+					},
+					"matrix": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Switches"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"protocol": {
+						"type": "integer"
+					},
+					"queues": {
+						"additionalProperties": {
+							"items": {
+								"$ref": "#/$defs/Queued"
+							},
+							"type": "array"
+						},
+						"type": "object"
+					},
+					"renew": {
+						"type": "boolean"
+					},
+					"runners": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"speech": {
+						"type": "boolean"
+					},
+					"voice": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversations",
+					"runners",
+					"limits",
+					"voice",
+					"busy",
+					"protocol",
+					"machines",
+					"speech",
+					"queues",
+					"late",
+					"matrix",
+					"appearance"
+				],
+				"title": "Hello",
+				"type": "object"
+			},
+			"Item": {
+				"description": "A group of actions or a server of the matrix, with its tools. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"tools"
+				],
+				"title": "Item",
+				"type": "object"
+			},
+			"Limit": {
+				"description": "How much of its windows an account used, and whether its calls still pass, as its runner last told. ",
+				"properties": {
+					"account": {
+						"type": "string"
+					},
+					"allowed": {
+						"type": "boolean"
+					},
+					"used": {
+						"additionalProperties": {
+							"type": "number"
+						},
+						"type": "object"
+					}
+				},
+				"required": [
+					"used",
+					"allowed",
+					"account"
+				],
+				"title": "Limit",
+				"type": "object"
+			},
+			"Listed": {
+				"description": "A conversation as the hub lists it, the same record its clients are told. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"child": {
+						"default": "",
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"updated": {
+						"default": 0.0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"id"
+				],
+				"title": "Listed",
+				"type": "object"
+			},
+			"Located": {
+				"description": "The paths of the items a client dropped into its page, which only the PC can tell. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"located"
+						]
+					},
+					"paths": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"paths"
+				],
+				"title": "Located",
+				"type": "object"
+			},
+			"Look": {
+				"description": "Her name, skin and face as the PC last told them, none of them before it ever did. ",
+				"properties": {
+					"face": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"skin": {
+						"type": "string"
+					}
+				},
+				"required": [],
+				"title": "Look",
+				"type": "object"
+			},
+			"Matrix": {
+				"description": "The PC's tool matrix, as it last told it. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"matrix"
+						]
+					},
+					"matrix": {
+						"$ref": "#/$defs/Switches"
+					}
+				},
+				"required": [
+					"kind",
+					"matrix"
+				],
+				"title": "Matrix",
+				"type": "object"
+			},
+			"Queue": {
+				"description": "The prompts waiting in a conversation, and whether the runner they wait for is late. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Queued"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"queue"
+						]
+					},
+					"late": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"items",
+					"late"
+				],
+				"title": "Queue",
+				"type": "object"
+			},
+			"Queued": {
+				"description": "A prompt waiting for its conversation's turn or its runner, as a client shows it. ",
+				"properties": {
+					"held": {
+						"type": "boolean"
+					},
+					"id": {
+						"type": "integer"
+					},
+					"images": {
+						"type": "integer"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"text",
+					"images",
+					"held"
+				],
+				"title": "Queued",
+				"type": "object"
+			},
+			"Runners": {
+				"description": "The runners that are connected. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"runners"
+						]
+					},
+					"runners": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"kind",
+					"runners"
+				],
+				"title": "Runners",
+				"type": "object"
+			},
+			"Switches": {
+				"description": "The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. ",
+				"properties": {
+					"at": {
+						"type": "number"
+					},
+					"off": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"revision": {
+						"type": "integer"
+					},
+					"themes": {
+						"items": {
+							"$ref": "#/$defs/Theme"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"revision",
+					"off",
+					"themes",
+					"at"
+				],
+				"title": "Switches",
+				"type": "object"
+			},
+			"Takeover": {
+				"description": "The machine that holds a conversation stayed away: another one may resume it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"takeover"
+						]
+					},
+					"runner": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"runner"
+				],
+				"title": "Takeover",
+				"type": "object"
+			},
+			"Theme": {
+				"description": "A theme of the matrix, with the groups and servers it holds. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Item"
+						},
+						"type": "array"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"items"
+				],
+				"title": "Theme",
+				"type": "object"
+			},
+			"Usage": {
+				"description": "The size of a conversation after a turn, and whether it is large enough for the PWA to suggest a new one. ",
+				"properties": {
+					"context": {
+						"type": "integer"
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"heavy": {
+						"type": "boolean"
+					},
+					"kind": {
+						"enum": [
+							"usage"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"context",
+					"heavy"
+				],
+				"title": "Usage",
+				"type": "object"
+			},
+			"Voice": {
+				"description": "The conversation the PC's voice talks to, none when it is empty. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"voice"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Voice",
+				"type": "object"
+			}
+		},
+		"schema": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Hello"
+				},
+				{
+					"$ref": "#/$defs/Conversation"
+				},
+				{
+					"$ref": "#/$defs/Deleted"
+				},
+				{
+					"$ref": "#/$defs/Usage"
+				},
+				{
+					"$ref": "#/$defs/Context"
+				},
+				{
+					"$ref": "#/$defs/Voice"
+				},
+				{
+					"$ref": "#/$defs/Located"
+				},
+				{
+					"$ref": "#/$defs/Queue"
+				},
+				{
+					"$ref": "#/$defs/Runners"
+				},
+				{
+					"$ref": "#/$defs/Matrix"
+				},
+				{
+					"$ref": "#/$defs/Appearance"
+				},
+				{
+					"$ref": "#/$defs/Takeover"
+				},
+				{
+					"$ref": "#/$defs/Event"
+				},
+				{
+					"$ref": "#/$defs/Error"
+				}
+			],
+			"discriminator": {
+				"mapping": {
+					"appearance": "#/$defs/Appearance",
+					"context": "#/$defs/Context",
+					"conversation": "#/$defs/Conversation",
+					"deleted": "#/$defs/Deleted",
+					"error": "#/$defs/Error",
+					"event": "#/$defs/Event",
+					"hello": "#/$defs/Hello",
+					"located": "#/$defs/Located",
+					"matrix": "#/$defs/Matrix",
+					"queue": "#/$defs/Queue",
+					"runners": "#/$defs/Runners",
+					"takeover": "#/$defs/Takeover",
+					"usage": "#/$defs/Usage",
+					"voice": "#/$defs/Voice"
+				},
+				"propertyName": "kind"
+			}
+		}
+	},
+	"to_hub": {
+		"components": {
+			"Adopt": {
+				"description": "The runner holds a conversation it started by itself, such as one the PC app's voice talks to. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"adopt"
+						]
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Adopt",
+				"type": "object"
+			},
+			"Agent": {
+				"description": "What a background agent used, the last line of the PC's usage log, its time in seconds since 1970. ",
+				"properties": {
+					"agent": {
+						"type": "string"
+					},
+					"at": {
+						"type": "number"
+					},
+					"cache_read": {
+						"type": "integer"
+					},
+					"cache_write": {
+						"type": "integer"
+					},
+					"description": {
+						"type": "string"
+					},
+					"input": {
+						"type": "integer"
+					},
+					"model": {
+						"type": "string"
+					},
+					"output": {
+						"type": "integer"
+					},
+					"peak_context": {
+						"type": "integer"
+					},
+					"session": {
+						"type": "string"
+					},
+					"turns": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"agent",
+					"session",
+					"description",
+					"model",
+					"turns",
+					"peak_context",
+					"input",
+					"output",
+					"cache_read",
+					"cache_write",
+					"at"
+				],
+				"title": "Agent",
+				"type": "object"
+			},
+			"Agents": {
+				"description": "What each background agent of the PC used, which the hub's consumption page shows with the turns. ",
+				"properties": {
+					"agents": {
+						"items": {
+							"$ref": "#/$defs/Agent"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"agents"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"agents"
+				],
+				"title": "Agents",
+				"type": "object"
+			},
+			"Appearance": {
+				"description": "Her name and the face of her skin, which the phones show, and what the hub's ears hear with. ",
+				"properties": {
+					"correct": {
+						"type": "boolean"
+					},
+					"face": {
+						"type": "string"
+					},
+					"glossary": {
+						"additionalProperties": {
+							"items": {
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"type": "object"
+					},
+					"icon": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"appearance"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"skin": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"name",
+					"skin",
+					"face"
+				],
+				"title": "Appearance",
+				"type": "object"
+			},
+			"Asked": {
+				"description": "A tool call waiting for the user's permission, which `request` names in the verdict. ",
+				"properties": {
+					"detail": {
+						"$ref": "#/$defs/Detail"
+					},
+					"input": {
+						"additionalProperties": {
+							"description": "Any JSON value."
+						},
+						"type": "object"
+					},
+					"kind": {
+						"enum": [
+							"asked"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"tool": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"tool"
+				],
+				"title": "Asked",
+				"type": "object"
+			},
+			"Category": {
+				"description": "A part of what fills a context. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"tokens": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"tokens",
+					"kind"
+				],
+				"title": "Category",
+				"type": "object"
+			},
+			"Child": {
+				"description": "A sister session the PC started in the background, with the steps its transcript gained since its `start` first ones. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"events": {
+						"default": [],
+						"items": {
+							"additionalProperties": {
+								"description": "Any JSON value."
+							},
+							"type": "object"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"child"
+						]
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"start": {
+						"default": 0,
+						"type": "integer"
+					},
+					"state": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Child",
+				"type": "object"
+			},
+			"Context": {
+				"description": "What fills the conversation's context, in the shape `claude_code.usage.breakdown` gives. ",
+				"properties": {
+					"agents": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"categories": {
+						"items": {
+							"$ref": "#/$defs/Category"
+						},
+						"type": "array"
+					},
+					"estimated": {
+						"type": "boolean"
+					},
+					"kind": {
+						"enum": [
+							"context"
+						]
+					},
+					"mcp_deferred": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"mcp_tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"model": {
+						"type": "string"
+					},
+					"used": {
+						"type": "integer"
+					},
+					"window": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"model",
+					"used",
+					"window",
+					"categories",
+					"mcp_tools",
+					"mcp_deferred",
+					"agents"
+				],
+				"title": "Context",
+				"type": "object"
+			},
+			"Copy": {
+				"description": "A piece of the copy of a conversation another machine holds, which the PC keeps; also what a runner sends the hub. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"type": "string"
+					},
+					"data": {
+						"type": "string"
+					},
+					"file": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"copy"
+						]
+					},
+					"offset": {
+						"type": "integer"
+					},
+					"restart": {
+						"type": "boolean"
+					},
+					"session": {
+						"type": "string"
+					},
+					"size": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"session",
+					"cwd",
+					"file",
+					"offset",
+					"size",
+					"data"
+				],
+				"title": "Copy",
+				"type": "object"
+			},
+			"Detail": {
+				"description": "A tool call waiting for permission, as her bubble and the PWA show it. ",
+				"properties": {
+					"fields": {
+						"items": {
+							"$ref": "#/$defs/Field"
+						},
+						"type": "array"
+					},
+					"hidden": {
+						"type": "integer"
+					},
+					"name": {
+						"type": "string"
+					},
+					"questions": {
+						"items": {
+							"$ref": "#/$defs/Question"
+						},
+						"type": "array"
+					},
+					"server": {
+						"type": "string"
+					},
+					"subtitle": {
+						"type": "string"
+					},
+					"tool": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"fields",
+					"hidden",
+					"name",
+					"questions",
+					"server",
+					"subtitle",
+					"tool"
+				],
+				"title": "Detail",
+				"type": "object"
+			},
+			"Died": {
+				"description": "The conversation's session stopped before its turn ended. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"died"
+						]
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Died",
+				"type": "object"
+			},
+			"Event": {
+				"description": "What happened in a conversation the runner holds. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"event": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Prompt"
+							},
+							{
+								"$ref": "#/$defs/Session"
+							},
+							{
+								"$ref": "#/$defs/Usage"
+							},
+							{
+								"$ref": "#/$defs/Context"
+							},
+							{
+								"$ref": "#/$defs/Limits"
+							},
+							{
+								"$ref": "#/$defs/Waiting"
+							},
+							{
+								"$ref": "#/$defs/Said"
+							},
+							{
+								"$ref": "#/$defs/Tool"
+							},
+							{
+								"$ref": "#/$defs/Result"
+							},
+							{
+								"$ref": "#/$defs/Asked"
+							},
+							{
+								"$ref": "#/$defs/Place"
+							},
+							{
+								"$ref": "#/$defs/Reply"
+							},
+							{
+								"$ref": "#/$defs/Failed"
+							},
+							{
+								"$ref": "#/$defs/Died"
+							}
+						],
+						"discriminator": {
+							"mapping": {
+								"asked": "#/$defs/Asked",
+								"context": "#/$defs/Context",
+								"died": "#/$defs/Died",
+								"failed": "#/$defs/Failed",
+								"limits": "#/$defs/Limits",
+								"place": "#/$defs/Place",
+								"prompt": "#/$defs/Prompt",
+								"reply": "#/$defs/Reply",
+								"result": "#/$defs/Result",
+								"said": "#/$defs/Said",
+								"session": "#/$defs/Session",
+								"tool": "#/$defs/Tool",
+								"usage": "#/$defs/Usage",
+								"waiting": "#/$defs/Waiting"
+							},
+							"propertyName": "kind"
+						}
+					},
+					"kind": {
+						"enum": [
+							"event"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"event"
+				],
+				"title": "Event",
+				"type": "object"
+			},
+			"Failed": {
+				"description": "The turn failed or was stopped. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"failed"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Failed",
+				"type": "object"
+			},
+			"Field": {
+				"description": "One argument of the call: its name made readable, its value masked and cut, and its whole value when cut. ",
+				"properties": {
+					"code": {
+						"type": "boolean"
+					},
+					"full": {
+						"type": "string"
+					},
+					"key": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"preview": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"code",
+					"full",
+					"key",
+					"label",
+					"preview"
+				],
+				"title": "Field",
+				"type": "object"
+			},
+			"Focus": {
+				"description": "The conversation the PC's voice talks to, none when it is empty. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"focus"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Focus",
+				"type": "object"
+			},
+			"Item": {
+				"description": "A group of actions or a server of the matrix, with its tools. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"tools": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"tools"
+				],
+				"title": "Item",
+				"type": "object"
+			},
+			"Limits": {
+				"description": "How much of its windows the account used, and whether its calls still pass. ",
+				"properties": {
+					"account": {
+						"type": "string"
+					},
+					"allowed": {
+						"type": "boolean"
+					},
+					"kind": {
+						"enum": [
+							"limits"
+						]
+					},
+					"used": {
+						"additionalProperties": {
+							"type": "number"
+						},
+						"type": "object"
+					}
+				},
+				"required": [
+					"kind",
+					"used",
+					"allowed",
+					"account"
+				],
+				"title": "Limits",
+				"type": "object"
+			},
+			"Located": {
+				"description": "The paths of the items a client dropped into its page, which only the PC can tell. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"located"
+						]
+					},
+					"paths": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"paths"
+				],
+				"title": "Located",
+				"type": "object"
+			},
+			"Matrix": {
+				"description": "The PC's tool matrix, which the hub shows and keeps for while the PC is away. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"matrix"
+						]
+					},
+					"off": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"revision": {
+						"type": "integer"
+					},
+					"themes": {
+						"items": {
+							"$ref": "#/$defs/Theme"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"kind",
+					"revision",
+					"off",
+					"themes"
+				],
+				"title": "Matrix",
+				"type": "object"
+			},
+			"Mirror": {
+				"description": "The sizes of the files the PC holds of the copies of the conversations other machines hold, sent when it connects. ",
+				"properties": {
+					"held": {
+						"additionalProperties": {
+							"additionalProperties": {
+								"type": "integer"
+							},
+							"type": "object"
+						},
+						"type": "object"
+					},
+					"kind": {
+						"enum": [
+							"mirror"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"held"
+				],
+				"title": "Mirror",
+				"type": "object"
+			},
+			"Option": {
+				"properties": {
+					"description": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"description",
+					"label"
+				],
+				"title": "Option",
+				"type": "object"
+			},
+			"Picture": {
+				"description": "A picture pasted into a prompt. ",
+				"properties": {
+					"data": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"type",
+					"data"
+				],
+				"title": "Picture",
+				"type": "object"
+			},
+			"Place": {
+				"description": "Where and how a conversation works, which the hub shows above its thread. ",
+				"properties": {
+					"branch": {
+						"type": "string"
+					},
+					"cwd": {
+						"type": "string"
+					},
+					"effort": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"place"
+						]
+					},
+					"model": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"cwd",
+					"branch",
+					"model",
+					"effort"
+				],
+				"title": "Place",
+				"type": "object"
+			},
+			"Prompt": {
+				"description": "A prompt the runner was given another way than by the hub, such as said to the PC's microphone. ",
+				"properties": {
+					"heard": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"prompt"
+						]
+					},
+					"origin": {
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Prompt",
+				"type": "object"
+			},
+			"Question": {
+				"description": "One question of `QUESTION_TOOL`, with Claude Code's own keys, which the PWA shows with a button per option. ",
+				"properties": {
+					"header": {
+						"type": "string"
+					},
+					"multiSelect": {
+						"type": "boolean"
+					},
+					"options": {
+						"items": {
+							"$ref": "#/$defs/Option"
+						},
+						"type": "array"
+					},
+					"question": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"header",
+					"multiSelect",
+					"options",
+					"question"
+				],
+				"title": "Question",
+				"type": "object"
+			},
+			"Reply": {
+				"description": "The reply that ends a turn. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"reply"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Reply",
+				"type": "object"
+			},
+			"Result": {
+				"description": "What a tool call returned, next to the call whose `use` it shares. ",
+				"properties": {
+					"failed": {
+						"type": "boolean"
+					},
+					"images": {
+						"items": {
+							"$ref": "#/$defs/Picture"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"result"
+						]
+					},
+					"text": {
+						"type": "string"
+					},
+					"use": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"use",
+					"failed",
+					"text",
+					"images"
+				],
+				"title": "Result",
+				"type": "object"
+			},
+			"Said": {
+				"description": "A text written between two tool calls. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"said"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Said",
+				"type": "object"
+			},
+			"Session": {
+				"description": "The session its machine resumes the conversation from, and the account it runs on. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"session"
+						]
+					},
+					"session": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"session"
+				],
+				"title": "Session",
+				"type": "object"
+			},
+			"Theme": {
+				"description": "A theme of the matrix, with the groups and servers it holds. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Item"
+						},
+						"type": "array"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"items"
+				],
+				"title": "Theme",
+				"type": "object"
+			},
+			"Tool": {
+				"description": "A tool call, its input shortened. ",
+				"properties": {
+					"input": {
+						"additionalProperties": {
+							"description": "Any JSON value."
+						},
+						"type": "object"
+					},
+					"kind": {
+						"enum": [
+							"tool"
+						]
+					},
+					"tool": {
+						"type": "string"
+					},
+					"use": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"tool",
+					"input"
+				],
+				"title": "Tool",
+				"type": "object"
+			},
+			"Uncopy": {
+				"description": "The rules of the runner keep the conversation on its machine: the hub deletes the copy it held of it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"uncopy"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Uncopy",
+				"type": "object"
+			},
+			"Usage": {
+				"description": "What a turn used, the size of the conversation after it, and the model and account that ran it. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"cache_read": {
+						"default": 0,
+						"type": "integer"
+					},
+					"cache_write": {
+						"default": 0,
+						"type": "integer"
+					},
+					"context": {
+						"default": 0,
+						"type": "integer"
+					},
+					"cost": {
+						"default": 0.0,
+						"type": "number"
+					},
+					"duration_ms": {
+						"default": 0,
+						"type": "integer"
+					},
+					"input": {
+						"default": 0,
+						"type": "integer"
+					},
+					"kind": {
+						"enum": [
+							"usage"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"output": {
+						"default": 0,
+						"type": "integer"
+					},
+					"steps": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Usage",
+				"type": "object"
+			},
+			"Waiting": {
+				"description": "A prompt the runner holds during a turn until its session takes it, which the hub shows and may cancel by its `key`. ",
+				"properties": {
+					"key": {
+						"type": "integer"
+					},
+					"kind": {
+						"enum": [
+							"waiting"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text",
+					"key"
+				],
+				"title": "Waiting",
+				"type": "object"
+			}
+		},
+		"schema": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Adopt"
+				},
+				{
+					"$ref": "#/$defs/Copy"
+				},
+				{
+					"$ref": "#/$defs/Uncopy"
+				},
+				{
+					"$ref": "#/$defs/Mirror"
+				},
+				{
+					"$ref": "#/$defs/Child"
+				},
+				{
+					"$ref": "#/$defs/Located"
+				},
+				{
+					"$ref": "#/$defs/Matrix"
+				},
+				{
+					"$ref": "#/$defs/Appearance"
+				},
+				{
+					"$ref": "#/$defs/Agents"
+				},
+				{
+					"$ref": "#/$defs/Focus"
+				},
+				{
+					"$ref": "#/$defs/Event"
+				}
+			],
+			"discriminator": {
+				"mapping": {
+					"adopt": "#/$defs/Adopt",
+					"agents": "#/$defs/Agents",
+					"appearance": "#/$defs/Appearance",
+					"child": "#/$defs/Child",
+					"copy": "#/$defs/Copy",
+					"event": "#/$defs/Event",
+					"focus": "#/$defs/Focus",
+					"located": "#/$defs/Located",
+					"matrix": "#/$defs/Matrix",
+					"mirror": "#/$defs/Mirror",
+					"uncopy": "#/$defs/Uncopy"
+				},
+				"propertyName": "kind"
+			}
+		}
+	},
+	"to_runner": {
+		"components": {
+			"Carried": {
+				"description": "Every piece of a conversation's copy was sent: the machine it moved to resumes `session` from them. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"carried"
+						]
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Carried",
+				"type": "object"
+			},
+			"Carry": {
+				"description": "A piece of the copy that goes with a conversation to the machine it moves to. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"type": "string"
+					},
+					"data": {
+						"type": "string"
+					},
+					"file": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"carry"
+						]
+					},
+					"offset": {
+						"type": "integer"
+					},
+					"restart": {
+						"type": "boolean"
+					},
+					"session": {
+						"type": "string"
+					},
+					"size": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"session",
+					"cwd",
+					"file",
+					"offset",
+					"size",
+					"data"
+				],
+				"title": "Carry",
+				"type": "object"
+			},
+			"ChildPrompt": {
+				"description": "A message to type into a sister session, which only the PC runs. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"images": {
+						"items": {
+							"$ref": "#/$defs/Picture"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"child_prompt"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"text",
+					"images"
+				],
+				"title": "ChildPrompt",
+				"type": "object"
+			},
+			"Context": {
+				"description": "The conversation's session is asked what fills its context. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"context"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Context",
+				"type": "object"
+			},
+			"Conversation": {
+				"description": "A conversation was created or changed. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"child": {
+						"default": "",
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"conversation"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"updated": {
+						"default": 0.0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				],
+				"title": "Conversation",
+				"type": "object"
+			},
+			"Conversations": {
+				"description": "Every conversation of the hub, told when a runner connects and when conversations were imported. ",
+				"properties": {
+					"conversations": {
+						"items": {
+							"$ref": "#/$defs/Listed"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"conversations"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversations"
+				],
+				"title": "Conversations",
+				"type": "object"
+			},
+			"Copied": {
+				"description": "A piece did not follow what the keeper holds of that file: `size` is what it holds. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"file": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"copied"
+						]
+					},
+					"size": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"file",
+					"size"
+				],
+				"title": "Copied",
+				"type": "object"
+			},
+			"Copy": {
+				"description": "A piece of the copy of a conversation another machine holds, which the PC keeps; also what a runner sends the hub. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"type": "string"
+					},
+					"data": {
+						"type": "string"
+					},
+					"file": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"copy"
+						]
+					},
+					"offset": {
+						"type": "integer"
+					},
+					"restart": {
+						"type": "boolean"
+					},
+					"session": {
+						"type": "string"
+					},
+					"size": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"session",
+					"cwd",
+					"file",
+					"offset",
+					"size",
+					"data"
+				],
+				"title": "Copy",
+				"type": "object"
+			},
+			"CopyWanted": {
+				"description": "The hub wants the copy of the conversation brought up to date. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"copy_wanted"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "CopyWanted",
+				"type": "object"
+			},
+			"Deleted": {
+				"description": "A client deleted the conversation. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"deleted"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Deleted",
+				"type": "object"
+			},
+			"Dropped": {
+				"description": "An item dropped into the hub's page, as a browser describes it: never with its path. ",
+				"properties": {
+					"folder": {
+						"default": false,
+						"type": "boolean"
+					},
+					"modified": {
+						"default": 0.0,
+						"type": "number"
+					},
+					"name": {
+						"type": "string"
+					},
+					"size": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"title": "Dropped",
+				"type": "object"
+			},
+			"Focus": {
+				"description": "Her voice talks to this conversation, to none when it is empty: the PC only. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"focus"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Focus",
+				"type": "object"
+			},
+			"Forget": {
+				"description": "The conversation was deleted or moved to another machine: its session here stops. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"forget"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Forget",
+				"type": "object"
+			},
+			"Held": {
+				"description": "The sizes of the files the keeper holds of each conversation's copy, which the sender goes on from. ",
+				"properties": {
+					"held": {
+						"additionalProperties": {
+							"additionalProperties": {
+								"type": "integer"
+							},
+							"type": "object"
+						},
+						"type": "object"
+					},
+					"kind": {
+						"enum": [
+							"copies"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"held"
+				],
+				"title": "Held",
+				"type": "object"
+			},
+			"Listed": {
+				"description": "A conversation as the hub lists it, the same record its clients are told. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"child": {
+						"default": "",
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"updated": {
+						"default": 0.0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"id"
+				],
+				"title": "Listed",
+				"type": "object"
+			},
+			"Locate": {
+				"description": "A client asks where the items dropped into its page lie, which only the PC can tell. ",
+				"properties": {
+					"items": {
+						"items": {
+							"$ref": "#/$defs/Dropped"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"locate"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"items"
+				],
+				"title": "Locate",
+				"type": "object"
+			},
+			"MatrixSet": {
+				"description": "A client flips a switch of the tool matrix, which the PC owns. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"matrix_set"
+						]
+					},
+					"on": {
+						"type": "boolean"
+					},
+					"path": {
+						"type": "string"
+					},
+					"revision": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"path",
+					"on"
+				],
+				"title": "MatrixSet",
+				"type": "object"
+			},
+			"Model": {
+				"description": "The user picked the model and effort the conversation's next turn runs with. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"model"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Model",
+				"type": "object"
+			},
+			"Picture": {
+				"description": "A picture pasted into a prompt. ",
+				"properties": {
+					"data": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"type",
+					"data"
+				],
+				"title": "Picture",
+				"type": "object"
+			},
+			"Prompt": {
+				"description": "A prompt for a conversation, with the history a session that cannot resume it is told first. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"history": {
+						"default": "",
+						"type": "string"
+					},
+					"images": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Picture"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"prompt"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"moved": {
+						"default": false,
+						"type": "boolean"
+					},
+					"notice": {
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"text"
+				],
+				"title": "Prompt",
+				"type": "object"
+			},
+			"Rename": {
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"rename"
+						]
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"title"
+				],
+				"title": "Rename",
+				"type": "object"
+			},
+			"Stop": {
+				"description": "The user stopped the conversation's turn. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"stop"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Stop",
+				"type": "object"
+			},
+			"Uncopy": {
+				"description": "The copy of the conversation is deleted: its rules keep it on its machine. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"uncopy"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Uncopy",
+				"type": "object"
+			},
+			"Unqueue": {
+				"description": "The user cancelled a prompt the runner holds until its session takes it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"key": {
+						"type": "integer"
+					},
+					"kind": {
+						"enum": [
+							"unqueue"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"key"
+				],
+				"title": "Unqueue",
+				"type": "object"
+			},
+			"Verdict": {
+				"description": "The answer of a device to the permission request `request`, with the `answers` picked for a question. ",
+				"properties": {
+					"allowed": {
+						"type": "boolean"
+					},
+					"answers": {
+						"anyOf": [
+							{
+								"additionalProperties": {
+									"type": "string"
+								},
+								"type": "object"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"verdict"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"request",
+					"allowed"
+				],
+				"title": "Verdict",
+				"type": "object"
+			}
+		},
+		"schema": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Prompt"
+				},
+				{
+					"$ref": "#/$defs/ChildPrompt"
+				},
+				{
+					"$ref": "#/$defs/Verdict"
+				},
+				{
+					"$ref": "#/$defs/Stop"
+				},
+				{
+					"$ref": "#/$defs/Context"
+				},
+				{
+					"$ref": "#/$defs/Model"
+				},
+				{
+					"$ref": "#/$defs/Rename"
+				},
+				{
+					"$ref": "#/$defs/Focus"
+				},
+				{
+					"$ref": "#/$defs/Forget"
+				},
+				{
+					"$ref": "#/$defs/Unqueue"
+				},
+				{
+					"$ref": "#/$defs/MatrixSet"
+				},
+				{
+					"$ref": "#/$defs/Locate"
+				},
+				{
+					"$ref": "#/$defs/Conversations"
+				},
+				{
+					"$ref": "#/$defs/Conversation"
+				},
+				{
+					"$ref": "#/$defs/Deleted"
+				},
+				{
+					"$ref": "#/$defs/Held"
+				},
+				{
+					"$ref": "#/$defs/Copied"
+				},
+				{
+					"$ref": "#/$defs/Copy"
+				},
+				{
+					"$ref": "#/$defs/Uncopy"
+				},
+				{
+					"$ref": "#/$defs/CopyWanted"
+				},
+				{
+					"$ref": "#/$defs/Carry"
+				},
+				{
+					"$ref": "#/$defs/Carried"
+				}
+			],
+			"discriminator": {
+				"mapping": {
+					"carried": "#/$defs/Carried",
+					"carry": "#/$defs/Carry",
+					"child_prompt": "#/$defs/ChildPrompt",
+					"context": "#/$defs/Context",
+					"conversation": "#/$defs/Conversation",
+					"conversations": "#/$defs/Conversations",
+					"copied": "#/$defs/Copied",
+					"copies": "#/$defs/Held",
+					"copy": "#/$defs/Copy",
+					"copy_wanted": "#/$defs/CopyWanted",
+					"deleted": "#/$defs/Deleted",
+					"focus": "#/$defs/Focus",
+					"forget": "#/$defs/Forget",
+					"locate": "#/$defs/Locate",
+					"matrix_set": "#/$defs/MatrixSet",
+					"model": "#/$defs/Model",
+					"prompt": "#/$defs/Prompt",
+					"rename": "#/$defs/Rename",
+					"stop": "#/$defs/Stop",
+					"uncopy": "#/$defs/Uncopy",
+					"unqueue": "#/$defs/Unqueue",
+					"verdict": "#/$defs/Verdict"
+				},
+				"propertyName": "kind"
+			}
+		}
+	}
+}

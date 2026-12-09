@@ -1,6 +1,6 @@
 {
 	"test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client_itself": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",

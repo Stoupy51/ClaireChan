@@ -1,8 +1,8 @@
 // @ts-check
 
-import { CONTEXT_KEY, CURRENT_KEY, PLACES_KEY, save, state } from "./state.js";
+import { CONTEXT_KEY, CURRENT_KEY, PLACES_KEY, PROTOCOL, save, state } from "./state.js";
 import { applyAppearance, hubText, t } from "./i18n.js";
-import { renew } from "./hub.js";
+import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, renderUsage } from "./usage.js";
@@ -15,6 +15,10 @@ import { listen, say } from "./voice.js";
 export function receive(message) {
 	switch (message.kind) {
 		case "hello":
+			if (message.protocol !== PROTOCOL) {
+				state.outdated = true;
+				reloadIfIdle();
+			}
 			state.conversations = new Map(message.conversations.map((conversation) => [conversation.id, conversation]));
 			setRunners(message.runners);
 			state.machines = message.machines || {};
@@ -119,35 +123,33 @@ function onChild(message, before) {
 	if (message.id === state.current) renderThread();
 }
 
-function onEvent(event) {
-	const id = event.conversation;
-	if (event.type === "prompt" && !state.current && (event.text ?? "") === state.pending) {
+function onEvent({ conversation: id, event }) {
+	if (event.kind === "prompt" && !state.current && (event.text ?? "") === state.pending) {
 		state.current = id;
 		save(CURRENT_KEY, id);
 		state.pending = null;
 		state.loaded.add(id);
 		listen();
 	}
-	if (event.type === "limits") {
+	if (event.kind === "limits") {
 		state.limits[event.account || ""] = event;
 		renderUsage();
 		return;
 	}
-	if (event.type === "place") {
+	if (event.kind === "place") {
 		state.places[id] = { cwd: event.cwd || "", branch: event.branch || "", model: event.model || "", effort: event.effort || "" };
 		save(PLACES_KEY, JSON.stringify(state.places));
 		renderBar();
 		return;
 	}
-	if (["prompt", "said", "tool", "asked"].includes(event.type)) state.busy.add(id);
-	if (["reply", "failed", "died"].includes(event.type)) state.busy.delete(id);
-	const item = { ...event, kind: event.type };
-	if (state.loaded.has(id)) state.events.set(id, [...(state.events.get(id) || []), item]);
-	else state.loading.get(id)?.push(item);
+	if (["prompt", "said", "tool", "asked"].includes(event.kind)) state.busy.add(id);
+	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
+	if (state.loaded.has(id)) state.events.set(id, [...(state.events.get(id) || []), event]);
+	else state.loading.get(id)?.push(event);
 	if (id === state.current) {
 		renderThread();
-		if (event.type === "reply" && !isChild(id)) say(event);
-	} else if (["reply", "asked", "failed"].includes(event.type)) {
+		if (event.kind === "reply" && !isChild(id)) say(id, event);
+	} else if (["reply", "asked", "failed"].includes(event.kind)) {
 		state.unread.add(id);
 	}
 	renderList();

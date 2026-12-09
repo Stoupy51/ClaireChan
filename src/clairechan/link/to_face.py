@@ -183,6 +183,10 @@ class ClaudeCodeBroke(ToFace, tag="claude_code_broke"):
 	broken: dict[str, str]
 
 
+class HubOutdated(ToFace, tag="hub_outdated"):
+	""" The hub and the PC speak other versions of the protocol, so that they cannot reach each other until one is updated. """
+
+
 class RestartWanted(ToFace, tag="restart_wanted"):
 	""" A change needs her session started again, which waits for it to run nothing. """
 
@@ -202,7 +206,7 @@ class Quitting(ToFace, tag="quitting"):
 Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
-	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | RestartWanted | Servers | Quitting
+	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

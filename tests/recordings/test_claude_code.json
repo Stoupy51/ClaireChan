@@ -8,8 +8,8 @@
 	],
 	"test_the_hubs_terminal_hooks_log_a_payload_they_do_not_follow_and_answer_nothing_so_the_next_is_still_followed": [
 		"hub hub>client conversation: {account: str, child: str, cwd: str, effort: str, id: str, kind: str, model: str, runner: str, session: str, title: str, updated: number}",
-		"hub hub>client event/prompt: {at: number, conversation: str, id: number, kind: str, text: str, type: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client event/prompt: {conversation: str, event: {at: number, id: number, kind: str, text: str}, kind: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",

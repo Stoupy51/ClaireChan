@@ -39,11 +39,12 @@ def test_a_tools_pictures_and_failure_are_kept_with_the_call_they_answer_from_a_
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Montre-moi l'écran."})
 		conversation = receive_until(on_pc, "prompt")["conversation"]
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "tool", "tool": "Bash", "input": {}, "use": "t1"})
+		tool: JsonDict = {"kind": "tool", "tool": "Bash", "input": {}, "use": "t1"}
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": tool})
 		failed = {"use": "t1", "failed": True, "text": "Exit code 1", "images": [{"type": "image/tiff", "data": png}]}
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **failed})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "result", **failed}})
 		shot = {"use": "t2", "failed": False, "text": "", "images": [{"type": "image/png", "data": png}]}
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "result", **shot})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "result", **shot}})
 		assert receive_until(user, "event", "result")["images"] == []
 		(name,) = receive_until(user, "event", "result")["images"]
 		assert client.get(f"/api/images/{name}", headers=headers).content == b"\x89PNG screenshot"

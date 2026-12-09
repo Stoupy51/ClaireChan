@@ -2,6 +2,7 @@
 # Imports
 import json
 import subprocess
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
@@ -359,5 +360,29 @@ def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_script
 		server.server_close()
 		page.call("Page.navigate", {"url": url})
 		eventually(lambda: page.run("document.body?.textContent.includes('Missions') ?? false"), "the shell to run from the cache")
+		assert page.run("window.__errors") == []
+
+
+def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is_empty(chrome: Gestures) -> None:
+	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
+	with opened(chrome, server) as page:
+		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated"})
+		eventually(lambda: page.run("Number(localStorage.getItem('loads')) === 2 && window.__greeted"), "the page to reload")
+		assert page.run("window.__errors") == []
+
+
+def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sent(chrome: Gestures) -> None:
+	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
+	with opened(chrome, server) as page:
+		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated-typing"})
+		opened_socket = "Boolean(window.__socket) && Boolean(document.getElementById('text'))"
+		eventually(lambda: page.run(opened_socket), "the page to open its socket")
+		page.run("document.getElementById('text').value = 'Draft'")
+		eventually(lambda: page.run("window.__greeted"), "the hub to tell its version")
+		time.sleep(1.5)  # Longer than the page waits before it reloads
+		assert page.run("Number(localStorage.getItem('loads'))") == 1
+		page.run("document.getElementById('composer').requestSubmit()")
+		reloaded = "Number(localStorage.getItem('loads')) === 2 && window.__greeted"
+		eventually(lambda: page.run(reloaded), "the page to reload once the draft is sent")
 		assert page.run("window.__errors") == []
 

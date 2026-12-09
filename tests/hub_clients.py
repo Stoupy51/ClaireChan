@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from stouputils.typing import JsonDict
 
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
 
 # Functions
@@ -17,15 +17,16 @@ def ears(audio: bytes) -> tuple[str, str]:
 
 
 def runner(client: TestClient, token: str) -> WebSocketTestSession:
-	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"})
+	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"}, subprotocols=[SUBPROTOCOL])
 
 
 def receive_until(socket: WebSocketTestSession, kind: str, event: str = "") -> JsonDict:
-	""" The next message of a kind, and of an event type when given, skipping the others. """
+	""" The next message of a kind, skipping the others. With an `event` kind, the next `event` message that tells one,
+	given as the step it holds. """
 	while True:
 		message: JsonDict = socket.receive_json()
-		if message["kind"] == kind and (not event or message.get("type") == event):
-			return message
+		if message["kind"] == kind and (not event or message["event"]["kind"] == event):
+			return message["event"] if event else message
 
 
 def send(socket: WebSocketTestSession, frame: to_hub.Frame) -> None:

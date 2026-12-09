@@ -10,8 +10,8 @@
 	"test_a_compaction_asked_from_the_phone_ends_its_turn_there_and_sends_what_waited": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/waiting: {conversation: str, key: number, kind: str, text: str, type: str}"
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/waiting: {conversation: str, event: {key: number, kind: str, text: str}, kind: str}"
 	],
 	"test_a_conversation_its_session_resumes_is_not_told_its_history_again": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
@@ -27,12 +27,12 @@
 	],
 	"test_a_phone_prompt_sent_during_a_turn_is_shown_once_when_the_turn_takes_it": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/tool: {conversation: str, input: {command: str}, kind: str, tool: str, type: str, use: str}"
+		"hub runner>hub event/tool: {conversation: str, event: {input: {command: str}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_a_phone_prompt_sent_while_she_rests_is_shown_once_even_a_picture_sent_alone": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
 	"test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
@@ -42,86 +42,86 @@
 	],
 	"test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announced_on_the_pc": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
 	"test_a_prompt_the_app_wrote_shows_on_the_hub_as_the_apps_and_the_next_one_as_the_users": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, origin: str, text: str, type: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, origin: str, text: str}, kind: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_transcript_and_the_limits": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/limits: {account: str, allowed: bool, conversation: str, kind: str, type: str, used: {five_hour: number, seven_day: number}}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/usage: {account: str, cache_read: number, cache_write: number, context: number, conversation: str, cost: number, duration_ms: number, input: number, kind: str, model: str, output: number, steps: number, type: str}"
+		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number, seven_day: number}}, kind: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/usage: {conversation: str, event: {account: str, cache_read: number, cache_write: number, context: number, cost: number, duration_ms: number, input: number, kind: str, model: str, output: number, steps: number}, kind: str}"
 	],
 	"test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_cancel_it": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/tool: {conversation: str, input: {}, kind: str, tool: str, type: str, use: str}",
-		"hub runner>hub event/waiting: {conversation: str, key: number, kind: str, text: str, type: str}"
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {}, kind: str, tool: str, use: str}, kind: str}",
+		"hub runner>hub event/waiting: {conversation: str, event: {key: number, kind: str, text: str}, kind: str}"
 	],
 	"test_a_spoken_prompt_shows_on_the_hub_with_its_conversation": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_a_stop_from_the_phone_on_a_turn_already_over_ends_it_on_the_hub": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/failed: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
 	"test_a_turn_stopped_on_the_phone_stops_her_session_and_drops_what_was_held": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/failed: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/tool: {conversation: str, input: {}, kind: str, tool: str, type: str, use: str}",
-		"hub runner>hub event/waiting: {conversation: str, key: number, kind: str, text: str, type: str}"
+		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {}, kind: str, tool: str, use: str}, kind: str}",
+		"hub runner>hub event/waiting: {conversation: str, event: {key: number, kind: str, text: str}, kind: str}"
 	],
 	"test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_there": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/died: {conversation: str, kind: str, type: str}",
-		"hub runner>hub event/tool: {conversation: str, input: {}, kind: str, tool: str, type: str, use: str}",
-		"hub runner>hub event/usage: {account: str, cache_read: number, cache_write: number, context: number, conversation: str, cost: number, duration_ms: number, input: number, kind: str, model: str, output: number, steps: number, type: str}",
-		"hub runner>hub event/waiting: {conversation: str, key: number, kind: str, text: str, type: str}"
+		"hub runner>hub event/died: {conversation: str, event: {kind: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {}, kind: str, tool: str, use: str}, kind: str}",
+		"hub runner>hub event/usage: {conversation: str, event: {account: str, cache_read: number, cache_write: number, context: number, cost: number, duration_ms: number, input: number, kind: str, model: str, output: number, steps: number}, kind: str}",
+		"hub runner>hub event/waiting: {conversation: str, event: {key: number, kind: str, text: str}, kind: str}"
 	],
 	"test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
 	"test_after_a_picture_sent_alone_her_own_prompts_still_reach_the_hub_apart_from_the_users": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, origin: str, text: str, type: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, origin: str, text: str}, kind: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_detached_from_the_phone_her_next_request_starts_a_new_conversation_shown_once_it_runs": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_phone_asks": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
 	"test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_error_of_those_that_failed": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/result: {conversation: str, failed: bool, images: [], kind: str, text: str, type: str, use: str}",
-		"hub runner>hub event/result: {conversation: str, failed: bool, images: [{data: str, type: str}], kind: str, text: str, type: str, use: str}",
-		"hub runner>hub event/tool: {conversation: str, input: {}, kind: str, tool: str, type: str, use: str}"
+		"hub runner>hub event/result: {conversation: str, event: {failed: bool, images: [], kind: str, text: str, use: str}, kind: str}",
+		"hub runner>hub event/result: {conversation: str, event: {failed: bool, images: [{data: str, type: str}], kind: str, text: str, use: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_her_voice_lists_the_hubs_conversations_too_and_picks_one": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
@@ -129,10 +129,10 @@
 	"test_only_a_spoken_prompt_haiku_corrected_carries_what_whisper_heard_to_the_hub": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
-		"hub runner>hub event/place: {branch: str, conversation: str, cwd: str, effort: str, kind: str, model: str, type: str}",
-		"hub runner>hub event/prompt: {conversation: str, heard: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/prompt: {conversation: str, kind: str, text: str, type: str}",
-		"hub runner>hub event/reply: {conversation: str, kind: str, text: str, type: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {heard: str, kind: str, text: str}, kind: str}",
+		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_spoken_to_in_a_conversation_the_server_holds_the_pc_resumes_the_hubs_copy_when_it_holds_more": [
@@ -170,6 +170,6 @@
 	],
 	"test_what_she_says_between_tool_calls_reaches_the_hub_once_each_message_is_written": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub event/said: {conversation: str, kind: str, text: str, type: str}"
+		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	]
 }

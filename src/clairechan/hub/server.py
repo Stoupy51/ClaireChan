@@ -25,7 +25,7 @@ from clairechan.hub.ears import Ears, Transcriber, add_ears
 from clairechan.hub.notifications import Notifications, Notifier
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub.voice import Speaker
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import PROTOCOL, to_runner
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -97,7 +97,7 @@ class Hub:
 	def notifier(self) -> CopyNotifier | None:
 		return self.notifications
 
-	async def broadcast(self, message: to_client.Message | to_client.EventFrame) -> None:
+	async def broadcast(self, message: to_client.Message) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too:
 		those two are handed to the runners as they are. """
 		text = to_client.encode(message)
@@ -159,7 +159,7 @@ class Hub:
 			queues={
 				conversation: queue for conversation in {*self.queues, *self.held} if (queue := queues.queue_of(self, conversation))
 			},
-			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance,
+			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance, protocol=PROTOCOL,
 		)
 
 

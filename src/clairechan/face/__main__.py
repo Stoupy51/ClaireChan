@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
-from clairechan.face import actions
+from clairechan.face import actions, outdated
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
@@ -182,8 +182,7 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.PermissionExpired(request=request, open=left_open) if request in ASKED:
 			assistant.on_permission_expired(ASKED[request], left_open=left_open)
 		case to_face.Settled() | to_face.PermissionExpired():
-			# Her own answer settled it already
-			pass
+			pass  # Her own answer settled it already
 		case to_face.Background(title=title, reply=reply, failed=failed):
 			assistant.on_background(title, reply, failed=failed)
 		case to_face.Focus(busy=busy):
@@ -227,6 +226,8 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			assistant.on_session_stuck(screen)
 		case to_face.ClaudeCodeBroke(version=version, broken=broken):
 			assistant.on_claude_code_broke(version, broken)
+		case to_face.HubOutdated():
+			outdated.tell_hub_outdated(assistant)
 		case to_face.EarsBroken(value=problems) | to_face.ModuleProblems(value=problems):
 			assistant.on_module_problems(problems)
 		case to_face.RestartWanted():
@@ -284,7 +285,6 @@ def reload_config(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
 	except Exception as error:
 		assistant.on_config_error(f"{type(error).__name__}: {error}")
 		return
-
 	changed = [field.name for field in fields(Config) if getattr(config, field.name) != getattr(assistant.config, field.name)]
 	if changed:
 		assistant.on_config(config, changed)

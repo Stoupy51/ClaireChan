@@ -35,8 +35,9 @@ def test_a_prompt_goes_to_the_pc_while_it_is_on_and_waits_for_it_while_it_is_awa
 			assert prompt["text"] == "Range le dossier Téléchargements."
 			assert prompt["session"] == ""
 			conversation = prompt["conversation"]
-			on_pc.send_json({"kind": "event", "conversation": conversation, "type": "session", "session": "s1", "account": "perso"})
-			on_pc.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "C'est rangé."})
+			session = {"kind": "session", "session": "s1", "account": "perso"}
+			on_pc.send_json({"kind": "event", "conversation": conversation, "event": session})
+			on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "C'est rangé."}})
 			assert receive_until(user, "event", "reply")["text"] == "C'est rangé."
 		while receive_until(user, "runners")["runners"] != ["server"]:
 			pass
@@ -114,7 +115,7 @@ def test_the_pc_takes_back_what_the_server_ran_while_it_was_away_but_not_what_th
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as on_server:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le dossier Téléchargements."})
 		conversation = receive_until(on_server, "prompt")["conversation"]
-		on_server.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Rangé aussi."})
+		on_server.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Rangé aussi."}})
 		receive_until(user, "event", "reply")
 
 		with runner(client, pc) as back:
@@ -128,7 +129,7 @@ def test_the_pc_takes_back_what_the_server_ran_while_it_was_away_but_not_what_th
 
 			user.send_json({"kind": "prompt", "conversation": "", "text": "Reste là-bas.", "runner": "server"})
 			chosen = receive_until(on_server, "prompt")["conversation"]
-			on_server.send_json({"kind": "event", "conversation": chosen, "type": "reply", "text": "J'y reste."})
+			on_server.send_json({"kind": "event", "conversation": chosen, "event": {"kind": "reply", "text": "J'y reste."}})
 			receive_until(user, "event", "reply")
 			user.send_json({"kind": "prompt", "conversation": chosen, "text": "Encore."})
 			assert receive_until(on_server, "prompt")["text"] == "Encore."
@@ -145,7 +146,7 @@ def test_what_each_turn_used_is_kept_and_summed_up_for_paired_clients_with_a_war
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		for context in (9503, 360_000):
 			fields = used | {"context": context, "model": "claude-opus-5-5", "account": "pro"}
-			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "usage", **fields})
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "usage", **fields}})
 			told = receive_until(user, "usage")
 		assert (told["context"], told["heavy"]) == (360_000, True)
 
@@ -175,16 +176,16 @@ def test_what_fills_a_conversations_context_is_passed_on_and_asked_again_of_its_
 		"mcp_tools": ["mcp__a__b"], "mcp_deferred": [], "agents": ["worker"],
 	}
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
-		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured})
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "context", **measured}})
 		assert receive_until(user, "context") == {"kind": "context", "conversation": conversation.id, **measured, "added": 0}
-		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured, "used": 1500})
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "context", **measured, "used": 1500}})
 		assert receive_until(user, "context")["added"] == 300
 
 		user.send_json({"kind": "context", "conversation": conversation.id})
 		told = receive_until(user, "context")
 		assert (told["used"], told["added"]) == (1500, 300)
 		assert receive_until(on_pc, "context") == {"kind": "context", "conversation": conversation.id}
-		on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "context", **measured, "used": 1500})
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "context", **measured, "used": 1500}})
 		assert receive_until(user, "context")["added"] == 300
 	assert store.events(conversation.id) == []
 
@@ -218,7 +219,7 @@ def test_a_permission_asked_on_a_runner_is_answered_from_the_phone(store: Store,
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Pousse la branche."})
 		conversation = receive_until(on_pc, "prompt")["conversation"]
-		asked: JsonDict = {"kind": "event", "conversation": conversation, "type": "asked", "request": "r1", "tool": "Bash"}
+		asked: JsonDict = {"kind": "event", "conversation": conversation, "event": {"kind": "asked", "request": "r1", "tool": "Bash"}}
 		on_pc.send_json(asked)
 		assert receive_until(user, "event", "asked")["request"] == "r1"
 		verdict = {"kind": "verdict", "conversation": conversation, "request": "r1", "allowed": True, "answers": {"Which?": "Red"}}
@@ -257,11 +258,11 @@ def test_a_prompt_sent_during_a_turn_waits_until_its_next_step_and_may_be_cancel
 
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et lance les tests."})
 		assert [item["text"] for item in receive_until(user, "queue")["items"]] == ["Et lance les tests."]
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "tool", "tool": "Bash", "input": {}})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "tool", "tool": "Bash", "input": {}}})
 		assert receive_until(on_pc, "prompt")["text"] == "Et lance les tests."
 		assert receive_until(user, "queue")["items"] == []
 
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Fait."})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Fait."}})
 		receive_until(user, "event", "reply")
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Merci."})
 		assert receive_until(on_pc, "prompt")["text"] == "Merci."
@@ -271,18 +272,19 @@ def test_a_prompt_said_to_the_pc_during_a_turn_waits_and_may_be_cancelled(store:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "prompt", "text": "Lance les tests."})
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "waiting", "text": "Oublie.", "key": 1})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "prompt", "text": "Lance les tests."}})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "waiting", "text": "Oublie.", "key": 1}})
 		cancelled = receive_until(user, "queue")["items"][0]
 		user.send_json({"kind": "unqueue", "conversation": "voice-1", "id": cancelled["id"]})
 		assert receive_until(on_pc, "unqueue") == {"kind": "unqueue", "conversation": "voice-1", "key": 1}
 		assert receive_until(user, "queue")["items"] == []
 
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "waiting", "text": "Et la couverture ?", "key": 2})
+		waiting = {"kind": "waiting", "text": "Et la couverture ?", "key": 2}
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": waiting})
 		items = receive_until(user, "queue")["items"]
 		assert [(item["text"], item["held"]) for item in items] == [("Et la couverture ?", True)]
 
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "prompt", "text": "Et la couverture ?"})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "prompt", "text": "Et la couverture ?"}})
 		assert receive_until(user, "queue")["items"] == []
 	assert [event["kind"] for event in store.events("voice-1")] == ["prompt", "prompt"]
 
@@ -334,7 +336,7 @@ def test_the_end_of_a_turn_frees_the_conversation_even_once_it_went_to_another_r
 		assert moved is not None
 		moved.runner = "pc"
 		store.save(moved)
-		on_server.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Rangé."})
+		on_server.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Rangé."}})
 		assert receive_until(user, "event", "reply")["text"] == "Rangé."
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Merci."})
 		assert receive_until(on_pc, "prompt")["text"] == "Merci."
@@ -374,8 +376,8 @@ def test_a_malformed_message_of_a_client_is_skipped_and_a_client_that_leaves_is_
 			leaves.send_json({"kind": "speak", "conversation": "c1"})
 			leaves.send_json({"kind": "prompt", "conversation": "c1", "text": "Bonjour"})
 			assert receive_until(on_pc, "prompt")["text"] == "Bonjour"
-		on_pc.send_json({"kind": "event", "conversation": "c1", "type": "reply", "text": "Pour personne."})
-		on_pc.send_json({"kind": "event", "conversation": "c2", "type": "reply", "text": "Pour celui qui reste."})
+		on_pc.send_json({"kind": "event", "conversation": "c1", "event": {"kind": "reply", "text": "Pour personne."}})
+		on_pc.send_json({"kind": "event", "conversation": "c2", "event": {"kind": "reply", "text": "Pour celui qui reste."}})
 		eventually(lambda: spoken, "the reply of the client that stays to be said")
 		assert spoken == ["Pour celui qui reste."]
 
@@ -412,7 +414,7 @@ class ScriptedSocket(DeadSocket):
 		super().__init__(dead=False)
 		self.frames = frames
 
-	async def accept(self) -> None:
+	async def accept(self, subprotocol: str | None = None) -> None:
 		""" Nothing to accept: the hub's `serve` is called with the socket already open. """
 
 	async def receive_text(self) -> str:
@@ -430,14 +432,14 @@ def test_a_frame_of_an_unknown_kind_or_type_or_missing_a_field_is_logged_and_dro
 	hub.clients.add(cast(WebSocket, phone))
 	frames = [
 		f'{{"kind": "teleport", "conversation": "{held.id}"}}',
-		f'{{"kind": "event", "conversation": "{held.id}", "type": "levitate"}}',
-		f'{{"kind": "event", "conversation": "{held.id}", "type": "reply"}}',
+		f'{{"kind": "event", "conversation": "{held.id}", "event": {{"kind": "levitate"}}}}',
+		f'{{"kind": "event", "conversation": "{held.id}", "event": {{"kind": "reply"}}}}',
 		"not even JSON",
-		f'{{"kind": "event", "conversation": "{held.id}", "type": "reply", "text": "Toujours là."}}',
+		f'{{"kind": "event", "conversation": "{held.id}", "event": {{"kind": "reply", "text": "Toujours là."}}}}',
 	]
 	asyncio.run(runners.serve(hub, cast(WebSocket, ScriptedSocket(frames)), "pc"))
 	assert caplog.text.count("Dropped a") == 4
-	assert [message["text"] for message in phone.sent if message.get("type") == "reply"] == ["Toujours là."]
+	assert [message["event"]["text"] for message in phone.sent if message["kind"] == "event"] == ["Toujours là."]
 
 
 def test_a_frame_of_a_client_of_an_unknown_kind_or_missing_a_field_or_of_a_wrong_type_is_logged_and_dropped_and_the_next_is_followed(
@@ -464,7 +466,7 @@ def test_a_deleted_conversation_leaves_neither_its_pictures_nor_its_usage_nor_a_
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Et ça ?", "images": [{"type": "image/png", "data": png}]})
 		conversation = receive_until(on_pc, "prompt")["conversation"]
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "usage", "input": 3, "context": 9000})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "usage", "input": 3, "context": 9000}})
 		receive_until(user, "usage")
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Puis range."})
 		receive_until(user, "queue")
@@ -485,12 +487,12 @@ def test_a_malformed_message_of_a_runner_is_skipped_without_cutting_it(store: St
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		on_pc.send_text("[")
-		on_pc.send_json({"kind": "event", "type": "reply"})
-		on_pc.send_json({"kind": "event", "conversation": "missing", "type": "session"})
+		on_pc.send_json({"kind": "event", "event": {"kind": "reply"}})
+		on_pc.send_json({"kind": "event", "conversation": "missing", "event": {"kind": "session"}})
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Bonjour"})
 		conversation = receive_until(on_pc, "prompt")["conversation"]
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "session"})
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "reply", "text": "Salut."})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "session"}})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Salut."}})
 		assert receive_until(user, "event", "reply")["text"] == "Salut."
 
 
@@ -501,7 +503,7 @@ def test_a_turn_stopped_on_the_phone_is_forgotten_once_its_runner_ends_it(store:
 		conversation = receive_until(on_pc, "prompt")["conversation"]
 		user.send_json({"kind": "stop", "conversation": conversation})
 		receive_until(on_pc, "stop")
-		on_pc.send_json({"kind": "event", "conversation": conversation, "type": "failed", "text": "Stopped."})
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "failed", "text": "Stopped."}})
 		receive_until(user, "event", "failed")
 	tool = payload("PreToolUse", session_id=conversation, cwd="", tool_name="Bash", tool_input={})
 	assert client.post("/api/hook/pc", json=tool, headers={"Authorization": f"Bearer {terminal}"}).status_code == 204

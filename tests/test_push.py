@@ -10,6 +10,7 @@ import pytest
 import pywebpush
 import requests
 from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
 from requests.structures import CaseInsensitiveDict
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -46,16 +47,11 @@ def hub(store: Store, tmp_path: Path, notifier: FakeNotifier) -> TestClient:
 def reply(store: Store, client: TestClient, phone: str) -> None:
 	""" A conversation the PC's runner answers. """
 	pc = store.pair("pc", "runner")
-	with (
-		client.websocket_connect(f"/ws/client?token={phone}") as user,
-		client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {pc}"}) as runner,
-	):
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Quel temps fait-il ?"})
-		while (message := runner.receive_json())["kind"] != "prompt":
-			pass
-		runner.send_json({"kind": "event", "conversation": message["conversation"], "type": "reply", "text": "Il fait beau."})
-		while (seen := user.receive_json())["kind"] != "event" or seen["type"] != "reply":
-			pass
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Il fait beau."}})
+		receive_until(user, "event", "reply")
 
 
 # Tests

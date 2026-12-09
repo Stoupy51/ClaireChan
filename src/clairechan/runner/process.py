@@ -65,35 +65,34 @@ class Process(Engine[stream.Event]):
 		return stream.read(line)
 
 	async def on_message(self, message: stream.Event) -> None:
-		conversation = self.conversation
 		match message:
 			case stream.Started(session, model):
 				self.session, self.answering = session, model
-				await self.listener(to_hub.Session(conversation=conversation, session=session, account=self.account.name))
+				await self.report(to_hub.Session(session=session, account=self.account.name))
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
-				await self.listener(asked_of(conversation, request, tool, tool_input))
+				await self.report(asked_of(request, tool, tool_input))
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
-				await self.listener(to_hub.Limits(conversation=conversation, used=used, allowed=allowed, account=self.account.name))
+				await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name))
 			case stream.Said(text):
-				await self.listener(to_hub.Said(conversation=conversation, text=text))
+				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input, use):
-				await self.listener(to_hub.Tool(conversation=conversation, tool=tool, input=shortened(tool_input), use=use))
+				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input), use=use))
 			case stream.Result() as result:
-				await self.listener(outcome_of(conversation, result))
+				await self.report(outcome_of(result))
 			case stream.Context(tokens):
 				self.context = tokens
 			case usage.Spent() as spent:
-				await self.listener(usage_of(conversation, spent, self.context, self.answering, self.account.name))
+				await self.report(usage_of(spent, self.context, self.answering, self.account.name))
 			case usage.Measured(breakdown):
-				await self.listener(context_of(conversation, breakdown))
+				await self.report(context_of(breakdown))
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False
 				branch = await asyncio.to_thread(branch_of, self.cwd)
 				level = self.choice.effort or effort(self.account.config)
-				await self.listener(place_of(conversation, self.cwd, branch, self.answering, level))
+				await self.report(place_of(self.cwd, branch, self.answering, level))
 				ended = to_hub.Failed if failed else to_hub.Reply
-				await self.listener(ended(conversation=conversation, text=text))
+				await self.report(ended(text=text))
 				await self.measure()
 

@@ -46,8 +46,12 @@ let opened;
 const ready = new Promise((resolve) => (opened = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const sent = [];
+// The page counts its loads, the first one being told by a hub of another version when asked
+const loads = Number(localStorage.getItem("loads") || 0) + 1;
+localStorage.setItem("loads", loads);
 const hello = {
-	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	kind: "hello", protocol: location.search.startsWith("?outdated") && loads === 1 ? 2 : 1,
+	runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
 	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
 	conversations: [{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" }],
 };
@@ -57,7 +61,12 @@ window.WebSocket = class {
 	constructor() {
 		window.__socket = this;
 		opened();
-		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
+		// A page with a draft is given time to get it before the hub tells it its version
+		const wait = location.search === "?outdated-typing" ? 1500 : 100;
+		setTimeout(() => {
+			this.onmessage({ data: JSON.stringify(hello) });
+			window.__greeted = true;
+		}, wait);
 	}
 	send(data) {
 		sent.push(JSON.parse(data));

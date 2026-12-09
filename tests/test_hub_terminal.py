@@ -15,13 +15,13 @@ def test_a_conversation_spoken_to_the_pc_shows_on_the_hub_and_goes_on_from_the_p
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
 		assert receive_until(user, "conversation")["title"] == "Le projet"
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "prompt", "text": "Lance les tests."})
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "reply", "text": "Ils passent."})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "prompt", "text": "Lance les tests."}})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "reply", "text": "Ils passent."}})
 		assert receive_until(user, "event", "reply")["text"] == "Ils passent."
-		report = {"type": "prompt", "text": "Lis son rapport.", "origin": "child"}
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", **report})
+		report = {"kind": "prompt", "text": "Lis son rapport.", "origin": "child"}
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": report})
 		assert receive_until(user, "event", "prompt")["origin"] == "child"
-		on_pc.send_json({"kind": "event", "conversation": "voice-1", "type": "reply", "text": "Résumé."})
+		on_pc.send_json({"kind": "event", "conversation": "voice-1", "event": {"kind": "reply", "text": "Résumé."}})
 		receive_until(user, "event", "reply")
 
 		user.send_json({"kind": "prompt", "conversation": "voice-1", "text": "Et la couverture ?"})
@@ -39,9 +39,10 @@ def test_a_prompt_the_app_wrote_leaves_the_title_to_the_users_first_one(store: S
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-2"})
 		receive_until(user, "conversation")
-		on_pc.send_json({"kind": "event", "conversation": "voice-2", "type": "prompt", "text": "Lis son rapport.", "origin": "child"})
+		report = {"kind": "prompt", "text": "Lis son rapport.", "origin": "child"}
+		on_pc.send_json({"kind": "event", "conversation": "voice-2", "event": report})
 		assert receive_until(user, "conversation")["title"] == ""
-		on_pc.send_json({"kind": "event", "conversation": "voice-2", "type": "prompt", "text": "Range le Bureau."})
+		on_pc.send_json({"kind": "event", "conversation": "voice-2", "event": {"kind": "prompt", "text": "Range le Bureau."}})
 		assert receive_until(user, "conversation")["title"] == "Range le Bureau"
 
 

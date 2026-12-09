@@ -163,11 +163,11 @@ class Runner:
 		self.processes[conversation] = process
 		return process
 
-	async def tell(self, event: to_hub.Event) -> None:
+	async def tell(self, message: to_hub.Event) -> None:
 		""" Passes a conversation's event to the hub, and moves the conversation to another account when its own hit its limits. """
-		conversation = event.conversation
+		conversation = message.conversation
 		process = self.processes.get(conversation)
-		match event:
+		match message.event:
 			case to_hub.Died():
 				# Before the await below, in which a prompt may start the conversation's agent again
 				self.processes.pop(conversation, None)
@@ -177,8 +177,8 @@ class Runner:
 				self.turns.setdefault(conversation, []).append(("Claire", text))
 			case _:
 				pass
-		await self.deliver(to_hub.ENCODER.encode(event).decode())
-		match event:
+		await self.deliver(to_hub.ENCODER.encode(message).decode())
+		match message.event:
 			case to_hub.Failed() if process and process.limited:
 				self.copy_soon(conversation)
 				await self.switch_account(process)

@@ -241,7 +241,7 @@ def test_a_conversation_moved_with_its_whole_copy_resumes_there_told_what_did_no
 			copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 			for piece in copier.pieces(conversation.id, transcript):
 				send(on_pc, piece)
-			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "said", "text": "sync"}})
 			receive_until(user, "event", "said")
 		user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
 		carried = [receive_until(on_server, "carry"), receive_until(on_server, "carry")]
@@ -320,7 +320,7 @@ def test_a_conversation_the_pc_takes_back_by_being_spoken_to_has_its_copy_starte
 			pc_copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 			for piece in pc_copier.pieces(conversation.id, own):
 				send(on_pc, piece)
-			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Et le pied ?"})
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "prompt", "text": "Et le pied ?"}})
 			receive_until(user, "event", "prompt")
 			with own.open("a", encoding="utf-8") as file:
 				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
@@ -329,7 +329,7 @@ def test_a_conversation_the_pc_takes_back_by_being_spoken_to_has_its_copy_starte
 			pc_copier.on_copied(msgspec.convert(receive_until(on_pc, "copied"), to_runner.Copied))
 			for piece in pc_copier.pieces(conversation.id, own):
 				send(on_pc, piece)
-			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "said", "text": "sync"}})
 			receive_until(user, "event", "said")
 	keeper = hub_of(client).copying.copies
 	copy = keeper.transcript(conversation.id)
@@ -391,7 +391,7 @@ def test_the_first_turn_of_a_conversation_moved_to_the_pc_with_its_copy_reaches_
 				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
 			for piece in link.copier.pieces(conversation.id, transcript):
 				send(on_pc, piece)
-			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
+			on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "said", "text": "sync"}})
 			receive_until(user, "event", "said")
 	copy = hub_of(client).copying.copies.transcript(conversation.id)
 	assert copy and copy.read_bytes() == transcript.read_bytes()

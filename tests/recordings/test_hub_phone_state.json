@@ -2,7 +2,7 @@
 	"test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face_in_a_disc": [
 		"file appearance: {face: str, name: str, skin: str}",
 		"hub hub>client appearance: {appearance: {face: str, name: str, skin: str}, kind: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub appearance: {face: str, icon: str, kind: str, name: str, skin: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
@@ -22,8 +22,8 @@
 		"hub client>hub matrix_set: {kind: str, on: bool, path: str}",
 		"hub client>hub matrix_set: {kind: str, on: str, path: str}",
 		"hub hub>client error: {kind: str, text: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client matrix: {kind: str, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}}",
 		"hub hub>client runners: {kind: str, runners: []}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
@@ -60,7 +60,7 @@
 		"sqlite user_version: 4"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[malformed]": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",
@@ -73,7 +73,7 @@
 		"sqlite user_version: 4"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[named]": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {*: str}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {*: str}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",
@@ -86,7 +86,7 @@
 		"sqlite user_version: 4"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[no file]": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",
@@ -99,8 +99,8 @@
 		"sqlite user_version: 4"
 	],
 	"test_the_phone_sees_which_conversation_the_pcs_voice_talks_to_while_the_pc_is_on": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>client voice: {conversation: str, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
@@ -118,8 +118,8 @@
 	"test_the_phones_show_the_name_and_face_the_pc_sends_and_keep_them_while_it_is_away": [
 		"file appearance: {face: str, name: str, skin: str}",
 		"hub hub>client appearance: {appearance: {face: str, name: str, skin: str}, kind: str}",
-		"hub hub>client hello: {appearance: {face: str, name: str, skin: str}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {face: str, name: str, skin: str}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: []}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",

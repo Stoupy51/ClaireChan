@@ -13,7 +13,7 @@ from starlette.requests import HTTPConnection
 from clairechan.conversations.registry import title_of
 from clairechan.hub import appearance, children, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -30,7 +30,7 @@ HEAVY_CONTEXT: int = 350_000
 # Functions
 async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 	""" Hands prompts to a runner and follows its events until it goes away. """
-	await socket.accept()
+	await socket.accept(subprotocol=SUBPROTOCOL)
 	hub.runners[name] = socket
 	await hub.send_runner(name, hub.listing())
 	await hub.copying.connected(name)
@@ -40,9 +40,9 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 		while True:
 			text = await socket.receive_text()
 			try:
-				message = to_hub.decode(text)
+				message = to_hub.DECODER.decode(text)
 			except msgspec.DecodeError as error:
-				LOG.warning("Dropped a %s message of the %s runner: %s", to_hub.kind_of(text), name, error)
+				LOG.warning("Dropped a message of the %s runner: %s", name, error)
 				continue
 			await on_message(hub, name, message)
 	except WebSocketDisconnect:
@@ -57,8 +57,8 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 
 async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 	match message:
-		case to_hub.Event():
-			await on_event(hub, name, message)
+		case to_hub.Event(conversation=conversation, event=event):
+			await on_event(hub, name, conversation, event)
 		case to_hub.Adopt():
 			await adopt(hub, name, message)
 		case to_runner.Copy():
@@ -79,9 +79,9 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 			assert_never(message)
 
 
-async def on_event(hub: Hub, runner: str, event: to_hub.Events) -> None:
+async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Events) -> None:
 	""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
-	conversation = hub.store.conversation(event.conversation)
+	conversation = hub.store.conversation(conversation_id)
 	if conversation is None:
 		return
 	match event:
@@ -225,8 +225,14 @@ def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device 
 	""" Where a runner connects, with the token of a device of its role. """
 	@app.websocket("/ws/runner")
 	async def runner(socket: WebSocket) -> None:
-		if device := authorize(socket, "runner"):
+		device = authorize(socket, "runner")
+		if device is None:
+			await socket.close(security.UNAUTHORIZED)
+		elif SUBPROTOCOL in socket.scope["subprotocols"]:
 			await serve(hub, socket, device.name)
 		else:
-			await socket.close(security.UNAUTHORIZED)
+			# Accepted only to tell it why: a refused handshake never reaches the runner as a close code
+			offered = ", ".join(socket.scope["subprotocols"]) or "none"
+			await socket.accept()
+			await socket.close(security.UPGRADE_REQUIRED, f"The hub speaks {SUBPROTOCOL}, not {offered[:40]}")
 

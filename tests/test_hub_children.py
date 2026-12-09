@@ -69,8 +69,9 @@ def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_onc
 		on_pc.send_json({**child, "start": 0, "events": [brief, said]})
 		assert receive_until(user, "event", "said")["text"] == "Je lance."
 		on_pc.send_json({**child, "start": 2, "events": [tool]})
-		shown = receive_until(user, "event", "tool")
-		assert (shown["conversation"], shown["tool"], shown["input"]) == ("child-ab12", "Bash", {"command": "pytest"})
+		shown = receive_until(user, "event")
+		assert shown["conversation"] == "child-ab12"
+		assert shown["event"]["tool"] == "Bash" and shown["event"]["input"] == {"command": "pytest"}
 		assert receive_until(user, "conversation")["rewritten"] is False
 
 		# Told everything again, as after a reconnection, the hub keeps nothing twice

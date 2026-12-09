@@ -162,7 +162,11 @@ class Engine[Message]:
 		if process is self.process:
 			self.process = None
 			self.forget_requests()
-			await self.listener(to_hub.Died(conversation=self.conversation))
+			await self.report(to_hub.Died())
+
+	async def report(self, event: to_hub.Events) -> None:
+		""" Tells the listener what happened in the conversation. """
+		await self.listener(to_hub.Event(conversation=self.conversation, event=event))
 
 	async def log_errors(self, process: asyncio.subprocess.Process) -> None:
 		assert process.stderr

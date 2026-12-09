@@ -176,9 +176,10 @@ def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announc
 	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="C'est noté.")) is True
 	wait_for_place(sent)
 	assert sent == [
-		{"kind": "event", "conversation": "phone-1", "type": "reply", "text": "C'est noté."},
-		{"kind": "event", "conversation": "phone-1", "type": "place", "cwd": "", "branch": "",
-			"model": "claude-opus-5-5", "effort": ""},
+		{"kind": "event", "conversation": "phone-1", "event": {"kind": "reply", "text": "C'est noté."}},
+		{"kind": "event", "conversation": "phone-1", "event": {
+			"kind": "place", "cwd": "", "branch": "", "model": "claude-opus-5-5", "effort": "",
+		}},
 	]
 
 
@@ -248,7 +249,7 @@ def test_a_phone_prompt_sent_while_she_rests_is_shown_once_even_a_picture_sent_a
 
 	hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "text": "C'est bon."}))
 	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="C'est bon.")) is False
-	assert [message for message in sent if message.get("type") == "prompt"] == []
+	assert steps(sent, "prompt") == []
 	assert hub.from_hub["phone-1"] == []
 
 
@@ -265,7 +266,7 @@ def test_a_phone_prompt_sent_during_a_turn_is_shown_once_when_the_turn_takes_it(
 	hub.on_hook(conversation, hook("PreToolUse", tool_name="Bash", tool_input={"command": "ls -a"}, tool_use_id="t2"))
 	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Et les tiroirs aussi.")) is False
 	assert core.sessions["phone-1"].sent == ["", "Et les tiroirs aussi."]
-	assert [message for message in sent if message.get("type") == "prompt"] == []
+	assert steps(sent, "prompt") == []
 
 
 def test_after_a_picture_sent_alone_her_own_prompts_still_reach_the_hub_apart_from_the_users(
@@ -279,7 +280,7 @@ def test_after_a_picture_sent_alone_her_own_prompts_still_reach_the_hub_apart_fr
 	hub.expect(conversation, report, "child")
 	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
 	hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Lance les tests."))
-	prompts = [(message["text"], message.get("origin")) for message in sent if message.get("type") == "prompt"]
+	prompts = [(message["text"], message.get("origin")) for message in steps(sent, "prompt")]
 	assert prompts == [(report, "child"), ("Lance les tests.", None)]
 
 
@@ -292,9 +293,17 @@ def test_a_turn_that_ends_in_a_repository_tells_the_hub_its_folder_and_branch(
 	assert {"cwd": tmp_path.as_posix(), "branch": "feat/menu"}.items() <= wait_for_place(sent).items()
 
 
+def steps(sent: list[JsonDict], kind: str) -> list[JsonDict]:
+	""" What the bridge told of its conversations, of one `kind`, each step with the conversation it is about. """
+	return [
+		{"conversation": message["conversation"], **message["event"]}
+		for message in sent if message["kind"] == "event" and message["event"]["kind"] == kind
+	]
+
+
 def wait_for_place(sent: list[JsonDict]) -> JsonDict:
 	""" The place the bridge tells from its thread, once told. """
-	return eventually(lambda: [message for message in sent if message.get("type") == "place"], "the bridge to tell a place")[-1]
+	return eventually(lambda: steps(sent, "place"), "the bridge to tell a place")[-1]
 
 
 def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_phone_asks(
@@ -336,7 +345,7 @@ def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[Hu
 	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt="Lance les tests.")) is False
 	assert sent == [
 		{"kind": "adopt", "conversation": conversation.id, "title": "Le projet"},
-		{"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Lance les tests."},
+		{"kind": "event", "conversation": conversation.id, "event": {"kind": "prompt", "text": "Lance les tests."}},
 	]
 	assert hub.on_hook(conversation, hook("Stop", last_assistant_message="Ils passent.")) is False
 
@@ -350,7 +359,7 @@ def test_only_a_spoken_prompt_haiku_corrected_carries_what_whisper_heard_to_the_
 	for prompt in ("Relis la PR de Kubernetes.", "Tapé au clavier, déjà juste."):
 		hub.on_hook(conversation, hook("UserPromptSubmit", prompt=prompt))
 		hub.on_hook(conversation, hook("Stop", last_assistant_message="Fait."))
-	prompts = [message for message in sent if message.get("type") == "prompt"]
+	prompts = steps(sent, "prompt")
 	assert [message.get("heard") for message in prompts] == ["Relis la PR de Cubernetis.", None]
 	assert [message["text"] for message in prompts] == ["Relis la PR de Kubernetes.", "Tapé au clavier, déjà juste."]
 
@@ -366,11 +375,10 @@ def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_er
 	hub.on_hook(conversation, hook("PostToolUse", **call, tool_response=shot))
 	hub.on_hook(conversation, hook("PostToolUse", tool_name="Read", tool_input={}, tool_use_id="t2", tool_response={"type": "text"}))
 	hub.on_hook(conversation, hook("PostToolUseFailure", tool_name="Bash", tool_use_id="t3", error="Exit code 1"))
-	told = [{key: value for key, value in message.items() if key not in ("kind", "conversation")} for message in sent]
-	assert told == [
-		{"type": "tool", "tool": "mcp__clairechan__screenshot", "input": {}, "use": "t1"},
-		{"type": "result", "use": "t1", "failed": False, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]},
-		{"type": "result", "use": "t3", "failed": True, "text": "Exit code 1", "images": []},
+	assert [message["event"] for message in sent] == [
+		{"kind": "tool", "tool": "mcp__clairechan__screenshot", "input": {}, "use": "t1"},
+		{"kind": "result", "use": "t1", "failed": False, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]},
+		{"kind": "result", "use": "t3", "failed": True, "text": "Exit code 1", "images": []},
 	]
 
 
@@ -381,7 +389,7 @@ def test_what_she_says_between_tool_calls_reaches_the_hub_once_each_message_is_w
 	conversation = core.registry.current()
 	hub.on_hook(conversation, hook("MessageDisplay", message_id="m1", delta="Je regarde ", final=False))
 	hub.on_hook(conversation, hook("MessageDisplay", message_id="m1", delta="le code.", final=True))
-	assert [(message["type"], message["text"]) for message in sent] == [("said", "Je regarde le code.")]
+	assert [(message["event"]["kind"], message["event"]["text"]) for message in sent] == [("said", "Je regarde le code.")]
 
 
 def test_a_prompt_the_app_wrote_shows_on_the_hub_as_the_apps_and_the_next_one_as_the_users(
@@ -393,7 +401,7 @@ def test_a_prompt_the_app_wrote_shows_on_the_hub_as_the_apps_and_the_next_one_as
 	hub.expect(conversation, report, "child")
 	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
 	hub.on_hook(conversation, hook("UserPromptSubmit", prompt=report))
-	prompts = [message for message in sent if message.get("type") == "prompt"]
+	prompts = steps(sent, "prompt")
 	assert [prompt.get("origin") for prompt in prompts] == ["child", None]
 
 
@@ -518,7 +526,9 @@ def test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_
 	conversation = core.registry.current()
 	hub.hold(conversation, "Oublie.")
 	hub.hold(conversation, "Et la couverture ?")
-	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "waiting", "text": "Et la couverture ?", "key": 2}
+	assert sent[-1] == {
+		"kind": "event", "conversation": conversation.id, "event": {"kind": "waiting", "text": "Et la couverture ?", "key": 2},
+	}
 	hub.on_message(decoded({"kind": "unqueue", "conversation": conversation.id, "key": 1}))
 	assert core.session_of(conversation).sent == []  # type: ignore[attr-defined]
 
@@ -540,7 +550,7 @@ def test_a_turn_stopped_on_the_phone_stops_her_session_and_drops_what_was_held(
 	assert core.sessions[conversation.id].sent == []
 
 	hub.on_stopped(conversation)
-	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "failed", "text": "Stopped."}
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "event": {"kind": "failed", "text": "Stopped."}}
 
 
 def test_a_compaction_asked_from_the_phone_ends_its_turn_there_and_sends_what_waited(
@@ -555,7 +565,7 @@ def test_a_compaction_asked_from_the_phone_ends_its_turn_there_and_sends_what_wa
 	assert core.sessions["phone-1"].sent == ["/compact stp"]
 
 	assert hub.on_hook(conversation, hook("PostCompact", trigger="manual", compact_summary="Résumé")) is False
-	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "type": "reply", "text": "Conversation compacted."}
+	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "event": {"kind": "reply", "text": "Conversation compacted."}}
 	assert core.sessions["phone-1"].sent == ["/compact stp", "Et ensuite ?"]
 	assert hub.from_hub["phone-1"] == []
 
@@ -569,7 +579,7 @@ def test_a_stop_from_the_phone_on_a_turn_already_over_ends_it_on_the_hub(
 	core.sessions[conversation.id].occupied = False
 	hub.on_message(decoded({"kind": "stop", "conversation": conversation.id}))
 	assert core.sessions[conversation.id].stopped == 0
-	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "type": "failed", "text": "Stopped."}
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "event": {"kind": "failed", "text": "Stopped."}}
 
 
 def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_there(
@@ -580,15 +590,14 @@ def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_t
 	session = core.sessions["phone-1"]
 	session.context = 9503
 	hub.on_spent(session, usage.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
-	assert sent[-1] == {
-		"kind": "event", "conversation": "phone-1", "type": "usage", "input": 3, "output": 40, "cache_read": 9000,
-		"cache_write": 500, "cost": 0.02, "duration_ms": 1500, "steps": 2, "context": 9503, "model": "claude-opus-5-5",
-		"account": "test",
-	}
+	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "event": {
+		"kind": "usage", "input": 3, "output": 40, "cache_read": 9000, "cache_write": 500, "cost": 0.02, "duration_ms": 1500,
+		"steps": 2, "context": 9503, "model": "claude-opus-5-5", "account": "test",
+	}}
 
 	hub.hold(session.conversation, "Et du pain.")
 	hub.on_lost(session.conversation)
-	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "type": "died"}
+	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "event": {"kind": "died"}}
 	hub.on_hook(session.conversation, hook("PreToolUse", tool_name="Bash", tool_input={}))
 	assert session.sent == ["Ajoute du lait."]
 
@@ -618,13 +627,12 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 	transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
 	hub.on_hook(conversation, hook("Stop", last_assistant_message="Salut", transcript_path=str(transcript)))
 
-	eventually(lambda: any(message.get("type") == "limits" for message in sent), "the bridge to tell the limits")
-	used = next(message for message in sent if message.get("type") == "usage")
+	eventually(lambda: steps(sent, "limits"), "the bridge to tell the limits")
+	used = steps(sent, "usage")[0]
 	assert (used["cache_read"], used["steps"], used["context"], used["model"]) == (9000, 1, 9503, "claude-haiku-5-5")
-	assert sent[-1] == {
-		"kind": "event", "conversation": conversation.id, "type": "limits", "used": {"five_hour": 0.4, "seven_day": 1.0},
-		"allowed": False, "account": "default",
-	}
+	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "event": {
+		"kind": "limits", "used": {"five_hour": 0.4, "seven_day": 1.0}, "allowed": False, "account": "default",
+	}}
 
 
 def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_offered_to_her_voice(

@@ -1,6 +1,7 @@
 """ A runner: its conversations on a Claude Code played by `fake_claude.py`, and what it tells the hub of them. """
 # Imports
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -11,8 +12,10 @@ import recording
 from hub_clients import decoded
 from stouputils.typing import JsonDict
 from waiting import eventually_async
+from websockets.asyncio import server as websocket_server
 from websockets.exceptions import ConnectionClosedError
 
+import clairechan.hub_protocol.connection as connection_module
 import clairechan.runner.codex_process as codex_module
 import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
@@ -33,14 +36,33 @@ class Hub:
 	""" Stands in for the hub's WebSocket, keeping what the runner sends. """
 
 	def __init__(self) -> None:
-		self.sent: list[dict[str, object]] = []
+		self.sent: list[JsonDict] = []
 
 	async def send(self, message: str) -> None:
 		recording.RECORDER.wire(recording.RUNNER_TO_HUB, message)
 		self.sent.append(json.loads(message))
 
+	def events(self) -> list[JsonDict]:
+		""" What the runner told of its conversations, each event with the conversation it is about. """
+		return [{"conversation": message["conversation"], **message["event"]} for message in self.sent if message["kind"] == "event"]
+
 	def types(self) -> list[object]:
-		return [message["type"] for message in self.sent]
+		return [event["kind"] for event in self.events()]
+
+
+class Waiting:
+	""" A runner that counts the times the hub opened a connection to it. """
+	machine = "pc"
+
+	def __init__(self) -> None:
+		self.socket: Socket | None = None
+		self.opened = 0
+
+	async def handle(self, message: to_runner.Message) -> None:
+		return None
+
+	async def connected(self) -> None:
+		self.opened += 1
 
 
 class Stubborn(engine_module.Engine[str]):
@@ -57,7 +79,7 @@ class Stubborn(engine_module.Engine[str]):
 
 # Functions
 async def wait_for(hub: Hub, kind: str) -> dict[str, object]:
-	found = await eventually_async(lambda: [message for message in hub.sent if message["type"] == kind], f"a {kind} told", WAIT_S)
+	found = await eventually_async(lambda: [message for message in hub.events() if message["kind"] == kind], f"a {kind} told", WAIT_S)
 	return found[-1]
 
 
@@ -75,7 +97,7 @@ def test_a_conversation_whose_agent_died_and_was_prompted_while_the_hub_was_told
 			self.sending, self.release = asyncio.Event(), asyncio.Event()
 
 		async def send(self, message: str) -> None:
-			if json.loads(message)["type"] == "died":
+			if json.loads(message)["event"]["kind"] == "died":
 				self.sending.set()
 				await self.release.wait()
 			await super().send(message)
@@ -116,7 +138,8 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"}))
 		assert (await wait_for(hub, "reply"))["text"] == "Done: bonjour"
 		assert hub.types()[:5] == ["session", "limits", "said", "place", "reply"]
-		assert hub.sent[0] == {"kind": "event", "conversation": "c1", "type": "session", "session": "fake", "account": "perso"}
+		session = {"kind": "session", "session": "fake", "account": "perso"}
+		assert hub.sent[0] == {"kind": "event", "conversation": "c1", "event": session}
 		assert runner.pool.used["perso"] == 0.25
 
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
@@ -225,9 +248,9 @@ def test_a_runner_tells_the_hub_which_tool_call_failed_and_the_pictures_one_retu
 		runner.socket = hub
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "screenshot"}))
 		await wait_for(hub, "reply")
-		tools = [(message["tool"], message["use"]) for message in hub.sent if message["type"] == "tool"]
+		tools = [(message["tool"], message["use"]) for message in hub.events() if message["kind"] == "tool"]
 		assert tools == [("mcp__clairechan__screenshot", "t1"), ("Bash", "t2")]
-		results = [message for message in hub.sent if message["type"] == "result"]
+		results = [message for message in hub.events() if message["kind"] == "result"]
 		assert [{key: message[key] for key in ("use", "failed", "text", "images")} for message in results] == [
 			{"use": "t1", "failed": False, "text": "", "images": [{"type": "image/png", "data": "iVBO"}]},
 			{"use": "t2", "failed": True, "text": "Exit code 1", "images": []},
@@ -271,7 +294,7 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		await wait_for(hub, "reply")
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "limit"}))
 		await eventually_async(
-			lambda: [message for message in hub.sent if message.get("account") == "codex" and message["type"] == "session"],
+			lambda: [message for message in hub.events() if message.get("account") == "codex" and message["kind"] == "session"],
 			"the conversation to move to codex", WAIT_S,
 		)
 		reply = await wait_for_text(hub, "Codex:")
@@ -299,8 +322,35 @@ async def wait_for_text(hub: Hub, start: str) -> str:
 
 
 def replies(hub: Hub) -> list[str]:
-	return [str(message["text"]) for message in hub.sent if message["type"] == "reply"]
+	return [str(message["text"]) for message in hub.events() if message["kind"] == "reply"]
 
+
+
+def test_a_runner_refused_for_its_version_says_so_once_and_tries_again_at_its_slowest_pace(
+	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	monkeypatch.setattr(connection_module, "RETRY_S", (0.01, 0.3))
+	reason = "The hub speaks clairechan.2, not clairechan.1"
+	attempts: list[int] = []
+	told: list[str] = []
+
+	async def refuse(socket: websocket_server.ServerConnection) -> None:
+		attempts.append(1)
+		await socket.close(4426, reason)
+
+	async def scenario() -> Waiting:
+		runner = Waiting()
+		async with websocket_server.serve(refuse, "127.0.0.1", 0) as hub:
+			url = f"ws://127.0.0.1:{hub.sockets[0].getsockname()[1]}"
+			with contextlib.suppress(TimeoutError):
+				async with asyncio.timeout(1.5):
+					await connection_module.serve(runner, url, "token", lambda: told.append("outdated"))
+		return runner
+
+	runner = asyncio.run(scenario())
+	assert (told, runner.opened) == (["outdated"], 0)
+	assert 2 <= len(attempts) <= 8
+	assert (caplog.text.count("speak other protocols"), caplog.text.count(reason)) == (1, 1)
 
 
 class ClosedHub:
@@ -314,12 +364,12 @@ def test_events_told_while_the_hub_is_away_are_kept_and_sent_once_it_is_back(tmp
 	async def scenario() -> None:
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = ClosedHub()
-		await runner.tell(to_hub.Said(conversation="c1", text="Je regarde."))
-		await runner.tell(to_hub.Reply(conversation="c1", text="C'est fait."))
+		await runner.tell(to_hub.Event(conversation="c1", event=to_hub.Said(text="Je regarde.")))
+		await runner.tell(to_hub.Event(conversation="c1", event=to_hub.Reply(text="C'est fait.")))
 		hub = Hub()
 		runner.socket = hub
 		await runner.connected()
-		assert [message["text"] for message in hub.sent] == ["Je regarde.", "C'est fait."]
+		assert [message["text"] for message in hub.events()] == ["Je regarde.", "C'est fait."]
 
 	asyncio.run(scenario())
 
@@ -335,7 +385,7 @@ def test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leav
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
 		await carry_out(runner, hub, json.dumps({"kind": "prompt", "conversation": "c1", "text": "bonjour"}))
-		assert hub.sent[0]["type"] == "failed"
+		assert hub.events()[0]["kind"] == "failed"
 		assert hub.sent[0]["conversation"] == "c1"
 
 	asyncio.run(scenario())
@@ -371,10 +421,8 @@ def test_a_frame_of_the_hub_of_an_unknown_kind_or_missing_a_field_is_logged_and_
 	handler = asyncio.run(scenario())
 	assert handler.handled == [to_runner.Stop(conversation="c1")]
 	dropped = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Dropped")]
-	assert [message.split(" from the hub")[0] for message in dropped] == [
-		"Dropped a message of kind ?", "Dropped a message of kind ?",
-		"Dropped a message of kind teleport", "Dropped a message of kind prompt",
-	]
+	assert len(dropped) == 4
+	assert ("'teleport'" in dropped[2], "`text`" in dropped[3]) == (True, True)
 
 
 def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_those_that_wait(

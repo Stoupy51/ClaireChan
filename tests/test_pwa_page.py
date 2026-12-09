@@ -24,7 +24,8 @@ const ready = new Promise((resolve) => (opened = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
-	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	kind: "hello", protocol: 1, runners: ["pc"], limits: {}, voice: "",
+	busy: [], speech: false, queues: {}, late: [], matrix: null,
 	appearance: { name: "Claire", face }, machines: { pc: "PC" },
 	conversations: [
 		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
@@ -59,14 +60,15 @@ if (location.search === "?new") after(1000, () => {
 	document.getElementById("composer").requestSubmit();
 });
 if (location.search === "?pictured") after(1500, () => {
-	const message = { kind: "event", type: "prompt", conversation: "child-1", id: 2, images: ["a.png"], at: 2 };
-	window.__socket.onmessage({ data: JSON.stringify({ ...message, text: "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)" }) });
+	const text = "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)";
+	const event = { kind: "prompt", id: 2, images: ["a.png"], at: 2, text };
+	window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "child-1", event }) });
 });
 // A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
 const card = [];
 const step = (id) => {
-	const message = { kind: "event", type: "tool", conversation: "child-1", id, tool: "Bash", input: { command: "ls" } };
-	window.__socket.onmessage({ data: JSON.stringify(message) });
+	const event = { kind: "tool", id, tool: "Bash", input: { command: "ls" } };
+	window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "child-1", event }) });
 	card.push(document.querySelector("details.child-prompt")?.open);
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
