@@ -17,7 +17,7 @@ from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, parts
+from clairechan import garbage, i18n, parts
 from clairechan.app import INSTANCE_NAME, hub_service
 from clairechan.app.core import COMPACT_TIMEOUT_MS, Core, shut_down
 from clairechan.app.face_process import Face
@@ -178,6 +178,7 @@ def run() -> None:
 	signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 	app = QCoreApplication(sys.argv)
+	garbage.collect_on_qt_thread()
 	replace_running_app()
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)

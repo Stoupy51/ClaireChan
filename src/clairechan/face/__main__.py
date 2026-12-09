@@ -19,7 +19,7 @@ from PySide6.QtCore import QFileSystemWatcher, QMessageLogContext, QTimer, QtMsg
 from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from clairechan import i18n, matrix, modules, parts
+from clairechan import garbage, i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.face import actions, notices, reconfigure
 from clairechan.face.actions.agents.children import CHILDREN
@@ -50,6 +50,7 @@ def run(core: str) -> None:
 	qInstallMessageHandler(log_qt_message)
 	faulthandler.enable()
 	app = QApplication(sys.argv)
+	garbage.collect_on_qt_thread()
 	app.setQuitOnLastWindowClosed(False)
 	socket = QLocalSocket()
 	socket.connectToServer(core)
