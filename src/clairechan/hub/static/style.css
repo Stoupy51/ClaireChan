@@ -770,7 +770,7 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 .msg.queued .cancel:hover { background: var(--line); }
 
 @media (prefers-reduced-motion: reduce) {
-	*, *::before { animation: none !important; transition-duration: 0.01ms !important; }
+	*, *::before { animation: none !important; transition: none !important; }
 }
 
 
