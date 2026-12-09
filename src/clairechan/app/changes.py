@@ -14,7 +14,7 @@ from clairechan.modules import BUILT_IN, MANIFESTS, USER_MODULES
 from clairechan.paths import CLONE, ROOT
 
 # Constants
-PACKAGE: Path = Path(__file__).parent
+PACKAGE: Path = Path(__file__).parents[1]
 CONTENT: Path = BUILT_IN
 """ The data folders ClaireChan ships, whose images her windows load when they are built. """
 DATA: tuple[str, ...] = ("*.png", "*.toml", "*.wav", "*.ico")

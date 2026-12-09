@@ -249,12 +249,7 @@ forbidden_modules = [
 name = "The hub and the runners run on a server without PySide6"
 type = "forbidden"
 source_modules = [
-	"clairechan.hub.cli",
-	"clairechan.hub.ears",
-	"clairechan.hub.push",
-	"clairechan.hub.server",
-	"clairechan.hub.store",
-	"clairechan.hub.voice",
+	"clairechan.hub",
 	"clairechan.hub_protocol",
 	"clairechan.runner",
 ]
@@ -264,12 +259,7 @@ forbidden_modules = ["PySide6"]
 name = "The hub loads nothing of the PC app nor of the runners"
 type = "forbidden"
 source_modules = [
-	"clairechan.hub.cli",
-	"clairechan.hub.ears",
-	"clairechan.hub.push",
-	"clairechan.hub.server",
-	"clairechan.hub.store",
-	"clairechan.hub.voice",
+	"clairechan.hub",
 ]
 forbidden_modules = [
 	"clairechan.actions",

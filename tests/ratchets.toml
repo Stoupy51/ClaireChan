@@ -1,6 +1,6 @@
 [lines]
 "src/clairechan/conversations/copies.py" = 411
-"src/clairechan/app/core.py" = 877
+"src/clairechan/app/core.py" = 577
 "src/clairechan/assistant.py" = 802
 "src/clairechan/claude_code/stream.py" = 428
 "src/clairechan/claude_code/transcripts.py" = 331
@@ -57,7 +57,8 @@
 "src/clairechan/conversations/copies.py" = 7
 "src/clairechan/conversations/permission.py" = 5
 "src/clairechan/conversations/usage_log.py" = 3
-"src/clairechan/app/core.py" = 12
+"src/clairechan/app/core.py" = 11
+"src/clairechan/app/process.py" = 2
 "src/clairechan/app/sessions/hook_server.py" = 4
 "src/clairechan/app/sessions/mcp_server.py" = 12
 "src/clairechan/app/sessions/remote.py" = 7

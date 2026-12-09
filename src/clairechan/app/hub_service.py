@@ -14,7 +14,7 @@ from clairechan.paths import APP_DATA
 
 # Constants
 LOG_FILE: Path = APP_DATA / "hub.log"
-HUB_CODE: tuple[Path, ...] = (Path(__file__).parent, Path(__file__).parent.parent / "hub_protocol")
+HUB_CODE: tuple[Path, ...] = (Path(__file__).parents[1] / "hub", Path(__file__).parents[1] / "hub_protocol")
 """ The packages the hub's process loads, whose modules a change reaches only once the app starts the hub again. """
 RETRY_MS: int = 30_000
 """ How long a stopped hub may wait before it starts again, such as for the VPN's address to exist. """

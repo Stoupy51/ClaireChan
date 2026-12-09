@@ -1,79 +1,43 @@
-""" ClaireChan's core: her Claude Code conversations, her ears and her voice, in the process that lasts as long as the app runs.
+""" ClaireChan's core: her Claude Code conversations, her ears and her voice, which carry out what her face asks.
 
-Her face (`clairechan.face`: her windows, her reactions and her actions) is a process of its own, which the core starts,
-talks to over a local socket, and starts again alone to apply a change to its code.
+`Core` relays what each side tells the other. The process that builds it, and starts her face beside it, is `process.py`.
 """
 # Imports
 import base64
-import faulthandler
-import json
 import logging
-import os
 import re
-import signal
-import subprocess
-import sys
 import threading
 import time
 import webbrowser
-from datetime import datetime
 from functools import partial
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
 
 import stouputils as stp
-from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer, Signal
-from PySide6.QtNetwork import QLocalServer, QLocalSocket
+from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, launcher, matrix, modules, parts, updater
-from clairechan.app import INSTANCE_NAME
+from clairechan import i18n, matrix, modules, parts, updater
+from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
-from clairechan.app.sessions.session import DENIED, Session, forget_files
+from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.changes import Changes, in_repository, reach_this_process
-from clairechan.claude_code import mcp_servers, probes, stream, transcripts
+from clairechan.claude_code import mcp_servers, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.conversations.copies import Rules
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
-from clairechan.hub import service
-from clairechan.hub_protocol.settings import HubSettings
 from clairechan.i18n import tr
-from clairechan.launcher import CHANGED, READY, RESTART, SET_ASIDE
 from clairechan.link import PEER
 from clairechan.modules import skins
-from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE, ROOT
-from clairechan.runner import wsl
-from clairechan.runner.client import read_token
-from clairechan.services import claude
-from clairechan.voice import mixer, push_to_talk
-from clairechan.voice.audio import GPU, microphone
-from clairechan.voice.correction import Corrector
-from clairechan.voice.engines.base import Vowels
+from clairechan.paths import ROOT
+from clairechan.voice import mixer
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
 from clairechan.voice.speech import Voice
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
-""" The app's own log, kept at INFO while the libraries stay at WARNING. """
-LOG_BYTES: int = 5_000_000
-LOG_BACKUPS: int = 20
-""" The log is cut every `LOG_BYTES`, and these many older files are kept besides the current one (about 100 MB, weeks of use). """
-CRASH_MARKER: str = "=== start "
-""" Written to the crash file at each start, so that what follows the last one is what the last run left. """
-STARTUP_S: float = 60.0
-""" How long the session, Whisper and her face may take to start before the app reports them as failed. """
-FACE_START_S: float = 20.0
-""" How long her face may take to say hello before the change it starts on is put aside, or it is started once more. """
-FACE_SETTLED_S: float = 60.0
-""" A face that ran this long before stopping by itself is not counted with the ones that stopped before it. """
-ASK_FIRST_S: float = 4.0
-""" How long a tool call waits for her face to say whether the user must be asked first, within the 5 s its hook has. """
 SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
 TIDY_MS: int = 5 * 60_000
@@ -90,109 +54,11 @@ RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
 """ The change line of a restart that applies no change to the code, so the launcher puts nothing aside. """
-SAVED_MS: int = 300
-""" Quiet time after the config file changed before it is read, as editors write it in several steps. """
 CLAUDE_CODE_WEB: str = "https://claude.ai/code"
 """ Where a click on her goes while her session has no Remote Control link yet. """
 
 
 # Classes
-class Face(QObject):
-	""" Her face, a process started again when it stops by itself or to apply a change to its code. """
-	stopped = Signal(object)
-	""" The process that ended, told by the thread that read its log. """
-	gave_up = Signal()
-	""" Her face keeps stopping, on code that is not a change to put aside. """
-
-	def __init__(self) -> None:
-		super().__init__()
-		self.changes = Changes()
-		self.edited: list[str] = []
-		""" The files of the change her starting face applies, put aside if it does not start. """
-		self.aside = os.environ.get(SET_ASIDE, "")
-		""" The files of a change that broke the app and was put aside, which she tells the user once. """
-		self.stops = 0
-		self.closing = False
-		self.ready = threading.Event()
-		""" Set once a face has said hello. """
-		self.server = QLocalServer(self)
-		self.server.listen(f"{INSTANCE_NAME}-{os.getpid()}")
-		self.server.newConnection.connect(lambda: PEER.attach(self.server.nextPendingConnection()))
-		self.late = QTimer(self, singleShot=True, interval=round(1000 * FACE_START_S))
-		self.late.timeout.connect(self.on_failed)
-		self.stopped.connect(self.on_stopped)
-		self.start()
-
-	def start(self) -> None:
-		self.started_at = time.monotonic()
-		self.process = subprocess.Popen(
-			[launcher.role_python("Face"), "-m", "clairechan.face", self.server.serverName()],
-			stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
-		)
-		threading.Thread(target=self.relay_log, args=(self.process,), daemon=True).start()
-		self.late.start()
-
-	def relay_log(self, process: subprocess.Popen[str]) -> None:
-		""" Writes what the face logs, and the errors it prints, in the app's log until it ends. """
-		assert process.stderr
-		for line in process.stderr:
-			LOG.info("Face: %s", line.rstrip())
-		self.stopped.emit(process)
-
-	def apply_changes(self) -> None:
-		""" Starts again what runs the code the session changed, if it did: her face alone, or the whole app. """
-		edited = self.changes.edited()
-		if not edited:
-			return
-		if reach_this_process(edited) or service.reached(edited):
-			LOG.info("Restarting the app for: %s", ", ".join(edited))
-			restart(json.dumps({"files": in_repository(edited), "since": self.changes.since}))
-			return
-
-		LOG.info("Restarting her face for: %s", ", ".join(edited))
-		self.edited = in_repository(edited)
-		self.replace()
-
-	def replace(self) -> None:
-		old = self.process
-		self.start()
-		old.kill()
-
-	def on_hello(self) -> None:
-		LOG.info("Her face is there, %.1f s after it started", time.monotonic() - self.started_at)
-		self.late.stop()
-		self.ready.set()
-		self.changes.applied()
-		self.edited = []
-		if self.aside:
-			PEER.send("set_aside", reason=self.aside)
-			self.aside = ""
-
-	def on_stopped(self, process: subprocess.Popen[str]) -> None:
-		if process is self.process and not self.closing:
-			self.on_failed()
-
-	def on_failed(self) -> None:
-		""" Her face stopped by itself or did not say hello in time: its change is put aside, or it starts again a few times. """
-		if self.edited:
-			LOG.error("Her face does not start on this change, put aside: %s", ", ".join(self.edited))
-			launcher.set_aside(self.edited, self.changes.since)
-			self.aside = ", ".join(Path(file).name for file in self.edited)
-			self.edited = []
-		else:
-			self.stops = self.stops + 1 if time.monotonic() - self.started_at < FACE_SETTLED_S else 1
-			LOG.error("Her face stopped by itself, %s time in a row", self.stops)
-			if self.stops >= launcher.MAX_CRASHES:
-				self.gave_up.emit()
-				return
-		self.replace()
-
-	def close(self) -> None:
-		self.closing = True
-		self.process.kill()
-
-
 @stp.inheritable
 class Core(QObject):
 	""" Carries out what her face asks of her conversations, her ears and her voice. """
@@ -678,23 +544,9 @@ class Core(QObject):
 
 
 # Functions
-def tell_face(kind: str, value: object = None) -> None:
-	""" Tells her face what her ears heard, with its language, which her own lines follow. """
-	PEER.send(kind, value=value, language=i18n.heard)
-
-
-def tell_heard(corrector: Corrector, request: str) -> None:
-	""" Tells her face a request her ears heard, with what Whisper wrote of it when Haiku corrected it, empty otherwise. """
-	PEER.send("heard", value=request, language=i18n.heard, misheard=corrector.heard_as(request))
-
-
 def tell_settled(number: int) -> None:
 	""" Tells her face that the permission request it asks was answered on another device. """
 	PEER.send("settled", request=number)
-
-
-def tell_speaking(vowels: Vowels) -> None:
-	PEER.send("speaking", vowels=vowels)
 
 
 def start_meeting() -> str:
@@ -712,61 +564,6 @@ def start_meeting() -> str:
 	)
 
 
-def ask_first(tool: str, tool_input: JsonDict) -> str | None:
-	""" Why the session must ask the user before one of her tools acts, which her face knows, None when it need not. """
-	if not tool.startswith("mcp__clairechan__"):
-		return None
-	try:
-		return PEER.ask("reason", tool=tool, input=tool_input).result(ASK_FIRST_S)["reason"]
-	except (TimeoutError, ConnectionError):
-		return tr(
-			"Her face does not answer, so nothing says whether this tool is safe to use.",
-			"Son visage ne répond pas, rien ne dit si cet outil est sûr.",
-		)
-
-
-def engine(*, remote_control: bool) -> type[Session]:
-	""" The engine of her sessions: the remote control mode loads its terminal only when the config chooses it. """
-	if not remote_control:
-		return parts.part("stream_session", StreamSession)
-	from clairechan.app.sessions.remote import RemoteSession
-
-	return parts.part("remote_session", RemoteSession)
-
-
-def report_ready(session: Session, listener: Listener, face: Face) -> None:
-	""" Tells `main`, through stdout, how the session and Whisper started, once her face is there. """
-	if not face.ready.wait(STARTUP_S):
-		return
-	if session.started.wait(STARTUP_S):
-		stp.info(f"Claude Code runs the conversation: {stp.CYAN}{name(session.conversation)}")
-		if session.link:
-			stp.info(f"Remote Control: {stp.CYAN}{session.link}")
-		stp.info(f"Plan usage: {claude.plan_usage()}")
-	else:
-		stp.warning("Claude Code did not start: run uv run clairechan-setup, then start the app again", file=sys.stdout)
-	if listener.loaded.wait(STARTUP_S):
-		stp.info("Whisper runs on the GPU" if GPU else "Whisper runs on the CPU, after the wake phrase only")
-	else:
-		stp.warning("Whisper did not load", file=sys.stdout)
-	stp.info(f"Log: {stp.CYAN}{LOG_FILE}")
-	print(READY, end="", flush=True)
-
-
-def report_update(face: Face) -> None:
-	""" Tells her face what broke on a version of Claude Code the probes did not check yet. """
-	if not face.ready.wait(STARTUP_S):
-		return
-	if (update := probes.after_update()) and update.broken:
-		PEER.send("claude_code_broke", version=update.version, broken=update.broken)
-
-
-def restart(change: str) -> None:
-	""" Quits for the launcher to start the app again on its changed code. """
-	print(CHANGED + change, flush=True)
-	QCoreApplication.exit(RESTART)
-
-
 def shut_down(core: Core) -> None:
 	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
 	session = core.sessions.get(core.registry.focused)
@@ -777,101 +574,4 @@ def shut_down(core: Core) -> None:
 	PEER.send("quitting", compacting_s=COMPACT_TIMEOUT_MS // 1000)
 	session.compacted.connect(QCoreApplication.quit)
 	QTimer.singleShot(COMPACT_TIMEOUT_MS, QCoreApplication.quit)
-
-
-def replace_running_app() -> None:
-	""" Has the app already running quit, and waits until it has, so that starting the app again applies new code and settings. """
-	running = QLocalSocket()
-	running.connectToServer(INSTANCE_NAME)
-	if running.waitForConnected(1000):
-		running.waitForDisconnected(COMPACT_TIMEOUT_MS + 10_000)
-
-
-def report_previous_crash() -> None:
-	""" Writes in the log what the last run left in the crash file, so that a crash shows next to the lines before it. """
-	if not CRASH_FILE.exists():
-		return
-	_, marker, last_run = CRASH_FILE.read_text(encoding="utf-8").rpartition(CRASH_MARKER)
-	if marker and (crash := last_run.partition("\n")[2].strip()):
-		LOG.critical("The previous run crashed:\n%s", crash)
-
-
-def run() -> None:
-	APP_DATA.mkdir(parents=True, exist_ok=True)
-	logging.basicConfig(
-		handlers=[RotatingFileHandler(LOG_FILE, maxBytes=LOG_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8")],
-		level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s",
-	)
-	LOG.setLevel(logging.INFO)
-	# Without a console the default hooks print tracebacks nowhere
-	sys.excepthook = lambda _kind, exception, _trace: logging.critical("Uncaught error", exc_info=exception)
-	# A crash in native code, which no Python hook sees, dumps the stack of every thread here
-	report_previous_crash()
-	crash_log = CRASH_FILE.open("a", encoding="utf-8")
-	crash_log.write(f"{CRASH_MARKER}{datetime.now():%Y-%m-%d %H:%M:%S} ===\n")
-	crash_log.flush()
-	faulthandler.enable(crash_log)
-	threading.excepthook = lambda hook: logging.critical("Uncaught error in %s", hook.thread, exc_info=hook.exc_value)
-	# Qt's event loop never hands control back to Python's KeyboardInterrupt, so let Ctrl+C end the process directly
-	signal.signal(signal.SIGINT, signal.SIG_DFL)
-
-	app = QCoreApplication(sys.argv)
-	replace_running_app()
-	instance = QLocalServer()
-	instance.listen(INSTANCE_NAME)
-	config = Config.load()
-	mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
-	parts.ORDER[:] = config.modules
-	forget_files()
-	face = Face()
-	sessions = engine(remote_control=config.remote_control)
-	hooks = parts.part("hook_server", HookServer)(ask_first, sessions)
-	tools = parts.part("action_server", ActionServer)(PEER)
-	listener = parts.part("listener", Listener)(config)
-	style = config.voice_style if config.speaks else None
-	voice = parts.part("voice", Voice)(
-		style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language, config.name,
-	)
-	settings = HubSettings.load()
-	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	hub = parts.part("hub_link", link.HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
-	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
-	instance.newConnection.connect(partial(shut_down, core))
-	face.gave_up.connect(partial(app.exit, 1))
-	voice.started.connect(tell_speaking)
-	for heard, kind in (
-		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.cancelled, "cancelled"),
-		(listener.answered, "answered"), (listener.replied, "replied"), (listener.held, "held"),
-		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
-		(listener.typing, "typing"),
-	):
-		heard.connect(partial(tell_face, kind))
-	listener.heard.connect(partial(tell_heard, listener.corrector))
-	for close in (core.close, voice.end, face.close, MEETING.close, listener.corrector.close):
-		app.aboutToQuit.connect(close)
-
-	watcher = QFileSystemWatcher([str(USER_CONFIG)])
-	saved = QTimer(singleShot=True, interval=SAVED_MS)
-	saved.timeout.connect(partial(core.reload_config, watcher))
-	watcher.fileChanged.connect(saved.start)
-	threading.Thread(target=listener.run, args=(microphone(),), daemon=True).start()
-	threading.Thread(
-		target=push_to_talk.watch,
-		args=(lambda: listener.config.push_to_talk, listener.holding, listener.ctrl_held, listener.press), daemon=True,
-	).start()
-	# Its waits for the session and Whisper would otherwise freeze the app until they are done
-	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
-	threading.Thread(target=report_update, args=(face,), daemon=True).start()
-	if settings.listen:
-		service.HubService(app, settings.tls)
-	if hub:
-		hub.start()
-	if hub and settings.wsl:
-		runner = wsl.start()
-		app.aboutToQuit.connect(partial(wsl.stop, runner))
-	code = app.exec()
-	LOG.info("Exiting with code %s, threads alive: %s", code, ", ".join(thread.name for thread in threading.enumerate()))
-	logging.shutdown()
-	# Closing the interpreter while her voice or the microphone uses the audio library corrupts the heap
-	os._exit(code)
 

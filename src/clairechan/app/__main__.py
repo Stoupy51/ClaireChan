@@ -1,4 +1,4 @@
-from clairechan.app.core import run
+from clairechan.app.process import run
 
 if __name__ == "__main__":
 	run()

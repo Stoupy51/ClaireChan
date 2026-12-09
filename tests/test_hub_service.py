@@ -17,7 +17,7 @@ from cryptography.x509.oid import NameOID
 from PySide6.QtWidgets import QApplication
 from waiting import eventually
 
-from clairechan.hub import service
+from clairechan.app import hub_service
 from clairechan.hub_protocol.settings import HubSettings
 
 # Constants
@@ -25,7 +25,7 @@ APP: str = """
 import sys
 from pathlib import Path
 from PySide6.QtCore import QCoreApplication
-from clairechan.hub.service import HubService
+from clairechan.app.hub_service import HubService
 app = QCoreApplication([])
 HubService(app, Path(sys.argv[1]))
 input()
@@ -44,12 +44,12 @@ def url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 	folder.mkdir()
 	(folder / "hub.toml").write_text(HubSettings(url, ("127.0.0.1",), ("127.0.0.0/8",), tmp_path).text(), encoding="utf-8")
 	monkeypatch.setenv("APPDATA", str(tmp_path))
-	monkeypatch.setattr(service, "LOG_FILE", folder / "hub.log")
+	monkeypatch.setattr(hub_service, "LOG_FILE", folder / "hub.log")
 	return url
 
 
 def test_the_hub_starts_once_it_has_a_certificate_and_again_once_it_stopped(app: QApplication, tmp_path: Path, url: str) -> None:
-	hub = service.HubService(app, tmp_path)
+	hub = hub_service.HubService(app, tmp_path)
 	assert hub.process is None
 
 	write_certificate(tmp_path)

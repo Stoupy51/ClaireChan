@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import WAIT_S, eventually
 
-import clairechan.app.core as app_module
+import clairechan.app.process as process_module
 import clairechan.app.sessions.prompt as prompt_module
 import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
@@ -48,10 +48,10 @@ def test_a_tool_asks_the_user_whenever_her_face_cannot_say_whether_it_must(
 	def ask(_kind: str, **_fields: object) -> Future[JsonDict]:
 		return answer
 
-	monkeypatch.setattr(app_module, "PEER", SimpleNamespace(ask=ask))
-	monkeypatch.setattr(app_module, "ASK_FIRST_S", 0.05)
-	assert app_module.ask_first("mcp__clairechan__press", {"element": "1"})
-	assert app_module.ask_first("Bash", {"command": "ls"}) is None
+	monkeypatch.setattr(process_module, "PEER", SimpleNamespace(ask=ask))
+	monkeypatch.setattr(process_module, "ASK_FIRST_S", 0.05)
+	assert process_module.ask_first("mcp__clairechan__press", {"element": "1"})
+	assert process_module.ask_first("Bash", {"command": "ls"}) is None
 
 
 def test_hooks_are_relayed_with_their_conversation_and_a_tool_call_may_have_to_ask_first(app: QApplication) -> None:
