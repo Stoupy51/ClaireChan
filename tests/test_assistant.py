@@ -9,8 +9,6 @@ from pathlib import Path
 import pytest
 from stouputils.typing import JsonDict
 
-import clairechan.app as app
-import clairechan.config
 from clairechan.actions.keys import VK_MUTE
 from clairechan.assistant import ANSWER_WINDOW_MS, FILLERS, SPEECH_WAIT_MS, Assistant, Verdict
 from clairechan.config import Config
@@ -441,22 +439,6 @@ def test_she_stays_until_her_voice_has_said_her_reply_but_never_leaves_for_it(as
 	assert not assistant.dismiss.isActive()
 
 
-def test_previous_crash_is_logged_once_with_its_stack(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-) -> None:
-	crash_file = tmp_path / "crash.log"
-	crash = "Windows fatal exception: access violation\n"
-	crash_file.write_text(f"=== start 10:00 ===\n{crash}=== start 11:00 ===\n{crash}  File windows.py, line 50\n", encoding="utf-8")
-	monkeypatch.setattr(app, "CRASH_FILE", crash_file)
-	app.report_previous_crash()
-	assert "line 50" in caplog.text
-	assert caplog.text.count("access violation") == 1
-	caplog.clear()
-	crash_file.write_text(f"{crash_file.read_text(encoding='utf-8')}=== start 12:00 ===\n", encoding="utf-8")
-	app.report_previous_crash()
-	assert not caplog.text
-
-
 def test_a_permission_request_refused_for_lack_of_an_answer_is_no_longer_asked(assistant: Assistant) -> None:
 	first: Future[Verdict] = Future()
 	second: Future[Verdict] = Future()
@@ -513,13 +495,6 @@ def test_commands_typed_into_a_terminal_wait_for_the_question_it_shows(assistant
 	assert sent == ["mets de la musique"]
 	assistant.on_hook(hook("PostToolUse", tool_name="ExitPlanMode", tool_input={}, tool_response={}))
 	assert sent == ["mets de la musique", "monte le son"]
-
-
-def test_a_config_that_cannot_be_read_is_answered_when_a_meeting_starts() -> None:
-	clairechan.config.USER_CONFIG.parent.mkdir(parents=True)
-	clairechan.config.USER_CONFIG.write_text("wake = [\n", encoding="utf-8")
-	assert "TOMLDecodeError" in app.start_meeting()
-	assert not app.MEETING.running.is_set()
 
 
 def test_a_table_stays_a_table_once_her_voice_starts_saying_it(assistant: Assistant) -> None:

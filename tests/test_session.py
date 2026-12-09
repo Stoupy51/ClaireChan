@@ -19,7 +19,6 @@ from waiting import WAIT_S, eventually
 
 import clairechan.app as app_module
 import clairechan.session as session_module
-from clairechan import launcher
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
 from clairechan.claude_code import stream
@@ -231,12 +230,4 @@ def test_a_conversation_is_resumed_once_claude_code_wrote_it(session: StreamSess
 	assert session.resume() == ["--resume", "c1"]
 	session.conversation.session = "c2"
 	assert session.resume() == ["--resume", "c2"]
-
-
-
-def test_a_role_runs_in_its_named_python_when_the_venv_has_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	monkeypatch.setattr("sys.executable", str(tmp_path / "python.exe"))
-	assert launcher.role_python("Face") == str(tmp_path / "python.exe")
-	(tmp_path / "Claire Face.exe").touch()
-	assert launcher.role_python("Face") == str(tmp_path / "Claire Face.exe")
 

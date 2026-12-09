@@ -197,12 +197,12 @@ ignore = [
 "tests/test_hub.py" = ["TID251"]
 "tests/test_hub_link.py" = ["ANN401", "FBT001", "TID251"]
 "tests/test_matrix.py" = ["FBT001", "FBT002"]
+"tests/test_meeting.py" = ["FBT001", "FBT002"]
 "tests/test_push.py" = ["FBT001", "FBT002", "TID251"]
 "tests/test_pwa_browser.py" = ["ANN401", "FBT001", "FBT002", "TID251"]
 "tests/test_remote_control.py" = ["ANN401", "TID251"]
 "tests/test_services.py" = ["TID251"]
 "tests/test_session.py" = ["ANN401", "FBT001", "TID251"]
-"tests/test_voice.py" = ["FBT001", "FBT002"]
 "tools/sprites/**" = ["ANN401", "FBT001", "FBT002", "TID251"]
 
 [tool.stouputils.check.per-file-ignores]
@@ -218,7 +218,6 @@ ignore = [
 "tests/test_hub.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
 "tests/test_pwa_browser.py" = ["long-file"]
-"tests/test_voice.py" = ["long-file"]
 
 [tool.importlinter]
 root_packages = ["clairechan"]
