@@ -88,6 +88,8 @@ public record Recording(
 	public static void onFrame() {
 		Recording recording = current;
 		if (recording != null) {
+			// The bridge's keys and clicks bypass GLFW, so without this the game drops to 30 fps after a minute of no real input.
+			Minecraft.getInstance().getFramerateLimitTracker().onInputReceived();
 			recording.capture();
 		}
 	}
