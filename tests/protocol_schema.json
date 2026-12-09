@@ -479,6 +479,64 @@
 				"title": "Category",
 				"type": "object"
 			},
+			"Changed": {
+				"description": "A conversation created or changed, as the runners read it, and for a sister session whether the hub rewrote\nthe steps it keeps of it, which the clients then read again. ",
+				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"child": {
+						"default": "",
+						"type": "string"
+					},
+					"cwd": {
+						"default": "",
+						"type": "string"
+					},
+					"effort": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"conversation"
+						]
+					},
+					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"rewritten": {
+						"type": "boolean"
+					},
+					"runner": {
+						"default": "",
+						"type": "string"
+					},
+					"session": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"updated": {
+						"default": 0.0,
+						"type": "number"
+					}
+				},
+				"required": [
+					"kind",
+					"id"
+				],
+				"title": "Changed",
+				"type": "object"
+			},
 			"Context": {
 				"description": "What fills the conversation's context, with the tokens it gained since the measure before. ",
 				"properties": {
@@ -543,61 +601,6 @@
 					"added"
 				],
 				"title": "Context",
-				"type": "object"
-			},
-			"Conversation": {
-				"description": "A conversation was created or changed. ",
-				"properties": {
-					"account": {
-						"default": "",
-						"type": "string"
-					},
-					"child": {
-						"default": "",
-						"type": "string"
-					},
-					"cwd": {
-						"default": "",
-						"type": "string"
-					},
-					"effort": {
-						"default": "",
-						"type": "string"
-					},
-					"id": {
-						"type": "string"
-					},
-					"kind": {
-						"enum": [
-							"conversation"
-						]
-					},
-					"model": {
-						"default": "",
-						"type": "string"
-					},
-					"runner": {
-						"default": "",
-						"type": "string"
-					},
-					"session": {
-						"default": "",
-						"type": "string"
-					},
-					"title": {
-						"default": "",
-						"type": "string"
-					},
-					"updated": {
-						"default": 0.0,
-						"type": "number"
-					}
-				},
-				"required": [
-					"kind",
-					"id"
-				],
-				"title": "Conversation",
 				"type": "object"
 			},
 			"Deleted": {
@@ -1131,7 +1134,7 @@
 					"$ref": "#/$defs/Hello"
 				},
 				{
-					"$ref": "#/$defs/Conversation"
+					"$ref": "#/$defs/Changed"
 				},
 				{
 					"$ref": "#/$defs/Deleted"
@@ -1174,7 +1177,7 @@
 				"mapping": {
 					"appearance": "#/$defs/Appearance",
 					"context": "#/$defs/Context",
-					"conversation": "#/$defs/Conversation",
+					"conversation": "#/$defs/Changed",
 					"deleted": "#/$defs/Deleted",
 					"error": "#/$defs/Error",
 					"event": "#/$defs/Event",

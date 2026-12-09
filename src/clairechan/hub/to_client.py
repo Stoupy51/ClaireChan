@@ -1,7 +1,8 @@
 """ What the hub tells the PWA, over the page's WebSocket: the conversations, what happens in them, and what the PC shows.
 
-One frozen `Struct` per message, tagged with its `kind`. The `conversation` and `deleted` messages are those the runners read
-(`to_runner`) and `located` is the one the PC sent (`to_hub`), each passed on as it is. The `event` message holds
+One frozen `Struct` per message, tagged with its `kind`. The `conversation` message is the one the runners read (`to_runner`),
+with whether the hub rewrote a sister session's steps; `deleted` is the runners' too and `located` the one the PC sent
+(`to_hub`), each passed on as it is. The `event` message holds
 the step it tells as the history API gives it, a `dict` of its `id`, `kind` and `at` and the fields of its kind.
 """
 # Imports
@@ -77,9 +78,10 @@ class Hello(ToClient, tag="hello"):
 	renew: bool | msgspec.UnsetType = msgspec.UNSET
 
 
-class ChildConversation(to_runner.Conversation, kw_only=True):
-	""" A sister session, with whether the hub rewrote the steps it keeps of it, which the clients then read again. """
-	rewritten: bool
+class Changed(to_runner.Conversation, kw_only=True):
+	""" A conversation created or changed, as the runners read it, and for a sister session whether the hub rewrote
+	the steps it keeps of it, which the clients then read again. """
+	rewritten: bool | msgspec.UnsetType = msgspec.UNSET
 
 
 class Usage(ToClient, tag="usage"):
@@ -151,7 +153,7 @@ class Error(ToClient, tag="error"):
 
 # Constants
 Message = (
-	Hello | to_runner.Conversation | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
+	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
 	| Matrix | Appearance | Takeover | Event | Error
 )
 """ Every message of the hub to a client. """
@@ -173,13 +175,13 @@ def encode(message: Message) -> str:
 	return ENCODER.encode(message).decode()
 
 
-def changed(conversation: Conversation) -> to_runner.Conversation:
+def changed(conversation: Conversation) -> Changed:
 	""" The message that tells the clients and the runners a conversation was created or changed.
 
 	>>> changed(Conversation("c1", title="Le site", runner="pc")).runner
 	'pc'
 	"""
-	return to_runner.Conversation(**msgspec.structs.asdict(conversation.public()))
+	return Changed(**msgspec.structs.asdict(conversation.public()))
 
 
 def frame(conversation: str, kind: str, fields: Fields) -> Event:

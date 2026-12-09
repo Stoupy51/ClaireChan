@@ -58,7 +58,7 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 		await hub.broadcast(to_client.frame(conversation_id, event["kind"], fields))
 		if event["kind"] == "reply" and hub.notifications:
 			hub.notifications.on_reply(conversation_id, str(event.get("text") or ""))
-	await hub.broadcast(to_client.ChildConversation(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
+	await hub.broadcast(to_client.Changed(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
 
 
 def follow_child(

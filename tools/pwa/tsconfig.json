@@ -8,5 +8,5 @@
 		"moduleResolution": "bundler",
 		"lib": ["es2022", "dom", "dom.iterable"]
 	},
-	"include": ["../../src/clairechan/hub/static/js/**/*.js"]
+	"include": ["../../src/clairechan/hub/static/js/**/*.js", "protocol.d.ts"]
 }

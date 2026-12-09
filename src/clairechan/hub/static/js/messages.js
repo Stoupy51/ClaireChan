@@ -12,6 +12,7 @@ import { isChild, loadHistory, open, renderAll, renderBar, renderList } from "./
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
 
+/** @param {Protocol.ToClient.Message} message */
 export function receive(message) {
 	switch (message.kind) {
 		case "hello":
@@ -108,10 +109,19 @@ export function receive(message) {
 			if (message.conversation) state.busy.delete(message.conversation);
 			renderThread();
 			break;
+		default: {
+			/** @type {never} */
+			const unhandled = message;
+			return unhandled;
+		}
 	}
 }
 
 // A child's steps come as events as it works: its history is read again only when the hub rewrote it
+/**
+ * @param {Protocol.ToClient.Changed} message
+ * @param {Protocol.ToClient.Listed} [before]
+ */
 function onChild(message, before) {
 	if (message.rewritten && state.loaded.has(message.id)) {
 		state.loaded.delete(message.id);

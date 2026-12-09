@@ -44,6 +44,7 @@ export function connect() {
 	};
 }
 
+/** @param {Protocol.FromClient.Message} message */
 export function send(message) {
 	if (state.socket?.readyState === WebSocket.OPEN) {
 		state.socket.send(JSON.stringify(message));
