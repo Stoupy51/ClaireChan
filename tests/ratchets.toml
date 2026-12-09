@@ -7,7 +7,7 @@
 "src/clairechan/config.py" = 308
 "src/clairechan/hub/copying.py" = 307
 "src/clairechan/hub/store.py" = 432
-"src/clairechan/app/hub_link/bridge.py" = 490
+"src/clairechan/app/hub_link/bridge.py" = 489
 "src/clairechan/face/avatar/__init__.py" = 559
 "src/clairechan/face/bubble/__init__.py" = 327
 "src/clairechan/face/markdown.py" = 384
@@ -58,7 +58,7 @@
 "src/clairechan/conversations/copies.py" = 7
 "src/clairechan/conversations/permission.py" = 5
 "src/clairechan/conversations/usage_log.py" = 3
-"src/clairechan/app/core.py" = 11
+"src/clairechan/app/core.py" = 8
 "src/clairechan/app/process.py" = 2
 "src/clairechan/app/sessions/hook_server.py" = 4
 "src/clairechan/app/sessions/mcp_server.py" = 12
@@ -76,7 +76,6 @@
 "src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
 "src/clairechan/app/hub_link/explorer.py" = 4
-"src/clairechan/face/__main__.py" = 5
 "src/clairechan/hub/appearance.py" = 8
 "src/clairechan/hub/children.py" = 12
 "src/clairechan/hub/clients.py" = 8
@@ -92,12 +91,13 @@
 "src/clairechan/hub/terminals.py" = 6
 "src/clairechan/hub_protocol/settings.py" = 2
 "src/clairechan/hub/store.py" = 13
-"src/clairechan/app/hub_link/bridge.py" = 23
+"src/clairechan/app/hub_link/bridge.py" = 21
 "src/clairechan/app/hub_link/link.py" = 3
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
-"src/clairechan/link.py" = 5
-"src/clairechan/matrix.py" = 9
+"src/clairechan/link/to_core.py" = 4
+"src/clairechan/link/to_face.py" = 5
+"src/clairechan/matrix.py" = 7
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
 "src/clairechan/face/tray/devices.py" = 2
@@ -105,7 +105,7 @@
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/runner/engine.py" = 2
 "src/clairechan/face/actions/agents/service.py" = 7
-"src/clairechan/face/actions/agents/children.py" = 4
+"src/clairechan/face/actions/agents/children.py" = 2
 "src/clairechan/face/actions/dream/memory.py" = 2
 "src/clairechan/face/actions/dream/proposals.py" = 2
 "src/clairechan/face/actions/dream/transcripts.py" = 5

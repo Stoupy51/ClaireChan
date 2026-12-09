@@ -259,19 +259,6 @@ def tree(matrix: Matrix, layout: Layout, tools: Mapping[str, list[str]]) -> Json
 	return {"revision": matrix.revision, "off": sorted(matrix.off), "themes": themes}
 
 
-def group_json(group: Group) -> JsonDict:
-	return {"id": group.id, "title": group.title, "theme": group.theme, "servers": list(group.servers), "vital": group.vital}
-
-
-def group_from_json(values: JsonDict) -> Group:
-	""" A group of actions as `group_json` wrote it, for the core, which loads no actions.
-
-	>>> group_from_json(group_json(Group("minecraft", "Minecraft", servers=("mc",))))
-	Group(id='minecraft', title='Minecraft', theme='', servers=('mc',), vital=False)
-	"""
-	return Group(values["id"], values["title"], values["theme"], tuple(values["servers"]), bool(values["vital"]))
-
-
 def theme_json(theme: Theme) -> JsonDict:
 	return {"title": theme.title, "actions": list(theme.actions), "servers": list(theme.servers)}
 

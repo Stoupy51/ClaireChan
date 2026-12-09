@@ -1,6 +1,6 @@
 {
 	"test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools": [
-		"link reply: {content: [{text: str, type: str}], isError: bool, kind: str, to: number}",
+		"link reply: {content: [{text: str, type: str}], kind: str, to: number}",
 		"link tool: {arguments: {*: number}, ask: number, kind: str, name: str}"
 	]
 }

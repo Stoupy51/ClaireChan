@@ -5,7 +5,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import pytest
 from PySide6.QtCore import QObject, Signal
@@ -20,25 +20,23 @@ from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face import actions
+from clairechan.link import to_core, to_face
 
 
 # Classes
 class Peer(QObject):
 	""" Stands in for the link to her face, keeping what the core sends. """
-	received = Signal(str, dict)
+	received = Signal(object)
 
 	def __init__(self) -> None:
 		super().__init__()
-		self.sent: list[tuple[str, JsonDict]] = []
+		self.sent: list[to_face.ToFace] = []
 
-	def send(self, kind: str, **fields: Any) -> None:
-		self.sent.append((kind, fields))
+	def send(self, message: to_face.ToFace) -> None:
+		self.sent.append(message)
 
-	def reply(self, number: int, **fields: Any) -> None:
-		self.sent.append(("reply", fields))
-
-	def kinds(self) -> list[str]:
-		return [kind for kind, _fields in self.sent]
+	def kinds(self) -> list[type[to_face.ToFace]]:
+		return [type(message) for message in self.sent]
 
 
 class FakeSession(QObject):
@@ -240,13 +238,13 @@ def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_ano
 	assert fake(core_.sessions[first.id]).sent == ["Range le projet, puis lance les tests."]
 
 	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
-	assert peer.sent[-1] == ("focus", {"busy": False})
+	assert peer.sent[-1] == to_face.Focus(busy=False)
 	core_.on_hook(first.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
-	assert peer.sent[-1] == ("background", {"title": first.title, "reply": "Les tests passent.", "failed": False})
+	assert peer.sent[-1] == to_face.Background(title=first.title, reply="Les tests passent.", failed=False)
 	assert first.session == "s1"
 
 	core_.on_hook(core_.registry.focused, hook("UserPromptSubmit", "s2", prompt="Quel temps ?"))
-	assert peer.kinds()[-1] == "hook"
+	assert peer.kinds()[-1] is to_face.Hook
 	assert core_.on_conversation("switch", "le projet") == f"Back to {first.title}."
 	assert core_.registry.current() is first
 
@@ -258,10 +256,10 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	core_.on_conversation("new", "la météo")
 	face = core_.face
 	assert isinstance(face, Stub)
-	core_.on_message("free", {})
+	core_.on_message(to_core.Free())
 	assert face.applied == 0
 	core_.on_hook(working.id, hook("UserPromptSubmit", "s1", prompt="Lance les tests."))
-	core_.on_message("free", {})
+	core_.on_message(to_core.Free())
 	assert face.applied == 0
 	core_.on_hook(working.id, hook("Stop", "s1", last_assistant_message="Les tests passent."))
 	assert face.applied == 1
@@ -272,8 +270,8 @@ def test_a_permission_answer_reaches_the_session_that_asked(core: tuple[app_modu
 	asking = core_.focused()
 	core_.on_conversation("new", "")
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
-	asked = {"request": 1, "tool": "Write", "input": {"file_path": "a.txt"}, "title": "New conversation"}
-	assert peer.sent[-1] == ("permission", asked)
+	asked = to_face.Permission(request=1, tool="Write", input={"file_path": "a.txt"}, title="New conversation")
+	assert peer.sent[-1] == asked
 	core_.on_verdict(1, allowed=True)
 	core_.on_verdict(1, allowed=False)
 	assert fake(asking).answers == [("r1", True)]
@@ -303,7 +301,7 @@ def test_a_permission_number_is_never_given_twice(core: tuple[app_module.Core, P
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
 	core_.on_expired(asking, "r1")
 	core_.on_asked(asking, "r2", "Bash", {"command": "rm -r build"})
-	assert peer.sent[-1][1]["request"] == 2
+	assert peer.sent[-1] == to_face.Permission(request=2, tool="Bash", input={"command": "rm -r build"}, title="")
 	core_.on_verdict(1, allowed=True)
 	assert fake(asking).answers == []
 	core_.on_verdict(2, allowed=False)
@@ -316,14 +314,14 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 	asking = core_.focused()
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
 	core_.on_hook(conversation.id, hook("StopFailure", "s1", error="rate_limit"))
-	assert ("permission_expired", {"request": 1}) in peer.sent
+	assert to_face.PermissionExpired(request=1) in peer.sent
 	assert not core_.permissions
 
 	living = core_.focused()
 	living.started_at = -app_module.SESSION_RETRY_S
 	core_.on_asked(living, "r2", "Write", {"file_path": "b.txt"})
 	core_.on_session_died(living)
-	assert ("permission_expired", {"request": 2}) in peer.sent
+	assert to_face.PermissionExpired(request=2) in peer.sent
 	assert not core_.permissions
 
 
@@ -332,7 +330,7 @@ def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_mo
 	first = core_.focused()
 	core_.on_conversation("new", "la météo")
 	second = core_.focused()
-	core_.on_message("interrupt", {})
+	core_.on_message(to_core.Interrupt())
 	assert (fake(first).stops, fake(second).stops) == (0, 1)
 
 
@@ -358,7 +356,7 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	assert second.account.name == "pro"
 	assert conversation.account == "pro"
 	assert fake(second).sent == [app_module.CONTINUE]
-	assert ("account_switched", {"account": "pro"}) in peer.sent
+	assert to_face.AccountSwitched(account="pro") in peer.sent
 
 
 def test_a_permission_request_left_to_the_dialog_of_claude_code_leaves_her_face(core: tuple[app_module.Core, Peer]) -> None:
@@ -366,7 +364,7 @@ def test_a_permission_request_left_to_the_dialog_of_claude_code_leaves_her_face(
 	asking = core_.focused()
 	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
 	core_.on_expired(asking, "r1")
-	assert peer.sent[-1] == ("permission_expired", {"request": 1, "open": True})
+	assert peer.sent[-1] == to_face.PermissionExpired(request=1, open=True)
 	core_.on_verdict(1, allowed=None)
 	assert fake(asking).answers == []
 
@@ -397,13 +395,18 @@ def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[
 	assert core_.sessions[conversation.id] is only
 	assert not fake(only).closed
 	assert conversation.account == "perso"
-	assert "account_switched" not in peer.kinds()
+	assert to_face.AccountSwitched not in peer.kinds()
 
 
-def offered(off: list[str]) -> dict[str, object]:
+def offered(off: list[str]) -> to_core.Offer:
 	""" What her face tells the core of the tools, with a matrix whose switches `off` are off. """
-	groups = [matrix.group_json(group) | {"tools": [action.name for action in held]} for group, held in actions.GROUPS]
-	return {"tools": {"main": [], "child": []}, "phrases": {}, "matrix": {"revision": 1, "off": off}, "groups": groups}
+	groups = [
+		to_core.OfferedGroup(
+			id=group.id, title=group.title, theme=group.theme, servers=list(group.servers), vital=group.vital,
+			tools=[action.name for action in held],
+		) for group, held in actions.GROUPS
+	]
+	return to_core.Tools(tools={"main": [], "child": []}, phrases={}, matrix={"revision": 1, "off": off}, groups=groups)
 
 
 def test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running(core: tuple[app_module.Core, Peer]) -> None:
@@ -411,15 +414,15 @@ def test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_ru
 	core_.servers = {"blender": ["look", "generate_video"], "bot": ["send"]}
 	core_.take_tools(offered([]), live=True)
 	assert session.DENIED == []
-	assert "restart_wanted" not in peer.kinds()
+	assert to_face.RestartWanted not in peer.kinds()
 
 	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
 	assert session.DENIED == ["mcp__blender__generate_video", "mcp__bot"]
-	assert peer.kinds()[-1] == "restart_wanted"
-	assert ("servers", {"servers": core_.servers, "denied": session.DENIED}) in peer.sent
+	assert peer.kinds()[-1] is to_face.RestartWanted
+	assert to_face.Servers(servers=core_.servers, denied=session.DENIED) in peer.sent
 
 	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
-	assert peer.kinds()[-1] == "servers"
+	assert peer.kinds()[-1] is to_face.Servers
 
 
 def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: tuple[app_module.Core, Peer]) -> None:
@@ -431,7 +434,7 @@ def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: t
 	assert core_.servers["blender"] == ["generate_video", "look"]
 	assert mcp_servers.remembered() == core_.servers
 	assert session.DENIED == ["mcp__blender"]
-	assert peer.kinds()[-2:] == ["restart_wanted", "servers"]
+	assert peer.kinds()[-2:] == [to_face.RestartWanted, to_face.Servers]
 
 	denied = replace(started, tools=("Bash",))
 	core_.on_loaded(core_.focused(), denied)  # type: ignore[arg-type]

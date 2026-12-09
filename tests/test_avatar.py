@@ -22,6 +22,7 @@ from clairechan.face.avatar.pill import Pill
 from clairechan.face.bubble import TOP_MARGIN
 from clairechan.face.bubble.paper import PADDING
 from clairechan.face.menu.rows import KeyPicker
+from clairechan.link import to_core
 
 # Constants
 WIDE: QRect = QRect(0, 0, 2560, 1400)
@@ -71,10 +72,10 @@ def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_re
 class Sent:
 	""" Stands for the link to the core, keeping the kinds of the messages sent. """
 	def __init__(self) -> None:
-		self.kinds: list[str] = []
+		self.kinds: list[type[to_core.ToCore]] = []
 
-	def send(self, kind: str, **_fields: object) -> None:
-		self.kinds.append(kind)
+	def send(self, message: to_core.ToCore) -> None:
+		self.kinds.append(type(message))
 
 
 def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_told_otherwise(
@@ -109,7 +110,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 
 	assert config.click == "conversations"
 	windows.avatar.clicked.emit()
-	assert sent.kinds == ["open_session"]
+	assert sent.kinds == [to_core.OpenSession]
 
 	click(1)
 	assert shown.pop().startswith("Agents, last day\n")

@@ -15,7 +15,7 @@ from clairechan.face.actions.desktop.presence import full_screen
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar.pill import Pill
 from clairechan.i18n import tr
-from clairechan.link import PEER
+from clairechan.link import PEER, to_core
 from clairechan.modules import skins
 from clairechan.parts import part
 from clairechan.voice.push_to_talk import CLOSE_KEY_SLOT, POLL_S, held
@@ -75,10 +75,10 @@ class Windows:
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.heard_marked.connect(assistant.on_heard_mark)
 		self.avatar.reskinned.connect(self.follow_skin)
-		self.avatar.closed.connect(lambda: PEER.send("cancel"))
+		self.avatar.closed.connect(lambda: PEER.send(to_core.Cancel()))
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
-			dismissed.connect(lambda: PEER.send("hush"))
+			dismissed.connect(lambda: PEER.send(to_core.Hush()))
 
 	@stp.overridable
 	def on_click(self) -> None:
@@ -102,7 +102,7 @@ class Windows:
 	def open_session(self) -> None:
 		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
 		if self.assistant.terminal:
-			PEER.send("open_session")
+			PEER.send(to_core.OpenSession())
 		else:
 			self.announce("conversations")
 
@@ -111,11 +111,11 @@ class Windows:
 
 	def quit(self) -> None:
 		self.tray.hide()
-		PEER.send("quit")
+		PEER.send(to_core.Quit())
 
 	def set_volume(self, volume: float) -> None:
 		""" Applies a volume picked in the tray to her voice, and to the config she holds so that saving it announces nothing. """
-		PEER.send("volume", value=volume)
+		PEER.send(to_core.Volume(value=volume))
 		self.assistant.config = replace(self.assistant.config, volume=volume)
 
 	def set_fps(self, fps: str) -> None:

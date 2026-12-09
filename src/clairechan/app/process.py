@@ -33,7 +33,7 @@ from clairechan.conversations.registry import name
 from clairechan.hub_protocol.settings import HubSettings
 from clairechan.i18n import tr
 from clairechan.launcher import READY
-from clairechan.link import PEER
+from clairechan.link import PEER, to_face
 from clairechan.modules import skins
 from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE
 from clairechan.runner import wsl
@@ -62,18 +62,34 @@ SAVED_MS: int = 300
 
 
 # Functions
-def tell_face(kind: str, value: object = None) -> None:
-	""" Tells her face what her ears heard, with its language, which her own lines follow. """
-	PEER.send(kind, value=value, language=i18n.heard)
+def tell_cue(cue: type[to_face.Cue]) -> None:
+	""" Tells her face what her ears heard when it holds no words, with the language of what was said, which her own lines follow. """
+	PEER.send(cue(language=i18n.heard))
+
+
+def tell_dictated(text: str) -> None:
+	PEER.send(to_face.Dictated(value=text, language=i18n.heard))
 
 
 def tell_heard(corrector: Corrector, request: str) -> None:
 	""" Tells her face a request her ears heard, with what Whisper wrote of it when Haiku corrected it, empty otherwise. """
-	PEER.send("heard", value=request, language=i18n.heard, misheard=corrector.heard_as(request))
+	PEER.send(to_face.Heard(value=request, misheard=corrector.heard_as(request), language=i18n.heard))
+
+
+def tell_answered(allowed: bool) -> None:
+	PEER.send(to_face.Answered(value=allowed, language=i18n.heard))
+
+
+def tell_replied(text: str) -> None:
+	PEER.send(to_face.Replied(value=text, language=i18n.heard))
+
+
+def tell_ears_broken(problems: list[str]) -> None:
+	PEER.send(to_face.EarsBroken(value=problems, language=i18n.heard))
 
 
 def tell_speaking(vowels: Vowels) -> None:
-	PEER.send("speaking", vowels=vowels)
+	PEER.send(to_face.Speaking(vowels=vowels))
 
 
 def ask_first(tool: str, tool_input: JsonDict) -> str | None:
@@ -81,7 +97,7 @@ def ask_first(tool: str, tool_input: JsonDict) -> str | None:
 	if not tool.startswith("mcp__clairechan__"):
 		return None
 	try:
-		return PEER.ask("reason", tool=tool, input=tool_input).result(ASK_FIRST_S)["reason"]
+		return PEER.ask(to_face.Reason(tool=tool, input=tool_input)).result(ASK_FIRST_S).reason
 	except (TimeoutError, ConnectionError):
 		return tr(
 			"Her face does not answer, so nothing says whether this tool is safe to use.",
@@ -122,7 +138,7 @@ def report_update(face: Face) -> None:
 	if not face.ready.wait(STARTUP_S):
 		return
 	if (update := probes.after_update()) and update.broken:
-		PEER.send("claude_code_broke", version=update.version, broken=update.broken)
+		PEER.send(to_face.ClaudeCodeBroke(version=update.version, broken=update.broken))
 
 
 def replace_running_app() -> None:
@@ -185,14 +201,16 @@ def run() -> None:
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))
 	voice.started.connect(tell_speaking)
-	for heard, kind in (
-		(listener.woke, "woke"), (listener.dictated, "dictated"), (listener.cancelled, "cancelled"),
-		(listener.answered, "answered"), (listener.replied, "replied"), (listener.held, "held"),
-		(listener.released, "released"), (listener.unheard, "unheard"), (listener.ears_broken, "ears_broken"),
-		(listener.typing, "typing"),
+	for heard, cue in (
+		(listener.woke, to_face.Woke), (listener.cancelled, to_face.Cancelled), (listener.held, to_face.Held),
+		(listener.released, to_face.Released), (listener.unheard, to_face.Unheard), (listener.typing, to_face.Typing),
 	):
-		heard.connect(partial(tell_face, kind))
+		heard.connect(partial(tell_cue, cue))
+	listener.dictated.connect(tell_dictated)
 	listener.heard.connect(partial(tell_heard, listener.corrector))
+	listener.answered.connect(tell_answered)
+	listener.replied.connect(tell_replied)
+	listener.ears_broken.connect(tell_ears_broken)
 	for close in (core.close, voice.end, face.close, MEETING.close, listener.corrector.close):
 		app.aboutToQuit.connect(close)
 

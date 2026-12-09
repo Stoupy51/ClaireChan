@@ -1,13 +1,13 @@
 # Imports
+import logging
 import time
 
 import pytest
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
-from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan.link import Link
+from clairechan.link import Link, Reply, to_core, to_face
 
 
 # Functions
@@ -17,9 +17,9 @@ def connect(app: QApplication, core: Link, server: QLocalServer) -> tuple[Link, 
 	socket.connectToServer(server.serverName())
 	socket.waitForConnected()
 	server.waitForNewConnection(1000)
-	core.attach(server.nextPendingConnection())
+	core.attach(server.nextPendingConnection(), to_core.DECODER.decode)
 	face = Link()
-	face.attach(socket)
+	face.attach(socket, to_face.DECODER.decode)
 	return face, socket
 
 
@@ -40,7 +40,7 @@ def test_a_question_fails_at_once_when_the_other_end_goes_away(
 ) -> None:
 	_face, socket = connect(app, core, server)
 	started = time.monotonic()
-	answer = core.ask("reason")
+	answer = core.ask(to_face.Reason(tool="Bash", input={}))
 	socket.disconnectFromServer()
 	eventually(answer.done, "the call to be answered")
 	assert time.monotonic() - started < 1
@@ -53,19 +53,38 @@ def test_a_reply_to_a_number_from_before_a_restart_resolves_nothing(
 	asked: list[int] = []
 	face, socket = connect(app, core, server)
 
-	def note(_kind: str, fields: JsonDict) -> None:
-		asked.append(fields["ask"])
+	def note(message: to_core.Message) -> None:
+		assert isinstance(message, to_core.Converse)
+		asked.append(message.ask)
 
 	core.received.connect(note)
-	face.ask("reason")
+	face.ask(to_core.Converse(op="list"))
 	eventually(lambda: asked, "the first request to reach the core")
 	socket.disconnectFromServer()
 
 	restarted, _socket = connect(app, core, server)
-	answer = restarted.ask("reason")
+	answer = restarted.ask(to_core.Converse(op="list"))
 	eventually(lambda: len(asked) == 2, "the two requests to reach the core")
-	core.reply(asked[0], reason="late")
-	core.reply(asked[1], reason="current")
+	core.send(Reply(to=asked[0], text="late"))
+	core.send(Reply(to=asked[1], text="current"))
 	eventually(answer.done, "the call to be answered")
-	assert answer.result() == {"reason": "current"}
+	assert answer.result() == Reply(to=asked[1], text="current")
+
+
+def test_a_line_that_does_not_decode_is_logged_and_dropped_and_the_next_message_still_arrives(
+	app: QApplication, core: Link, server: QLocalServer, caplog: pytest.LogCaptureFixture,
+) -> None:
+	face, _socket = connect(app, core, server)
+	arrived: list[to_face.Message] = []
+	face.received.connect(arrived.append)
+	assert core.socket
+	core.socket.write(b'{"kind": "nonsense"}\n{"kind": "focus"}\n')
+	core.send(to_face.Stopped())
+	with caplog.at_level(logging.WARNING, logger="clairechan"):
+		eventually(lambda: arrived, "the message after the lines that do not decode to arrive")
+	assert arrived == [to_face.Stopped()]
+	assert [record.getMessage().split(":")[0] for record in caplog.records] == [
+		"Dropped a message of kind nonsense from the other end",
+		"Dropped a message of kind focus from the other end",
+	]
 

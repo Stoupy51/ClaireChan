@@ -19,7 +19,7 @@ from clairechan import launcher
 from clairechan.app import INSTANCE_NAME, hub_service
 from clairechan.app.changes import Changes, in_repository, reach_this_process
 from clairechan.launcher import CHANGED, RESTART, SET_ASIDE
-from clairechan.link import PEER
+from clairechan.link import PEER, to_core, to_face
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -51,7 +51,7 @@ class Face(QObject):
 		""" Set once a face has said hello. """
 		self.server = QLocalServer(self)
 		self.server.listen(f"{INSTANCE_NAME}-{os.getpid()}")
-		self.server.newConnection.connect(lambda: PEER.attach(self.server.nextPendingConnection()))
+		self.server.newConnection.connect(lambda: PEER.attach(self.server.nextPendingConnection(), to_core.DECODER.decode))
 		self.late = QTimer(self, singleShot=True, interval=round(1000 * FACE_START_S))
 		self.late.timeout.connect(self.on_failed)
 		self.stopped.connect(self.on_stopped)
@@ -100,7 +100,7 @@ class Face(QObject):
 		self.changes.applied()
 		self.edited = []
 		if self.aside:
-			PEER.send("set_aside", reason=self.aside)
+			PEER.send(to_face.SetAside(reason=self.aside))
 			self.aside = ""
 
 	def on_stopped(self, process: subprocess.Popen[str]) -> None:

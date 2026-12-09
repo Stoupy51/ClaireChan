@@ -5,7 +5,7 @@ from ctypes import windll
 from dataclasses import dataclass, field
 
 from clairechan.face.actions.report import Answer
-from clairechan.link import PEER
+from clairechan.link import PEER, to_core
 from clairechan.matrix import Group
 
 # Constants
@@ -50,9 +50,9 @@ class Action:
 
 
 # Functions
-def ask_core(kind: str, **fields: object) -> str:
+def ask_core(message: to_core.Converse | to_core.Meeting) -> str:
 	""" Has the app's other process do its part of an action, and returns what it says about it. """
-	return PEER.ask(kind, **fields).result(CORE_WAIT_S)["text"]
+	return PEER.ask(message).result(CORE_WAIT_S).text
 
 
 def press(*keys: int, said: str) -> str:

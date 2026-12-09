@@ -20,7 +20,7 @@ from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
-from clairechan.link import PEER
+from clairechan.link import PEER, to_core, to_face
 
 if TYPE_CHECKING:
 	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
@@ -115,7 +115,7 @@ class HubBridge(QObject):
 				session.send(text, images_of(message))
 			case "child_prompt":
 				text = with_pictures(str(message["text"]), images_of(message))
-				PEER.send("tell_child", id=conversation_id.removeprefix(CHILD_PREFIX), text=text)
+				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case "model" if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
 			case "verdict":
@@ -290,23 +290,22 @@ class HubBridge(QObject):
 			self.link.send("adopt", conversation=conversation.id, title=conversation.title)
 		self.link.send("focus", conversation=self.voice)
 
-	def on_child(self, child: JsonDict) -> None:
-		""" Tells the hub what a child session her face follows has done since the last time: its `id`, `name`, `state`,
-		`session`, `cwd` and the `events` that follow the `start` first ones. All of them are kept, told again once reconnected. """
-		conversation_id = CHILD_PREFIX + str(child["id"])
-		start, events = int(child.get("start") or 0), list(child.get("events") or [])
+	def on_child(self, child: to_core.Child) -> None:
+		""" Tells the hub what a child session her face follows has done since the last time. All of its events are kept,
+		told again once reconnected. """
+		conversation_id = CHILD_PREFIX + child.id
 		message: JsonDict = {
-			"conversation": conversation_id, "title": child["name"], "state": child["state"],
-			"session": child.get("session") or "", "cwd": child.get("cwd") or "", "start": start, "events": events,
+			"conversation": conversation_id, "title": child.name, "state": child.state,
+			"session": child.session, "cwd": child.cwd, "start": child.start, "events": child.events,
 		}
 		known: list[JsonDict] = self.child_sessions.get(conversation_id, {}).get("events", [])
-		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:start] + events}
+		self.child_sessions[conversation_id] = {**message, "start": 0, "events": known[:child.start] + child.events}
 		self.link.send("child", **message)
-		if child["state"] != "running":
+		if child.state != "running":
 			self.copy(conversation_id)
 
-	def on_child_refused(self, child: JsonDict) -> None:
-		self.link.tell(CHILD_PREFIX + str(child["id"]), "failed", text=str(child["text"]))
+	def on_child_refused(self, child: to_core.ChildRefused) -> None:
+		self.link.tell(CHILD_PREFIX + child.id, "failed", text=child.text)
 
 	def on_renamed(self, conversation: Conversation) -> None:
 		self.link.send("adopt", conversation=conversation.id, title=conversation.title)

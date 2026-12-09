@@ -12,7 +12,7 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.hook_server import is_local_request
-from clairechan.link import Link
+from clairechan.link import Link, to_face
 
 # Constants
 CALL_TIMEOUT_S: float = 90.0
@@ -128,9 +128,10 @@ class ActionServer:
 	def call(self, params: JsonDict) -> JsonDict:
 		""" What the action answers, as the process that holds it writes it: its `content`, and `isError`. """
 		try:
-			return self.link.ask("tool", name=params["name"], arguments=params.get("arguments", {})).result(CALL_TIMEOUT_S)
+			reply = self.link.ask(to_face.Tool(name=params["name"], arguments=params.get("arguments", {}))).result(CALL_TIMEOUT_S)
 		except (TimeoutError, ConnectionError):
 			return {"content": [{"type": "text", "text": f"{params['name']} did not answer"}], "isError": True}
+		return {"content": reply.content, "isError": reply.is_error}
 
 
 # Functions

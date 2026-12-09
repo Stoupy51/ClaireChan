@@ -163,6 +163,7 @@ ignore = [
 "src/clairechan/app/core.py" = ["BLE001", "FBT001"]
 "src/clairechan/app/hub_link/bridge.py" = ["FBT001"]
 "src/clairechan/app/hub_link/link.py" = ["TID251"]
+"src/clairechan/app/process.py" = ["FBT001"]
 "src/clairechan/app/sessions/hook_server.py" = ["TID251"]
 "src/clairechan/app/sessions/mcp_server.py" = ["TID251"]
 "src/clairechan/app/sessions/remote.py" = ["FBT001"]

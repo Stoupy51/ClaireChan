@@ -10,6 +10,7 @@ import threading
 import time
 import webbrowser
 from functools import partial
+from typing import assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
@@ -28,7 +29,7 @@ from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.i18n import tr
-from clairechan.link import PEER
+from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
 from clairechan.paths import ROOT
 from clairechan.voice import mixer
@@ -122,81 +123,80 @@ class Core(QObject):
 		if not self.changes_waiting:
 			self.face.apply_changes()
 
-	def on_message(self, kind: str, fields: JsonDict) -> None:
-		match kind:
-			case "hello":
-				self.take_tools(fields)
-				welcome = {"tools_url": self.tools.urls["child"], "terminal": self.engine.terminal, "phone": self.hub is not None}
-				PEER.send("welcome", **welcome)
+	def on_message(self, message: to_core.Message) -> None:
+		match message:
+			case to_core.Hello() as offer:
+				self.take_tools(offer)
+				PEER.send(to_face.Welcome(tools_url=self.tools.urls["child"], terminal=self.engine.terminal, phone=bool(self.hub)))
 				self.face.on_hello()
 				self.tell_problems()
-			case "tools":
-				self.take_tools(fields, live=True)
-			case "type":
-				self.type(fields["text"], fields["origin"])
-			case "restart_session":
+			case to_core.Tools() as offer:
+				self.take_tools(offer, live=True)
+			case to_core.Type(text=text, origin=origin):
+				self.type(text, origin)
+			case to_core.RestartSession():
 				self.restart_sessions()
-			case "interrupt":
+			case to_core.Interrupt():
 				if session := self.sessions.get(self.registry.focused):
 					session.stop()
-			case "open_session":
+			case to_core.OpenSession():
 				webbrowser.open(self.focused().link or CLAUDE_CODE_WEB)
-			case "compact":
+			case to_core.Compact():
 				if session := self.sessions.get(self.registry.focused):
 					session.compact()
-			case "conversation":
-				PEER.reply(fields["ask"], text=self.on_conversation(fields["op"], fields.get("value") or ""))
-			case "say":
-				self.voice.say(fields["text"], fields["style"])
-			case "hush":
+			case to_core.Converse(ask=ask, op=op, value=value):
+				PEER.send(Reply(to=ask, text=self.on_conversation(op, value)))
+			case to_core.Say(text=text, style=style):
+				self.voice.say(text, style)
+			case to_core.Hush():
 				self.voice.hush()
-			case "volume":
-				self.voice.volume = fields["value"]
-			case "asking":
-				self.listener.asking = fields["on"]
-				self.listener.questions = fields.get("questions", False)
-			case "cancel":
+			case to_core.Volume(value=volume):
+				self.voice.volume = volume
+			case to_core.Asking(on=on, questions=questions):
+				self.listener.asking = on
+				self.listener.questions = questions
+			case to_core.Cancel():
 				self.listener.cancel()
-			case "verdict":
-				self.on_verdict(fields["request"], fields["allowed"], fields.get("answers"))
-			case "meeting":
-				PEER.reply(fields["ask"], text=start_meeting() if fields["on"] else MEETING.stop())
-			case "child":
+			case to_core.Verdict(request=request, allowed=allowed, answers=answers):
+				self.on_verdict(request, allowed, answers)
+			case to_core.Meeting(ask=ask, on=on):
+				PEER.send(Reply(to=ask, text=start_meeting() if on else MEETING.stop()))
+			case to_core.Child():
 				if self.hub:
-					self.hub.on_child(fields)
-			case "child_refused":
+					self.hub.on_child(message)
+			case to_core.ChildRefused():
 				if self.hub:
-					self.hub.on_child_refused(fields)
-			case "agents_logged":
+					self.hub.on_child_refused(message)
+			case to_core.AgentsLogged():
 				if self.hub:
 					self.hub.tell_agent_usage()
-			case "free":
+			case to_core.Free():
 				self.apply_when_free()
-			case "quit":
+			case to_core.Quit():
 				shut_down(self)
-			case "restart_app":
+			case to_core.RestartApp():
 				QTimer.singleShot(RESTART_DELAY_MS, partial(restart, FULL_RESTART))
 			case _:
-				LOG.warning("Unknown message from her face: %s", kind)
+				assert_never(message)
 
-	def take_tools(self, fields: JsonDict, *, live: bool = False) -> None:
+	def take_tools(self, offer: to_core.Offer, *, live: bool = False) -> None:
 		""" Gives the sessions the tools her face offers, her ears the phrases of her actions, and the sessions the rules that deny
 		the MCP servers and tools the matrix switched off, as the tool matrix leaves them.
 
 		A session that holds no stream to be told, or whose rules changed, which it reads only as it starts, is started again:
 		at once as her face starts, and once she has nothing running when the user switched the matrix (`live`).
 		"""
-		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in fields["phrases"].items()}
-		self.matrix = matrix.from_json(fields["matrix"])
-		self.groups = [matrix.group_from_json(group) for group in fields["groups"]]
-		self.group_tools = {str(group["id"]): list(group.get("tools") or []) for group in fields["groups"]}
+		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in offer.phrases.items()}
+		self.matrix = matrix.from_json(offer.matrix)
+		self.groups = [matrix.Group(group.id, group.title, group.theme, tuple(group.servers), group.vital) for group in offer.groups]
+		self.group_tools = {group.id: group.tools for group in offer.groups}
 		rules_changed = self.deny()
 		self.tell_servers()
-		unheard = "main" in self.tools.offer(fields["tools"])
+		unheard = "main" in self.tools.offer(offer.tools)
 		if not (unheard or rules_changed):
 			return
 		if live:
-			PEER.send("restart_wanted")
+			PEER.send(to_face.RestartWanted())
 		else:
 			self.restart_sessions()
 
@@ -210,7 +210,7 @@ class Core(QObject):
 	def tell_servers(self) -> None:
 		""" Tells her face the servers known and the rules that deny them, for her menu and the sister sessions she starts,
 		and the hub the whole matrix. """
-		PEER.send("servers", servers=self.servers, denied=list(DENIED))
+		PEER.send(to_face.Servers(servers=self.servers, denied=list(DENIED)))
 		if self.hub:
 			self.hub.tell_matrix()
 
@@ -246,7 +246,7 @@ class Core(QObject):
 		self.servers = known
 		mcp_servers.remember(known)
 		if self.deny():
-			PEER.send("restart_wanted")
+			PEER.send(to_face.RestartWanted())
 		self.tell_servers()
 
 	def session_of(self, conversation: Conversation) -> Session:
@@ -341,7 +341,7 @@ class Core(QObject):
 	def refocus(self) -> None:
 		""" Tells her face whether the conversation her voice now talks to runs a turn, starting its Claude Code if need be,
 		and the hub which one it is. """
-		PEER.send("focus", busy=self.focused().busy)
+		PEER.send(to_face.Focus(busy=self.focused().busy))
 		if self.hub:
 			self.hub.on_focus()
 
@@ -363,7 +363,7 @@ class Core(QObject):
 			self.on_focused_hook(event)
 		elif hook in ("Stop", "StopFailure") and not remote:
 			reply = event["last_assistant_message"] if hook == "Stop" else event["error"]
-			PEER.send("background", title=name(conversation), reply=reply or "", failed=hook == "StopFailure")
+			PEER.send(to_face.Background(title=name(conversation), reply=reply or "", failed=hook == "StopFailure"))
 
 		if hook == "StopFailure" and event["error"] == "rate_limit":
 			self.on_rate_limit(session)
@@ -373,7 +373,7 @@ class Core(QObject):
 	def on_focused_hook(self, event: JsonDict) -> None:
 		""" Her face reacts to a hook event of the conversation her voice talks to, whose replies her ears keep for the
 		corrections of the next requests. """
-		PEER.send("hook", event=event)
+		PEER.send(to_face.Hook(event=event))
 		if event["hook_event_name"] == "Stop":
 			self.listener.corrector.remember(self.listener.config.name, event["last_assistant_message"] or "")
 
@@ -382,11 +382,11 @@ class Core(QObject):
 		number = self.asked_count
 		self.permissions[number] = (session, request, tool_input)
 		title = "" if session.conversation.id == self.registry.focused else name(session.conversation)
-		PEER.send("permission", request=number, tool=tool, input=tool_input, title=title)
+		PEER.send(to_face.Permission(request=number, tool=tool, input=tool_input, title=title))
 		if self.hub:
 			self.hub.on_asked(session.conversation, request, tool, tool_input)
 
-	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None:
+	def on_verdict(self, number: int, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		""" Gives the session that waits the user's answer: True, False, or None when they gave none, with the `answers`
 		picked on the phone for a question. With the hub, a request her voice got no answer to waits for the phone instead,
 		which answers it or not. """
@@ -402,7 +402,7 @@ class Core(QObject):
 		for number, (asking, asked, _tool_input) in list(self.permissions.items()):
 			if asking is session and asked == request:
 				del self.permissions[number]
-				PEER.send("permission_expired", request=number, open=True)
+				PEER.send(to_face.PermissionExpired(request=number, open=True))
 
 	def on_limited(self, session: Session, used: dict[str, float], allowed: bool) -> None:
 		self.pool.update(session.account.name, used, allowed=allowed)
@@ -421,19 +421,19 @@ class Core(QObject):
 		conversation = session.conversation
 		self.drop(session)
 		self.session_of(conversation).send(CONTINUE)
-		PEER.send("account_switched", account=account.name)
+		PEER.send(to_face.AccountSwitched(account=account.name))
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """
 		if self.hub:
 			self.hub.on_stopped(session.conversation)
 		if session.conversation.id == self.registry.focused:
-			PEER.send("stopped")
+			PEER.send(to_face.Stopped())
 
 	def on_stuck(self, session: Session, screen: str) -> None:
 		""" Shows on her face what holds the hidden screen of the conversation her voice talks to. """
 		if session.conversation.id == self.registry.focused:
-			PEER.send("session_stuck", screen=screen)
+			PEER.send(to_face.SessionStuck(screen=screen))
 
 	def on_spent(self, session: Session, spent: usage.Spent) -> None:
 		if self.hub:
@@ -463,7 +463,7 @@ class Core(QObject):
 			return
 		LOG.warning("Claude Code stopped by itself: starting it again on the same conversation")
 		self.focused()
-		PEER.send("session_lost")
+		PEER.send(to_face.SessionLost())
 
 	def listen_to(self, conversation: Conversation) -> None:
 		""" Has her voice talk to a conversation, as asked from the phone. """
@@ -493,7 +493,7 @@ class Core(QObject):
 		for number, (asking, _request, _tool_input) in list(self.permissions.items()):
 			if asking is session:
 				del self.permissions[number]
-				PEER.send("permission_expired", request=number)
+				PEER.send(to_face.PermissionExpired(request=number))
 
 	def restart_sessions(self) -> None:
 		""" Starts again the session her voice talks to, and closes the others that run nothing. """
@@ -540,13 +540,13 @@ class Core(QObject):
 	def tell_problems(self) -> None:
 		""" Has her face tell what the core skipped, such as a voice engine that does not exist. """
 		if problems := modules.told():
-			PEER.send("module_problems", value=problems)
+			PEER.send(to_face.ModuleProblems(value=problems))
 
 
 # Functions
 def tell_settled(number: int) -> None:
 	""" Tells her face that the permission request it asks was answered on another device. """
-	PEER.send("settled", request=number)
+	PEER.send(to_face.Settled(request=number))
 
 
 def start_meeting() -> str:
@@ -568,10 +568,10 @@ def shut_down(core: Core) -> None:
 	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
 	session = core.sessions.get(core.registry.focused)
 	if not session or session.busy or not session.compact():
-		PEER.send("quitting", compacting_s=0)
+		PEER.send(to_face.Quitting(compacting_s=0))
 		QCoreApplication.quit()
 		return
-	PEER.send("quitting", compacting_s=COMPACT_TIMEOUT_MS // 1000)
+	PEER.send(to_face.Quitting(compacting_s=COMPACT_TIMEOUT_MS // 1000))
 	session.compacted.connect(QCoreApplication.quit)
 	QTimer.singleShot(COMPACT_TIMEOUT_MS, QCoreApplication.quit)
 

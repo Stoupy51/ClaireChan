@@ -5,6 +5,7 @@ import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import msgspec
 import pytest
 import recording
 from fastapi.testclient import TestClient
@@ -68,9 +69,9 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 		recorder.wire(f"hub hub>{socket.scope['path'].removeprefix('/ws/')}", message.get("text", message.get("bytes")))
 		return message
 
-	def sent_link(link: Link, kind: str, **fields: object) -> None:
-		recorder.note("link", json.loads(json.dumps({"kind": kind, **fields}, default=str)))
-		send_link(link, kind, **fields)
+	def sent_link(link: Link, message: msgspec.Struct) -> None:
+		recorder.note("link", json.loads(msgspec.json.encode(message)))
+		send_link(link, message)
 
 	monkeypatch.setattr(WebSocketTestSession, "send", sent)
 	monkeypatch.setattr(WebSocketTestSession, "receive", received)

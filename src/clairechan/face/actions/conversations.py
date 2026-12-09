@@ -1,6 +1,7 @@
 """ The user's conversations: listed, started, switched to and renamed, which the core keeps. """
 # Imports
 from clairechan.face.actions.base import Action, Group, Parameter, ask_core
+from clairechan.link import to_core
 
 # Constants
 GROUP: Group = Group("conversations", "Conversations", vital=True)
@@ -48,5 +49,5 @@ ACTIONS: list[Action] = [
 # Functions
 def conversation(op: str, value: str = "") -> str:
 	""" Has the core list, start, pick or rename a conversation, and returns what it says about it. """
-	return ask_core("conversation", op=op, value=value)
+	return ask_core(to_core.Converse(op=op, value=value))
 

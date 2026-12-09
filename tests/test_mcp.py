@@ -16,7 +16,7 @@ from waiting import eventually
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.face.actions import ACTIONS, find, tools
 from clairechan.face.actions.report import Picture
-from clairechan.link import Link
+from clairechan.link import Link, Reply, to_core, to_face
 
 
 # Functions
@@ -30,8 +30,8 @@ def links(app: QApplication) -> tuple[Link, Link]:
 	face_socket.waitForConnected()
 	server.waitForNewConnection(1000)
 	core, face = Link(), Link()
-	core.attach(server.nextPendingConnection())
-	face.attach(face_socket)
+	core.attach(server.nextPendingConnection(), to_core.DECODER.decode)
+	face.attach(face_socket, to_face.DECODER.decode)
 	return core, face
 
 
@@ -48,8 +48,9 @@ def wait_for[T](pending: Future[T]) -> T:
 
 def test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools(app: QApplication, links: tuple[Link, Link]) -> None:
 	core, face = links
-	def run(kind: str, call: JsonDict) -> None:
-		face.reply(call["ask"], content=[{"type": "text", "text": f"{kind} {call['name']} {call['arguments']}"}], isError=False)
+	def run(call: to_face.Message) -> None:
+		assert isinstance(call, to_face.Tool)
+		face.send(Reply(to=call.ask, content=[{"type": "text", "text": f"tool {call.name} {call.arguments}"}]))
 	face.received.connect(run)
 	server = ActionServer(core)
 	server.offer({"main": tools.listed(child=False), "child": tools.listed(child=True)})

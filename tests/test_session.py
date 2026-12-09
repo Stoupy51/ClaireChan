@@ -27,6 +27,7 @@ from clairechan.claude_code import stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
+from clairechan.link import Reply, to_face
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
@@ -41,11 +42,11 @@ def ask_before_reading_windows(tool: str, _tool_input: JsonDict) -> str | None:
 def test_a_tool_asks_the_user_whenever_her_face_cannot_say_whether_it_must(
 	failure: ConnectionError | None, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	answer: Future[JsonDict] = Future()
+	answer: Future[Reply] = Future()
 	if failure:
 		answer.set_exception(failure)
 
-	def ask(_kind: str, **_fields: object) -> Future[JsonDict]:
+	def ask(_message: to_face.Reason) -> Future[Reply]:
 		return answer
 
 	monkeypatch.setattr(process_module, "PEER", SimpleNamespace(ask=ask))

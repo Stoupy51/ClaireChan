@@ -27,6 +27,7 @@ from clairechan.face.actions.hidden import apps as hidden_apps
 from clairechan.face.actions.minecraft import service as minecraft
 from clairechan.face.actions.report import Picture
 from clairechan.face.actions.session import claude
+from clairechan.link import to_core
 
 
 # Functions
@@ -373,7 +374,7 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}", encoding="utf-8")
 	sisters = children.Children()
 	done = finished_by(sisters)
-	shown: list[JsonDict] = []
+	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
 
 	sisters.watch("ab12", "Reticle")
@@ -381,9 +382,9 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	assert done == [("Reticle", "ab12")]
 	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
 	# The hub is told what the child did each time it changes, not at every poll
-	assert [child["state"] for child in shown] == ["running", "done"]
-	assert shown[-1]["cwd"] == "D:/dev/site"
-	assert [(event["kind"], event["text"]) for child in shown for event in child["events"]] == [
+	assert [child.state for child in shown] == ["running", "done"]
+	assert shown[-1].cwd == "D:/dev/site"
+	assert [(event["kind"], event["text"]) for child in shown for event in child.events] == [
 		("prompt", "Range la mémoire."), ("said", "Trois notes fusionnées."), ("reply", "Trois notes fusionnées."),
 	]
 
@@ -414,17 +415,17 @@ def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_la
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	transcript.parent.mkdir()
 	transcript.touch()
-	shown: list[JsonDict] = []
+	shown: list[to_core.Child] = []
 	sisters = children.Children()
 	sisters.changed.connect(shown.append)
 
 	sisters.watch("ab12", "Tests")
 
-	told = [(child["start"], [event["kind"] for event in child["events"]]) for child in shown]
+	told = [(child.start, [event["kind"] for event in child.events]) for child in shown]
 	assert told == [(0, ["prompt", "said"]), (2, ["tool"]), (3, ["said"]), (4, ["reply"])]
-	tool_step = shown[1]["events"][0]
+	tool_step = shown[1].events[0]
 	assert tool_step["tool"] == "Bash" and str(tool_step["input"]["command"]).endswith("...")
-	assert [child["state"] for child in shown] == ["running", "running", "running", "done"]
+	assert [child.state for child in shown] == ["running", "running", "running", "done"]
 
 
 def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path: Path) -> None:
@@ -505,7 +506,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
-	shown: list[JsonDict] = []
+	shown: list[to_core.Child] = []
 	monkeypatch.setattr(sisters, "start_watching", start_watching)
 	sisters.changed.connect(shown.append)
 
@@ -513,7 +514,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 	assert sisters.rescan() == ["915e", "a1b2"]
 
 	assert watched == ["915e", "a1b2"]
-	assert [(child["id"], child["name"], child["state"]) for child in shown] == [
+	assert [(child.id, child.name, child.state) for child in shown] == [
 		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
 	]
 	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
@@ -541,7 +542,7 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	sisters = children.Children()
 	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
 	done = finished_by(sisters)
-	shown: list[JsonDict] = []
+	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
 	monkeypatch.setattr(background, "sessions", next_state)
 	sisters.follow("915e", "ComfyUI")
@@ -552,7 +553,7 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 
 	assert done == [("ComfyUI", "915e")]
 	# Each turn shows running, as the hub is told on following it and on its first poll, then done
-	assert [child["state"] for child in shown] == ["running", "running", "done"] * 2
+	assert [child.state for child in shown] == ["running", "running", "done"] * 2
 	assert not sisters.waiting and not sisters.quiet
 	assert json.loads((tmp_path / "children.json").read_text(encoding="utf-8")) == {}
 
@@ -581,15 +582,15 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 	sisters = children.Children()
 	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
 	done = finished_by(sisters)
-	shown: list[JsonDict] = []
+	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
 
 	sisters.resume()
 
 	# The one she started is still announced to her, as an older file names it, the quiet one is not
 	assert done == [("Reticle", "ab12")]
-	told = {child["id"]: child for child in shown if child["state"] != "running"}
-	assert told["915e"]["state"] == "done" and told["ab12"]["state"] == "failed"
-	assert [event["kind"] for event in told["915e"]["events"]] == ["prompt", "said", "reply"]
+	told = {child.id: child for child in shown if child.state != "running"}
+	assert told["915e"].state == "done" and told["ab12"].state == "failed"
+	assert [event["kind"] for event in told["915e"].events] == ["prompt", "said", "reply"]
 	assert json.loads(waiting.read_text(encoding="utf-8")) == {}
 

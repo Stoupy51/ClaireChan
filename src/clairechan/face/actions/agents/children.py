@@ -19,6 +19,7 @@ from clairechan.config import Config
 from clairechan.face.actions.agents import service as agents
 from clairechan.hub_protocol.events import shortened
 from clairechan.i18n import tr
+from clairechan.link import to_core
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -41,8 +42,8 @@ to keep watching them. An older file gives the name alone. """
 class Children(QObject):
 	finished = Signal(str, str)
 	""" A child's turn ended, with its name and id. """
-	changed = Signal(dict)
-	""" What a child did since it was last told, as `News` tells it: the hub shows it among the conversations. """
+	changed = Signal(object)
+	""" What a child did since it was last told, as `News` tells it in a `to_core.Child`: the hub shows it among the conversations. """
 	refused = Signal(str, str)
 	""" A message did not reach a child, with the child's id and why. """
 
@@ -140,7 +141,8 @@ class Children(QObject):
 			self.waiting.setdefault(child_id, name)
 			self.save()
 		if not watched:
-			self.changed.emit(News(child_id, name).of("", "running") or {})
+			if told := News(child_id, name).of("", "running"):
+				self.changed.emit(told)
 			self.start_watching(child_id, name)
 
 	def start_watching(self, child_id: str, name: str) -> None:
@@ -199,7 +201,7 @@ class News:
 		self.sent = 0
 		""" How many events the hub was told. """
 
-	def of(self, session: str, state: str) -> JsonDict | None:
+	def of(self, session: str, state: str) -> to_core.Child | None:
 		""" What changed since the last poll, None when nothing did. """
 		before = (self.session, self.cwd, self.state)
 		self.session, self.state = session or self.session, state
@@ -211,10 +213,9 @@ class News:
 		if not events and before == (self.session, self.cwd, self.state):
 			return None
 		shown = [{**event, "input": shortened(event["input"])} if event["kind"] == "tool" else event for event in events]
-		told: JsonDict = {
-			"id": self.child_id, "name": self.name, "state": state, "session": self.session, "cwd": self.cwd,
-			"start": self.sent, "events": shown,
-		}
+		told = to_core.Child(
+			id=self.child_id, name=self.name, state=state, session=self.session, cwd=self.cwd, start=self.sent, events=shown,
+		)
 		self.sent += len(events)
 		return told
 

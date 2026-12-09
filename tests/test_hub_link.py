@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import msgspec
 import pytest
 import recording
 from PySide6.QtCore import QObject
@@ -27,6 +28,7 @@ from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
 from clairechan.hub_protocol import events as agent_events
+from clairechan.link import to_core, to_face
 from clairechan.voice.correction import Corrector
 
 
@@ -200,10 +202,10 @@ def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	hub, _core, _sent = bridge
-	told: list[tuple[str, JsonDict]] = []
+	told: list[msgspec.Struct] = []
 
-	def send(kind: str, **fields: object) -> None:
-		told.append((kind, fields))
+	def send(message: msgspec.Struct) -> None:
+		told.append(message)
 
 	monkeypatch.setattr(bridge_module.PEER, "send", send)
 	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
@@ -211,7 +213,7 @@ def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names
 	hub.on_message({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
 	saved = next(tmp_path.glob("pasted-*.png"))
 	assert saved.read_bytes() == base64.b64decode("iVBO")
-	assert told == [("tell_child", {"id": "ab12", "text": f"Regarde. (pictures: {saved})"})]
+	assert told == [to_face.TellChild(id="ab12", text=f"Regarde. (pictures: {saved})")]
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
@@ -623,7 +625,7 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 ) -> None:
 	hub, _core, sent = bridge
 	events = [{"kind": "prompt", "text": "Range la mémoire."}]
-	hub.on_child({"id": "ab12", "name": "Rêve", "state": "running", "session": "s1", "cwd": "D:/home", "events": events})
+	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", events=events))
 	told: JsonDict = {
 		"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running",
 		"session": "s1", "cwd": "D:/home", "start": 0, "events": events,
@@ -631,7 +633,7 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	assert sent[-1] == told
 	# Only the steps it gained go to the hub, all of them once reconnected
 	said = [{"kind": "said", "text": "Je range."}]
-	hub.on_child({"id": "ab12", "name": "Rêve", "state": "running", "session": "s1", "cwd": "D:/home", "start": 1, "events": said})
+	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", start=1, events=said))
 	assert sent[-1] == {**told, "start": 1, "events": said}
 	sent.clear()
 	hub.adopt_all()

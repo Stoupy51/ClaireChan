@@ -16,7 +16,7 @@ from clairechan.conversations.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.report import Report, Slice
 from clairechan.i18n import tr
-from clairechan.link import PEER
+from clairechan.link import PEER, to_core
 
 # Constants
 RECENT_S: int = 6 * 3600
@@ -93,7 +93,7 @@ def log_transcript(transcript: Path, agent: str, description: str, session: str)
 	}
 	with USAGE_LOG.open("a", encoding="utf-8") as log:
 		log.write(json.dumps(line) + "\n")
-	PEER.send("agents_logged")
+	PEER.send(to_core.AgentsLogged())
 
 
 def period_days(period: str) -> float:
