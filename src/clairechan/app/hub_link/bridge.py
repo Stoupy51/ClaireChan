@@ -18,6 +18,7 @@ from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks,
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
+from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, branch_of, outcome_of, place_of, shortened, usage_of
 from clairechan.link import PEER, to_core, to_face
@@ -46,7 +47,7 @@ class Core(Protocol):
 
 	def session_of(self, conversation: Conversation) -> Session: ...
 
-	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None: ...
+	def on_verdict(self, number: int, allowed: bool | None, answers: dict[str, str] | None = None) -> None: ...
 
 	def forget(self, conversation_id: str) -> None: ...
 
@@ -78,7 +79,7 @@ class HubBridge(QObject):
 		""" The conversations whose running turn came from the hub. """
 		self.told: set[str] = set()
 		""" The conversations whose session here was told their history. """
-		self.known: dict[str, JsonDict] = {}
+		self.known: dict[str, to_runner.Listed] = {}
 		""" The hub's conversations, by their id, as it tells them: the PC's voice lists and picks them too. """
 		self.held: dict[str, list[tuple[int, str]]] = {}
 		""" The prompts said during each conversation's turn, by their number, kept until the turn's next step. """
@@ -96,82 +97,83 @@ class HubBridge(QObject):
 		link.received.connect(self.on_message)
 		link.opened.connect(self.adopt_all)
 
-	def on_message(self, message: JsonDict) -> None:
-		conversation_id = str(message.get("conversation", ""))
-		match message.get("kind"):
-			case "prompt":
-				title, session, cwd = (str(message.get(key) or "") for key in ("title", "session", "cwd"))
-				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
-				text, history = str(message["text"]), str(message.get("history") or "")
-				self.choose(conversation, message)
+	def on_message(self, message: to_runner.Message) -> None:
+		match message:
+			case to_runner.Prompt(conversation=conversation_id):
+				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
+				text = message.text
+				self.choose(conversation, Choice.offered(message.model, message.effort))
 				session = self.core.session_of(conversation)
 				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
-				if history and (message.get("moved") or (not resumes(session) and conversation_id not in self.told)):
-					text = history + text
-				elif resumes(session) and (notice := str(message.get("notice") or "")):
+				if message.history and (message.moved or (not resumes(session) and conversation_id not in self.told)):
+					text = message.history + text
+				elif resumes(session) and (notice := message.notice):
 					text = notice + text
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
-				session.send(text, images_of(message))
-			case "child_prompt":
-				text = with_pictures(str(message["text"]), images_of(message))
+				session.send(text, images_of(message.images))
+			case to_runner.ChildPrompt(conversation=conversation_id):
+				text = with_pictures(message.text, images_of(message.images))
 				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
-			case "model" if conversation := self.core.registry.get(conversation_id):
-				self.choose(conversation, message)
-			case "verdict":
-				self.on_verdict(conversation_id, str(message["request"]), bool(message["allowed"]), message.get("answers"))
-			case "rename" if conversation := self.core.registry.get(conversation_id):
-				conversation.title = str(message["title"])
+			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
+				self.choose(conversation, Choice.offered(message.model, message.effort))
+			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
+				self.on_verdict(conversation_id, request, allowed, answers)
+			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
+				conversation.title = message.title
 				self.core.registry.save()
-			case "forget":
+			case to_runner.Forget(conversation=conversation_id):
 				self.told.discard(conversation_id)
 				self.core.forget(conversation_id)
-			case "focus" if not conversation_id:
+			case to_runner.Focus(conversation=""):
 				self.core.detach()
-			case "focus" if conversation := self.core.registry.get(conversation_id) or self.taken(conversation_id):
+			case to_runner.Focus(conversation=wanted) if conversation := self.core.registry.get(wanted) or self.taken(wanted):
 				self.core.listen_to(conversation)
-			case "conversations" | "conversation" | "copy_wanted" | "carried":
+			case to_runner.Conversations() | to_runner.Conversation() | to_runner.CopyWanted() | to_runner.Carried():
 				self.on_copies(message)
-			case "deleted":
+			case to_runner.Deleted(conversation=conversation_id):
 				self.known.pop(conversation_id, None)
 				self.child_sessions.pop(conversation_id, None)
-			case "stop" if conversation := self.core.registry.get(conversation_id):
+			case to_runner.Stop(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.held.pop(conversation_id, None)
 				session = self.core.session_of(conversation)
 				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
-				if session.occupied:
-					session.stop()
-				else:
-					self.on_stopped(conversation)
-			case "context":
+				session.stop() if session.occupied else self.on_stopped(conversation)
+			case to_runner.Context(conversation=conversation_id):
 				self.measure(conversation_id)
-			case "matrix_set":
-				self.core.set_switch(str(message["path"]), bool(message["on"]))
-			case "unqueue":
+			case to_runner.MatrixSet(path=path, on=on):
+				self.core.set_switch(path, on)
+			case to_runner.Unqueue(conversation=conversation_id, key=key):
 				held = self.held.get(conversation_id, [])
-				self.held[conversation_id] = [(number, text) for number, text in held if number != message.get("key")]
-			case _:
+				self.held[conversation_id] = [(number, text) for number, text in held if number != key]
+			case (
+				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
+			):
+				# Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 				pass
+			case _:
+				assert_never(message)
 
-	def on_copies(self, message: JsonDict) -> None:
+	def on_copies(self, message: to_runner.Conversations | to_runner.Conversation | to_runner.CopyWanted | to_runner.Carried) -> None:
 		""" Follows the hub's list of conversations, has the copies it asks for brought up to date, and makes the PC's
 		a conversation that moved to it with its copy, which her session resumes. """
-		conversation_id = str(message.get("conversation", ""))
-		match message.get("kind"):
-			case "conversations":
-				self.known = {str(entry["id"]): entry for entry in message["conversations"]}
+		match message:
+			case to_runner.Conversations(conversations=entries):
+				self.known = {entry.id: entry for entry in entries}
 				for entry in self.known.values():
 					self.copy_terminal(entry)
-			case "conversation":
-				self.known[str(message["id"])] = {key: value for key, value in message.items() if key != "kind"}
-			case "copy_wanted":
+			case to_runner.Conversation():
+				self.known[message.id] = message
+			case to_runner.CopyWanted(conversation=conversation_id):
 				self.copy(conversation_id)
-			case _:
-				session, cwd = str(message["session"]), str(message.get("cwd") or "")
-				title = str(self.known.get(conversation_id, {}).get("title") or "")
+			case to_runner.Carried(conversation=conversation_id, session=session, cwd=cwd):
+				title = self.known[conversation_id].title if conversation_id in self.known else ""
 				conversation = self.core.registry.adopt(conversation_id, title, session, cwd)
 				conversation.session, conversation.cwd = session, cwd
 				self.core.registry.save()
+			case _:
+				assert_never(message)
 
 	def copy(self, conversation_id: str) -> None:
 		""" Has the hub's copy of a conversation the PC holds brought up to date: one of hers, a child session's or a terminal's. """
@@ -181,20 +183,18 @@ class HubBridge(QObject):
 		live = self.core.sessions.get(conversation_id)
 		found = transcripts.sessions(session, live.account.projects if live else None) or transcripts.sessions(session)
 		cwd = (conversation.cwd if conversation else "") or str(child.get("cwd") or "")
-		cwd = cwd or str(self.known.get(conversation_id, {}).get("cwd") or "")
+		cwd = cwd or (entry.cwd if (entry := self.known.get(conversation_id)) else "")
 		if found:
 			self.link.copy_later(conversation_id, found[0], cwd)
 
-	def copy_terminal(self, entry: JsonDict) -> None:
+	def copy_terminal(self, entry: to_runner.Listed) -> None:
 		""" Has the hub's copy of a session started in a terminal of the PC brought up to date, which her app follows nowhere else. """
-		conversation_id = str(entry["id"])
-		if entry.get("runner") == MACHINE and not entry.get("child") and not self.core.registry.get(conversation_id):
-			self.copy(conversation_id)
+		if entry.runner == MACHINE and not entry.child and not self.core.registry.get(entry.id):
+			self.copy(entry.id)
 
-	def choose(self, conversation: Conversation, message: JsonDict) -> None:
+	def choose(self, conversation: Conversation, choice: Choice) -> None:
 		""" Keeps the model and effort picked on the hub. A session started with others is closed once it runs nothing,
 		the next prompt starting it again with these. """
-		choice = Choice.of(message)
 		if choice != conversation.choice:
 			conversation.model, conversation.effort = choice.model, choice.effort
 			self.core.registry.save()
@@ -206,30 +206,28 @@ class HubBridge(QObject):
 		if session := self.core.sessions.get(conversation_id):
 			session.measure()
 
-	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: JsonDict | None) -> None:
+	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: dict[str, str] | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
 		for number, (session, asked, _tool_input) in list(self.core.permissions.items()):
 			if session.conversation.id == conversation_id and asked == request:
 				self.core.on_verdict(number, allowed, answers)
 				self.settled.emit(number)
 
-	def others(self) -> list[JsonDict]:
+	def others(self) -> list[to_runner.Listed]:
 		""" The hub's conversations that are not the PC's yet, the last used first. """
 		return sorted(
-			(entry for entry in self.known.values() if not entry.get("child") and not self.core.registry.get(str(entry["id"]))),
-			key=lambda entry: -float(entry.get("updated") or 0),
+			(entry for entry in self.known.values() if not entry.child and not self.core.registry.get(entry.id)),
+			key=lambda entry: -entry.updated,
 		)
 
 	def taken(self, conversation_id: str) -> Conversation | None:
 		""" A conversation of the hub, made the PC's, None when the hub never told it. """
 		return self.take(entry) if (entry := self.known.get(conversation_id)) else None
 
-	def take(self, entry: JsonDict) -> Conversation:
+	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
-		conversation = self.core.registry.adopt(
-			str(entry["id"]), str(entry.get("title") or ""), str(entry.get("session") or ""), str(entry.get("cwd") or ""),
-		)
-		self.choose(conversation, entry)
+		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
+		self.choose(conversation, Choice.offered(entry.model, entry.effort))
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:
@@ -237,7 +235,7 @@ class HubBridge(QObject):
 		the copy of it the hub passed on put where her session resumes it, when it holds more than the PC's own transcript,
 		the session started again if it ran, and the PC's files sent whole to the hub from then on. """
 		live = self.core.sessions.get(conversation.id)
-		if self.known.get(conversation.id, {}).get("runner") in (None, "", MACHINE) or (live and live.occupied):
+		if (entry.runner if (entry := self.known.get(conversation.id)) else "") in ("", MACHINE) or (live and live.occupied):
 			return
 		# What was sent belongs to the link's thread, where `lost` walks it
 		if loop := self.link.loop:

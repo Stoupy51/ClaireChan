@@ -27,12 +27,15 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 import stouputils as stp
 from stouputils.typing import JsonDict, is_generic_instance
 
 from clairechan.claude_code import transcripts
+
+if TYPE_CHECKING:
+	from clairechan.hub_protocol import to_runner
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.copies")
@@ -119,18 +122,15 @@ class Copier:
 		self.known = threading.Event()
 		""" Set once the keeper told the sizes it holds, before which nothing is sent: it would be sent again from the start. """
 
-	def on_message(self, message: dict[str, object]) -> bool:
-		""" Takes the keeper's `copies` or `copied`, and says whether the message was one of them. """
-		if message.get("kind") == "copies":
-			held = cast(dict[str, dict[str, int]], message.get("held") or {})
-			for conversation, sizes in held.items():
-				self.state(conversation).sizes = {str(name): int(size) for name, size in sizes.items()}
-			self.known.set()
-			return True
-		if message.get("kind") == "copied":
-			self.state(str(message["conversation"])).sizes[str(message["file"])] = int(cast(int, message["size"]))
-			return True
-		return False
+	def on_held(self, message: to_runner.Held) -> None:
+		""" Takes the sizes the keeper holds, which the pieces go on from. """
+		for conversation, sizes in message.held.items():
+			self.state(conversation).sizes = dict(sizes)
+		self.known.set()
+
+	def on_copied(self, message: to_runner.Copied) -> None:
+		""" Takes the size the keeper holds of a file whose piece did not follow it. """
+		self.state(message.conversation).sizes[message.file] = message.size
 
 	def lost(self) -> None:
 		""" The keeper went away: what it holds is told again when it is back. """
@@ -232,25 +232,25 @@ class Copies:
 		""" The sizes of the files held of each conversation that has a copy. """
 		return {conversation: sizes for conversation in conversations if (sizes := self.sizes(conversation))}
 
-	def write(self, runner: str, message: JsonDict) -> int | None:
+	def write(self, runner: str, message: to_runner.Piece) -> int | None:
 		""" Adds a piece of a `copy` message to a copy, and returns None, or the size the copy holds of that file
 		when the piece does not follow it, so that the sender goes on from there: 0 while it holds another machine's files.
 
 		Raises:
 			ValueError: The message names no conversation or file a copy may hold.
 		"""
-		conversation, name = str(message["conversation"]), str(message["file"])
+		conversation, name = message.conversation, message.file
 		if not FILE.fullmatch(name) or ".." in name.split("/"):
 			raise ValueError(f"Not a file of a copy: {name}")
 		folder = self.folder(conversation)
-		data, offset = base64.b64decode(str(message["data"])), int(message["offset"])
+		data, offset = base64.b64decode(message.data), message.offset
 		with self.lock:
 			meta: JsonDict = self.meta(conversation)
 			if meta.get("runner", runner) != runner:
 				meta = {"sizes": {}}
 			sizes = cast(dict[str, int], meta["sizes"])
 			held = sizes.get(name, 0)
-			if offset != held and not (offset == 0 and message.get("restart")):
+			if offset != held and not (offset == 0 and message.restart):
 				return held
 
 			path = folder / FILES / name
@@ -261,8 +261,8 @@ class Copies:
 				file.write(data)
 
 			sizes[name] = offset + len(data)
-			cut = [file for file in meta.get("cut", []) if file != name] + ([name] if sizes[name] < int(message["size"]) else [])
-			session, cwd = (str(message.get(key) or meta.get(key) or "") for key in ("session", "cwd"))
+			cut = [file for file in meta.get("cut", []) if file != name] + ([name] if sizes[name] < message.size else [])
+			session, cwd = message.session or str(meta.get("session") or ""), message.cwd or str(meta.get("cwd") or "")
 			meta |= {"session": session, "cwd": cwd, "runner": runner, "sizes": sizes, "cut": cut, "updated": time.time()}
 			write_private(folder / META, json.dumps(meta))
 		return None

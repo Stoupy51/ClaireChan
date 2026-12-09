@@ -1,0 +1,207 @@
+""" What the hub tells a runner, `clairechan-runner` or the PC app's core as one: the conversations to run and what became of them.
+
+One frozen `Struct` per message, tagged with its `kind`. Each end decodes a frame once, in `connection.py`,
+and its dispatcher matches on the class it gets.
+"""
+# Imports
+from typing import dataclass_transform
+
+import msgspec
+
+
+# Classes
+# Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too
+@dataclass_transform(frozen_default=True)
+class ToRunner(msgspec.Struct, frozen=True, tag_field="kind"):
+	""" A message of the hub to a runner. """
+
+
+@dataclass_transform(frozen_default=True)
+class Listed(msgspec.Struct, frozen=True):
+	""" A conversation as the hub lists it, the same record its clients are told. """
+	id: str
+	title: str = ""
+	runner: str = ""
+	""" The machine whose Claude Code holds it, empty before its first prompt. """
+	account: str = ""
+	updated: float = 0.0
+	cwd: str = ""
+	""" The folder its sessions work in, empty for her own folder. """
+	session: str = ""
+	child: str = ""
+	""" One of `running`, `done` or `failed` for a sister session started in the background, empty for a conversation. """
+	model: str = ""
+	effort: str = ""
+	""" Both as the user picked them, empty for the default of the machine that runs it. """
+
+
+class Picture(msgspec.Struct, frozen=True):
+	""" A picture pasted into a prompt. """
+	type: str
+	""" Its media type. """
+	data: str
+	""" Its bytes in base64. """
+
+
+class Dropped(msgspec.Struct, frozen=True):
+	""" An item dropped into the hub's page, as a browser describes it: never with its path. """
+	name: str
+	size: int = 0
+	modified: float = 0.0
+	""" When it was last modified, in milliseconds since 1970. """
+	folder: bool = False
+
+
+class About(ToRunner):
+	""" A message about one conversation. """
+	conversation: str
+
+
+class Piece(About):
+	""" A piece of the files of a conversation's session, which the machine that receives it adds to its copy. """
+	session: str
+	cwd: str
+	file: str
+	""" Its path from the session's project folder. """
+	offset: int
+	size: int
+	""" The size of the whole file as the sender read it. """
+	data: str
+	""" What follows `offset`, in base64. """
+	restart: bool | msgspec.UnsetType = msgspec.UNSET
+	""" Set when the file shrank: the copy of it starts over. """
+
+
+class Prompt(About, tag="prompt", kw_only=True):
+	""" A prompt for a conversation, with the history a session that cannot resume it is told first. """
+	session: str = ""
+	""" The session its machine resumes it from, empty when it has none. """
+	account: str = ""
+	cwd: str = ""
+	title: str = ""
+	text: str
+	history: str = ""
+	images: list[Picture] = []
+	moved: bool = False
+	""" Whether the conversation came from another machine without its copy. """
+	model: str = ""
+	effort: str = ""
+	notice: str | msgspec.UnsetType = msgspec.UNSET
+	""" What a session that resumes a conversation copied from another machine is told before the prompt. """
+
+
+class ChildPrompt(About, tag="child_prompt"):
+	""" A message to type into a sister session, which only the PC runs. """
+	text: str
+	images: list[Picture]
+
+
+class Verdict(About, tag="verdict"):
+	""" The answer of a device to the permission request `request`, with the `answers` picked for a question. """
+	request: str
+	allowed: bool
+	answers: dict[str, str] | None = None
+
+
+class Stop(About, tag="stop"):
+	""" The user stopped the conversation's turn. """
+
+
+class Context(About, tag="context"):
+	""" The conversation's session is asked what fills its context. """
+
+
+class Model(About, tag="model"):
+	""" The user picked the model and effort the conversation's next turn runs with. """
+	model: str = ""
+	effort: str = ""
+
+
+class Rename(About, tag="rename"):
+	title: str
+
+
+class Focus(About, tag="focus"):
+	""" Her voice talks to this conversation, to none when it is empty: the PC only. """
+
+
+class Forget(About, tag="forget"):
+	""" The conversation was deleted or moved to another machine: its session here stops. """
+
+
+class Unqueue(About, tag="unqueue"):
+	""" The user cancelled a prompt the runner holds until its session takes it. """
+	key: int
+	""" The number the runner gave that prompt. """
+
+
+class MatrixSet(ToRunner, tag="matrix_set"):
+	""" A client flips a switch of the tool matrix, which the PC owns. """
+	path: str
+	on: bool
+	revision: int = 0
+
+
+class Locate(ToRunner, tag="locate"):
+	""" A client asks where the items dropped into its page lie, which only the PC can tell. """
+	request: str
+	items: list[Dropped]
+
+
+class Conversations(ToRunner, tag="conversations"):
+	""" Every conversation of the hub, told when a runner connects and when conversations were imported. """
+	conversations: list[Listed]
+
+
+class Conversation(Listed, ToRunner, tag="conversation"):
+	""" A conversation was created or changed. """
+
+
+class Deleted(About, tag="deleted"):
+	""" A client deleted the conversation. """
+
+
+class Held(ToRunner, tag="copies"):
+	""" The sizes of the files the keeper holds of each conversation's copy, which the sender goes on from. """
+	held: dict[str, dict[str, int]]
+
+
+class Copied(About, tag="copied"):
+	""" A piece did not follow what the keeper holds of that file: `size` is what it holds. """
+	file: str
+	size: int
+
+
+class Copy(Piece, tag="copy"):
+	""" A piece of the copy of a conversation another machine holds, which the PC keeps; also what a runner sends the hub. """
+
+
+class Uncopy(About, tag="uncopy"):
+	""" The copy of the conversation is deleted: its rules keep it on its machine. """
+
+
+class CopyWanted(About, tag="copy_wanted"):
+	""" The hub wants the copy of the conversation brought up to date. """
+
+
+class Carry(Piece, tag="carry"):
+	""" A piece of the copy that goes with a conversation to the machine it moves to. """
+
+
+class Carried(About, tag="carried"):
+	""" Every piece of a conversation's copy was sent: the machine it moved to resumes `session` from them. """
+	session: str = ""
+	cwd: str = ""
+	account: str = ""
+
+
+# Constants
+Message = (
+	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Locate | Conversations
+	| Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
+)
+""" Every message a runner reads. """
+DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
+ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
+""" Writes a message of the hub, which goes out as a text frame. """
+

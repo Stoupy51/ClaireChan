@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import recording
+from hub_clients import decoded
 from stouputils.typing import JsonDict
 from waiting import eventually_async
 from websockets.exceptions import ConnectionClosedError
@@ -17,7 +18,8 @@ import clairechan.runner.engine as engine_module
 import clairechan.runner.process as process_module
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import CHAT_ABOUT_IT
-from clairechan.hub_protocol.connection import carry_out
+from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol.connection import Socket, carry_out
 from clairechan.runner.client import Runner
 
 # Constants
@@ -83,14 +85,14 @@ def test_a_conversation_whose_agent_died_and_was_prompted_while_the_hub_was_told
 		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
 		prompt: dict[str, object] = {"kind": "prompt", "conversation": "c1", "text": "bonjour"}
-		await runner.handle(prompt)
+		await runner.handle(decoded(prompt))
 		await wait_for(hub, "reply")
 		old = runner.processes["c1"].process
 		assert old
 		old.kill()
 		async with asyncio.timeout(WAIT_S):
 			await hub.sending.wait()
-		await runner.handle(prompt)
+		await runner.handle(decoded(prompt))
 		hub.release.set()
 		await wait_for(hub, "died")
 		new = runner.processes["c1"].process
@@ -111,15 +113,15 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		hub = Hub()
 		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"}))
 		assert (await wait_for(hub, "reply"))["text"] == "Done: bonjour"
 		assert hub.types()[:5] == ["session", "limits", "said", "place", "reply"]
 		assert hub.sent[0] == {"kind": "event", "conversation": "c1", "type": "session", "session": "fake", "account": "perso"}
 		assert runner.pool.used["perso"] == 0.25
 
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
 		assert (await wait_for(hub, "asked"))["input"] == {"file_path": "notes.txt"}
-		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True})
+		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True}))
 		await wait_for(hub, "reply")
 		await eventually_async(lambda: "control_response" in seen.read_text(encoding="utf-8"), "the answer to reach the agent", WAIT_S)
 		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
@@ -143,7 +145,7 @@ def test_a_conversation_runs_with_the_model_and_effort_picked_on_the_hub_and_sta
 		for model, effort in (("", ""), ("haiku", "high"), ("haiku", "high")):
 			hub.sent.clear()
 			prompt: dict[str, object] = {"kind": "prompt", "conversation": "c1", "text": "bonjour"}
-			await runner.handle(prompt | {"model": model, "effort": effort})
+			await runner.handle(decoded(prompt | {"model": model, "effort": effort}))
 			await wait_for(hub, "reply")
 		assert (await wait_for(hub, "place"))["effort"] == "high"
 		await runner.close()
@@ -169,10 +171,10 @@ def test_the_phone_answers_claudes_question_with_an_option_or_refuses_it_to_talk
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "ask"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "ask"}))
 		detail = (await wait_for(hub, "asked"))["detail"]
 		assert detail["questions"][0]["options"] == [{"label": "Red", "description": "Warm"}]  # type: ignore[index]
-		await runner.handle({"kind": "verdict", "conversation": "c1", "request": "r1", **verdict})
+		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": "r1", **verdict}))
 		await wait_for(hub, "reply")
 		answer = sent_answers(seen)[0]
 		assert sent.items() <= answer.items()
@@ -192,8 +194,8 @@ def test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_co
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "context", "conversation": "c1"})
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"})
+		await runner.handle(decoded({"kind": "context", "conversation": "c1"}))
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "bonjour"}))
 		context = await wait_for(hub, "context")
 		assert hub.types().index("reply") < hub.types().index("context")
 		assert (context["used"], context["window"], context["model"]) == (1200, 200_000, "claude-sonnet-5-5")
@@ -204,7 +206,7 @@ def test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_co
 		assert (context["mcp_tools"], context["mcp_deferred"], context["agents"]) == ([], ["mcp__a__b"], [])
 
 		hub.sent.clear()
-		await runner.handle({"kind": "context", "conversation": "c1"})
+		await runner.handle(decoded({"kind": "context", "conversation": "c1"}))
 		await wait_for(hub, "context")
 		await runner.close()
 
@@ -221,7 +223,7 @@ def test_a_runner_tells_the_hub_which_tool_call_failed_and_the_pictures_one_retu
 		hub = Hub()
 		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "screenshot"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "screenshot"}))
 		await wait_for(hub, "reply")
 		tools = [(message["tool"], message["use"]) for message in hub.sent if message["type"] == "tool"]
 		assert tools == [("mcp__clairechan__screenshot", "t1"), ("Bash", "t2")]
@@ -243,9 +245,9 @@ def test_a_turn_stopped_from_the_hub_ends_as_stopped(tmp_path: Path, monkeypatch
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "work"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "session": "", "account": "", "text": "work"}))
 		await wait_for(hub, "session")
-		await runner.handle({"kind": "stop", "conversation": "c1"})
+		await runner.handle(decoded({"kind": "stop", "conversation": "c1"}))
 		assert (await wait_for(hub, "failed"))["text"] == "Stopped."
 		await runner.close()
 
@@ -265,9 +267,9 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		pool = Pool([Account("claude", tmp_path / "claude"), Account("codex", tmp_path / "codex", engine="codex")])
 		runner = Runner("server", "", pool)
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "bonjour"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "bonjour"}))
 		await wait_for(hub, "reply")
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "limit"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "limit"}))
 		await eventually_async(
 			lambda: [message for message in hub.sent if message.get("account") == "codex" and message["type"] == "session"],
 			"the conversation to move to codex", WAIT_S,
@@ -277,10 +279,10 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		assert "User: bonjour\nClaire: Done: bonjour\nUser: limit" in reply
 		assert runner.processes["c1"].account.name == "codex"
 
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "push"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "push"}))
 		asked = await wait_for(hub, "asked")
 		assert asked["input"] == {"command": "git push"}
-		await runner.handle({"kind": "verdict", "conversation": "c1", "request": asked["request"], "allowed": False})
+		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": asked["request"], "allowed": False}))
 		assert await wait_for_text(hub, "Codex: push") == "Codex: push (decline)"
 		assert (await wait_for(hub, "limits"))["account"] == "codex"
 		context = await wait_for(hub, "context")
@@ -322,19 +324,57 @@ def test_events_told_while_the_hub_is_away_are_kept_and_sent_once_it_is_back(tmp
 	asyncio.run(scenario())
 
 
-def test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leaves_the_runner_up(tmp_path: Path) -> None:
+def test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leaves_the_runner_up(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", ("no-such-claude",))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
 	async def scenario() -> None:
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await carry_out(runner, hub, "not json")
-		await carry_out(runner, hub, "[1, 2]")
-		assert hub.sent == []
-		await carry_out(runner, hub, json.dumps({"kind": "prompt", "conversation": "c1"}))
+		await carry_out(runner, hub, json.dumps({"kind": "prompt", "conversation": "c1", "text": "bonjour"}))
 		assert hub.sent[0]["type"] == "failed"
 		assert hub.sent[0]["conversation"] == "c1"
 
 	asyncio.run(scenario())
+
+
+def test_a_frame_of_the_hub_of_an_unknown_kind_or_missing_a_field_is_logged_and_dropped_and_the_next_message_is_still_carried_out(
+	caplog: pytest.LogCaptureFixture,
+) -> None:
+	class Recorder:
+		""" Stands in for a runner, or for the PC app's core, which `carry_out` serves the same. """
+
+		def __init__(self) -> None:
+			self.machine = "pc"
+			self.socket: Socket | None = None
+			self.handled: list[to_runner.Message] = []
+
+		async def handle(self, message: to_runner.Message) -> None:
+			self.handled.append(message)
+
+		async def connected(self) -> None:
+			pass
+
+	async def scenario() -> Recorder:
+		hub, handler = Hub(), Recorder()
+		unknown = json.dumps({"kind": "teleport", "conversation": "c1"})
+		incomplete = json.dumps({"kind": "prompt", "conversation": "c1"})
+		for frame in ("not json", "[1, 2]", unknown, incomplete):
+			await carry_out(handler, hub, frame)
+		await carry_out(handler, hub, json.dumps({"kind": "stop", "conversation": "c1"}))
+		assert hub.sent == []
+		return handler
+
+	handler = asyncio.run(scenario())
+	assert handler.handled == [to_runner.Stop(conversation="c1")]
+	dropped = [record.getMessage() for record in caplog.records if record.getMessage().startswith("Dropped")]
+	assert [message.split(" from the hub")[0] for message in dropped] == [
+		"Dropped a message of kind ?", "Dropped a message of kind ?",
+		"Dropped a message of kind teleport", "Dropped a message of kind prompt",
+	]
 
 
 def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_those_that_wait(
@@ -349,15 +389,15 @@ def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_thos
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
 		await wait_for(hub, "reply")
 		assert sent_answers(seen) == [{"behavior": "deny", "message": "The user gave no answer in time."}]
 
 		monkeypatch.setattr(engine_module, "ANSWER_WAIT_S", WAIT_S)
 		hub.sent.clear()
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "write todo.txt"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write todo.txt"}))
 		await wait_for(hub, "asked")
-		await runner.handle({"kind": "stop", "conversation": "c1"})
+		await runner.handle(decoded({"kind": "stop", "conversation": "c1"}))
 		await wait_for(hub, "failed")
 		assert sent_answers(seen)[-1] == {"behavior": "deny", "message": "The user stopped the turn."}
 		assert not runner.processes["c1"].expiries
@@ -381,9 +421,9 @@ def test_a_codex_turn_stopped_from_the_hub_is_interrupted_and_ends_as_stopped(tm
 		hub = Hub()
 		runner = Runner("server", "", Pool([Account("codex", tmp_path / "codex", engine="codex")]))
 		runner.socket = hub
-		await runner.handle({"kind": "prompt", "conversation": "c1", "text": "work"})
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "work"}))
 		await eventually_async(lambda: runner.processes["c1"].turn, "the turn to start", WAIT_S)  # type: ignore[attr-defined]
-		await runner.handle({"kind": "stop", "conversation": "c1"})
+		await runner.handle(decoded({"kind": "stop", "conversation": "c1"}))
 		assert (await wait_for(hub, "failed"))["text"] == "Stopped."
 		assert '"method": "turn/interrupt", "params": {"threadId": "th1", "turnId": "tu1"}' in seen.read_text(encoding="utf-8")
 		await runner.close()
@@ -403,12 +443,12 @@ def test_a_forgotten_conversation_is_told_its_history_again_when_it_is_back(tmp_
 
 		async def answer() -> object:
 			hub.sent.clear()
-			await runner.handle(prompt)
+			await runner.handle(decoded(prompt))
 			return (await wait_for(hub, "reply"))["text"]
 
 		assert await answer() == "Done: User: salut\nbonjour"
 		assert await answer() == "Done: bonjour"
-		await runner.handle({"kind": "forget", "conversation": "c1"})
+		await runner.handle(decoded({"kind": "forget", "conversation": "c1"}))
 		assert await answer() == "Done: User: salut\nbonjour"
 		await runner.close()
 

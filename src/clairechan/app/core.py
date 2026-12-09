@@ -318,14 +318,14 @@ class Core(QObject):
 
 	def listing(self) -> str:
 		""" Her conversations, and those of the hub when the PC is its runner. """
-		return full_listing(self.registry, [str(entry.get("title") or "") for entry in self.hub.others()] if self.hub else [])
+		return full_listing(self.registry, [entry.title for entry in self.hub.others()] if self.hub else [])
 
 	def find(self, spoken_name: str) -> Conversation | None:
 		""" The conversation a spoken name means, hers or one of the hub's, which becomes hers. """
 		if (conversation := self.registry.find(spoken_name)) or not self.hub:
 			return conversation
 		others = self.hub.others()
-		index = pick(spoken_name, [str(entry.get("title") or "") for entry in others], offset=len(self.registry.conversations))
+		index = pick(spoken_name, [entry.title for entry in others], offset=len(self.registry.conversations))
 		return None if index is None else self.hub.take(others[index])
 
 	def switch(self, spoken_name: str) -> str:

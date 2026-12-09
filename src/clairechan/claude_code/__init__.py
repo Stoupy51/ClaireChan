@@ -61,8 +61,16 @@ class Choice:
 		>>> Choice.of({"model": "sonnet", "effort": "high & del *"})
 		Choice(model='sonnet', effort='')
 		"""
-		model, level = str(message.get("model")), str(message.get("effort"))
-		return cls(model if model in MODELS else "", level if level in EFFORTS else "")
+		return cls.offered(str(message.get("model")), str(message.get("effort")))
+
+	@classmethod
+	def offered(cls, model: str, effort: str) -> Choice:
+		""" A model and effort, each left out when it is not offered.
+
+		>>> Choice.offered("opus", "turbo")
+		Choice(model='opus', effort='')
+		"""
+		return cls(model if model in MODELS else "", effort if effort in EFFORTS else "")
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """

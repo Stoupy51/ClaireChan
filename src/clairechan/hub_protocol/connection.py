@@ -4,11 +4,13 @@ connecting again whenever the hub goes away, and carrying out each message it se
 import asyncio
 import json
 import logging
-from typing import Protocol, cast
+from typing import Protocol
 
+import msgspec
 from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code.stream import Image
+from clairechan.hub_protocol import to_runner
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -17,6 +19,11 @@ RETRY_S: tuple[float, ...] = (1, 2, 5, 10, 30)
 
 
 # Classes
+class Kind(msgspec.Struct):
+	""" The `kind` a frame says it is, to name the message that is dropped. """
+	kind: str = ""
+
+
 class Socket(Protocol):
 	async def send(self, message: str) -> None: ...
 
@@ -26,7 +33,7 @@ class Handler(Protocol):
 	machine: str
 	socket: Socket | None
 
-	async def handle(self, message: dict[str, object]) -> None: ...
+	async def handle(self, message: to_runner.Message) -> None: ...
 
 	async def connected(self) -> None:
 		""" Called each time the connection to the hub opens, with `socket` set. """
@@ -34,22 +41,25 @@ class Handler(Protocol):
 
 
 # Functions
-def images_of(message: dict[str, object]) -> list[Image]:
-	""" The pictures a prompt of the hub carries, as `{"type": media type, "data": base64}`, skipping any that lacks either.
+def images_of(pictures: list[to_runner.Picture]) -> list[Image]:
+	""" The pictures a prompt of the hub carries, as a session takes them.
 
-	>>> images_of({"images": [{"type": "image/jpeg", "data": "/9j/"}]}), images_of({})
-	([('image/jpeg', '/9j/')], [])
-	>>> images_of({"images": [{"type": "image/png"}, "x", {"type": "image/png", "data": 4}]})
-	[]
+	>>> images_of([to_runner.Picture(type="image/jpeg", data="/9j/")])
+	[('image/jpeg', '/9j/')]
 	"""
-	images = message.get("images")
-	if not isinstance(images, list):
-		return []
-	pictures = [cast(dict[str, object], image) for image in cast(list[object], images) if isinstance(image, dict)]
-	return [
-		(str(image["type"]), str(image["data"])) for image in pictures
-		if isinstance(image.get("type"), str) and isinstance(image.get("data"), str)
-	]
+	return [(picture.type, picture.data) for picture in pictures]
+
+
+def kind_of(line: str | bytes) -> str:
+	""" The kind a frame says it is, `?` when it is no JSON object that has one.
+
+	>>> kind_of('{"kind": "say", "text": 3}'), kind_of('{"text": "hi"}'), kind_of("hello")
+	('say', '?', '?')
+	"""
+	try:
+		return msgspec.json.decode(line, type=Kind).kind or "?"
+	except msgspec.DecodeError:
+		return "?"
 
 
 async def serve(runner: Handler, url: str, token: str) -> None:
@@ -77,19 +87,18 @@ async def carry_out(runner: Handler, socket: Socket, line: str | bytes) -> None:
 	""" Carries out a message of the hub: what goes wrong ends that conversation's turn as failed, never the runner,
 	only a lost connection reaching `serve`. """
 	try:
-		message: object = json.loads(line)
-	except ValueError:
-		LOG.warning("Unreadable message from the hub: %s", line[:300])
+		message = to_runner.DECODER.decode(line)
+	except msgspec.DecodeError as error:
+		LOG.warning("Dropped a message of kind %s from the hub: %s", kind_of(line), error)
 		return
-	if not isinstance(message, dict):
-		LOG.warning("Unreadable message from the hub: %s", line[:300])
-		return
-	message = cast(dict[str, object], message)
 	try:
 		await runner.handle(message)
 	except Exception as error:
-		LOG.exception("Could not carry out the hub's %s", message.get("kind"))
-		if conversation := str(message.get("conversation") or ""):
-			text = f"The runner failed: {str(error) or type(error).__name__}"
-			await socket.send(json.dumps({"kind": "event", "conversation": conversation, "type": "failed", "text": text}))
+		LOG.exception("Could not carry out the hub's %s", kind_of(line))
+		match message:
+			case to_runner.About(conversation=conversation) if conversation:
+				text = f"The runner failed: {str(error) or type(error).__name__}"
+				await socket.send(json.dumps({"kind": "event", "conversation": conversation, "type": "failed", "text": text}))
+			case _:
+				pass
 

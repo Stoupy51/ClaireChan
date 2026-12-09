@@ -7,6 +7,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub import placement
 from clairechan.hub.store import Conversation
+from clairechan.hub_protocol import to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -83,7 +84,7 @@ async def unqueue(hub: Hub, conversation_id: str, number: object) -> None:
 	for item in [item for item in held if item["id"] == number]:
 		held.remove(item)
 		if conversation := hub.store.conversation(conversation_id):
-			await hub.tell_runner(conversation, {"kind": "unqueue", "conversation": conversation_id, "key": item["key"]})
+			await hub.tell_runner(conversation, to_runner.Unqueue(conversation=conversation_id, key=item["key"]))
 	await tell_queue(hub, conversation_id)
 
 

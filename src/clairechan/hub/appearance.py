@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from stouputils.typing import JsonDict
 
 from clairechan.hub.push import DEFAULT_TITLE
+from clairechan.hub_protocol import to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -133,7 +134,7 @@ def manifest(hub: Hub) -> JsonDict:
 
 async def set_switch(hub: Hub, message: JsonDict) -> None:
 	""" Relays one switch of the matrix to the PC, which owns it and sends the matrix back; refused while the PC is away. """
-	switch = {"kind": "matrix_set", "path": message["path"], "on": message["on"], "revision": message.get("revision") or 0}
+	switch = to_runner.MatrixSet(path=message["path"], on=message["on"], revision=message.get("revision") or 0)
 	if not await hub.send_runner("pc", switch):
 		await hub.broadcast({"kind": "error", "text": "The PC is off: its tools can change only while it is connected."})
 

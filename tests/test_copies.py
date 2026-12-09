@@ -10,11 +10,13 @@ import time
 from pathlib import Path
 from typing import cast
 
+import msgspec
 import pytest
 from claude_hooks import payload
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from hub_clients import receive_until, runner
+from hub_clients import decoded, receive_until, runner
+from msgspec.structs import replace
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -27,6 +29,7 @@ from clairechan.conversations.copies import Copier, Copies, Rules
 from clairechan.hub import copying
 from clairechan.hub.server import Hub
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import to_runner
 from clairechan.runner.client import Runner
 
 # Constants
@@ -59,13 +62,13 @@ def encoded(data: bytes) -> str:
 
 
 def keep_all(keeper: Copies, pieces: list[JsonDict]) -> list[int | None]:
-	return [keeper.write("pc", piece) for piece in pieces if piece["kind"] == "copy"]
+	return [keeper.write("pc", msgspec.convert(piece, to_runner.Copy)) for piece in pieces if piece["kind"] == "copy"]
 
 
 def test_a_conversation_is_copied_once_then_only_what_it_gained_and_whole_again_once_it_shrank(tmp_path: Path) -> None:
 	transcript = transcript_of(tmp_path / "projects")
 	copier, keeper = Copier(Rules()), Copies(tmp_path / "copies")
-	copier.on_message({"kind": "copies", "held": {}})
+	copier.on_held(to_runner.Held(held={}))
 	assert keep_all(keeper, list(copier.pieces("c1", transcript))) == [None, None]
 	agent = tmp_path / "projects" / "s1" / "subagents" / "agent-a.jsonl"
 	assert keeper.sizes("c1") == {"s1.jsonl": transcript.stat().st_size, "s1/subagents/agent-a.jsonl": agent.stat().st_size}
@@ -86,14 +89,14 @@ def test_a_conversation_is_copied_once_then_only_what_it_gained_and_whole_again_
 
 def test_a_piece_that_does_not_follow_the_copy_is_refused_with_the_size_it_holds_and_never_starts_it_over(tmp_path: Path) -> None:
 	keeper = Copies(tmp_path / "copies")
-	piece: JsonDict = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 3, "data": encoded(b"ab\n")}
+	piece = to_runner.Copy(conversation="c1", session="s1", cwd="", file="s1.jsonl", offset=0, size=3, data=encoded(b"ab\n"))
 	assert keeper.write("pc", piece) is None
-	assert keeper.write("pc", piece | {"offset": 9}) == 3
+	assert keeper.write("pc", replace(piece, offset=9)) == 3
 	assert keeper.write("pc", piece) == 3
-	assert keeper.write("pc", piece | {"restart": True}) is None
-	for wrong in ({"file": "../hub.db"}, {"conversation": "../x"}):
+	assert keeper.write("pc", replace(piece, restart=True)) is None
+	for wrong in (replace(piece, file="../hub.db"), replace(piece, conversation="../x")):
 		with pytest.raises(ValueError):
-			keeper.write("pc", piece | wrong)
+			keeper.write("pc", wrong)
 	if os.name != "nt":
 		assert (tmp_path / "copies" / "c1" / "files" / "s1.jsonl").stat().st_mode & 0o777 == 0o600
 		assert (tmp_path / "copies" / "c1").stat().st_mode & 0o777 == 0o700
@@ -123,7 +126,7 @@ def test_only_a_conversation_of_the_users_own_repositories_or_out_of_any_is_copi
 def test_a_conversation_that_calls_a_private_tool_is_no_longer_copied_and_its_copy_is_deleted(tmp_path: Path) -> None:
 	projects = tmp_path / "projects"
 	copier = Copier(Rules(private_tools=("mcp__tracker__",)))
-	copier.on_message({"kind": "copies", "held": {}})
+	copier.on_held(to_runner.Held(held={}))
 	assert [piece["kind"] for piece in copier.pieces("c1", transcript_of(projects))] == ["copy", "copy"]
 	tracked = projects / "s1.jsonl"
 	with tracked.open("a", encoding="utf-8") as file:
@@ -143,8 +146,9 @@ def test_a_copy_file_that_holds_no_json_object_is_refused_with_its_path_named(tm
 def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_long_or_past_the_room_given(tmp_path: Path) -> None:
 	keeper = Copies(tmp_path / "copies")
 	for conversation in ("old", "c1", "c2"):
-		piece = {"conversation": conversation, "session": "s", "file": "s.jsonl", "offset": 0, "size": 1000}
-		keeper.write("pc", piece | {"data": encoded(b"x" * 1000)})
+		keeper.write("pc", to_runner.Copy(
+			conversation=conversation, session="s", cwd="", file="s.jsonl", offset=0, size=1000, data=encoded(b"x" * 1000),
+		))
 	meta = keeper.meta("old") | {"updated": time.time() - 40 * 86400}
 	(tmp_path / "copies" / "old" / "copy.json").write_text(json.dumps(meta), encoding="utf-8")
 	stale = tmp_path / "copies" / "c1" / "files" / "s.jsonl"
@@ -181,7 +185,7 @@ def test_the_hub_keeps_the_copy_of_what_a_runner_holds_passes_the_servers_on_to_
 	transcript = transcript_of(tmp_path / "projects")
 	copier = Copier(Rules())
 	with runner(client, server) as on_server:
-		copier.on_message(receive_until(on_server, "copies"))
+		copier.on_held(msgspec.convert(receive_until(on_server, "copies"), to_runner.Held))
 		for piece in copier.pieces(on_server_side.id, transcript):
 			on_server.send_json(piece)
 		# Else the PC gets the pieces both as they are relayed and from the copy it lacks
@@ -208,7 +212,7 @@ def test_what_a_terminal_sessions_turn_used_and_its_context_are_worked_out_from_
 	hook = payload("UserPromptSubmit", session_id="t1", cwd="/home/me/site", prompt="Refais le menu.")
 	copier = Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
-		copier.on_message(receive_until(on_pc, "copies"))
+		copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 		client.post("/api/hook", json=hook, headers=headers)
 		client.post("/api/hook", json={**hook, "hook_event_name": "Stop", "last_assistant_message": "Refait."}, headers=headers)
 		assert receive_until(on_pc, "copy_wanted")["conversation"] == "t1"
@@ -233,7 +237,7 @@ def test_a_conversation_moved_with_its_whole_copy_resumes_there_told_what_did_no
 	copier = Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
 		with runner(client, pc) as on_pc:
-			copier.on_message(receive_until(on_pc, "copies"))
+			copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 			for piece in copier.pieces(conversation.id, transcript):
 				on_pc.send_json(piece)
 			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
@@ -265,7 +269,7 @@ def test_a_move_whose_copy_the_machine_left_while_sending_it_goes_on_from_the_hi
 	copier = Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server):
 		with runner(client, pc) as on_pc:
-			copier.on_message(receive_until(on_pc, "copies"))
+			copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 			user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
 			receive_until(on_pc, "copy_wanted")
 			on_pc.send_json(next(copier.pieces(conversation.id, transcript)))
@@ -282,7 +286,7 @@ def test_a_move_asks_nothing_of_the_machine_it_leaves_when_the_hubs_copy_is_up_t
 	store.add_event(conversation.id, "reply", {"text": "Refait."})
 	copier = Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server), runner(client, pc) as on_pc:
-		copier.on_message(receive_until(on_pc, "copies"))
+		copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 		for piece in copier.pieces(conversation.id, transcript_of(tmp_path / "projects")):
 			on_pc.send_json(piece)
 		wait_for_copy(client, conversation.id, 2)
@@ -306,13 +310,13 @@ def test_a_conversation_the_pc_takes_back_by_being_spoken_to_has_its_copy_starte
 	own.write_text(entry("user", message={"content": "Refais le menu, le pied et le reste. " * 30}) + "\n", encoding="utf-8")
 	server_copier, pc_copier = Copier(Rules()), Copier(Rules())
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
-		server_copier.on_message(receive_until(on_server, "copies"))
+		server_copier.on_held(msgspec.convert(receive_until(on_server, "copies"), to_runner.Held))
 		for piece in server_copier.pieces(conversation.id, transcript_of(tmp_path / "server")):
 			on_server.send_json(piece)
 		wait_for_copy(client, conversation.id, 2)
 		with runner(client, pc) as on_pc:
 			# The pieces of a conversation the PC does not hold yet are dropped, but its copier counts them as held
-			pc_copier.on_message(receive_until(on_pc, "copies"))
+			pc_copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 			for piece in pc_copier.pieces(conversation.id, own):
 				on_pc.send_json(piece)
 			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "prompt", "text": "Et le pied ?"})
@@ -321,7 +325,7 @@ def test_a_conversation_the_pc_takes_back_by_being_spoken_to_has_its_copy_starte
 				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
 			for piece in pc_copier.pieces(conversation.id, own):
 				on_pc.send_json(piece)
-			pc_copier.on_message(receive_until(on_pc, "copied"))
+			pc_copier.on_copied(msgspec.convert(receive_until(on_pc, "copied"), to_runner.Copied))
 			for piece in pc_copier.pieces(conversation.id, own):
 				on_pc.send_json(piece)
 			on_pc.send_json({"kind": "event", "conversation": conversation.id, "type": "said", "text": "sync"})
@@ -351,9 +355,9 @@ def test_a_runner_puts_a_conversation_that_moves_to_it_where_its_session_resumes
 	machine = Runner("server", "opus", Pool([account]), carried=tmp_path / "carried")
 	data = base64.b64encode(b'{"type":"user"}\n').decode()
 	async def carry() -> None:
-		piece = {"conversation": "c1", "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 16, "data": data}
-		await machine.handle({"kind": "carry", **piece})
-		await machine.handle({"kind": "carried", "conversation": "c1", "session": "s1", "cwd": "", "account": "claude_pro"})
+		piece = {"conversation": "c1", "session": "s1", "cwd": "", "file": "s1.jsonl", "offset": 0, "size": 16, "data": data}
+		await machine.handle(decoded({"kind": "carry", **piece}))
+		await machine.handle(decoded({"kind": "carried", "conversation": "c1", "session": "s1", "cwd": "", "account": "claude_pro"}))
 	asyncio.run(carry())
 	placed = list((tmp_path / "account" / "projects").glob("*/s1.jsonl"))
 	assert [path.read_bytes() for path in placed] == [b'{"type":"user"}\n']
@@ -373,14 +377,14 @@ def test_the_first_turn_of_a_conversation_moved_to_the_pc_with_its_copy_reaches_
 	store.add_event(conversation.id, "reply", {"text": "Refait."})
 	copier, link = Copier(Rules()), HubLink("token", "wss://hub.test/ws/runner", local=tmp_path / "local")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
-		copier.on_message(receive_until(on_server, "copies"))
+		copier.on_held(msgspec.convert(receive_until(on_server, "copies"), to_runner.Held))
 		for piece in copier.pieces(conversation.id, transcript_of(tmp_path / "server")):
 			on_server.send_json(piece)
 		wait_for_copy(client, conversation.id, 2)
 		with runner(client, pc) as on_pc:
 			user.send_json({"kind": "prompt", "conversation": conversation.id, "text": "Et le pied ?"})
 			while (message := on_pc.receive_json())["kind"] != "prompt":
-				asyncio.run(link.handle(message))
+				asyncio.run(link.handle(decoded(message)))
 			transcript = next((tmp_path / "pc").glob("*/s1.jsonl"))
 			with transcript.open("a", encoding="utf-8") as file:
 				file.write(entry("assistant", message={"content": "Le pied aussi."}) + "\n")
@@ -402,16 +406,18 @@ def test_a_conversation_that_leaves_the_pc_with_its_copy_is_kept_in_the_pcs_mirr
 	store.add_event(conversation.id, "reply", {"text": "Refait."})
 	transcript = transcript_of(tmp_path / "projects")
 	copier, link = Copier(Rules()), HubLink("token", "wss://hub.test/ws/runner", local=tmp_path / "local")
-	older = {"conversation": conversation.id, "session": "s1", "file": "s1.jsonl", "offset": 0, "size": 4}
-	link.mirror.write("hub", older | {"data": encoded(b"old\n")})
+	older = to_runner.Copy(
+		conversation=conversation.id, session="s1", cwd="", file="s1.jsonl", offset=0, size=4, data=encoded(b"old\n"),
+	)
+	link.mirror.write("hub", older)
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server), runner(client, pc) as on_pc:
-		copier.on_message(receive_until(on_pc, "copies"))
+		copier.on_held(msgspec.convert(receive_until(on_pc, "copies"), to_runner.Held))
 		for piece in copier.pieces(conversation.id, transcript):
 			on_pc.send_json(piece)
 		wait_for_copy(client, conversation.id, 2)
 		user.send_json({"kind": "move", "conversation": conversation.id, "runner": "server"})
 		while (message := on_pc.receive_json())["kind"] != "forget":
-			asyncio.run(link.handle(message))
+			asyncio.run(link.handle(decoded(message)))
 	kept = link.mirror.transcript(conversation.id)
 	assert kept and kept.read_bytes() == transcript.read_bytes()
 

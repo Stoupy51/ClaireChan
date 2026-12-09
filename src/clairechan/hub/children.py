@@ -7,6 +7,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub import placement, runners
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
+from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.events import PICTURES
 
 if TYPE_CHECKING:
@@ -22,7 +23,7 @@ async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: 
 	""" Has the runner type the message into a sister session.
 	Nothing is kept here: it comes back with the child's steps, once typed, and takes its pictures then. """
 	pictures = placement.readable(images)
-	typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text, "images": pictures}
+	typed = to_runner.ChildPrompt(conversation=conversation.id, text=text, images=pictures)
 	if not await hub.send_runner(conversation.runner, typed):
 		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
 	elif pictures:
@@ -59,7 +60,7 @@ async def on_child(hub: Hub, runner: str, message: JsonDict) -> None:
 
 
 def follow_child(
-	store: Store, conversation_id: str, start: int, events: list[JsonDict], sent: list[tuple[str, list[JsonDict]]],
+	store: Store, conversation_id: str, start: int, events: list[JsonDict], sent: list[tuple[str, list[to_runner.Picture]]],
 ) -> tuple[list[JsonDict], bool]:
 	""" Keeps the steps of a child session that follow its `start` first ones, and gives those it added and whether it rewrote any.
 	The steps the hub has are left, and from the first that differs, its own are replaced.
@@ -80,7 +81,7 @@ def follow_child(
 	for event in [event for event in fresh if event["kind"] == "prompt"]:
 		if match := next((each for each in sent if str(event.get("text", "")).startswith(each[0])), None):
 			sent.remove(match)
-			event["images"] = [store.keep_image(str(image["type"]), str(image["data"])) for image in match[1]]
+			event["images"] = [store.keep_image(image.type, image.data) for image in match[1]]
 
 	if replaced or len(fresh) > LIVE_STEPS:
 		store.add_events(conversation_id, [(str(event["kind"]), fields_of(event)) for event in fresh])

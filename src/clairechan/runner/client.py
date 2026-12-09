@@ -12,15 +12,15 @@ import logging
 import os
 from functools import partial
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, assert_never, cast
 
-from stouputils.typing import JsonDict
 from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code import Choice, transcripts
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.conversations.registry import folder_of
+from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.connection import Socket, images_of, serve
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings
@@ -57,7 +57,7 @@ class Runner:
 		""" The events told while the hub was out of reach, in order. """
 		self.copier = Copier(rules or Rules())
 		self.carried = Copies(carried)
-		self.known: dict[str, dict[str, object]] = {}
+		self.known: dict[str, to_runner.Listed] = {}
 		""" The hub's conversations, by their id, as it last listed them. """
 		self.copying: set[str] = set()
 		""" The conversations whose copy is being brought up to date. """
@@ -81,40 +81,45 @@ class Runner:
 				LOG.warning("Hub lost while telling it an event (%s)", error)
 		self.unsent = [*self.unsent, line][-UNSENT:]
 
-	async def handle(self, message: dict[str, object]) -> None:
+	async def handle(self, message: to_runner.Message) -> None:
 		""" Carries out what the hub asks. """
-		conversation = str(message.get("conversation", ""))
-		if self.copier.on_message(message):
-			if message.get("kind") == "copies":
+		match message:
+			case to_runner.Held():
+				self.copier.on_held(message)
 				self.copy_all()
-			return
-		match message.get("kind"):
-			case "prompt":
-				await self.prompt(conversation, message)
-			case "verdict" if process := self.processes.get(conversation):
-				answers = cast(JsonDict | None, message.get("answers"))
-				await process.answer(str(message["request"]), bool(message["allowed"]), answers=answers)
-			case "stop" if process := self.processes.get(conversation):
+			case to_runner.Copied():
+				self.copier.on_copied(message)
+			case to_runner.Prompt():
+				await self.prompt(message)
+			case to_runner.Verdict(conversation=conversation, request=request, allowed=allowed, answers=answers) if (
+				process := self.processes.get(conversation)
+			):
+				await process.answer(request, allowed, answers=answers)
+			case to_runner.Stop(conversation=conversation) if process := self.processes.get(conversation):
 				await process.stop()
-			case "context" if process := self.processes.get(conversation):
+			case to_runner.Context(conversation=conversation) if process := self.processes.get(conversation):
 				await process.measure()
-			case "forget":
+			case to_runner.Forget(conversation=conversation):
 				await self.forget(conversation)
-			case "conversations":
-				entries = cast(list[dict[str, object]], message.get("conversations") or [])
-				self.known = {str(entry["id"]): entry for entry in entries}
-			case "conversation":
-				self.known[str(message["id"])] = message
-			case "copy_wanted":
+			case to_runner.Conversations(conversations=entries):
+				self.known = {entry.id: entry for entry in entries}
+			case to_runner.Conversation():
+				self.known[message.id] = message
+			case to_runner.CopyWanted(conversation=conversation):
 				self.copy_soon(conversation)
-			case "carry":
+			case to_runner.Carry():
 				await asyncio.to_thread(self.carried.write, self.machine, message)
-			case "carried":
-				await self.take_carried(conversation, message)
-			case "rename" | "focus" | "deleted" | "stop" | "unqueue" | "context" | "model" | "uncopy":
+			case to_runner.Carried():
+				await self.take_carried(message)
+			case (
+				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
+				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
+				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate()
+			):
+				# Asked of a conversation this runner has no agent for, or of the PC's app only
 				pass
 			case _:
-				LOG.warning("Unknown message from the hub: %s", message.get("kind"))
+				assert_never(message)
 
 	async def forget(self, conversation: str) -> None:
 		""" Drops what this runner keeps of a conversation, and stops its agent. """
@@ -123,25 +128,24 @@ class Runner:
 		if process := self.processes.pop(conversation, None):
 			await process.close()
 
-	async def prompt(self, conversation: str, message: dict[str, object]) -> None:
+	async def prompt(self, message: to_runner.Prompt) -> None:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
-		text, history = str(message["text"]), str(message.get("history") or "")
-		session, account, cwd = (str(message.get(key) or "") for key in ("session", "account", "cwd"))
-		choice = Choice.of(message)
+		conversation, text = message.conversation, message.text
+		choice = Choice.offered(message.model, message.effort)
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		if (live := self.processes.get(conversation)) and live.choice != choice:
 			await live.close()
 			del self.processes[conversation]
-		process = self.process_of(conversation, session, account, choice, cwd)
+		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
 		if process.process is None:
 			await process.start()
 		self.turns.setdefault(conversation, []).append(("User", text))
-		if history and (message.get("moved") or (not process.resumed and conversation not in self.told)):
-			text = history + text
-		elif process.resumed and (notice := str(message.get("notice") or "")):
+		if message.history and (message.moved or (not process.resumed and conversation not in self.told)):
+			text = message.history + text
+		elif process.resumed and (notice := message.notice):
 			text = notice + text
 		self.told.add(conversation)
-		await process.send(text, images_of(message))
+		await process.send(text, images_of(message.images))
 
 	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Engine[Any]:
 		""" The conversation's agent, on the account the pool chooses, started on its first prompt. A session of another engine
@@ -192,7 +196,7 @@ class Runner:
 	def copy_all(self) -> None:
 		""" Brings up to date the copies of every conversation this machine holds, once the hub told the sizes it has. """
 		for conversation, entry in self.known.items():
-			if entry.get("runner") == self.machine and not entry.get("child"):
+			if entry.runner == self.machine and not entry.child:
 				self.copy_soon(conversation)
 
 	def copy_soon(self, conversation: str) -> None:
@@ -215,11 +219,11 @@ class Runner:
 	def transcript_of(self, conversation: str) -> tuple[Path, str] | None:
 		""" The transcript of a conversation's session on this machine, with the folder it works in, None for one of Codex. """
 		process = self.processes.get(conversation)
-		entry = self.known.get(conversation, {})
-		session = (process.session if process else "") or str(entry.get("session") or "")
+		entry = self.known.get(conversation, to_runner.Listed(id=conversation))
+		session = (process.session if process else "") or entry.session
 		if not session or (process and process.account.engine != "claude"):
 			return None
-		cwd = str(process.cwd) if process else str(entry.get("cwd") or "")
+		cwd = str(process.cwd) if process else entry.cwd
 		claude = [account for account in self.pool.accounts if account.engine == "claude"]
 		found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
 		return (found[0], cwd) if found else None
@@ -235,19 +239,19 @@ class Runner:
 			return False
 		return True
 
-	async def take_carried(self, conversation: str, message: dict[str, object]) -> None:
+	async def take_carried(self, message: to_runner.Carried) -> None:
 		""" Puts the copy of a conversation that moved to this machine where its next session resumes it, on its account. """
+		conversation, session = message.conversation, message.session
 		folder = await asyncio.to_thread(self.carried.files, conversation)
-		session = str(message.get("session") or "")
 		if folder is None or not session:
 			return
 		await self.forget(conversation)
 		claude = [account for account in self.pool.accounts if account.engine == "claude"]
 		if not claude:
 			return
-		named = self.pool.find(str(message.get("account") or claude[0].name))
+		named = self.pool.find(message.account or claude[0].name)
 		account = named if named.engine == "claude" else claude[0]
-		where = folder_of(str(message.get("cwd") or ""))
+		where = folder_of(message.cwd)
 		await asyncio.to_thread(transcripts.place, session, folder, account.projects, where)
 		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 		await asyncio.to_thread(self.carried.delete, conversation)

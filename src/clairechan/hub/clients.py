@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
+import msgspec
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import HTTPConnection
@@ -15,6 +16,7 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import Choice
 from clairechan.hub import appearance, placement, queues, runners, security, voice
 from clairechan.hub.store import FILE_BYTES, Device, Store
+from clairechan.hub_protocol import to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -81,7 +83,7 @@ async def on_message(hub: Hub, message: JsonDict) -> None:
 			hub.queues.pop(conversation.id, None)
 			hub.held.pop(conversation.id, None)
 			await queues.tell_queue(hub, conversation.id)
-			await hub.tell_runner(conversation, {"kind": "stop", "conversation": conversation.id})
+			await hub.tell_runner(conversation, to_runner.Stop(conversation=conversation.id))
 			# A terminal session, which no runner holds even on a machine that has one, is stopped by its next hook
 			hub.stopping.add(conversation.id)
 		case "model" if conversation := hub.store.conversation(message["conversation"]):
@@ -89,10 +91,10 @@ async def on_message(hub: Hub, message: JsonDict) -> None:
 		case "rename" if conversation := hub.store.conversation(message["conversation"]):
 			conversation.title = message["title"].strip()
 			hub.store.save(conversation)
-			await hub.tell_runner(conversation, {"kind": "rename", "conversation": conversation.id, "title": conversation.title})
+			await hub.tell_runner(conversation, to_runner.Rename(conversation=conversation.id, title=conversation.title))
 			await hub.broadcast({"kind": "conversation", **conversation.public()})
 		case "delete" if conversation := hub.store.conversation(message["conversation"]):
-			await hub.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
+			await hub.tell_runner(conversation, to_runner.Forget(conversation=conversation.id))
 			drop(hub, conversation.id)
 			hub.store.delete(conversation.id)
 			await hub.copying.delete(conversation.id)
@@ -104,22 +106,26 @@ async def on_message(hub: Hub, message: JsonDict) -> None:
 		case "context" if conversation := hub.store.conversation(message["conversation"]):
 			if known := hub.contexts.get(conversation.id):
 				await hub.broadcast({"kind": "context", "conversation": conversation.id, **known})
-			await hub.tell_runner(conversation, {"kind": "context", "conversation": conversation.id})
+			await hub.tell_runner(conversation, to_runner.Context(conversation=conversation.id))
 		case "locate":
 			await locate(hub, message)
 		case "matrix_set":
 			await appearance.set_switch(hub, message)
 		case "voice" if "pc" in hub.runners and (not message["conversation"] or speakable(hub, message["conversation"])):
-			await hub.send_runner("pc", {"kind": "focus", "conversation": message["conversation"]})
+			await hub.send_runner("pc", to_runner.Focus(conversation=message["conversation"]))
 		case _:
 			LOG.warning("Unknown message from a client: %s", message.get("kind"))
 
 
 async def locate(hub: Hub, message: JsonDict) -> None:
 	""" Asks the PC where files dropped into a client's page lie, which the browser does not tell: none while it is away. """
-	located: JsonDict = {"request": message.get("request"), "items": (message.get("items") or [])[:LOCATED]}
-	if "pc" not in hub.runners or not await hub.send_runner("pc", {"kind": "locate", **located}):
-		await hub.broadcast({"kind": "located", "request": located["request"], "paths": []})
+	try:
+		items = msgspec.convert(message.get("items") or [], list[to_runner.Dropped])[:LOCATED]
+	except msgspec.ValidationError:
+		items = []
+	request = message["request"]
+	if "pc" not in hub.runners or not await hub.send_runner("pc", to_runner.Locate(request=request, items=items)):
+		await hub.broadcast({"kind": "located", "request": request, "paths": []})
 
 
 def drop(hub: Hub, conversation_id: str) -> None:
@@ -141,10 +147,10 @@ def speakable(hub: Hub, conversation_id: str) -> bool:
 	return conversation is not None and not conversation.child
 
 
-async def verdict(hub: Hub, conversation_id: str, request: str, allowed: bool, answers: JsonDict | None) -> None:
+async def verdict(hub: Hub, conversation_id: str, request: str, allowed: bool, answers: dict[str, str] | None) -> None:
 	conversation = hub.store.conversation(conversation_id)
 	if conversation:
-		message = {"kind": "verdict", "conversation": conversation_id, "request": request, "allowed": allowed, "answers": answers}
+		message = to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers)
 		await hub.send_runner(conversation.runner, message)
 
 

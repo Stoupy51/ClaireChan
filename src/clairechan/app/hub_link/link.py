@@ -8,7 +8,7 @@ import os
 import queue
 import threading
 from pathlib import Path
-from typing import cast
+from typing import assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -17,6 +17,7 @@ from stouputils.typing import JsonDict
 from clairechan.app.hub_link.explorer import locate_shown
 from clairechan.claude_code import PROJECTS, transcripts
 from clairechan.conversations.copies import Copier, Copies, Rules, Sent, lower_priority
+from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.paths import APP_DATA
 
@@ -33,7 +34,8 @@ SEND_WAIT_S: float = 60.0
 @stp.inheritable
 class HubLink(QObject):
 	""" The connection to the hub, kept on a thread of its own, its messages relayed to the Qt thread. """
-	received = Signal(dict)
+	received = Signal(object)
+	""" A message of the hub the Qt thread carries out: one of the `to_runner.Message` that is not kept or answered here. """
 	opened = Signal()
 	""" The connection opened, again after it was lost: the time to tell the hub which conversations the PC holds. """
 
@@ -63,39 +65,40 @@ class HubLink(QObject):
 			await self.socket.send(json.dumps({"kind": "mirror", "held": held}))
 		self.opened.emit()
 
-	async def handle(self, message: dict[str, object]) -> None:
-		if self.copier.on_message(message) or await self.keep(message):
-			return
-		if message.get("kind") == "locate" and self.socket:
-			# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
-			items = [cast(JsonDict, item) for item in cast(list[object], message.get("items") or []) if isinstance(item, dict)]
-			paths = await asyncio.to_thread(locate_shown, items)
-			await self.socket.send(json.dumps({"kind": "located", "request": message.get("request"), "paths": paths}))
-			return
-		self.received.emit(message)
+	async def handle(self, message: to_runner.Message) -> None:
+		match message:
+			case to_runner.Held():
+				self.copier.on_held(message)
+			case to_runner.Copied():
+				self.copier.on_copied(message)
+			case to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Carried():
+				await self.keep(message)
+			case to_runner.Locate(request=request, items=items) if self.socket:
+				# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
+				paths = await asyncio.to_thread(locate_shown, items)
+				await self.socket.send(json.dumps({"kind": "located", "request": request, "paths": paths}))
+			case _:
+				self.received.emit(message)
 
-	async def keep(self, message: dict[str, object]) -> bool:
+	async def keep(self, message: to_runner.Copy | to_runner.Uncopy | to_runner.Carry | to_runner.Carried) -> None:
 		""" Keeps here, off the Qt thread, the copies the hub sends: of a conversation another machine holds (`copy`, `uncopy`),
-		or of one that moves to the PC (`carry`), put where her session resumes it once whole (`carried`). Says whether it was one. """
-		conversation = str(message.get("conversation", ""))
-		match message.get("kind"):
-			case "copy":
+		or of one that moves to the PC (`carry`), put where her session resumes it once whole (`carried`). """
+		match message:
+			case to_runner.Copy():
 				await asyncio.to_thread(self.mirror.write, "hub", message)
-			case "uncopy":
+			case to_runner.Uncopy(conversation=conversation):
 				await asyncio.to_thread(self.mirror.delete, conversation)
-			case "carry":
+			case to_runner.Carry():
 				await asyncio.to_thread(self.carried.write, "hub", message)
-			case "carried":
+			case to_runner.Carried(conversation=conversation, session=session, cwd=cwd):
 				# Put in place before the Qt thread is told, which the prompt that follows reaches after
 				if folder := await asyncio.to_thread(self.carried.files, conversation):
-					where = Path(str(message.get("cwd") or "")) if message.get("cwd") else Path.home()
-					await asyncio.to_thread(transcripts.place, str(message["session"]), folder, PROJECTS, where)
+					await asyncio.to_thread(transcripts.place, session, folder, PROJECTS, Path(cwd) if cwd else Path.home())
 					self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 					await asyncio.to_thread(self.carried.delete, conversation)
 					self.received.emit(message)
 			case _:
-				return False
-		return True
+				assert_never(message)
 
 	def copy_later(self, conversation: str, transcript: Path, cwd: str = "") -> None:
 		""" Has the hub's copy of a conversation brought up to date, on a thread of its own at a low priority. """

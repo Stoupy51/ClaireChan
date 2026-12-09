@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, cast
 
+import msgspec
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
@@ -14,6 +15,7 @@ from stouputils.typing import JsonDict
 from clairechan.conversations.registry import title_of
 from clairechan.hub import appearance, children, placement, queues, security, voice
 from clairechan.hub.store import Conversation, Device
+from clairechan.hub_protocol import to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -32,7 +34,7 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 	""" Hands prompts to a runner and follows its events until it goes away. """
 	await socket.accept()
 	hub.runners[name] = socket
-	await socket.send_json(hub.listing())
+	await hub.send_runner(name, hub.listing())
 	await hub.copying.connected(name)
 	await hub.broadcast({"kind": "runners", "runners": sorted(hub.runners)})
 	await queues.resume_queues(hub, name)
@@ -41,7 +43,7 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 			message = runner_message(await socket.receive_text())
 			try:
 				await on_message(hub, name, message)
-			except (KeyError, TypeError, ValueError, AttributeError) as error:
+			except (KeyError, TypeError, ValueError, AttributeError, msgspec.ValidationError) as error:
 				LOG.warning("Malformed message from the %s runner, skipped: %r", name, error)
 	except WebSocketDisconnect:
 		pass
@@ -151,7 +153,7 @@ async def on_pc_message(hub: Hub, message: JsonDict) -> None:
 async def on_copy_message(hub: Hub, name: str, message: JsonDict) -> None:
 	""" Hands a runner's message about the copies of its conversations to `copying`. """
 	if message["kind"] == "copy":
-		await hub.copying.on_copy(name, message)
+		await hub.copying.on_copy(name, msgspec.convert(message, to_runner.Copy))
 	elif message["kind"] == "uncopy":
 		await hub.copying.on_uncopy(name, message)
 	else:
@@ -176,7 +178,7 @@ def keep_event(hub: Hub, conversation_id: str, kind: str, fields: JsonDict) -> i
 		names: list[str] = []
 		for image in placement.readable(fields.get("images") or []):
 			try:
-				names.append(hub.store.keep_image(str(image["type"]), str(image["data"])))
+				names.append(hub.store.keep_image(image.type, image.data))
 			except ValueError:
 				LOG.warning("A tool's picture could not be read")
 		fields["images"] = names

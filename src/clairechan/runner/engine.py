@@ -11,7 +11,6 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
 import stouputils as stp
-from stouputils.typing import JsonDict
 
 from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
 from clairechan.conversations.accounts import Account
@@ -100,7 +99,7 @@ class Engine[Message]:
 		except (OSError, ConnectionError) as error:
 			LOG.warning("%s (%s): the refusal was not sent (%s)", self.name, self.conversation[:8], error)
 
-	async def answer(self, request: str, allowed: bool, reason: str = "", answers: JsonDict | None = None) -> None:
+	async def answer(self, request: str, allowed: bool, reason: str = "", answers: dict[str, str] | None = None) -> None:
 		""" Answers a permission request that still waits, the `reason` of a refusal told to the model, the user's own when
 		empty, the `answers` of a question given to it with the tool's input. """
 		if expiry := self.expiries.pop(request, None):

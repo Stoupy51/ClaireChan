@@ -4,12 +4,14 @@ import re
 import time
 from typing import TYPE_CHECKING
 
+import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import Choice
 from clairechan.conversations.registry import title_of
 from clairechan.hub import children, queues
 from clairechan.hub.store import IMAGE_TYPES, Conversation
+from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import moved_notice
 
 if TYPE_CHECKING:
@@ -73,7 +75,7 @@ async def prompt(
 
 	pictures = readable(images or [])
 	try:
-		names = [hub.store.keep_image(str(image["type"]), str(image["data"])) for image in pictures]
+		names = [hub.store.keep_image(picture.type, picture.data) for picture in pictures]
 	except ValueError:
 		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "A picture could not be read."})
 		return
@@ -84,14 +86,14 @@ async def prompt(
 	await hub.broadcast({"kind": "conversation", **conversation.public()})
 
 	# What the runner is sent: the history for a session that does not resume it, or what a copy that moved left behind
-	sent = {"conversation": conversation.id, "session": conversation.session, "account": conversation.account}
-	sent["cwd"] = conversation.cwd
-	sent |= {"title": conversation.title, "text": text, "history": history, "images": pictures, "moved": moved}
-	sent |= {"model": conversation.model, "effort": conversation.effort}
-	if notice:
-		servers = [str(server) for server in notice["servers"]]
-		sent["notice"] = moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers)
-	if await hub.send_runner(runner, {"kind": "prompt", **sent}):
+	servers = [str(server) for server in notice["servers"]] if notice else []
+	sent = to_runner.Prompt(
+		conversation=conversation.id, session=conversation.session, account=conversation.account, cwd=conversation.cwd,
+		title=conversation.title, text=text, history=history, images=pictures, moved=moved,
+		model=conversation.model, effort=conversation.effort,
+		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
+	)
+	if await hub.send_runner(runner, sent):
 		hub.busy[conversation.id] = runner
 
 
@@ -133,7 +135,7 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 	The machine that held it forgets it. Says whether the copy went. """
 	cwd = moved_folder(conversation.cwd, runner)
 	moved = await hub.copying.carry(conversation, runner, cwd)
-	await hub.tell_runner(conversation, {"kind": "forget", "conversation": conversation.id})
+	await hub.tell_runner(conversation, to_runner.Forget(conversation=conversation.id))
 	conversation.cwd, conversation.session = cwd, str(moved["session"]) if moved else ""
 	if moved:
 		hub.notices[conversation.id] = moved
@@ -150,8 +152,7 @@ async def choose_model(hub: Hub, conversation: Conversation, message: JsonDict) 
 		choice = Choice.of(message)
 		conversation.model, conversation.effort = choice.model, choice.effort
 		hub.store.save(conversation)
-		picked = {"model": choice.model, "effort": choice.effort}
-		await hub.tell_runner(conversation, {"kind": "model", "conversation": conversation.id, **picked})
+		await hub.tell_runner(conversation, to_runner.Model(conversation=conversation.id, model=choice.model, effort=choice.effort))
 	await hub.broadcast({"kind": "conversation", **conversation.public()})
 
 
@@ -180,12 +181,13 @@ def moved_folder(cwd: str, runner: str) -> str:
 	return ""
 
 
-def readable(images: list[JsonDict]) -> list[JsonDict]:
+def readable(images: list[JsonDict]) -> list[to_runner.Picture]:
 	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
 
-	>>> [image["type"] for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
+	>>> [image.type for image in readable([{"type": "image/png", "data": "iVBO"}, {"type": "image/tiff", "data": "SUkq"}])]
 	['image/png']
 	"""
-	pictures = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
-	return [image for image in pictures if len(str(image.get("data"))) <= IMAGE_CHARS]
+	kept = [image for image in images[:IMAGES] if image.get("type") in IMAGE_TYPES]
+	pictures = [to_runner.Picture(type=str(image["type"]), data=str(image.get("data"))) for image in kept]
+	return [picture for picture in pictures if len(picture.data) <= IMAGE_CHARS]
 

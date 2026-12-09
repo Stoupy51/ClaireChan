@@ -2,6 +2,7 @@
 # Imports
 import asyncio
 import base64
+import json
 from pathlib import Path
 from typing import cast
 
@@ -16,6 +17,7 @@ from waiting import eventually
 from clairechan.hub import copying
 from clairechan.hub.server import Hub, create_app
 from clairechan.hub.store import Conversation, Store
+from clairechan.hub_protocol import to_runner
 
 
 # Functions
@@ -390,13 +392,16 @@ class DeadSocket:
 			raise RuntimeError("Cannot call send once a close message has been sent.")
 		self.sent.append(message)
 
+	async def send_text(self, message: str) -> None:
+		await self.send_json(json.loads(message))
+
 
 def test_a_runner_whose_socket_died_is_not_sent_to_and_the_clients_are_told(store: Store, tmp_path: Path) -> None:
 	hub = Hub(store, tmp_path / "machines.toml")
 	phone = DeadSocket(dead=False)
 	hub.runners["pc"] = cast(WebSocket, DeadSocket(dead=True))
 	hub.clients.add(cast(WebSocket, phone))
-	assert not asyncio.run(hub.send_runner("pc", {"kind": "verdict", "conversation": "c1"}))
+	assert not asyncio.run(hub.send_runner("pc", to_runner.Stop(conversation="c1")))
 	assert phone.sent == [{"kind": "error", "conversation": "c1", "text": "The pc runner is unreachable."}]
 
 

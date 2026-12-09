@@ -9,8 +9,7 @@ It is told `hello` (`conversations`, `runners`, `voice`, `speech`: whether the h
 `conversation`, `deleted`, `event` (`conversation`, `id`, `type`), `runners`,
 `voice` (the conversation the PC's voice talks to), `error`,
 and `context` (`conversation`, the fields of `usage.breakdown` and `added`, the tokens gained since the measure before).
-A runner, named after its device (`pc`, `server`), is sent `prompt` (`conversation`, `session`, `account`, `text`, `history`),
-`verdict`, `rename`, `forget`, `context`, and `focus` and `child_prompt` (the PC only).
+A runner, named after its device (`pc`, `server`), is sent the messages of `hub_protocol.to_runner`.
 It sends `event` (`conversation`, `type`: `session`, `said`, `tool`, `asked`, `limits`, `context`, `reply`, `failed` or `died`),
 `adopt`, `focus` and `child` (`conversation`, `title`, `state`, `session`, `cwd`, `start`, `events`):
 a child session it started in the background, which clients see among the conversations with the steps it gained, and write to.
@@ -24,6 +23,7 @@ import tomllib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+import msgspec
 from fastapi import FastAPI, WebSocket
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
@@ -34,6 +34,7 @@ from clairechan.hub.ears import Ears, Transcriber, add_ears
 from clairechan.hub.notifications import Notifications, Notifier
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub.voice import Speaker
+from clairechan.hub_protocol import to_runner
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -78,7 +79,7 @@ class Hub:
 		""" The conversations whose turn the phone stopped, which a terminal session is told by its next hook. """
 		self.held: dict[str, list[JsonDict]] = {}
 		""" The prompts a runner gave its session during a turn, shown until the session takes them. """
-		self.sent_pictures: dict[str, list[tuple[str, list[JsonDict]]]] = {}
+		self.sent_pictures: dict[str, list[tuple[str, list[to_runner.Picture]]]] = {}
 		""" The pictures sent to a sister session, with how its prompt will start, until that prompt comes back. """
 		self.queued = 0
 		""" The number of the last prompt put in a queue. """
@@ -106,7 +107,8 @@ class Hub:
 		return self.notifications
 
 	async def broadcast(self, message: JsonDict) -> None:
-		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too. """
+		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too:
+		those two are handed to the runners as they are, which read them as `to_runner.Conversation` and `to_runner.Deleted`. """
 		for client in list(self.clients):
 			try:
 				await client.send_json(message)
@@ -119,25 +121,30 @@ class Hub:
 				with contextlib.suppress(*clients.SOCKET_ERRORS):
 					await socket.send_json(message)
 
-	async def send_runner(self, name: str, message: JsonDict) -> bool:
+	async def send_runner(self, name: str, message: to_runner.Message) -> bool:
 		""" Sends a connected runner a message, and says whether it went: the clients are told of a conversation's that did not. """
 		socket = self.runners.get(name)
 		if socket is None:
 			return False
 		try:
-			await socket.send_json(message)
+			await socket.send_text(to_runner.ENCODER.encode(message).decode())
 		except clients.SOCKET_ERRORS as error:
 			LOG.warning("Runner %s unreachable: %s", name, error)
-			if conversation := message.get("conversation"):
-				await self.broadcast({"kind": "error", "conversation": conversation, "text": f"The {name} runner is unreachable."})
+			match message:
+				case to_runner.About(conversation=conversation) if conversation:
+					await self.broadcast({"kind": "error", "conversation": conversation, "text": f"The {name} runner is unreachable."})
+				case _:
+					pass
 			return False
 		return True
 
-	def listing(self) -> JsonDict:
+	def listing(self) -> to_runner.Conversations:
 		""" The conversations, as a runner is told them when it connects. """
-		return {"kind": "conversations", "conversations": [conversation.public() for conversation in self.store.conversations()]}
+		return to_runner.Conversations(
+			conversations=[msgspec.convert(conversation.public(), to_runner.Listed) for conversation in self.store.conversations()],
+		)
 
-	async def tell_runner(self, conversation: Conversation, message: JsonDict) -> None:
+	async def tell_runner(self, conversation: Conversation, message: to_runner.Message) -> None:
 		""" Tells the runner that holds the conversation, when it is connected, what became of it. """
 		await self.send_runner(conversation.runner, message)
 
