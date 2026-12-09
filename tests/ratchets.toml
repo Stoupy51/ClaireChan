@@ -8,11 +8,11 @@
 "src/clairechan/hub/copying.py" = 307
 "src/clairechan/hub/store.py" = 432
 "src/clairechan/app/hub_link/bridge.py" = 490
-"src/clairechan/face/avatar.py" = 685
-"src/clairechan/face/bubble.py" = 469
+"src/clairechan/face/avatar/__init__.py" = 559
+"src/clairechan/face/bubble/__init__.py" = 327
 "src/clairechan/face/markdown.py" = 384
-"src/clairechan/face/menu.py" = 802
-"src/clairechan/face/tray.py" = 530
+"src/clairechan/face/menu/__init__.py" = 580
+"src/clairechan/face/tray/__init__.py" = 454
 "src/clairechan/runner/client.py" = 300
 "src/clairechan/face/actions/desktop/service.py" = 398
 "src/clairechan/face/actions/dream/service.py" = 468
@@ -48,8 +48,8 @@
 "src/clairechan/hub/push.py" = 1
 "src/clairechan/app/sessions/hook_server.py" = 2
 "src/clairechan/app/sessions/mcp_server.py" = 2
-"src/clairechan/face/avatar.py" = 1
-"src/clairechan/face/bubble.py" = 1
+"src/clairechan/face/avatar/__init__.py" = 1
+"src/clairechan/face/bubble/__init__.py" = 1
 "src/clairechan/parts.py" = 7
 "src/clairechan/runner/client.py" = 4
 "src/clairechan/face/actions/desktop/service.py" = 1
@@ -101,7 +101,7 @@
 "src/clairechan/matrix.py" = 9
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
-"src/clairechan/face/tray.py" = 2
+"src/clairechan/face/tray/devices.py" = 2
 "src/clairechan/runner/client.py" = 2
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/runner/engine.py" = 2

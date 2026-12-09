@@ -14,7 +14,8 @@ from clairechan import modules, parts
 from clairechan.config import Config
 from clairechan.face import avatar as avatar_module
 from clairechan.face.assistant import Assistant
-from clairechan.face.avatar import Avatar, Pill
+from clairechan.face.avatar import Avatar
+from clairechan.face.avatar.pill import Pill
 from clairechan.parts import ROLES, marked, part
 from clairechan.voice.listener import Listener
 

@@ -9,20 +9,9 @@ from waiting import eventually
 
 from clairechan.config import Config
 from clairechan.face import menu as menu_module, tray as tray_module
-from clairechan.face.menu import (
-	MAX_OPTIONS,
-	Checklist,
-	Choice,
-	Entry,
-	KeyPicker,
-	Menu,
-	Row,
-	Slider,
-	Submenu,
-	Switch,
-	option_rects,
-	slider_track,
-)
+from clairechan.face.menu import Menu
+from clairechan.face.menu.painting import MAX_OPTIONS, option_rects, slider_track
+from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
 from clairechan.voice.push_to_talk import KEYS_PER_SLOT
 
 

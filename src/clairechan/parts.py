@@ -36,7 +36,7 @@ ROLES: dict[str, str] = {
 	"windows": "clairechan.face.windows:Windows",
 	"assistant": "clairechan.face.assistant:Assistant",
 	"avatar": "clairechan.face.avatar:Avatar",
-	"pill": "clairechan.face.avatar:Pill",
+	"pill": "clairechan.face.avatar.pill:Pill",
 	"bubble": "clairechan.face.bubble:Bubble",
 	"tray": "clairechan.face.tray:Tray",
 	"menu": "clairechan.face.menu:Menu",

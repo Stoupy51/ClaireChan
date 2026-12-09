@@ -12,7 +12,8 @@ from clairechan import modules
 from clairechan.config import Config
 from clairechan.face import avatar as avatar_module, sounds
 from clairechan.face.assistant import Assistant
-from clairechan.face.avatar import Avatar, Pill
+from clairechan.face.avatar import Avatar
+from clairechan.face.avatar.pill import Pill
 
 # Constants
 MANIFEST: str = 'format = 1\nname = "Clicks"\nlicense = "CC0-1.0"\n'

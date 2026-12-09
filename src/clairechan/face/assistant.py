@@ -21,6 +21,7 @@ from clairechan.face import actions, avatar as avatar_module, markdown, sounds
 from clairechan.face.actions import screen as screen_actions, session as session_actions
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.actions.report import Answer, Report
+from clairechan.face.avatar.pill import Pill
 from clairechan.face.permission.questions import Questionnaire
 from clairechan.face.permission.view import bubble_markdown, question_markdown
 from clairechan.i18n import tr
@@ -87,7 +88,7 @@ class Assistant(QObject):
 	hush = Signal()
 	""" She is called while her voice may still be saying something. """
 
-	def __init__(self, avatar: avatar_module.Avatar, pill: avatar_module.Pill, config: Config) -> None:
+	def __init__(self, avatar: avatar_module.Avatar, pill: Pill, config: Config) -> None:
 		super().__init__()
 		self.config = config
 		self.avatar = avatar
@@ -325,13 +326,12 @@ class Assistant(QObject):
 
 	def on_child_finished(self, name: str, child_id: str) -> None:
 		LOG.info("Child session finished: %s", name)
-		report = tr(
+		self.commands.append((tr(
 			f"The sister session {name} ({child_id}) has finished its turn: "
 			f"read its rapport.md and sum it up for me as {REPORTS} says.",
 			f"La session sœur {name} ({child_id}) a fini son tour : "
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
-		)
-		self.commands.append((report, "child"))
+		), "child"))
 		self.flush()
 
 	def on_alarm(self, label: str) -> None:

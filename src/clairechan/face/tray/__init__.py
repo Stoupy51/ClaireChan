@@ -1,20 +1,14 @@
 """ The tray icon: its menu, in submenus, and starting the app with Windows. """
 # Imports
 import json
-import logging
 import os
-import sys
 import threading
-import urllib.request
-import winreg
 from functools import partial
-from pathlib import Path
 
 import stouputils as stp
 from PySide6.QtCore import QRect, QSize, Signal
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
-from stouputils.typing import JsonDict
 
 from clairechan.config import (
 	BUBBLE_HEIGHT_CHOICES,
@@ -27,16 +21,17 @@ from clairechan.config import (
 )
 from clairechan.face import actions, sounds
 from clairechan.face.avatar import face
-from clairechan.face.menu import Checklist, Choice, Entry, KeyPicker, Menu, Row, Slider, Submenu, Switch
+from clairechan.face.menu import Menu
+from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
+from clairechan.face.tray.devices import chosen_devices, device_names, device_parts, voice_styles
+from clairechan.face.tray.startup import start_with_windows, starts_with_windows
 from clairechan.matrix import SEPARATOR, Theme
 from clairechan.modules import characters, skins
 from clairechan.parts import part
 from clairechan.paths import APP_DATA, LOG_FILE
 from clairechan.voice import engines
-from clairechan.voice.japanese import API
 
 # Constants
-LOG: logging.Logger = logging.getLogger("clairechan")
 SIZES: tuple[str, ...] = tuple(f"{choice:.0%}" for choice in ZOOM_CHOICES)
 """ The texts of the size sliders. """
 WIDTHS: tuple[str, ...] = tuple(map(str, BUBBLE_WIDTH_CHOICES))
@@ -111,12 +106,6 @@ HINTS: dict[str, str] = {
 	"Start with Windows": "Starts her when you sign in.",
 }
 """ What each row of the menu says as the cursor stays on it, by its label. """
-STYLES_TIMEOUT_S: float = 2.0
-""" How long AivisSpeech may take to list its voices, which it does only while it runs. """
-RUN_KEY: str = r"Software\Microsoft\Windows\CurrentVersion\Run"
-""" Registry key, under HKEY_CURRENT_USER, of the programs Windows starts at logon. """
-LAUNCHER: Path = Path(sys.prefix) / "Scripts" / "clairechan.exe"
-""" Entry point that `uv sync` installs in the project environment, which starts the app in the background. """
 
 
 # Classes
@@ -462,69 +451,4 @@ def literal(value: str | float | bool | tuple[str, ...]) -> str:
 			return f"[{', '.join(literal(item) for item in value)}]"
 		case _:
 			return repr(value)
-
-
-def voice_styles(api: str = API) -> list[tuple[int, str]]:
-	""" The styles AivisSpeech offers, each with its voice's name, or none while it is not running. """
-	try:
-		with urllib.request.urlopen(f"{api}/speakers", timeout=STYLES_TIMEOUT_S) as response:
-			speakers: list[JsonDict] = json.loads(response.read())
-	except (OSError, ValueError) as error:
-		LOG.info("AivisSpeech lists no voices: %s", error)
-		return []
-	return [(int(style["id"]), f"{speaker['name']} ({style['name']})") for speaker in speakers for style in speaker["styles"]]
-
-
-def device_names(*, speakers: bool) -> list[str]:
-	""" The names Windows gives its speakers, or its microphones, as the meeting transcription matches them. """
-	import soundcard as sc
-
-	try:
-		return [device.name for device in (sc.all_speakers() if speakers else sc.all_microphones())]
-	except Exception as error:
-		LOG.warning("No sound devices listed: %s", error)
-		return []
-
-
-def chosen_devices(parts: tuple[str, ...], names: tuple[str, ...]) -> set[int]:
-	""" The devices among `names` that one of `parts`, as the config names them, matches, ignoring case.
-
-	>>> sorted(chosen_devices(("rode",), ("Headset", "Microphone (RODE NT-USB)", "RODE Wireless")))
-	[1, 2]
-	"""
-	return {index for index, name in enumerate(names) if any(part.lower() in name.lower() for part in parts)}
-
-
-def device_parts(parts: tuple[str, ...], names: tuple[str, ...], chosen: tuple[int, ...]) -> tuple[str, ...]:
-	""" The `parts` of device names to write once the devices at `chosen` are checked.
-
-	A part that names no device listed now is kept, as for a device unplugged for the day. Another part stays while a device
-	it matches stays checked. A device newly checked is named in full.
-
-	>>> device_parts(("RODE", "Dock"), ("Headset", "Microphone (RODE)"), (0,))
-	('Dock', 'Headset')
-	>>> device_parts(("RODE",), ("Headset", "Microphone (RODE)"), (0, 1))
-	('RODE', 'Headset')
-	"""
-	kept = [part for part in parts if not chosen_devices((part,), names) or chosen_devices((part,), names) & set(chosen)]
-	named = [names[index] for index in chosen if not chosen_devices(tuple(kept), (names[index],))]
-	return (*kept, *named)
-
-
-def starts_with_windows() -> bool:
-	""" Whether Windows starts her at sign-in, the `Run` key being absent from a profile where nothing ever asked for it. """
-	try:
-		with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-			winreg.QueryValueEx(key, "ClaireChan")
-	except FileNotFoundError:
-		return False
-	return True
-
-
-def start_with_windows(enabled: bool) -> None:
-	with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_SET_VALUE) as key:
-		if enabled:
-			winreg.SetValueEx(key, "ClaireChan", 0, winreg.REG_SZ, f'"{LAUNCHER}"')
-		else:
-			winreg.DeleteValue(key, "ClaireChan")
 

@@ -13,6 +13,7 @@ from clairechan.config import Config, save_setting
 from clairechan.face import actions, avatar as avatar_module, sounds, tray as tray_module
 from clairechan.face.actions.desktop.service import full_screen
 from clairechan.face.assistant import Assistant
+from clairechan.face.avatar.pill import Pill
 from clairechan.i18n import tr
 from clairechan.link import PEER
 from clairechan.modules import skins
@@ -35,7 +36,7 @@ class Windows:
 		sounds.use(config.sounds)
 		avatar = part("avatar", avatar_module.Avatar)
 		self.avatar = avatar(config.avatar_zoom, config.text_zoom, config.bubble_width, config.bubble_height)
-		self.pill = part("pill", avatar_module.Pill)(config.avatar_zoom)
+		self.pill = part("pill", Pill)(config.avatar_zoom)
 		self.avatar.bubble.name = config.name
 		self.tray = part("tray", tray_module.Tray)(config)
 		self.tray.show()

@@ -11,6 +11,7 @@ import clairechan.config
 from clairechan.config import DEFAULTS, Config
 from clairechan.face import avatar, sounds
 from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import pill
 from clairechan.modules import skins
 from clairechan.voice.speech import Voice
 
@@ -23,6 +24,7 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
 
 	monkeypatch.setattr(avatar, "QSettings", settings)
+	monkeypatch.setattr(pill, "QSettings", settings)
 
 
 @pytest.fixture(autouse=True)
@@ -49,7 +51,7 @@ def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
 
 	monkeypatch.setattr(avatar, "chime", mute)
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	return Assistant(avatar.Avatar(), avatar.Pill(), Config.load())
+	return Assistant(avatar.Avatar(), pill.Pill(), Config.load())
 
 
 @pytest.fixture(autouse=True)
