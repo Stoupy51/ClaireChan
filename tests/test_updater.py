@@ -32,36 +32,43 @@ def commit(repository: Path, name: str, text: str = "x") -> None:
 	git(repository, "-c", "user.name=T", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", name)
 
 
-def clone(source: Path, target: Path) -> Path:
-	git(source, "clone", "--quiet", str(source), str(target))
-	return target
+def clone(folder: Path, name: str) -> Path:
+	""" A clone of the folder's `remote.git` naming it by a relative path, so that a copy of the folder works on its own copy. """
+	git(folder, "clone", "--quiet", "remote.git", name)
+	git(folder / name, "remote", "set-url", "origin", "../remote.git")
+	return folder / name
 
 
-@pytest.fixture
-def remote(tmp_path: Path) -> Path:
-	""" A bare remote holding `master`, written to by the clone `author`. """
-	bare = tmp_path / "remote.git"
-	git(tmp_path, "init", "--quiet", "--bare", "--initial-branch=master", str(bare))
-	author = clone(bare, tmp_path / "author")
+@pytest.fixture(scope="session")
+def published(tmp_path_factory: pytest.TempPathFactory) -> Path:
+	""" A bare remote holding `master`, its clone `author` that writes to it, and the app's clone `local`, copied by each test.
+	`local` has an identity of its own for the commits it makes, such as a revert: a CI runner has none. """
+	folder = tmp_path_factory.mktemp("published")
+	git(folder, "init", "--quiet", "--bare", "--initial-branch=master", "remote.git")
+	author = clone(folder, "author")
 	git(author, "checkout", "--quiet", "-b", "master")
 	commit(author, "first")
 	git(author, "push", "--quiet", "origin", "master")
-	return bare
+	local = clone(folder, "local")
+	for setting, value in (("user.name", "T"), ("user.email", "t@t"), ("commit.gpgsign", "false")):
+		git(local, "config", setting, value)
+	return folder
 
 
 @pytest.fixture
-def author(tmp_path: Path) -> Path:
-	return tmp_path / "author"
+def remote(published: Path, tmp_path: Path) -> Path:
+	shutil.copytree(published, tmp_path, dirs_exist_ok=True)
+	return tmp_path / "remote.git"
 
 
 @pytest.fixture
-def local(remote: Path, tmp_path: Path) -> Path:
-	""" The app's clone, with an identity of its own for the commits it makes, such as a revert: a CI runner has none. """
-	local = clone(remote, tmp_path / "local")
-	git(local, "config", "user.name", "T")
-	git(local, "config", "user.email", "t@t")
-	git(local, "config", "commit.gpgsign", "false")
-	return local
+def author(remote: Path) -> Path:
+	return remote.with_name("author")
+
+
+@pytest.fixture
+def local(remote: Path) -> Path:
+	return remote.with_name("local")
 
 
 def publish(author: Path, name: str, text: str = "x") -> None:
