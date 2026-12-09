@@ -23,7 +23,6 @@
 "src/clairechan/hub/copying.py" = 3
 "src/clairechan/hub/imports.py" = 1
 "src/clairechan/hub/security.py" = 1
-"src/clairechan/hub/store/conversations.py" = 1
 "src/clairechan/face/sounds.py" = 1
 "src/clairechan/parts.py" = 2
 "src/clairechan/face/actions/hidden/apps.py" = 1
@@ -88,7 +87,6 @@
 "src/clairechan/face/tray/devices.py" = 2
 "src/clairechan/runner/codex_process.py" = 3
 "src/clairechan/face/actions/agents/service.py" = 7
-"src/clairechan/face/actions/agents/children.py" = 2
 "src/clairechan/face/actions/dream/memory.py" = 2
 "src/clairechan/face/actions/dream/proposals.py" = 2
 "src/clairechan/face/actions/dream/transcripts.py" = 5

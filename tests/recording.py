@@ -93,6 +93,7 @@ class Recorder:
 			with closing(sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True)) as db:
 				for kind, name, sql in db.execute("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name"):
 					self.seen.add(f"sqlite {kind} {name}: {' '.join(sql.split())}")
+				self.seen.add(f"sqlite user_version: {db.execute('PRAGMA user_version').fetchone()[0]}")
 
 	def lines(self) -> list[str]:
 		""" What the test recorded, sorted as its module's recording keeps it. """

@@ -1,12 +1,11 @@
 """ Her conversations: each a Claude Code session she resumes and names, one of them the one her voice talks to. """
 # Imports
 import difflib
-import json
 import logging
 import re
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 import msgspec
@@ -57,6 +56,12 @@ class Conversation:
 		return not self.title and not self.session
 
 
+class Saved(msgspec.Struct, frozen=True):
+	""" What `FILE` holds. A key it does not know, which a newer version wrote, is left out. """
+	focused: str
+	conversations: list[Conversation]
+
+
 class Registry:
 	""" The conversations, kept in `FILE` across restarts of the app. """
 
@@ -77,18 +82,17 @@ class Registry:
 	def load(self) -> None:
 		""" Reads the conversations of the file. One that cannot be read is kept aside, as `.broken`, and the app starts anew. """
 		try:
-			saved = json.loads(self.file.read_text(encoding="utf-8"))
-			self.conversations = [msgspec.convert(entry, Conversation) for entry in saved["conversations"]]
-			self.focused = str(saved["focused"])
-		except (OSError, ValueError, KeyError, TypeError, msgspec.ValidationError):
+			saved = msgspec.json.decode(self.file.read_bytes(), type=Saved)
+		except (OSError, msgspec.DecodeError):
 			broken = self.file.with_suffix(".broken")
 			LOG.exception("Cannot read %s, kept aside as %s: starting with a new conversation", self.file, broken.name)
 			self.file.replace(broken)
-			self.conversations, self.focused = [], ""
+			return
+		self.conversations, self.focused = saved.conversations, saved.focused
 
 	def save(self) -> None:
-		saved = {"focused": self.focused, "conversations": [asdict(conversation) for conversation in self.conversations]}
-		stp.json_dump(saved, self.file, max_level=-1, suffix="")
+		with stp.super_open(self.file, "wb") as file:
+			file.write(msgspec.json.encode(Saved(self.focused, self.conversations)))
 		session = self.current().session
 		if session:
 			self.session_id.write_text(session, encoding="utf-8")
@@ -203,10 +207,10 @@ def name(conversation: Conversation) -> str:
 def names_by_session() -> dict[str, str]:
 	""" The names of the conversations of `FILE` by their session, read without changing the file, as the face does. """
 	try:
-		saved = json.loads(FILE.read_text(encoding="utf-8"))["conversations"]
-	except (OSError, ValueError, KeyError):
+		saved = msgspec.json.decode(FILE.read_bytes(), type=Saved)
+	except (OSError, msgspec.DecodeError):
 		return {}
-	return {entry["session"]: name(msgspec.convert(entry, Conversation)) for entry in saved if entry.get("session")}
+	return {conversation.session: name(conversation) for conversation in saved.conversations if conversation.session}
 
 
 def folder_of(cwd: str) -> Path:

@@ -1,5 +1,6 @@
 """ Her conversations, the accounts they run on, and the core that routes their events and switches their account. """
 # Imports
+import json
 import os
 import time
 from dataclasses import replace
@@ -21,6 +22,7 @@ from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face import actions
+from clairechan.face.actions.everyday import alarms
 from clairechan.link import to_core, to_face
 
 
@@ -155,6 +157,33 @@ def test_a_key_a_newer_version_wrote_does_not_set_the_conversations_aside(tmp_pa
 	assert [conversation.id for conversation in registry.conversations] == ["a", "b"]
 	assert registry.current().title == "two"
 	assert not (tmp_path / "conversations.broken").exists()
+
+
+def test_a_file_of_conversations_written_before_is_loaded_and_written_back_as_it_was(tmp_path: Path) -> None:
+	written = (
+		'{"focused": "b", "conversations": [{"id": "a", "title": "one", "session": "s1", "account": "perso", "updated": 5.5, '
+		'"cwd": "D:/dev", "model": "opus", "effort": "high"}, {"id": "b", "title": "", "session": "", "account": "default", '
+		'"updated": 0.0, "cwd": "", "model": "", "effort": ""}]}'
+	)
+	file = tmp_path / "conversations.json"
+	file.write_text(written, encoding="utf-8")
+	registry = Registry(file, tmp_path / "session_id")
+	assert registry.conversations[0] == Conversation(
+		"a", title="one", session="s1", account="perso", updated=5.5, cwd="D:/dev", model="opus", effort="high",
+	)
+	assert registry.current().id == "b"
+
+	registry.save()
+	assert json.loads(file.read_text(encoding="utf-8")) == json.loads(written)
+
+
+def test_a_pending_timer_is_kept_as_a_pair_of_its_time_and_what_it_is_for(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(alarms, "PENDING", tmp_path / "alarms.json")
+	due = time.time() + 1000
+	alarms.Alarms().arm(due, "les pâtes")
+	assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == [[due, "les pâtes"]]
 
 
 def test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app(tmp_path: Path) -> None:

@@ -1,17 +1,16 @@
 """ The child sessions she starts with `claude --bg`, which the user reads in their Code list and writes to from the hub,
 and the end of their work. """
 # Imports
-import json
 import logging
 import threading
 import time
 from contextlib import suppress
 from pathlib import Path
 
+import msgspec
 import pyte
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
-from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, transcripts, trust
@@ -34,11 +33,17 @@ ATTACH_S: float = 20.0
 SUBMIT_S: float = 3.0
 """ How long the terminal stays open after Enter, so that the child takes the message. """
 WAITING: Path = APP_DATA / "children.json"
-""" Each child not done yet, by its id, with its `name` and whether it is `quiet`, for the face that starts again
-to keep watching them. An older file gives the name alone. """
+""" Each child not done yet, by its id, as a `Followed` for the face that starts again to keep watching them.
+An older file gives the name alone. """
 
 
 # Classes
+class Followed(msgspec.Struct, frozen=True):
+	""" A child not done yet: its name, and whether it is followed quietly. """
+	name: str
+	quiet: bool = False
+
+
 class Children(QObject):
 	finished = Signal(str, str)
 	""" A child's turn ended, with its name and id. """
@@ -72,7 +77,9 @@ class Children(QObject):
 			trust.trust(path)
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
 		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
-		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
+		tools = msgspec.json.encode(
+			{"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}},
+		).decode()
 		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", "mcp__clairechan", "--", brief, cwd=folder)
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
@@ -100,12 +107,12 @@ class Children(QObject):
 
 	def resume(self) -> None:
 		""" Watches again the children a previous run was waiting for. """
-		saved: JsonDict = json.loads(WAITING.read_text(encoding="utf-8")) if WAITING.exists() else {}
+		saved = msgspec.json.decode(WAITING.read_bytes(), type=dict[str, Followed | str]) if WAITING.exists() else {}
 		for child_id, entry in saved.items():
 			if isinstance(entry, str):
 				self.follow(child_id, entry)
 			else:
-				self.follow(child_id, str(entry["name"]), quiet=bool(entry.get("quiet")))
+				self.follow(child_id, entry.name, quiet=entry.quiet)
 
 	def keep_rescanning(self) -> None:
 		""" Rescans now, then every `RESCAN_S`, on a thread of its own. """
@@ -150,9 +157,9 @@ class Children(QObject):
 
 	def save(self) -> None:
 		""" Writes `WAITING`, the lock held. """
-		saved = {child_id: {"name": name, "quiet": child_id in self.quiet} for child_id, name in self.waiting.items()}
-		with stp.super_open(WAITING, "w") as file:
-			file.write(json.dumps(saved))
+		saved = {child_id: Followed(name, quiet=child_id in self.quiet) for child_id, name in self.waiting.items()}
+		with stp.super_open(WAITING, "wb") as file:
+			file.write(msgspec.json.encode(saved))
 
 	def watch(self, child_id: str, name: str) -> None:
 		""" Polls until the child is idle after having worked, or has been idle for `SHORT_JOB_S`, or has ended,

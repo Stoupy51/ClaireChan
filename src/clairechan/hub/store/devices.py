@@ -1,11 +1,11 @@
 """ The devices the hub pairs, their tokens, and where their browsers receive notifications. """
 # Imports
 import hashlib
-import json
 import secrets
 import time
 from dataclasses import dataclass
 
+import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.hub.store.database import Database
@@ -40,8 +40,10 @@ class Devices(Database):
 		now = time.time()
 		with self.db:
 			self.db.execute("UPDATE devices SET revoked = 1 WHERE name = ? AND role = ?", (name, role))
-			row = (name, role, digest(token), now, now)
-			self.db.execute("INSERT INTO devices (name, role, token, created, issued) VALUES (?, ?, ?, ?, ?)", row)
+			self.db.execute(
+				"INSERT INTO devices (name, role, token, created, issued) VALUES (:name, :role, :token, :now, :now)",
+				{"name": name, "role": role, "token": digest(token), "now": now},
+			)
 		return token
 
 	def device(self, token: str) -> Device | None:
@@ -49,7 +51,7 @@ class Devices(Database):
 		row = self.db.execute(
 			"SELECT id, name, role, issued FROM devices WHERE token = ? AND NOT revoked", (digest(token),),
 		).fetchone()
-		device = Device(*row) if row else None
+		device = msgspec.convert(dict(row), Device) if row else None
 		return None if device is None or self.expired(device) else device
 
 	def expired(self, device: Device) -> bool:
@@ -69,7 +71,7 @@ class Devices(Database):
 	def devices(self) -> list[tuple[Device, bool]]:
 		""" Every device, with whether it was revoked. """
 		rows = self.db.execute("SELECT id, name, role, issued, revoked FROM devices ORDER BY id").fetchall()
-		return [(Device(row[0], row[1], row[2], row[3]), bool(row[4])) for row in rows]
+		return [(msgspec.convert(dict(row), Device), bool(row["revoked"])) for row in rows]
 
 	def revoke(self, device_id: int) -> bool:
 		with self.db:
@@ -77,10 +79,12 @@ class Devices(Database):
 
 	def subscribe(self, device_id: int, subscription: JsonDict) -> None:
 		""" Keeps where a device's browser receives notifications, as its push manager gives it: endpoint and keys. """
+		kept = {"endpoint": subscription["endpoint"], "device": device_id, "subscription": msgspec.json.encode(subscription).decode()}
 		with self.db:
 			self.db.execute(
-				"INSERT INTO pushes VALUES (?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET device = ?, subscription = ?",
-				(subscription["endpoint"], device_id, json.dumps(subscription), device_id, json.dumps(subscription)),
+				"INSERT INTO pushes (endpoint, device, subscription) VALUES (:endpoint, :device, :subscription) "
+				"ON CONFLICT (endpoint) DO UPDATE SET device = :device, subscription = :subscription",
+				kept,
 			)
 
 	def unsubscribe(self, endpoint: str) -> None:
@@ -92,7 +96,7 @@ class Devices(Database):
 		rows = self.db.execute(
 			"SELECT pushes.subscription FROM pushes JOIN devices ON devices.id = pushes.device WHERE devices.revoked = 0",
 		)
-		return [json.loads(row[0]) for row in rows]
+		return [msgspec.json.decode(row["subscription"], type=dict[str, object]) for row in rows]
 
 
 # Functions

@@ -12,8 +12,22 @@ from hub_clients import ears
 from stouputils.typing import JsonDict
 
 from clairechan.hub.server import create_app
-from clairechan.hub.store import Conversation, Store, digest
+from clairechan.hub.store import Conversation, Device, Store, digest
 from clairechan.hub_protocol import to_hub
+
+# Constants
+STEPS_DONE: list[tuple[str, ...]] = [
+	(
+		"CREATE TABLE devices (id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, "
+		"created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)",
+		"CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, "
+		"account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '')",
+	),
+	("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0",),
+	("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",),
+	("ALTER TABLE conversations ADD COLUMN child TEXT NOT NULL DEFAULT ''",),
+]
+""" What a database holds at each version of the schema, from the oldest: its tables, then what each step added to them. """
 
 
 # Functions
@@ -53,36 +67,64 @@ def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client
 		assert store.device(other) is None
 
 
-def test_a_database_of_before_keeps_its_tokens_issued_when_they_were_created(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+	("steps", "stored"),
+	[((0,), 0), ((0, 1), 0), ((0, 1, 2), 0), ((0, 1, 2, 3), 0), ((0, 2), 0), ((0, 1), 1), ((0, 1, 2), 2), ((0, 1, 2, 3), 3)],
+)
+def test_a_database_of_an_earlier_version_is_brought_to_the_last_with_its_values(
+	tmp_path: Path, steps: tuple[int, ...], stored: int,
+) -> None:
+	""" A database of before the numbering stores 0 whatever its shape, even one that gained a column before an older one:
+	it gets the columns it lacks. """
 	path = tmp_path / "hub.db"
+	created, issued = time.time() - 20, time.time() - 10
 	old = sqlite3.connect(path)
-	old.execute(
-		"CREATE TABLE devices (id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, "
-		"created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)",
-	)
-	old.execute("INSERT INTO devices (name, role, token, created) VALUES ('phone', 'client', ?, ?)", (digest("t"), time.time()))
+	for step in steps:
+		for statement in STEPS_DONE[step]:
+			old.execute(statement)
+	old.execute("INSERT INTO devices (name, role, token, created) VALUES ('phone', 'client', ?, ?)", (digest("t"), created))
+	old.execute("INSERT INTO conversations (id, title, runner, session, account, updated) VALUES ('c1', 'Menu', 'pc', 's', 'a', 1)")
+	if 1 in steps:
+		old.execute("UPDATE devices SET issued = ?", (issued,))
+	old.execute(f"PRAGMA user_version = {stored}")
 	old.commit()
 	old.close()
+
 	store = Store(path, lifetime=86400)
-	with closing(store.db):
-		assert store.device("t") is not None
+	with closing(store.db), closing(Store(tmp_path / "fresh.db").db) as fresh:
+		assert store.device("t") == Device(id=1, name="phone", role="client", issued=issued if 1 in steps else created)
+		assert store.conversations() == [Conversation(id="c1", title="Menu", runner="pc", session="s", account="a", updated=1.0)]
 		assert store.db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+		assert store.db.execute("PRAGMA user_version").fetchone()[0] == fresh.execute("PRAGMA user_version").fetchone()[0] > 0
 
 
-def test_a_database_of_before_gets_the_model_and_effort_of_its_conversations_left_to_the_default(tmp_path: Path) -> None:
-	path = tmp_path / "hub.db"
-	old = sqlite3.connect(path)
-	old.execute(
-		"CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, "
-		"account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, "
-		"child TEXT NOT NULL DEFAULT '')",
-	)
-	old.execute("INSERT INTO conversations (id, title, runner, session, account, updated) VALUES ('c1', 'Menu', 'pc', '', '', 1)")
+def test_a_migrated_database_has_the_schema_of_a_new_one(tmp_path: Path) -> None:
+	old = sqlite3.connect(tmp_path / "old.db")
+	for statement in STEPS_DONE[0]:
+		old.execute(statement)
 	old.commit()
 	old.close()
-	store = Store(path)
-	with closing(store.db):
-		assert [(entry.title, entry.model, entry.effort) for entry in store.conversations()] == [("Menu", "", "")]
+
+	with closing(Store(tmp_path / "old.db").db) as migrated, closing(Store(tmp_path / "new.db").db) as new:
+		assert structure(migrated) == structure(new)
+
+
+def test_events_and_push_subscriptions_written_before_read_the_same_and_keep_their_accents(store: Store) -> None:
+	store.save(Conversation(id="c1"))
+	store.pair("phone", "client")
+	with store.db:
+		store.db.execute(
+			"INSERT INTO events (conversation, kind, data, at) VALUES ('c1', 'reply', ?, 3)", ('{"text": "Voilà, été"}',),
+		)
+		store.db.execute(
+			"INSERT INTO pushes (endpoint, device, subscription) VALUES ('https://push.example/1', 1, ?)",
+			('{"endpoint": "https://push.example/1", "keys": {"auth": "a"}}',),
+		)
+	assert store.events("c1") == [{"id": 1, "kind": "reply", "at": 3.0, "text": "Voilà, été"}]
+	assert store.subscriptions() == [{"endpoint": "https://push.example/1", "keys": {"auth": "a"}}]
+
+	number = store.add_event("c1", "reply", {"text": "Voilà"})
+	assert store.db.execute("SELECT data FROM events WHERE id = ?", (number,)).fetchone()["data"] == '{"text":"Voilà"}'
 
 
 def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversation(store: Store) -> None:
@@ -109,4 +151,12 @@ def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversat
 	]
 	assert [row["agents"] for row in agents["days"]] == [3]
 	assert store.usage(time.time() + 10)["agents"]["total"]["agents"] == 0
+
+
+def structure(db: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
+	""" The columns of each table of a database, and its indexes. """
+	names = [row["name"] for row in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+	columns = {name: [tuple(row) for row in db.execute(f"PRAGMA table_info({name})")] for name in names}
+	indexes = db.execute("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name")
+	return columns | {"indexes": [tuple(row) for row in indexes]}
 
