@@ -147,15 +147,6 @@ class Assistant(QObject):
 		self.appear("thinking", bubble=tr("One moment...", "Un instant..."))
 		self.dismiss.start(round(TRANSCRIBING_S * 1000) + HEARD_MS)
 
-	def on_unheard(self) -> None:
-		""" Whisper did not transcribe what the keys held in time, most often as another program saturates the GPU. """
-		said = tr(
-			"I couldn't transcribe that in time, the graphics card seems busy: say it again in a moment.",
-			"Je n'ai pas pu transcrire à temps, la carte graphique a l'air occupée : redis-le-moi dans un instant.",
-		)
-		self.appear("sad", bubble=said)
-		self.dismiss.start(reading_ms(said))
-
 	def on_typing(self) -> None:
 		""" The keys type what is said: she stops talking, and steps aside if their press had brought her before Ctrl joined. """
 		self.hush.emit()
@@ -214,11 +205,6 @@ class Assistant(QObject):
 		else:
 			return
 		self.dismiss.start(CONFIG_NOTICE_MS)
-
-	def on_module_problems(self, problems: list[str]) -> None:
-		""" Tells which modules were skipped, as `clairechan.modules` found them broken. """
-		lines = "\n".join(f"- {problem}" for problem in problems)
-		self.appear("sad", bubble=tr(f"I skipped some modules:\n{lines}", f"J'ai écarté des modules :\n{lines}"))
 
 	def on_config_error(self, error: str) -> None:
 		LOG.warning("Config not applied: %s", error)
@@ -308,12 +294,6 @@ class Assistant(QObject):
 			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
 		), "child"))
 		self.flush()
-
-	def on_alarm(self, label: str) -> None:
-		avatar_module.chime("done")
-		done = tr(f"Your timer is done: {label}.", f"Ton minuteur est terminé : {label}.")
-		self.appear("present", bubble=done if label else tr("Your timer is done.", "Ton minuteur est terminé."))
-		self.dismiss.start(HEARD_MS)
 
 	def on_tool_call(self, action: actions.Action, arguments: dict[str, str], answer: Future[Answer]) -> None:
 		""" The session called the action as a tool: she does it without interrupting what she shows. """
@@ -436,16 +416,6 @@ class Assistant(QObject):
 		if count:
 			self.shrink_unless_showing()
 
-	def on_background(self, title: str, reply: str, *, failed: bool) -> None:
-		""" Another conversation than the one her voice talks to ended its turn: she tells it, unless she waits for an answer. """
-		LOG.info("Conversation %s ended its turn: %s", title, reply)
-		if self.asking:
-			return
-		avatar_module.chime("done")
-		self.appear("sad" if failed else "present", bubble=f"{title}\n{reply}")
-		self.dismiss.start(reading_ms(reply))
-		self.say_aloud(tr(f"{title} is done.", f"{title} : c'est fini."))
-
 	def on_focus(self, *, busy: bool) -> None:
 		""" Her voice talks to another conversation, which runs a turn or not: what was waiting for the last one is dropped. """
 		self.commands.clear()
@@ -454,14 +424,6 @@ class Assistant(QObject):
 		self.busy = busy
 		if busy:
 			self.long_task.start()
-
-	def on_account_switched(self, account: str) -> None:
-		said = tr(
-			f"This account reached its limits: I'm going on with the account {account}.",
-			f"Ce compte a atteint ses limites : je continue avec le compte {account}.",
-		)
-		self.appear("present", bubble=said)
-		self.dismiss.start(reading_ms(said))
 
 	def on_text(self, message_id: str, delta: str, *, streaming: bool) -> None:
 		self.message = self.message + delta if message_id == self.message_id else delta
@@ -481,13 +443,6 @@ class Assistant(QObject):
 		self.flush()
 		self.after_reply(reply)
 
-	def on_stopped(self) -> None:
-		""" The turn was stopped from another device: she shows it ended, and sends what waited. """
-		self.end_turn()
-		self.appear("present", bubble=tr("Stopped.", "Arrêtée."))
-		self.dismiss.start(HEARD_MS)
-		self.flush()
-
 	def on_failure(self, error: str) -> None:
 		LOG.warning("Request failed: %s", error)
 		self.end_turn()
@@ -496,55 +451,6 @@ class Assistant(QObject):
 		self.flush()
 		if error == "rate_limit":
 			self.announce(actions.find("plan_usage"), {})
-
-	def on_session_lost(self) -> None:
-		""" Claude Code stopped by itself and was started again: what it was running is gone. """
-		self.agents.clear()
-		self.on_failure(tr("my Claude session stopped, I started it again", "ma session Claude s'est arrêtée, je l'ai relancée"))
-
-	def on_session_stuck(self, screen: str) -> None:
-		""" The hidden session took no prompt, held by what its screen shows, a dialog the user never sees. """
-		LOG.warning("The session is stuck on:\n%s", screen)
-		said = tr(
-			"My Claude session is not taking your requests, its hidden screen waits for this:",
-			"Ma session Claude ne prend pas tes demandes, son écran caché attend ceci :",
-		)
-		self.appear("sad", bubble=f"{said}\n\n{screen}")
-		self.dismiss.start(reading_ms(said + screen))
-		self.say_aloud(said)
-
-	def on_claude_code_broke(self, version: str, broken: dict[str, str]) -> None:
-		""" Claude Code updated, and what the app reads of some of its surfaces lacks the shape it expects. """
-		surfaces = ", ".join(broken)
-		LOG.warning("Claude Code %s broke: %s", version, broken)
-		said = tr(
-			f"Claude Code updated to {version} and I can no longer read: {surfaces}. The log says why.",
-			f"Claude Code est passé en {version} et je ne sais plus lire : {surfaces}. Le journal dit pourquoi.",
-		)
-		self.appear("sad", bubble=said)
-		self.dismiss.start(reading_ms(said))
-		self.say_aloud(said)
-		self.flush()
-
-	def on_set_aside(self, reason: str) -> None:
-		""" A change to the app's code broke it, and was put aside in git. """
-		said = tr(
-			f"A change to my code broke me, so I put it aside in git: {reason}",
-			f"Un changement de mon code me cassait, je l'ai mis de côté dans git : {reason}",
-		)
-		self.appear("sad", bubble=said)
-		self.dismiss.start(reading_ms(said))
-		self.say_aloud(said)
-
-	def on_quitting(self, compacting_s: int) -> None:
-		""" The app quits once the conversation is compacted, within `compacting_s`, at once when it is 0: she shows it until then. """
-		self.quitting = True
-		self.dismiss.stop()
-		said = tr(
-			f"Closing... I compact our conversation first, {compacting_s // 60} min at most.",
-			f"Je me ferme... Je compacte d'abord notre conversation, {compacting_s // 60} min au plus.",
-		) if compacting_s else tr("Closing... Bye!", "Je me ferme... À bientôt !")
-		self.appear("hello", bubble=said)
 
 	def say_aloud(self, text: str) -> None:
 		if self.config.voice:

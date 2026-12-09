@@ -4,6 +4,7 @@ import pytest
 from claude_hooks import event
 from pc_app import ask, say_it, sent_by, verdicts
 
+from clairechan.face import notices
 from clairechan.face.assistant import Assistant
 from clairechan.link import to_core
 
@@ -17,9 +18,9 @@ def end_the_turn(assistant: Assistant, how: str) -> None:
 		case "failure":
 			assistant.on_hook(event("StopFailure", error="server_error"))
 		case "stopped":
-			assistant.on_stopped()
+			notices.tell_stopped(assistant)
 		case _:
-			assistant.on_session_lost()
+			notices.tell_session_lost(assistant)
 
 
 def test_she_asks_for_a_compaction_of_the_session_only_while_she_is_free(assistant: Assistant) -> None:

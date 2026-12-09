@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
-from clairechan.face import actions, outdated
+from clairechan.face import actions, notices
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
@@ -71,7 +71,7 @@ def run(core: str) -> None:
 	if config_error:
 		assistant.on_config_error(config_error)
 	if problems := modules.told():
-		assistant.on_module_problems(problems)
+		notices.tell_module_problems(assistant, problems)
 
 	assistant.send.connect(type_prompt)
 	assistant.speak.connect(say)
@@ -81,7 +81,7 @@ def run(core: str) -> None:
 	):
 		signal.connect(partial(PEER.send, message))
 	PEER.received.connect(partial(on_message, assistant, windows))
-	ALARMS.rang.connect(assistant.on_alarm)
+	ALARMS.rang.connect(partial(notices.tell_alarm, assistant))
 	ALARMS.resume()
 	CHILDREN.finished.connect(assistant.on_child_finished)
 	CHILDREN.changed.connect(PEER.send)
@@ -173,11 +173,11 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.PermissionExpired(request=request, open=left_open):
 			assistant.on_permission_expired(request, left_open=left_open)
 		case to_face.Background(title=title, reply=reply, failed=failed):
-			assistant.on_background(title, reply, failed=failed)
+			notices.tell_background(assistant, title, reply, failed=failed)
 		case to_face.Focus(busy=busy):
 			assistant.on_focus(busy=busy)
 		case to_face.AccountSwitched(account=account):
-			assistant.on_account_switched(account)
+			notices.tell_account_switched(assistant, account)
 		case to_face.Woke():
 			assistant.on_wake()
 		case to_face.Held():
@@ -185,7 +185,7 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.Released():
 			assistant.on_release()
 		case to_face.Unheard():
-			assistant.on_unheard()
+			notices.tell_unheard(assistant)
 		case to_face.Typing():
 			assistant.on_typing()
 		case to_face.Dictated(value=text):
@@ -206,19 +206,19 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.Reason(ask=ask, tool=tool, input=tool_input):
 			PEER.send(Reply(to=ask, reason=desktop.permission(tool, tool_input, assistant.config.name)))
 		case to_face.SetAside(reason=reason):
-			assistant.on_set_aside(reason)
+			notices.tell_set_aside(assistant, reason)
 		case to_face.Stopped():
-			assistant.on_stopped()
+			notices.tell_stopped(assistant)
 		case to_face.SessionLost():
-			assistant.on_session_lost()
+			notices.tell_session_lost(assistant)
 		case to_face.SessionStuck(screen=screen):
-			assistant.on_session_stuck(screen)
+			notices.tell_session_stuck(assistant, screen)
 		case to_face.ClaudeCodeBroke(version=version, broken=broken):
-			assistant.on_claude_code_broke(version, broken)
+			notices.tell_claude_code_broke(assistant, version, broken)
 		case to_face.HubOutdated():
-			outdated.tell_hub_outdated(assistant)
+			notices.tell_hub_outdated(assistant)
 		case to_face.EarsBroken(value=problems) | to_face.ModuleProblems(value=problems):
-			assistant.on_module_problems(problems)
+			notices.tell_module_problems(assistant, problems)
 		case to_face.RestartWanted():
 			assistant.restart_pending = True
 		case to_face.Servers(servers=servers, denied=denied):
@@ -227,7 +227,7 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			CHILDREN.denied = denied
 		case to_face.Quitting(compacting_s=compacting_s):
 			windows.tray.hide()
-			assistant.on_quitting(compacting_s)
+			notices.say_goodbye(assistant, compacting_s)
 		case _:
 			assert_never(message)
 

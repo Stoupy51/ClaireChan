@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
-from clairechan.face import avatar as avatar_module
+from clairechan.face import avatar as avatar_module, notices
 from clairechan.face.actions.keys import VK_MUTE
 from clairechan.face.assistant import FILLERS, Assistant
 from clairechan.face.avatar import pill
@@ -25,7 +25,7 @@ from clairechan.link import to_core
 
 # Functions
 def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant) -> None:
-	assistant.on_claude_code_broke("2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
+	notices.tell_claude_code_broke(assistant, "2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
 	text = assistant.avatar.bubble.text
 	assert "2.1.400" in text and "usage, hooks" in text
 
@@ -97,7 +97,7 @@ def test_a_request_that_starts_with_google_is_searched_in_the_browser_and_not_se
 
 
 def test_her_goodbye_stays_up_while_the_conversation_is_compacted_before_quitting(assistant: Assistant) -> None:
-	assistant.on_quitting(180)
+	notices.say_goodbye(assistant, 180)
 	assistant.on_hook(event("PreCompact", trigger="manual", custom_instructions=None))
 	assistant.on_hook(event("PostCompact", trigger="manual", compact_summary="Résumé"))
 	assert assistant.avatar.bubble.text == "Closing... I compact our conversation first, 3 min at most."
@@ -383,12 +383,12 @@ def test_requests_left_open_do_not_hold_back_a_change_of_code(assistant: Assista
 
 
 def test_she_tells_when_another_conversation_ends_its_turn_but_not_while_she_asks(assistant: Assistant) -> None:
-	assistant.on_background("Les tests", "Ils passent tous.", failed=False)
+	notices.tell_background(assistant, "Les tests", "Ils passent tous.", failed=False)
 	assert assistant.avatar.bubble.text == "Les tests\nIls passent tous."
 	assert assistant.avatar.expression == "present"
 
 	ask(assistant, "Bash", {"command": "git push"})
-	assistant.on_background("La météo", "Il pleut.", failed=False)
+	notices.tell_background(assistant, "La météo", "Il pleut.", failed=False)
 	assert "Il pleut" not in assistant.avatar.bubble.text
 
 
