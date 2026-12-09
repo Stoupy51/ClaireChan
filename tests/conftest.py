@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 import recording
-from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
 from starlette.types import Message
@@ -17,14 +16,14 @@ from clairechan import i18n, matrix, modules, session
 from clairechan.agents import conversations, usage_log
 from clairechan.agents.accounts import Account
 from clairechan.agents.conversations import Conversation
-from clairechan.assistant import Assistant
 from clairechan.claude_code import hooks, mcp_servers, trust
 from clairechan.config import DEFAULTS, Config
 from clairechan.link import Link
-from clairechan.overlay import avatar, skin, sounds
 from clairechan.session import StreamSession
 
 # Constants
+pytest_plugins: list[str] = ["pc_app"] if sys.platform == "win32" else []
+""" The fixtures of the PC app, which runs on Windows only: the server runs the other tests with this file. """
 collect_ignore_glob: list[str] = ["fake_*.py"]
 """ The fakes of the tests, which hold no doctest: those started as programs read their arguments as they load. """
 
@@ -74,26 +73,6 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 	yield
 	recorder.files(tmp_path)
 	recording.check(recorder.module, recorder.test, recorder.lines())
-
-
-@pytest.fixture(autouse=True)
-def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-	""" Her place on screen kept in a file of the test: in the user's registry, a test resizing her would move her real place. """
-	def settings(_organization: str, application: str) -> QSettings:
-		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
-
-	monkeypatch.setattr(avatar, "QSettings", settings)
-
-
-@pytest.fixture
-def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
-	""" Her reactions on a bubble and a pill, her chimes muted, with the default config. """
-	def mute(_cue: str) -> None:
-		""" Stands in for the chimes, which would ring on the speakers during the tests. """
-
-	monkeypatch.setattr(avatar, "chime", mute)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	return Assistant(avatar.Avatar(), avatar.Pill(), Config.load())
 
 
 @pytest.fixture(autouse=True)
@@ -160,13 +139,7 @@ def own_usage_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
-def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-	""" The user's data folders in the test's, empty, so that no skin or chime of the user's reaches a test. """
+def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The user's data folders in the test's, empty, so that no skin, chime or character of the user's reaches a test. """
 	monkeypatch.setattr(modules, "USER_MODULES", tmp_path / "modules")
-	monkeypatch.setattr(skin, "ICONS", tmp_path / "icons")
-	skin.CURRENT.clear()
-	sounds.CURRENT.clear()
-	yield
-	skin.CURRENT.clear()
-	sounds.CURRENT.clear()
 

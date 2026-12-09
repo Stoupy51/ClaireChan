@@ -1,0 +1,46 @@
+""" The fixtures of the PC app, which `conftest.py` loads on Windows only: its windows, her place on screen and her chimes. """
+# Imports
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+import clairechan.config
+from clairechan.assistant import Assistant
+from clairechan.config import DEFAULTS, Config
+from clairechan.overlay import avatar, skin, sounds
+
+
+# Functions
+@pytest.fixture(autouse=True)
+def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" Her place on screen kept in a file of the test: in the user's registry, a test resizing her would move her real place. """
+	def settings(_organization: str, application: str) -> QSettings:
+		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
+
+	monkeypatch.setattr(avatar, "QSettings", settings)
+
+
+@pytest.fixture
+def assistant(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> Assistant:
+	""" Her reactions on a bubble and a pill, her chimes muted, with the default config. """
+	def mute(_cue: str) -> None:
+		""" Stands in for the chimes, which would ring on the speakers during the tests. """
+
+	monkeypatch.setattr(avatar, "chime", mute)
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	return Assistant(avatar.Avatar(), avatar.Pill(), Config.load())
+
+
+@pytest.fixture(autouse=True)
+def own_skins_and_chimes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+	""" The skin and the chimes read again from the test's data folders, and her tray icons drawn in the test's folder. """
+	monkeypatch.setattr(skin, "ICONS", tmp_path / "icons")
+	skin.CURRENT.clear()
+	sounds.CURRENT.clear()
+	yield
+	skin.CURRENT.clear()
+	sounds.CURRENT.clear()
+

@@ -425,7 +425,7 @@ def test_a_forgotten_conversation_leaves_nothing_behind(tmp_path: Path) -> None:
 def test_an_agent_that_ignores_sigterm_is_killed_after_the_time_given_instead_of_freezing_the_runner(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(engine_module, "HOME", tmp_path)
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
 	monkeypatch.setattr(engine_module, "STOP_WAIT_S", 0.2)
 	program = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(600)"
 

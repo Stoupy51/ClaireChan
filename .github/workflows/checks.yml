@@ -43,8 +43,6 @@ jobs:
       # The hub's tests read the skin's icon with QtGui, which needs libEGL
       - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1
       - run: uv sync --no-default-groups --group hub --group dev
-      # The folder a conversation started nowhere works in, which conftest.py's own_folder puts in each test's folder on the PC
-      - run: mkdir -p ~/.local/share/ClaireChan/home
-      # What the server runs, without the PC group: conftest.py is left out because it loads the overlay and its audio libraries
-      - run: uv run pytest --noconftest tests/test_hub.py tests/test_runner.py tests/test_updater.py tests/test_push.py tests/test_pwa_i18n.py
+      # What the server runs, without the PC group, whose fixtures conftest.py loads on Windows only
+      - run: uv run pytest tests/test_hub.py tests/test_runner.py tests/test_updater.py tests/test_push.py tests/test_pwa_i18n.py
 
