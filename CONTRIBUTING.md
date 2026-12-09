@@ -19,6 +19,14 @@ uv run stouputils check
 uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
 ```
 
+A pull request that touches the PWA (`src/clairechan/hub/static/`) also passes two checks that need Node, which only CI and the contributor use, never the app. The service worker has its own `tools/pwa/tsconfig.sw.json`, as it is typed for a worker's globals:
+
+```powershell
+npx --yes -p typescript@5.9.3 tsc -p tools/pwa
+npx --yes -p typescript@5.9.3 tsc -p tools/pwa/tsconfig.sw.json
+npx --yes jscpd@4.3.0 --min-lines 5 --threshold 0 src/clairechan/hub/static
+```
+
 Tests mock only I/O (network, key presses, the microphone), as `tests/test_services.py` does. A function whose behaviour fits in a line or two gets a `>>>` example in its docstring, which the doctests run. `tests/conftest.py` points the user's config and data folders at the test's own folder, so no test reads or writes yours.
 
 

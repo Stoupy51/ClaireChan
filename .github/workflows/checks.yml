@@ -25,6 +25,19 @@ jobs:
       - run: uv run stouputils check
       - run: uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
 
+  # Node is a tool of CI only: the PWA has no build step, and the app never needs Node
+  pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes -p typescript@5.9.3 tsc -p tools/pwa
+      # The service worker is typed for a worker's globals, which the page's own types do not have
+      - run: npx --yes -p typescript@5.9.3 tsc -p tools/pwa/tsconfig.sw.json
+      - run: npx --yes jscpd@4.3.0 --min-lines 5 --threshold 0 src/clairechan/hub/static
+
   tests:
     runs-on: windows-latest
     env:
