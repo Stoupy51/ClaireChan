@@ -88,8 +88,9 @@ def test_a_late_machines_waiting_prompts_may_be_cancelled_or_moved_by_hand_to_a_
 	phone, _pc, conversation = held_on_the_pc(store, client, 0.05)
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as on_server:
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Oublie ça."})
-		item = receive_until(user, "queue")["items"][0]
-		user.send_json({"kind": "unqueue", "conversation": conversation, "id": item["id"]})
+		while not (waiting := receive_until(user, "queue"))["late"]:
+			pass
+		user.send_json({"kind": "unqueue", "conversation": conversation, "id": waiting["items"][0]["id"]})
 		assert receive_until(user, "queue") == {"kind": "queue", "conversation": conversation, "items": [], "late": False}
 
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
