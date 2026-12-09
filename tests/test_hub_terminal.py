@@ -78,6 +78,15 @@ def test_a_terminal_session_stopped_on_the_phone_is_told_to_stop_by_its_next_hoo
 		assert client.post("/api/hook", json=tool, headers=headers).status_code == 204
 
 
+def test_an_import_whose_sessions_have_the_wrong_shape_is_refused_naming_the_field(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('pc-terminal', 'terminal')}"}
+	body: JsonDict = {"conversations": [{"id": "old1", "events": [{"kind": "prompt", "text": 3}]}]}
+	refused = client.post("/api/import", json=body, headers=headers)
+	assert refused.status_code == 400
+	assert "$.conversations[0].events[0].text" in refused.json()["error"]
+	assert store.conversation("old1") is None
+
+
 def test_past_sessions_are_imported_once_with_their_history(store: Store, client: TestClient) -> None:
 	terminal = store.pair("pc-terminal", "terminal")
 	said: list[JsonDict] = [{"kind": "prompt", "text": "Refais le menu."}, {"kind": "reply", "text": "Refait."}]

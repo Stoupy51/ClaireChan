@@ -136,11 +136,12 @@ def test_a_conversation_that_calls_a_private_tool_is_no_longer_copied_and_its_co
 	assert list(copier.pieces("c1", tracked)) == []
 
 
-def test_a_copy_file_that_holds_no_json_object_is_refused_with_its_path_named(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("content", "found"), [("[1]", r"Expected `object`"), ('{"sizes": {"s.jsonl": "big"}}', r"at `\$\.sizes")])
+def test_a_copy_file_that_is_no_meta_is_refused_with_its_path_and_field_named(tmp_path: Path, content: str, found: str) -> None:
 	keeper = Copies(tmp_path / "copies")
 	(tmp_path / "copies" / "c1").mkdir(parents=True)
-	(tmp_path / "copies" / "c1" / "copy.json").write_text("[1]", encoding="utf-8")
-	with pytest.raises(ValueError, match=r"copy\.json"):
+	(tmp_path / "copies" / "c1" / "copy.json").write_text(content, encoding="utf-8")
+	with pytest.raises(ValueError, match=rf"copy\.json.*{found}"):
 		keeper.meta("c1")
 
 
@@ -150,8 +151,8 @@ def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_lo
 		keeper.write("pc", to_runner.Copy(
 			conversation=conversation, session="s", cwd="", file="s.jsonl", offset=0, size=1000, data=encoded(b"x" * 1000),
 		))
-	meta = keeper.meta("old") | {"updated": time.time() - 40 * 86400}
-	(tmp_path / "copies" / "old" / "copy.json").write_text(json.dumps(meta), encoding="utf-8")
+	meta = replace(keeper.meta("old"), updated=time.time() - 40 * 86400)
+	(tmp_path / "copies" / "old" / "copy.json").write_bytes(msgspec.json.encode(meta))
 	stale = tmp_path / "copies" / "c1" / "files" / "s.jsonl"
 	os.utime(stale, (time.time() - 2 * 86400, time.time() - 2 * 86400))
 
@@ -161,8 +162,8 @@ def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_lo
 	path = keeper.transcript("c1")
 	assert path and path.read_bytes() == b"x" * 1000
 
-	recent = keeper.meta("c1") | {"updated": time.time() - 60}
-	(tmp_path / "copies" / "c1" / "copy.json").write_text(json.dumps(recent), encoding="utf-8")
+	recent = replace(keeper.meta("c1"), updated=time.time() - 60)
+	(tmp_path / "copies" / "c1" / "copy.json").write_bytes(msgspec.json.encode(recent))
 	keeper.tidy(days=30, total_bytes=1500)
 	assert keeper.conversations() == ["c2"]
 

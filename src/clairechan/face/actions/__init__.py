@@ -12,7 +12,8 @@ import re
 from dataclasses import replace
 from importlib import import_module
 from types import ModuleType
-from typing import cast
+
+from stouputils.typing import is_generic_instance
 
 from clairechan import matrix, modules
 from clairechan.face.actions.base import Action, Group, Parameter
@@ -42,11 +43,10 @@ def loaded_groups() -> list[tuple[Group, list[Action]]]:
 def checked_group(name: str, module: object) -> tuple[Group, list[Action]] | None:
 	""" The group of the module and its actions, marked with the group's id, or None with a problem told. """
 	group, actions = getattr(module, "GROUP", None), getattr(module, "ACTIONS", None)
-	if not isinstance(module, ModuleType) or not isinstance(group, Group) or not isinstance(actions, list):
+	if not isinstance(module, ModuleType) or not isinstance(group, Group) or not is_generic_instance(actions, list[Action]):
 		modules.problem(f"The actions of {name} hold no GROUP and list of ACTIONS, so they are left out")
 		return None
-	listed = cast(list[object], actions)
-	return group, [replace(action, group=group.id) for action in listed if isinstance(action, Action)]
+	return group, [replace(action, group=group.id) for action in actions]
 
 
 def combined(groups: list[tuple[Group, list[Action]]]) -> list[Action]:

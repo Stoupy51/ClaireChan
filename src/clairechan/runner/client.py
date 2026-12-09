@@ -16,7 +16,8 @@ from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code import Choice, transcripts
 from clairechan.conversations.accounts import Pool
-from clairechan.conversations.copies import Copies, Rules, lower_priority
+from clairechan.conversations.copies import Copies, Rules
+from clairechan.conversations.disk import lower_priority
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of, serve

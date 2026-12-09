@@ -7,17 +7,17 @@ once the machine that holds it stays away while prompts wait for it.
 import asyncio
 import base64
 import contextlib
-import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Protocol
 
 import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import transcripts, usage
-from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
+from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies
+from clairechan.conversations.disk import lower_priority
 from clairechan.hub import runners, to_client
 from clairechan.hub.push import notification
 from clairechan.hub.store import Conversation
@@ -138,8 +138,8 @@ class Copying:
 			offset = 0 if offset > size else offset
 			for start, data in read_from(folder / name, offset, size):
 				yield to_runner.Copy(
-					conversation=conversation.id, session=str(meta.get("session", "")),
-					cwd=str(meta.get("cwd", "")) if cwd is None else cwd, file=name, offset=start, size=size,
+					conversation=conversation.id, session=meta.session,
+					cwd=meta.cwd if cwd is None else cwd, file=name, offset=start, size=size,
 					data=base64.b64encode(data).decode(), restart=True if start == 0 and held.get(name) else msgspec.UNSET,
 				)
 
@@ -175,7 +175,7 @@ class Copying:
 			return
 
 		await runners.on_event(self.hub, conversation.runner, conversation.id, usage_of(spent, context, model, conversation.account))
-		fixed = await asyncio.to_thread(first_context, path)
+		fixed = await asyncio.to_thread(usage.first_context, path)
 		await runners.on_event(self.hub, conversation.runner, conversation.id, self.estimate(model, context, fixed))
 
 	def estimate(self, model: str, used: int, fixed: int) -> to_hub.Context:
@@ -217,7 +217,7 @@ class Copying:
 			# The PC keeps it over any older copy, as it keeps what the other machines hold: their pieces then extend it
 			if before == PC:
 				await self.hub.send_runner(PC, msgspec.structs.replace(piece, restart=True))
-		session = str(self.copies.meta(conversation.id).get("session") or "")
+		session = self.copies.meta(conversation.id).session
 		carried = to_runner.Carried(conversation=conversation.id, session=session, cwd=cwd, account=conversation.account)
 		if not await self.hub.send_runner(runner, carried):
 			return None
@@ -229,10 +229,10 @@ class Copying:
 		""" Whether the copy holds the conversation up to its last reply, as far as the hub knows when it ended,
 		with none of its files cut short. """
 		meta = self.copies.meta(conversation.id)
-		if not meta.get("sizes") or not meta.get("session") or meta.get("cut"):
+		if not meta.sizes or not meta.session or meta.cut:
 			return False
 		replies = [event for event in self.hub.store.events(conversation.id) if event["kind"] in ("reply", "failed")]
-		return not replies or float(meta.get("updated") or 0) >= float(replies[-1]["at"]) - 1
+		return not replies or meta.updated >= float(replies[-1]["at"]) - 1
 
 	# Suggesting a move
 	def late(self, conversation_id: str) -> None:
@@ -272,22 +272,6 @@ def read_from(path: Path, offset: int, size: int) -> Iterator[tuple[int, bytes]]
 		while offset < size and (data := file.read(min(PIECE_BYTES, size - offset))):
 			yield offset, data
 			offset += len(data)
-
-
-def first_context(transcript: Path) -> int:
-	""" What the first step of a conversation read: its system prompt, tools and memory, and its first prompt. """
-	with transcript.open("rb") as file:
-		for line in file:
-			if b'"usage"' not in line:
-				continue
-			try:
-				row: object = json.loads(line)
-			except ValueError:
-				continue
-			message = cast(JsonDict, row).get("message") if isinstance(row, dict) else None
-			if isinstance(message, dict) and "usage" in message and cast(JsonDict, message).get("model") != "<synthetic>":
-				return transcripts.context_size(cast(JsonDict, message)["usage"])
-	return 0
 
 
 def servers_of(transcript: Path) -> set[str]:

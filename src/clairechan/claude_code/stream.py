@@ -5,10 +5,10 @@ import threading
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
+import msgspec
 import stouputils as stp
-from stouputils.typing import JsonDict
+from stouputils.typing import JsonDict, is_generic_instance
 
 from clairechan.claude_code import mcp_servers
 from clairechan.claude_code.transcripts import context_size
@@ -246,8 +246,8 @@ def result(block: JsonDict) -> Result | None:
 	images = pictures(content)
 	if not failed and not images:
 		return None
-	parts = cast(list[object], content) if isinstance(content, list) else [content]
-	text = "\n".join(str(cast(JsonDict, part).get("text", "")) if isinstance(part, dict) else str(part or "") for part in parts)
+	parts = msgspec.convert(content, list[object]) if isinstance(content, list) else [content]
+	text = "\n".join(str(part.get("text", "")) if is_generic_instance(part, dict[str, object]) else str(part or "") for part in parts)
 	return Result(str(block.get("tool_use_id") or ""), failed, text.strip()[:ERROR_CHARS] if failed else "", images)
 
 
@@ -257,21 +257,21 @@ def pictures(value: object) -> list[Image]:
 
 	>>> pictures([{"type": "image", "data": "iVBO", "mimeType": "image/png"}, {"type": "text", "text": "ok"}])
 	[('image/png', 'iVBO')]
-	>>> pictures({"type": "image", "file": {"base64": "/9j/", "type": "image/jpeg"}}), pictures("text")
+	>>> pictures({"content": [{"type": "image", "file": {"base64": "/9j/", "type": "image/jpeg"}}]}), pictures("text")
 	([('image/jpeg', '/9j/')], [])
 	"""
 	if isinstance(value, list):
-		return [found for item in cast(list[object], value) for found in pictures(item)]
+		return [found for item in msgspec.convert(value, list[object]) for found in pictures(item)]
 	if not isinstance(value, dict):
 		return []
 
-	fields = cast(JsonDict, value)
+	fields = msgspec.convert(value, dict[str, object])
 	data = fields.get("data") or fields.get("base64")
 	types = (str(fields.get(key, "")) for key in ("media_type", "mimeType", "type"))
 	media_type = next((found for found in types if found.startswith("image/")), "")
 	if isinstance(data, str) and media_type:
 		return [(media_type, data)]
-	return [found for item in fields.values() if isinstance(item, (dict, list)) for found in pictures(cast(object, item))]
+	return [found for item in fields.values() for found in pictures(item)]
 
 
 def record(line: str) -> None:

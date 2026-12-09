@@ -13,8 +13,6 @@ A conversation the rules keep on its machine is never sent, and `uncopy` has the
 """
 # Imports
 import base64
-import gzip
-import json
 import logging
 import os
 import re
@@ -23,14 +21,15 @@ import subprocess
 import threading
 import time
 from collections.abc import Iterable
-from contextlib import suppress
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
+import msgspec
 import stouputils as stp
-from stouputils.typing import JsonDict, is_generic_instance
+
+from clairechan.conversations.disk import pack, private_folder, unpack, write_private
 
 if TYPE_CHECKING:
 	from clairechan.hub_protocol import to_runner
@@ -51,11 +50,20 @@ TIDY_EVERY_S: float = 3600.0
 DELETE_TRIES: int = 20
 DELETE_WAIT_S: float = 0.05
 """ How long a deletion waits before trying again, while Windows keeps a file of the copy open. """
-THREAD_MODE_BACKGROUND_BEGIN: int = 0x00010000
-""" What has a Windows thread run at the lowest priority, for the processor as for the disk. """
 
 
 # Classes
+class Meta(msgspec.Struct, frozen=True):
+	""" What is known of a copy: the `session` and `cwd` of its conversation, the `runner` whose files it holds,
+	the `sizes` of its files, those `cut` short of the size their sender read, and when it was last `updated`. """
+	session: str = ""
+	cwd: str = ""
+	runner: str = ""
+	sizes: dict[str, int] = {}
+	cut: list[str] = []
+	updated: float = 0.0
+
+
 @dataclass(frozen=True)
 class Rules:
 	""" Which conversations stay on the machine that holds them. """
@@ -109,30 +117,34 @@ class Copies:
 			raise ValueError(f"Not a conversation: {conversation}")
 		return self.root / conversation
 
-	def meta(self, conversation: str) -> JsonDict:
-		""" What is known of a copy: `session`, `cwd`, the `runner` whose files it holds, the `sizes` of its files,
-		those `cut` short of the size their sender read, and when it was last `updated`. """
+	def meta(self, conversation: str) -> Meta:
+		""" What is known of a copy, nothing when it has none.
+
+		Raises:
+			ValueError: The file of the copy's meta is not what `Meta` holds, the path of the field named.
+		"""
 		path = self.folder(conversation) / META
 		# Windows refuses to open a file another thread is replacing
 		try:
 			with self.lock:
-				meta = json.loads(path.read_text(encoding="utf-8"))
-			if not is_generic_instance(meta, JsonDict):
-				raise ValueError(f"{path} holds no JSON object")
-			return meta
+				data = path.read_bytes()
 		except FileNotFoundError:
 			# No copy, or one deleted as it is read
-			return {"sizes": {}}
+			return Meta()
+		try:
+			return msgspec.json.decode(data, type=Meta)
+		except msgspec.DecodeError as error:
+			raise ValueError(f"{path} holds no copy: {error}") from error
 
 	def conversations(self) -> list[str]:
 		""" The conversations this machine keeps a copy of. """
 		return sorted(path.parent.name for path in self.root.glob(f"*/{META}")) if self.root.is_dir() else []
 
 	def has(self, conversation: str) -> bool:
-		return bool(self.meta(conversation).get("sizes"))
+		return bool(self.meta(conversation).sizes)
 
 	def sizes(self, conversation: str) -> dict[str, int]:
-		return dict(cast(dict[str, int], self.meta(conversation)["sizes"]))
+		return dict(self.meta(conversation).sizes)
 
 	def held(self, conversations: Iterable[str]) -> dict[str, dict[str, int]]:
 		""" The sizes of the files held of each conversation that has a copy. """
@@ -151,10 +163,10 @@ class Copies:
 		folder = self.folder(conversation)
 		data, offset = base64.b64decode(message.data), message.offset
 		with self.lock:
-			meta: JsonDict = self.meta(conversation)
-			if meta.get("runner", runner) != runner:
-				meta = {"sizes": {}}
-			sizes = cast(dict[str, int], meta["sizes"])
+			meta = self.meta(conversation)
+			if meta.runner not in ("", runner):
+				meta = Meta()
+			sizes = dict(meta.sizes)
 			held = sizes.get(name, 0)
 			if offset != held and not (offset == 0 and message.restart):
 				return held
@@ -167,10 +179,12 @@ class Copies:
 				file.write(data)
 
 			sizes[name] = offset + len(data)
-			cut = [file for file in meta.get("cut", []) if file != name] + ([name] if sizes[name] < message.size else [])
-			session, cwd = message.session or str(meta.get("session") or ""), message.cwd or str(meta.get("cwd") or "")
-			meta |= {"session": session, "cwd": cwd, "runner": runner, "sizes": sizes, "cut": cut, "updated": time.time()}
-			write_private(folder / META, json.dumps(meta))
+			cut = [file for file in meta.cut if file != name] + ([name] if sizes[name] < message.size else [])
+			meta = Meta(
+				session=message.session or meta.session, cwd=message.cwd or meta.cwd, runner=runner, sizes=sizes, cut=cut,
+				updated=time.time(),
+			)
+			write_private(folder / META, msgspec.json.encode(meta).decode())
 		return None
 
 	def hand(self, conversation: str, runner: str) -> bool:
@@ -178,9 +192,9 @@ class Copies:
 		and says whether it did. """
 		with self.lock:
 			meta = self.meta(conversation)
-			if not meta["sizes"] or meta.get("cut"):
+			if not meta.sizes or meta.cut:
 				return False
-			write_private(self.folder(conversation) / META, json.dumps(meta | {"runner": runner}))
+			write_private(self.folder(conversation) / META, msgspec.json.encode(msgspec.structs.replace(meta, runner=runner)).decode())
 		return True
 
 	def files(self, conversation: str) -> Path | None:
@@ -197,8 +211,8 @@ class Copies:
 		""" The copy of the session's transcript, unpacked, None without a copy. """
 		meta = self.meta(conversation)
 		folder = self.folder(conversation) / FILES
-		path = folder / f"{meta.get('session', '')}.jsonl"
-		if not meta.get("session"):
+		path = folder / f"{meta.session}.jsonl"
+		if not meta.session:
 			return None
 		with self.lock:
 			unpack(path)
@@ -224,7 +238,7 @@ class Copies:
 		kept: list[Path] = list(self.root.glob(f"*/{META}")) if self.root.is_dir() else []
 		for meta_path in kept:
 			conversation = meta_path.parent.name
-			updated = float(self.meta(conversation).get("updated") or 0)
+			updated = self.meta(conversation).updated
 			if now - updated > days * 86400:
 				self.delete(conversation)
 				continue
@@ -267,51 +281,4 @@ def remotes_of(folder: str) -> tuple[str, ...] | None:
 	except (OSError, subprocess.TimeoutExpired):
 		return None
 	return tuple(line.split(" ", 1)[1] for line in listed.splitlines() if " " in line)
-
-
-def private_folder(folder: Path) -> None:
-	""" Makes a folder and those missing above it, readable by their user only. """
-	for path in reversed([path for path in (folder, *folder.parents) if not path.exists()]):
-		path.mkdir(mode=0o700)
-
-
-def write_private(path: Path, text: str) -> None:
-	""" Replaces a file by one readable by its user only, whole even when the machine stops while it is written. """
-	partial = path.with_suffix(".tmp")
-	with os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
-		file.write(text)
-	partial.replace(path)
-
-
-def pack(path: Path) -> None:
-	""" Compresses a file of a copy next to it, readable by its user only, and removes it. """
-	flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-	raw = os.fdopen(os.open(path.with_name(f"{path.name}.gz"), flags, 0o600), "wb")
-	with path.open("rb") as source, raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0) as target:
-		shutil.copyfileobj(source, target)
-	path.unlink()
-
-
-def unpack(path: Path) -> None:
-	""" Brings back a file of a copy that was compressed, when it was. """
-	packed = path.with_name(f"{path.name}.gz")
-	if not packed.is_file():
-		return
-	flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-	with gzip.open(packed, "rb") as source, os.fdopen(os.open(path, flags, 0o600), "wb") as target:
-		shutil.copyfileobj(source, target)
-	packed.unlink()
-
-
-def lower_priority() -> None:
-	""" Has the thread that calls it give way to everything else, its reads and writes included on Windows. """
-	if os.name == "nt":
-		import ctypes
-		kernel = ctypes.WinDLL("kernel32")
-		kernel.SetThreadPriority(kernel.GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN)
-		return
-	setpriority = getattr(os, "setpriority", None)
-	if setpriority:
-		with suppress(OSError):
-			setpriority(getattr(os, "PRIO_PROCESS", 0), threading.get_native_id(), 10)
 

@@ -1,15 +1,14 @@
 """ Who may reach the hub: the networks and tokens its endpoints check, the bodies it reads and the headers it answers with. """
 # Imports
 import ipaddress
-import json
 import time
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
+import msgspec
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
-from stouputils.typing import JsonDict
 
 from clairechan.hub.store import Device, Store
 
@@ -76,16 +75,16 @@ async def body_of(request: Request, limit: int) -> bytes | None:
 	return bytes(body)
 
 
-async def json_of(request: Request, limit: int) -> JsonDict | Response:
-	""" A request's body as a JSON object, or the answer to a body too long (413) or that is not one (400). """
+async def decoded[T](request: Request, limit: int, into: type[T]) -> T | Response:
+	""" A request's body as JSON of the type `into`, or the answer to a body too long (413) or that is not one (400),
+	which names the field that is not what the type holds. """
 	body = await body_of(request, limit)
 	if body is None:
 		return JSONResponse({"error": "too long"}, status_code=413)
 	try:
-		value: object = json.loads(body)
-	except ValueError:
-		value = None
-	return cast(JsonDict, value) if isinstance(value, dict) else JSONResponse({"error": "not a JSON object"}, status_code=400)
+		return msgspec.json.decode(body, type=into)
+	except msgspec.DecodeError as error:
+		return JSONResponse({"error": str(error)}, status_code=400)
 
 
 def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, str], Device | None]) -> None:

@@ -74,8 +74,11 @@
 		"sqlite table usage: CREATE TABLE usage ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL )",
 		"sqlite user_version: 4"
 	],
-	"test_a_copy_file_that_holds_no_json_object_is_refused_with_its_path_named": [
+	"test_a_copy_file_that_is_no_meta_is_refused_with_its_path_and_field_named[[1]-Expected `object`]": [
 		"file copy: [number]"
+	],
+	"test_a_copy_file_that_is_no_meta_is_refused_with_its_path_and_field_named[{\"sizes\": {\"s.jsonl\": \"big\"}}-at `\\\\$\\\\.sizes]": [
+		"file copy: {sizes: {*: str}}"
 	],
 	"test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_long_or_past_the_room_given": [
 		"file copy: {cut: [], cwd: str, runner: str, session: str, sizes: {*: number}, updated: number}"

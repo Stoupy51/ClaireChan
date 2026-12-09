@@ -15,7 +15,8 @@ from PySide6.QtCore import QObject, Signal
 
 from clairechan.app.hub_link.explorer import locate_shown
 from clairechan.claude_code import PROJECTS, transcripts
-from clairechan.conversations.copies import Copies, Rules, lower_priority
+from clairechan.conversations.copies import Copies, Rules
+from clairechan.conversations.disk import lower_priority
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.hub_protocol.copier import Copier, Sent

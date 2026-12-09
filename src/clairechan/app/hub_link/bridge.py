@@ -243,7 +243,7 @@ class HubBridge(QObject):
 			loop.call_soon_threadsafe(self.link.copier.sent.pop, conversation.id, None)
 
 		folder, copy = self.link.mirror.files(conversation.id), self.link.mirror.transcript(conversation.id)
-		if not folder or not copy or self.link.mirror.meta(conversation.id).get("cut"):
+		if not folder or not copy or self.link.mirror.meta(conversation.id).cut:
 			return
 		projects = live.account.projects if live else PROJECTS
 		if (own := transcripts.sessions(copy.stem, projects)) and own[0].stat().st_size >= copy.stat().st_size:

@@ -112,7 +112,7 @@ def add_notifications(
 	async def subscribe(request: Request) -> Response:
 		if (device := authorize(request, "client")) is None:
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
-		subscription = await security.json_of(request, PUSH_BYTES)
+		subscription = await security.decoded(request, PUSH_BYTES, dict[str, object])
 		if isinstance(subscription, Response):
 			return subscription
 		if not push_service(str(subscription.get("endpoint", ""))):
@@ -124,7 +124,7 @@ def add_notifications(
 	async def unsubscribe(request: Request) -> Response:
 		if authorize(request, "client") is None:
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
-		subscription = await security.json_of(request, PUSH_BYTES)
+		subscription = await security.decoded(request, PUSH_BYTES, dict[str, object])
 		if isinstance(subscription, Response):
 			return subscription
 		store.unsubscribe(str(subscription.get("endpoint", "")))

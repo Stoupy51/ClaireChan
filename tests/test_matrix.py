@@ -90,9 +90,12 @@ def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_t
 			Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
 		],
 	)
+	mixed = ModuleType("mixed")
+	mixed.__dict__.update(GROUP=Group("mixed", "Mixed"), ACTIONS=["lights_on"])
 	entries = [
 		SimpleNamespace(name="lights", value="extra", dist=None, load=lambda: extra),
 		SimpleNamespace(name="empty", value="empty", dist=None, load=lambda: ModuleType("empty")),
+		SimpleNamespace(name="mixed", value="mixed", dist=None, load=lambda: mixed),
 	]
 	def entry_points(*, group: str) -> list[SimpleNamespace]:
 		return entries if group == actions.ENTRY_GROUP else []
@@ -104,7 +107,8 @@ def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_t
 	assert groups[-1][0].id == "lights"
 	assert [action.group for action in combined if action.name in ("lights_on", "mute")] == ["lights", "lights"]
 	assert [action.name for action in combined].count("mute") == 1
-	assert modules.told() == ["The actions of empty hold no GROUP and list of ACTIONS, so they are left out"]
+	left_out = "hold no GROUP and list of ACTIONS, so they are left out"
+	assert modules.told() == [f"The actions of empty {left_out}", f"The actions of mixed {left_out}"]
 	layout = Matrix().layout(group for group, _ in groups)
 	assert layout.theme_of["homeassistant"] == "lights"
 

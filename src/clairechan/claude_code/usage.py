@@ -3,7 +3,9 @@
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code.transcripts import context_size, is_prompt, replies
@@ -32,6 +34,17 @@ class Spent:
 	cost: float
 	duration_ms: int
 	steps: int
+
+
+class Reply(msgspec.Struct, frozen=True):
+	""" The model's message of a transcript line, with what it read for it. """
+	usage: dict[str, object] | None = None
+	model: str | None = None
+
+
+class Row(msgspec.Struct, frozen=True):
+	""" A line of a transcript, as far as the first step of a conversation is read from it. """
+	message: Reply | None = None
 
 
 @dataclass(frozen=True)
@@ -131,4 +144,19 @@ def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
 		sum(totals[kind] * price for kind, price in zip(USAGE_KINDS, prices, strict=True)) / 1_000_000, duration, len(messages),
 	)
 	return spent, context_size(usages[-1]) if usages else 0, model
+
+
+def first_context(transcript: Path) -> int:
+	""" What the first step of a conversation read: its system prompt, tools and memory, and its first prompt. """
+	with transcript.open("rb") as file:
+		for line in file:
+			if b'"usage"' not in line:
+				continue
+			try:
+				message = msgspec.json.decode(line, type=Row).message
+			except msgspec.DecodeError:
+				continue
+			if message and message.usage is not None and message.model != "<synthetic>":
+				return context_size(message.usage)
+	return 0
 

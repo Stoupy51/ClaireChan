@@ -16,8 +16,8 @@ A pack that lacks one of them, or whose WAV does not read, is skipped, her face 
 import wave
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
+import msgspec
 import numpy as np
 
 from clairechan import modules
@@ -115,9 +115,10 @@ def notes_of(value: object) -> tuple[float, ...]:
 	>>> notes_of([440, 660.5]), notes_of(["la"]), notes_of([]), notes_of("done.wav")
 	((440.0, 660.5), (), (), ())
 	"""
-	items: list[object] = cast(list[object], value) if isinstance(value, list) else []
-	notes = tuple(float(item) for item in items if isinstance(item, int | float) and not isinstance(item, bool))
-	return notes if len(notes) == len(items) else ()
+	try:
+		return tuple(msgspec.convert(value, list[float]))
+	except msgspec.ValidationError:
+		return ()
 
 
 def read(folder: modules.Folder) -> Pack:

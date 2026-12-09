@@ -5,8 +5,9 @@ show the same detail, which needs neither Qt nor the user's language. """
 import json
 import re
 from collections.abc import Mapping
-from typing import TypedDict, cast
+from typing import TypedDict
 
+import msgspec
 from stouputils.typing import JsonDict
 
 # Constants
@@ -90,6 +91,20 @@ class Question(TypedDict):
 	options: list[Option]
 
 
+class Choice(msgspec.Struct, frozen=True):
+	""" An option of a question as the model wrote it. """
+	label: str = ""
+	description: str = ""
+
+
+class Asked(msgspec.Struct, frozen=True, rename="camel"):
+	""" A question as the model wrote it. """
+	header: str = ""
+	question: str = ""
+	multi_select: bool = False
+	options: list[Choice] = []
+
+
 class Detail(TypedDict):
 	""" A tool call waiting for permission, as her bubble and the PWA show it. """
 	tool: str
@@ -140,14 +155,20 @@ def detail_of(tool: str, tool_input: Mapping[str, object], limit: int = MAX_FIEL
 
 
 def questions_of(tool_input: Mapping[str, object]) -> list[Question]:
-	asked = cast(list[JsonDict], tool_input.get("questions") or [])
+	""" The questions `QUESTION_TOOL` asks, none when they are not in the shape the tool takes.
+
+	>>> questions_of({"questions": [{"question": "Which one?", "options": [{"label": "Red"}]}]})[0]["options"]
+	[{'label': 'Red', 'description': ''}]
+	>>> questions_of({"questions": "Which one?"})
+	[]
+	"""
+	try:
+		asked = msgspec.convert(tool_input.get("questions") or [], list[Asked])
+	except msgspec.ValidationError:
+		return []
 	return [{
-		"header": str(question.get("header") or ""), "question": str(question.get("question") or ""),
-		"multiSelect": bool(question.get("multiSelect")),
-		"options": [
-			{"label": str(option.get("label") or ""), "description": str(option.get("description") or "")}
-			for option in cast(list[JsonDict], question.get("options") or [])
-		],
+		"header": question.header, "question": question.question, "multiSelect": question.multi_select,
+		"options": [{"label": option.label, "description": option.description} for option in question.options],
 	} for question in asked]
 
 
