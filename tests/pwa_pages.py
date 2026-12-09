@@ -35,6 +35,10 @@ EVENTS: dict[str, list[JsonDict]] = {
 QUESTIONS_MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
+// Each step counts from when the page opens its socket, once its modules are loaded, which takes a slow machine longer
+let opened;
+const ready = new Promise((resolve) => (opened = resolve));
+const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const sent = [];
 const hello = {
 	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
@@ -46,6 +50,7 @@ window.WebSocket = class {
 	readyState = 1;
 	constructor() {
 		window.__socket = this;
+		opened();
 		setTimeout(() => this.onmessage({ data: JSON.stringify(hello) }), 100);
 	}
 	send(data) {
@@ -69,7 +74,7 @@ const type = (place, text) => {
 	field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 };
 const steps = location.search.slice(1).split(",").filter(Boolean).map(decodeURIComponent);
-setTimeout(() => {
+after(2500, () => {
 	const shown = choices().map(label);
 	try {
 		for (const step of steps) step.startsWith("type:") ? type(...step.slice(5).split(":")) : press(step);
@@ -80,7 +85,7 @@ setTimeout(() => {
 	report.id = "report";
 	report.textContent = JSON.stringify({ errors: window.__errors, shown, verdicts: sent.filter((each) => each.kind === "verdict") });
 	document.body.append(report);
-}, 2500);
+});
 """
 CHROME: tuple[str, ...] = (
 	"--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-background-networking", "--lang=en-US",

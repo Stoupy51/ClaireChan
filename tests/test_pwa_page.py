@@ -16,6 +16,10 @@ MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
 window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+// Each step counts from when the page opens its socket, once its modules are loaded, which takes a slow machine longer
+let opened;
+const ready = new Promise((resolve) => (opened = resolve));
+const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
 	kind: "hello", runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
@@ -32,6 +36,7 @@ window.WebSocket = class {
 	readyState = 1;
 	constructor() {
 		window.__socket = this;
+		opened();
 		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
 	send(line) { (window.__sent ??= []).push(JSON.parse(line)); }
@@ -40,9 +45,9 @@ window.WebSocket = class {
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
 if (!["?new", "?dictated"].includes(location.search)) {
-	setTimeout(() => document.getElementById("open-consumption").click(), 800);
+	after(800, () => document.getElementById("open-consumption").click());
 }
-if (location.search === "?new") setTimeout(() => {
+if (location.search === "?new") after(1000, () => {
 	const [model, effort] = document.querySelectorAll("#where select");
 	model.value = "haiku";
 	model.onchange();
@@ -50,11 +55,11 @@ if (location.search === "?new") setTimeout(() => {
 	effort.onchange();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
-}, 1000);
-if (location.search === "?pictured") setTimeout(() => {
+});
+if (location.search === "?pictured") after(1500, () => {
 	const message = { kind: "event", type: "prompt", conversation: "child-1", id: 2, images: ["a.png"], at: 2 };
 	window.__socket.onmessage({ data: JSON.stringify({ ...message, text: "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)" }) });
-}, 1500);
+});
 // A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
 const card = [];
 const step = (id) => {
@@ -63,7 +68,7 @@ const step = (id) => {
 	card.push(document.querySelector("details.child-prompt")?.open);
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
-if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => setTimeout(act, 1500 + i * 200));
+if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => after(1500 + i * 200, act));
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
 let before = 0;
@@ -83,18 +88,18 @@ if (location.search === "?dictated") {
 	window.fetch = (path, init) => (path === "/api/transcribe" ? answer() : fetched(path, init));
 	const box = () => document.getElementById("text");
 	const hold = (kind) => document.getElementById("mic").dispatchEvent(new PointerEvent(kind, { cancelable: true }));
-	setTimeout(() => {
+	after(1500, () => {
 		box().value = "Ask to review the PR.";
 		box().setSelectionRange(3, 3);
 		before = box().offsetHeight;
 		hold("pointerdown");
-	}, 1500);
-	setTimeout(() => hold("pointerup"), 2000);
-	setTimeout(() => Object.assign(dictated, {
+	});
+	after(2000, () => hold("pointerup"));
+	after(2500, () => Object.assign(dictated, {
 		value: box().value, focused: document.activeElement === box(), grew: box().offsetHeight > before,
-	}), 2500);
+	}));
 }
-setTimeout(() => {
+after(3000, () => {
 	const report = document.createElement("pre");
 	report.id = "report";
 	const text = (id) => document.getElementById(id).innerText;
@@ -113,7 +118,7 @@ setTimeout(() => {
 		),
 	});
 	document.body.append(report);
-}, 3000);
+});
 """
 
 
