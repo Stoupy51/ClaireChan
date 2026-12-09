@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-from clairechan.app.hub_link import bridge as bridge_module, link as link_module
+from clairechan.app.hub_link import bridge as bridge_module, link as link_module, turns
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
@@ -125,10 +125,16 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
 	core =FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	yield HubBridge(link, core), core, sent  # type: ignore[arg-type]
-	# Where a turn ended goes to the hub from a thread of its own once git named the branch: the test waits for it,
+	# Where a turn ended goes to the hub once a thread read it and the Qt thread applied it: the test waits for both,
 	# so that the recording of what was sent holds it on a fast machine and a slow one alike
+	join_turns()
+	app.processEvents()
+
+
+def join_turns() -> None:
+	""" Waits for the threads that read what a turn left. """
 	for thread in threading.enumerate():
-		if thread.name in ("place", "turn"):
+		if thread.name == "turn":
 			thread.join(timeout=10)
 
 
@@ -618,7 +624,7 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 ) -> None:
 	hub, core, sent = bridge
 	monkeypatch.setattr(transcripts, "TAIL_BYTES", 50)
-	monkeypatch.setattr(bridge_module.panels, "plan_usage", full_week)
+	monkeypatch.setattr(turns.panels, "plan_usage", full_week)
 	conversation = core.registry.current()
 	session = core.sessions.setdefault(conversation.id, FakeSession(conversation))
 	session.terminal, session.account = True, Account("default")
@@ -633,6 +639,8 @@ def test_a_remote_control_turn_tells_the_hub_what_it_used_from_the_end_of_its_tr
 	transcript = tmp_path / "c1.jsonl"
 	transcript.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
 	hub.on_hook(conversation, hook("Stop", last_assistant_message="Salut", transcript_path=str(transcript)))
+	join_turns()
+	assert (session.model, session.context, steps(sent, "usage")) == ("claude-opus-5-5", 0, [])
 
 	eventually(lambda: steps(sent, "limits"), "the bridge to tell the limits")
 	used = steps(sent, "usage")[0]
