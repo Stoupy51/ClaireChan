@@ -54,7 +54,7 @@ class Group:
 	servers: tuple[str, ...] = ()
 	""" The names of the MCP servers of the user that go with it, which join its themed group. """
 	vital: bool = False
-	""" Whether it can never be switched off, as she would no longer be able to stop or change her session. """
+	""" Whether it can never be switched off, as she would be unable to stop or change her session. """
 
 
 @dataclass(frozen=True)

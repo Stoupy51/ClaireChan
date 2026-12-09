@@ -74,7 +74,7 @@ class Ears:
 # Functions
 def decode(audio: bytes) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
 	""" A recording as Whisper hears it: mono, at `RATE`, in floats from -1 to 1. Decoded here, as faster-whisper's own decoding
-	passes PyAV an option its version 19 no longer takes. """
+	passes PyAV an option its version 19 rejects. """
 	import av
 
 	resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)

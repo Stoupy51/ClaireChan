@@ -158,7 +158,7 @@ class Session(QObject):
 	limited = Signal(object, dict, bool)
 	""" What this session's account used of each window of its limits, from 0 to 1, and whether its calls still pass. """
 	expired = Signal(object, str)
-	""" A permission request of this session no longer takes a spoken answer, left to Claude Code's own dialog. """
+	""" A permission request of this session takes no spoken answer, left to Claude Code's own dialog. """
 	compacted = Signal()
 	died = Signal(object)
 	""" This session's Claude Code stopped by itself, with whatever it was running. """
@@ -371,7 +371,7 @@ class StreamSession(Session):
 			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
 		)
 		self.inbox: queue.Queue[str | None] = queue.Queue()
-		""" The lines for Claude Code to read, written on a thread of their own so that a session that no longer reads
+		""" The lines for Claude Code to read, written on a thread of their own so that a session that stops reading
 		never freezes the Qt thread. None ends that thread. """
 		threading.Thread(target=write_input, args=(self.process, self.inbox), daemon=True).start()
 		threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
@@ -495,7 +495,7 @@ def reply(
 
 
 def write_input(process: subprocess.Popen[str], inbox: queue.Queue[str | None]) -> None:
-	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it no longer reads. """
+	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading. """
 	assert process.stdin
 	while (line := inbox.get()) is not None:
 		try:

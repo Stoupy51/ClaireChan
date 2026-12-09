@@ -77,7 +77,7 @@ SESSION_RETRY_S: float = 60.0
 TIDY_MS: int = 5 * 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones. """
 IDLE_CLOSE_S: float = 30 * 60.0
-""" How long the session of a conversation her voice no longer talks to may run nothing before it is closed. """
+""" How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
 CLAUDE_ONLY: tuple[str, ...] = ("claude",)
 """ The engines of her own sessions, whose hooks and tools are Claude Code's: a Codex account is for the runners. """
 CONTINUE: str = "Continue."
@@ -625,7 +625,7 @@ class Core(QObject):
 		self.forget_permissions(session)
 
 	def forget_permissions(self, session: Session) -> None:
-		""" Has her face stop asking the permission requests of a session that no longer runs, whose answer reaches nobody. """
+		""" Has her face stop asking the permission requests of a session that has ended, whose answer reaches nobody. """
 		for number, (asking, _request, _tool_input) in list(self.permissions.items()):
 			if asking is session:
 				del self.permissions[number]

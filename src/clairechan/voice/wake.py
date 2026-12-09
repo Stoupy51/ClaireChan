@@ -195,7 +195,7 @@ def fields(message: bytes) -> Iterator[tuple[int, int | bytes]]:
 	""" The fields of a protocol buffer message, by number: an integer, or the bytes of anything else.
 
 	Raises:
-		ValueError: A field of a wire type protocol buffers no longer use.
+		ValueError: A field of a wire type it does not read.
 	"""
 	at = 0
 	while at < len(message):

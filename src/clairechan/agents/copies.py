@@ -46,7 +46,7 @@ FILE: re.Pattern[str] = re.compile(r"[\w.-]{1,200}(?:/[\w.-]{1,200}){0,6}")
 META: str = "copy.json"
 FILES: str = "files"
 PACK_AFTER_S: float = 86400.0
-""" How long a file of a copy stays as it is once it no longer grows, before it is compressed. """
+""" How long a file of a copy stays as it is once it stops growing, before it is compressed. """
 TIDY_EVERY_S: float = 3600.0
 DELETE_TRIES: int = 20
 DELETE_WAIT_S: float = 0.05

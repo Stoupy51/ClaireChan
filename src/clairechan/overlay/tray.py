@@ -355,7 +355,7 @@ class Tray(QSystemTrayIcon):
 		threading.Thread(target=lambda: self.styles_found.emit(voice_styles()), daemon=True).start()
 
 	def show_styles(self, styles: list[tuple[int, str]]) -> None:
-		""" Offers the voices found, the one picked kept first among them when AivisSpeech no longer has it. """
+		""" Offers the voices found, the one picked kept first among them when AivisSpeech lacks it. """
 		current = self.styles[self.voice_style.index]
 		if not styles:
 			return

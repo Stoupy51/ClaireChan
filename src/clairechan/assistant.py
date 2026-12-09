@@ -71,7 +71,7 @@ class Assistant(QObject):
 	listening_for_answer = Signal(bool)
 	""" A permission request waits for a spoken answer, with whether it is Claude's questions, which any sentence may answer. """
 	answer_settled = Signal()
-	""" The permission request is answered, or no longer waits. """
+	""" The permission request is answered, or has stopped waiting. """
 	announced = Signal(object)
 	""" Something to tell the user, from a thread that had to wait for it. """
 	restart = Signal()
@@ -110,7 +110,7 @@ class Assistant(QObject):
 		self.terminal = False
 		""" Whether the session types commands into a terminal, as the remote control mode does. """
 		self.phone = False
-		""" Whether the PC is a runner of the hub, whose phone may still answer a request she no longer asks. """
+		""" Whether the PC is a runner of the hub, whose phone may still answer a request she has stopped asking. """
 		self.dialog: str | None = None
 		""" The tool showing a question on that terminal until it completes (`DIALOG_TOOLS`), None when none does. """
 		self.pending: Future[Verdict] | None = None
@@ -513,7 +513,7 @@ class Assistant(QObject):
 
 	def on_unanswered(self) -> None:
 		""" The user did not answer within `ANSWER_WINDOW_MS`: the request is refused for them, unless the PC is a runner of the hub,
-		where it waits for the phone while her voice no longer takes an answer. """
+		where it waits for the phone while her voice takes no answer. """
 		if not self.pending:
 			return
 		LOG.info("Permission unanswered within %s ms", ANSWER_WINDOW_MS)
@@ -526,7 +526,7 @@ class Assistant(QObject):
 		self.settle_permission()
 
 	def on_permission_expired(self, answer: Future[Verdict], *, left_open: bool) -> None:
-		""" A permission request no longer takes a spoken answer: refused for the user, or left open in Claude Code's dialog,
+		""" A permission request stops taking a spoken answer: refused for the user, or left open in Claude Code's dialog,
 		which takes the keys until it is answered on another device. """
 		LOG.info("Permission unanswered")
 		if left_open and answer is self.pending and self.asked_tool:
@@ -666,7 +666,7 @@ class Assistant(QObject):
 		self.say_aloud(said)
 
 	def on_claude_code_broke(self, version: str, broken: dict[str, str]) -> None:
-		""" Claude Code updated, and what the app reads of some of its surfaces no longer has the shape it expects. """
+		""" Claude Code updated, and what the app reads of some of its surfaces lacks the shape it expects. """
 		surfaces = ", ".join(broken)
 		LOG.warning("Claude Code %s broke: %s", version, broken)
 		said = tr(

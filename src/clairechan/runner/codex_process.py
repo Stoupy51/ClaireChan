@@ -44,7 +44,7 @@ class CodexProcess(Engine[protocol.Message]):
 		await self.open_thread()
 
 	async def open_thread(self) -> None:
-		""" Resumes the conversation's thread, or starts one when there is none or Codex no longer has it. """
+		""" Resumes the conversation's thread, or starts one when there is none or Codex has lost it. """
 		instructions = PROMPT.format(machine=self.machine)
 		self.resumed = False
 		if self.session:

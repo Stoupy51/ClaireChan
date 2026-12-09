@@ -56,7 +56,7 @@ class Engine[Message]:
 		""" The model and effort picked on the hub, set by the runner before the agent starts. Codex takes none. """
 		self.cwd: Path = folder_of(cwd)
 		self.limited = False
-		""" Whether the account's last word on its limits was that its calls no longer pass. """
+		""" Whether the account's last word on its limits was that its calls do not pass. """
 		self.resumed = False
 		""" Whether the session given was found and resumed, so that it needs no history of the conversation. """
 		self.process: asyncio.subprocess.Process | None = None
@@ -87,7 +87,7 @@ class Engine[Message]:
 		raise NotImplementedError
 
 	def ask(self, request: str, tool_input: dict[str, object]) -> None:
-		""" Keeps a permission request until the user's verdict, which it no longer waits for after `ANSWER_WAIT_S`. """
+		""" Keeps a permission request until the user's verdict, for `ANSWER_WAIT_S` at most. """
 		self.asked[request] = tool_input
 		self.expiries[request] = asyncio.create_task(self.expire(request))
 

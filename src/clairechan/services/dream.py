@@ -42,7 +42,7 @@ TEXT_CHARS: dict[str, int] = {"USER": 4000, "CLAUDE": 600}
 ERROR_CHARS: int = 300
 ARGUMENT_CHARS: int = 200
 CONFLICT: str = "The memory changed before it was applied: make it again from the memory as it is now, if it still holds."
-""" Why a proposal that no longer applies was set aside, as the next dream reads it. """
+""" Why a proposal that does not apply was set aside, as the next dream reads it. """
 BRIEF: str = f"""
 You are the dream of ClaireChan. You read what the Claude Code sessions of this computer did since the last dream,
 and you propose changes to the memory they all share, {REPO / "memory"}, and to the rules and skills they follow:

@@ -36,7 +36,7 @@ RESUME_WAIT_S: int = 120
 class Update:
 	version: str
 	broken: dict[str, str]
-	""" Why each surface that no longer works is broken, by the surface's name. """
+	""" Why each surface that fails is broken, by the surface's name. """
 
 
 # Functions
