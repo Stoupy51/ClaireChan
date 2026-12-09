@@ -59,7 +59,7 @@ def run(core: str) -> None:
 	socket.disconnected.connect(app.quit)
 	PEER.attach(socket, to_face.DECODER.decode)
 
-	config = Config.load()
+	config, config_error = Config.start()
 	mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	try:
@@ -70,8 +70,11 @@ def run(core: str) -> None:
 	windows =parts.part("windows", Windows)(config)
 	assistant = parts.part("assistant", Assistant)(windows.avatar, windows.pill, config)
 	windows.wire(assistant)
+	if config_error:
+		assistant.on_config_error(config_error)
 	if problems := modules.told():
 		assistant.on_module_problems(problems)
+
 	assistant.send.connect(type_prompt)
 	assistant.speak.connect(say)
 	assistant.listening_for_answer.connect(listen_for_answer)

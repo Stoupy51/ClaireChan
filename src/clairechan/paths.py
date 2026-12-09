@@ -16,3 +16,13 @@ CRASH_FILE: Path = APP_DATA / "crash.log"
 CAPTURES: Path = APP_DATA / "captures"
 """ Where she draws the windows she looks at, a folder the session reads without asking. """
 
+
+# Functions
+def expanded(_kind: type, value: str) -> Path:
+	""" The `dec_hook` of msgspec for a `Path` of a TOML file: `~` is the user's folder.
+
+	>>> expanded(Path, "~/accounts") == Path.home() / "accounts"
+	True
+	"""
+	return Path(value).expanduser()
+

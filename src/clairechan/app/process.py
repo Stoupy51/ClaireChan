@@ -181,10 +181,13 @@ def run() -> None:
 	replace_running_app()
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)
-	config = Config.load()
+	config, config_error = Config.start()
+	if config_error:
+		LOG.warning("Config not read, the defaults are used: %s", config_error)
 	mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 	parts.ORDER[:] = config.modules
 	forget_files()
+
 	face = Face()
 	sessions = engine(remote_control=config.remote_control)
 	hooks = parts.part("hook_server", HookServer)(ask_first, sessions)
@@ -194,10 +197,12 @@ def run() -> None:
 	voice = parts.part("voice", Voice)(
 		style, config.volume, listener.wait_for_user, config.voice_engine, config.voice_language, config.name,
 	)
+
 	settings = HubSettings.load()
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
 	hub = parts.part("hub_link", link.HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
+
 	instance.newConnection.connect(partial(shut_down, core))
 	face.gave_up.connect(partial(app.exit, 1))
 	voice.started.connect(tell_speaking)

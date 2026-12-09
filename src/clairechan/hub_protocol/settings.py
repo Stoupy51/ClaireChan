@@ -2,15 +2,13 @@
 and on the machine that serves it, where it listens and whom it answers. """
 # Imports
 import json
-import tomllib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 from urllib.parse import urlsplit
 
-from stouputils.typing import JsonDict, is_generic_instance
+import msgspec
 
-from clairechan.paths import APP_DATA
+from clairechan.paths import APP_DATA, expanded
 
 # Constants
 SETTINGS: Path = APP_DATA / "hub.toml"
@@ -24,8 +22,7 @@ TAKEOVER_MINUTES: float = 10.0
 
 
 # Classes
-@dataclass(frozen=True)
-class HubSettings:
+class HubSettings(msgspec.Struct, frozen=True):
 	url: str = ""
 	""" Where the devices of this machine reach the hub, such as https://claire.example.org:8443, empty without a hub. """
 	listen: tuple[str, ...] = ()
@@ -69,6 +66,10 @@ class HubSettings:
 	def load(cls, path: Path = SETTINGS) -> Self:
 		""" The settings of the file, the defaults when it does not exist.
 
+		Raises:
+			ValueError: The file is no TOML, or a key holds a value of the wrong type, such as one address where `listen` takes a list.
+				The message names the file and the key.
+
 		>>> HubSettings.load(Path("missing.toml")).url
 		''
 		>>> import tempfile
@@ -80,26 +81,19 @@ class HubSettings:
 		"""
 		if not path.exists():
 			return cls()
-		values = tomllib.loads(path.read_text(encoding="utf-8"))
-		return cls(
-			url=str(values.get("url", "")).rstrip("/"),
-			listen=strings(values, "listen", path),
-			networks=strings(values, "networks", path),
-			tls=Path(str(values["tls"])).expanduser() if "tls" in values else TLS,
-			wsl=bool(values.get("wsl", False)),
-			update_branch=str(values.get("update_branch", "")).strip(),
-			update_verify_signatures=bool(values.get("update_verify_signatures", True)),
-			client_token_days=max(int(values.get("client_token_days", TOKEN_DAYS)), 0),
-			voice=bool(values.get("voice", False)),
-			voice_engine=str(values.get("voice_engine", cls.voice_engine)),
-			voice_style=int(values.get("voice_style", 0)),
-			contact=str(values.get("contact", "")).strip(),
-			own_remotes=strings(values, "own_remotes", path),
-			never_copied=strings(values, "never_copied", path),
-			private_tools=strings(values, "private_tools", path),
-			copies_days=max(int(values.get("copies_days", COPIES_DAYS)), 1),
-			copies_gb=max(float(values.get("copies_gb", COPIES_GB)), 0.1),
-			takeover_minutes=max(float(values.get("takeover_minutes", TAKEOVER_MINUTES)), 1.0),
+		try:
+			settings = msgspec.toml.decode(path.read_bytes(), type=cls, dec_hook=expanded)
+		except msgspec.DecodeError as error:
+			raise ValueError(f"{path.name}: {error}") from error
+		return msgspec.structs.replace(
+			settings,
+			url=settings.url.rstrip("/"),
+			update_branch=settings.update_branch.strip(),
+			contact=settings.contact.strip(),
+			client_token_days=max(settings.client_token_days, 0),
+			copies_days=max(settings.copies_days, 1),
+			copies_gb=max(settings.copies_gb, 0.1),
+			takeover_minutes=max(settings.takeover_minutes, 1.0),
 		)
 
 	@property
@@ -198,16 +192,4 @@ def quoted(value: str) -> str:
 	"C:\\it's \"here\""
 	"""
 	return json.dumps(value)
-
-
-def strings(values: JsonDict, key: str, path: Path) -> tuple[str, ...]:
-	""" The list of strings under the key, empty when it is not there.
-
-	Raises:
-		ValueError: The key holds something else, such as one address where a list is expected.
-	"""
-	found = values.get(key, [])
-	if not is_generic_instance(found, list[str]):
-		raise ValueError(f"{key} in {path} must be a list of strings, not {found!r}")
-	return tuple(found)
 

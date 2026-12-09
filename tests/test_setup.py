@@ -4,10 +4,10 @@ and guides the user through her accounts. """
 import sys
 import tomllib
 from collections.abc import Iterator
-from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from msgspec.structs import replace
 
 from clairechan import config, setup
 from clairechan.conversations import accounts
@@ -269,6 +269,6 @@ def test_only_private_addresses_give_a_guessed_network(data: Path, monkeypatch: 
 def test_a_list_of_hub_toml_written_as_a_string_is_refused_with_its_key_named(tmp_path: Path) -> None:
 	file = tmp_path / "hub.toml"
 	file.write_text('listen = "10.8.0.1"\n', encoding="utf-8")
-	with pytest.raises(ValueError, match="listen"):
+	with pytest.raises(ValueError, match=r"hub\.toml: .*\$\.listen"):
 		HubSettings.load(file)
 

@@ -6,11 +6,11 @@ import json
 import os
 import socket
 import tomllib
-from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import stouputils as stp
+from msgspec.structs import replace
 
 from clairechan import setup
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings

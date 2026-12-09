@@ -248,8 +248,8 @@ class Assistant(QObject):
 	def on_config_error(self, error: str) -> None:
 		LOG.warning("Config not applied: %s", error)
 		self.appear("sad", bubble=tr(
-			f"I can't read your config, I'm keeping the old one: {error}",
-			f"Je n'arrive pas à lire ta config, je garde l'ancienne : {error}",
+			f"I can't read your config, I'm keeping the settings I have: {error}",
+			f"Je n'arrive pas à lire ta config, je garde les réglages que j'ai : {error}",
 		))
 		self.dismiss.start(CONFIG_NOTICE_MS)
 

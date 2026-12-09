@@ -76,7 +76,7 @@ def test_a_broken_file_keeps_the_matrix_read_before(current: Path) -> None:
 	with pytest.raises(ValueError, match=r"tools.toml"):
 		actions.reload_matrix()
 	current.write_text('off = "minecraft"', encoding="utf-8")
-	with pytest.raises(ValueError, match="not a list"):
+	with pytest.raises(ValueError, match=r"tools\.toml: .*\$\.off"):
 		actions.reload_matrix()
 	assert not actions.CURRENT[0].is_on("minecraft")
 

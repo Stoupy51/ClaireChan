@@ -172,6 +172,21 @@ def test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_st
 	assert Pool.load(accounts).accounts == [Account("default")]
 
 
+def test_an_account_key_of_the_wrong_type_is_logged_with_its_path_and_leaves_the_default_account(
+	tmp_path: Path, caplog: pytest.LogCaptureFixture,
+) -> None:
+	accounts = tmp_path / "accounts.toml"
+	accounts.write_text('[[account]]\nname = "perso"\n\n[[account]]\nname = "pro"\nengine = 3\n', encoding="utf-8")
+	assert Pool.load(accounts).accounts == [Account("default")]
+	assert "$.account[1].engine" in caplog.text
+
+
+def test_an_account_whose_config_or_token_file_is_empty_has_no_path(tmp_path: Path) -> None:
+	accounts = tmp_path / "accounts.toml"
+	accounts.write_text('[[account]]\nname = "perso"\nconfig = ""\ntoken_file = ""\n', encoding="utf-8")
+	assert Pool.load(accounts).accounts == [Account("perso")]
+
+
 def age(file: Path, seconds: float) -> None:
 	""" Dates the file's last change `seconds` back from now. """
 	when = time.time() - seconds

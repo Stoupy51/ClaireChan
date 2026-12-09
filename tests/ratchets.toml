@@ -4,7 +4,6 @@
 "src/clairechan/face/assistant.py" = 801
 "src/clairechan/claude_code/stream.py" = 311
 "src/clairechan/claude_code/transcripts.py" = 331
-"src/clairechan/config.py" = 308
 "src/clairechan/hub/copying.py" = 301
 "src/clairechan/hub/store.py" = 429
 "src/clairechan/app/hub_link/bridge.py" = 483
@@ -26,7 +25,6 @@
 "src/clairechan/hub/imports.py" = 1
 "src/clairechan/hub/security.py" = 1
 "src/clairechan/hub/store.py" = 1
-"src/clairechan/matrix.py" = 3
 "src/clairechan/face/sounds.py" = 1
 "src/clairechan/parts.py" = 2
 "src/clairechan/face/actions/hidden/apps.py" = 1
@@ -77,14 +75,13 @@
 "src/clairechan/hub/push.py" = 4
 "src/clairechan/hub/security.py" = 3
 "src/clairechan/hub/server.py" = 2
-"src/clairechan/hub_protocol/settings.py" = 2
 "src/clairechan/hub/store.py" = 10
 "src/clairechan/app/hub_link/bridge.py" = 5
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link/to_core.py" = 4
 "src/clairechan/link/to_face.py" = 4
-"src/clairechan/matrix.py" = 7
+"src/clairechan/matrix.py" = 6
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
 "src/clairechan/face/tray/devices.py" = 2

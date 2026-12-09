@@ -2,9 +2,10 @@
 # Imports
 import logging
 import time
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+import msgspec
 
 from clairechan.claude_code import CONFIG
 from clairechan.paths import APP_DATA
@@ -25,12 +26,26 @@ ENGINES: tuple[str, ...] = ("claude", "codex")
 
 
 # Functions
-def path_of(value: str | None) -> Path | None:
+def path_of(value: str) -> Path | None:
 	""" The path a key of the file names, `~` being the user's folder, None when it names none. """
 	return Path(value).expanduser() if value else None
 
 
 # Classes
+class Entry(msgspec.Struct, frozen=True):
+	""" An `[[account]]` table of the file. """
+	name: str = ""
+	config: str = ""
+	token_file: str = ""
+	engine: str = "claude"
+
+
+class AccountsFile(msgspec.Struct, frozen=True):
+	""" What `accounts.toml` holds. """
+	account: list[Entry] = []
+
+
+
 @dataclass(frozen=True)
 class Account:
 	name: str
@@ -62,21 +77,16 @@ class Pool:
 		if not file.exists():
 			return cls([Account(DEFAULT)])
 		try:
-			tables: list[dict[str, object]] = tomllib.loads(file.read_text(encoding="utf-8")).get("account", [])
-		except (OSError, ValueError):
-			LOG.exception("Cannot read %s: the default account alone is used", file)
+			entries = msgspec.toml.decode(file.read_bytes(), type=AccountsFile).account
+		except (OSError, msgspec.DecodeError) as error:
+			LOG.error("Cannot read %s, the default account alone is used: %s", file, error)
 			return cls([Account(DEFAULT)])
-		accounts: list[Account] = []
-		for table in tables:
-			name = table.get("name")
-			if not isinstance(name, str) or not name:
-				LOG.warning("An account of %s has no name, left out: %s", file, table)
-				continue
-			config, token, engine = table.get("config"), table.get("token_file"), table.get("engine", "claude")
-			accounts.append(Account(
-				name, path_of(config if isinstance(config, str) else None), path_of(token if isinstance(token, str) else None),
-				engine if isinstance(engine, str) else "claude",
-			))
+		for entry in entries:
+			if not entry.name:
+				LOG.warning("An account of %s has no name, left out: %s", file, entry)
+
+		named = [entry for entry in entries if entry.name]
+		accounts = [Account(entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine) for entry in named]
 		return cls(accounts or [Account(DEFAULT)])
 
 	def find(self, name: str) -> Account:

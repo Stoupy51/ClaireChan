@@ -11,7 +11,8 @@ import pytest
 import clairechan.config
 from clairechan import modules
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.config import DEFAULTS, FORMER_DEFAULTS, Config
+from clairechan.config import DEFAULTS, Config
+from clairechan.config_file import FORMER_DEFAULTS
 from clairechan.voice import japanese
 from clairechan.voice.japanese import Translator
 
