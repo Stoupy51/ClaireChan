@@ -114,6 +114,29 @@ ACTIONS: list[Action] = [
 		child=True,
 	),
 	Action(
+		name="minecraft_record_start",
+		description=(
+			"Films what the test client shows into an MP4 at 8 Mb/s, 16 above 60 fps, until minecraft_record_stop. "
+			"It costs no tokens: hand the user the video to show an animation. "
+			"While the PC is locked the hidden desktop renders about 15 frames a second, so film only while it is unlocked."
+		),
+		run=lambda arguments: minecraft.call(client_number(arguments), "/record_start", {"fps": arguments.get("fps") or "60"}),
+		parameters={
+			"client": CLIENT,
+			"fps": Parameter("Frames a second, 60 by default.", kind="integer"),
+		},
+		threaded=True,
+		child=True,
+	),
+	Action(
+		name="minecraft_record_stop",
+		description="Stops the recording minecraft_record_start began and tells the path of its MP4, plus a 60 fps copy above 60.",
+		run=lambda arguments: minecraft.call(client_number(arguments), "/record_stop"),
+		parameters={"client": CLIENT},
+		threaded=True,
+		child=True,
+	),
+	Action(
 		name="minecraft_quit",
 		description="Closes the test client.",
 		run=lambda arguments: minecraft.call(client_number(arguments), "/quit"),
