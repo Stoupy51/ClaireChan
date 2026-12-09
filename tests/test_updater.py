@@ -173,7 +173,7 @@ def test_new_dependencies_wait_for_the_app_to_be_closed_where_it_holds_its_venv(
 
 
 def test_a_hub_whose_code_does_not_load_still_pulls_its_fix_and_restarts(
-	local: Path, author: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+	local: Path, author: Path, store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	""" A change that breaks the import of the hub's server must not keep the hub from pulling the change that fixes it. """
 	restarted: list[str] = []
@@ -193,7 +193,7 @@ def test_a_hub_whose_code_does_not_load_still_pulls_its_fix_and_restarts(
 	monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=check_at_once))
 	settings = HubSettings(update_branch="master", update_verify_signatures=False)
 	with pytest.raises(RestartedError):
-		cli.serve_hub(Store(tmp_path / "hub.db", 0), settings, ["127.0.0.1"], 0, tmp_path)
+		cli.serve_hub(store, settings, ["127.0.0.1"], 0, tmp_path)
 	assert (local / "fix").exists()
 	assert restarted == [cli.RUNNER_SERVICE, cli.SERVICE]
 

@@ -59,8 +59,8 @@ class Voice(QObject):
 		self.volume = volume
 		""" From 0 to 1, read at each piece of sound so that a line being said follows the slider. """
 		self.wait_for_user = wait_for_user
-		self.lines: queue.Queue[tuple[str, int]] = queue.Queue()
-		self.translated_lines: queue.Queue[tuple[str, int, int]] = queue.Queue()
+		self.lines: queue.Queue[tuple[str, int] | None] = queue.Queue()
+		self.translated_lines: queue.Queue[tuple[str, int, int] | None] = queue.Queue()
 		""" Lines to say with their style and the `hushes` they came after, waiting for the line being said. """
 		self.hushes = 0
 		""" How many times she was hushed: a line from before the last time is dropped, translated or being said. """
@@ -129,6 +129,12 @@ class Voice(QObject):
 		""" Has the translator translate the lines of the character called `name` from her next line. """
 		self.translator.rename(name)
 
+	def end(self) -> None:
+		""" Stops the engine and the translator, and the threads that translate and say her lines, once the line they take is done. """
+		self.close()
+		self.lines.put(None)
+		self.translated_lines.put(None)
+
 	def stop_processes(self) -> None:
 		self.close()
 
@@ -150,8 +156,8 @@ class Voice(QObject):
 			# Switched off while they started
 			if not self.on:
 				self.stop_processes()
-		while True:
-			text, style = self.lines.get()
+		while (line := self.lines.get()) is not None:
+			text, style = line
 			if not self.lines.empty():
 				LOG.info("Not said, a newer line replaced it: %s", text)
 				continue
@@ -179,8 +185,8 @@ class Voice(QObject):
 		return to_translate(text).strip()
 
 	def say_lines(self) -> None:
-		while True:
-			said, style, hushes = self.translated_lines.get()
+		while (translated := self.translated_lines.get()) is not None:
+			said, style, hushes = translated
 			self.wait_for_user()
 			if not self.translated_lines.empty() or hushes != self.hushes:
 				LOG.info("Not said, hushed or replaced by a newer line: %s", said)

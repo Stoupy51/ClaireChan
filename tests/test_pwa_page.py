@@ -1,6 +1,7 @@
 """ The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
 # Imports
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -120,14 +121,16 @@ setTimeout(() => {
 def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 	""" What the page showed, in a browser that loaded it from a hub that holds a conversation and an agent's usage. """
 	store = Store(tmp_path / "hub.db")
-	store.save(Conversation(id="c1", title="Missions", session="s1"))
-	used: JsonDict = {
-		"agent": "a1", "session": "s1", "description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900,
-		"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
-	}
-	store.set_agents([used])
+	with closing(store.db):
+		store.save(Conversation(id="c1", title="Missions", session="s1"))
+		used: JsonDict = {
+			"agent": "a1", "session": "s1", "description": "Review", "model": "claude-opus-5-5", "turns": 3, "peak_context": 900,
+			"input": 5, "output": 7, "cache_read": 100, "cache_write": 20, "at": time.time(),
+		}
+		store.set_agents([used])
+		usage = store.usage(0)
 	return shown(tmp_path, serve({
-		"/api/usage": store.usage(0) | {"days_shown": 7, "heavy_context": 100_000},
+		"/api/usage": usage | {"days_shown": 7, "heavy_context": 100_000},
 		**EVENTS,
 	}, MOCK), query)
 

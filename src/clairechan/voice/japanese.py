@@ -64,8 +64,7 @@ class Translator:
 			self.restart()
 
 	def restart(self) -> None:
-		if self.process:
-			self.process.kill()
+		self.close()
 		self.process = subprocess.Popen(
 			stream.helper(TRANSLATOR_PROMPT.format(name=self.name)),
 			cwd=tempfile.gettempdir(), env=self.env if self.env is not None else environment(),
@@ -108,7 +107,8 @@ class Translator:
 
 	def close(self) -> None:
 		if self.process:
-			self.process.kill()
+			with self.process:
+				self.process.kill()
 
 
 class Engine:

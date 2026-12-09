@@ -223,6 +223,16 @@ def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(ses
 	assert not session.settings.exists()
 
 
+def test_a_closed_session_leaves_its_claude_code_waited_for_and_its_pipes_closed(session: StreamSession) -> None:
+	process = session.process
+	pipes = [process.stdin, process.stdout, process.stderr]
+	session.close()
+	eventually(
+		lambda: process.returncode is not None and all(pipe and pipe.closed for pipe in pipes),
+		"Claude Code to be waited for and its pipes closed",
+	)
+
+
 def test_a_conversation_is_resumed_once_claude_code_wrote_it(session: StreamSession, tmp_path: Path) -> None:
 	assert session.resume() == ["--session-id", "c1"]
 	(tmp_path / "config" / "projects" / "D--home").mkdir(parents=True)

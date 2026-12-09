@@ -2,6 +2,8 @@ from collections.abc import Mapping, Sequence
 
 class PtyProcess:
 	pid: int
+	closed: bool
+	fd: int
 	@classmethod
 	def spawn(
 		cls,

@@ -2,6 +2,7 @@
 # Imports
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -23,9 +24,9 @@ def test_pairing_a_device_again_revokes_its_former_token(store: Store) -> None:
 
 
 def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client_itself(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+	store: Store, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	store = Store(tmp_path / "hub.db", lifetime=10 * 86400)
+	store.lifetime = 10 * 86400
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	now = time.time()
 	monkeypatch.setattr(time, "time", lambda: now + 2 * 86400)
@@ -61,8 +62,9 @@ def test_a_database_of_before_keeps_its_tokens_issued_when_they_were_created(tmp
 	old.commit()
 	old.close()
 	store = Store(path, lifetime=86400)
-	assert store.device("t") is not None
-	assert store.db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+	with closing(store.db):
+		assert store.device("t") is not None
+		assert store.db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
 def test_a_database_of_before_gets_the_model_and_effort_of_its_conversations_left_to_the_default(tmp_path: Path) -> None:
@@ -77,7 +79,8 @@ def test_a_database_of_before_gets_the_model_and_effort_of_its_conversations_lef
 	old.commit()
 	old.close()
 	store = Store(path)
-	assert [(entry.title, entry.model, entry.effort) for entry in store.conversations()] == [("Menu", "", "")]
+	with closing(store.db):
+		assert [(entry.title, entry.model, entry.effort) for entry in store.conversations()] == [("Menu", "", "")]
 
 
 def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversation(store: Store) -> None:

@@ -78,10 +78,12 @@ default-groups = ["dev", "pc", "hub"]
 # A test that hangs fails with its stack instead of blocking the whole run, the stacks of all its threads written at 60 s
 timeout = 90
 faulthandler_timeout = 60
-# A test whose thread or finalizer raises fails, instead of passing with a warning nobody reads
+# A test whose thread or finalizer raises fails, instead of passing with a warning nobody reads, and so does one that leaves
+# a connection, a process, a socket or a file open, which Python warns of in the finalizer of what holds it
 filterwarnings = [
 	"error::pytest.PytestUnhandledThreadExceptionWarning",
 	"error::pytest.PytestUnraisableExceptionWarning",
+	"error::ResourceWarning",
 ]
 markers = ["browser: drives a headless Chrome, left out of a quick run by -m 'not browser'"]
 

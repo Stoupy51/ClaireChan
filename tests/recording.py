@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from stouputils.typing import JsonDict, is_generic_instance
@@ -89,7 +90,7 @@ class Recorder:
 			elif path.parent.name == "sessions":
 				self.note("file sessions/*", json.loads(path.read_text(encoding="utf-8")))
 		if (database := root / "hub.db").exists():
-			with sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True) as db:
+			with closing(sqlite3.connect(f"file:{database.as_posix()}?mode=ro", uri=True)) as db:
 				for kind, name, sql in db.execute("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name"):
 					self.seen.add(f"sqlite {kind} {name}: {' '.join(sql.split())}")
 

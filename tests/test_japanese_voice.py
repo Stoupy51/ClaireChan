@@ -59,6 +59,22 @@ def test_japanese_quotation_marks_are_not_said() -> None:
 	assert japanese.spoken("「ありがとう」『はい』", lambda _text: "unused") == "ありがとうはい"
 
 
+def test_a_closed_translator_leaves_its_process_waited_for_and_its_pipes_closed(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(japanese.stream, "helper", lambda _prompt: [sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+	translator = Translator(env=None)
+	translator.start()
+	process = translator.process
+	translator.close()
+	assert process
+	assert process.returncode is not None
+	assert process.stdin
+	assert process.stdout
+	assert process.stdin.closed
+	assert process.stdout.closed
+
+
 def test_the_pc_synthesizes_a_sentence_at_its_own_rate_with_its_vowels(monkeypatch: pytest.MonkeyPatch) -> None:
 	engine = FakeEngine()
 	monkeypatch.setattr(aivisspeech, "ENGINE_API", engine)

@@ -56,6 +56,19 @@ def test_a_failed_or_late_correction_sends_what_whisper_heard(heard: tuple[Liste
 	assert sent == [request_text, "Kubernetes encore."]
 
 
+def test_a_closed_corrector_leaves_its_process_waited_for_and_its_pipes_closed(heard: tuple[Listener, list[str]]) -> None:
+	corrector = heard[0].corrector
+	corrector.start()
+	process = corrector.process
+	corrector.close()
+	assert process
+	assert process.returncode is not None
+	assert process.stdin
+	assert process.stdout
+	assert process.stdin.closed
+	assert process.stdout.closed
+
+
 def test_the_requests_are_sent_as_heard_without_their_switch_even_with_the_dictation_one(
 	heard: tuple[Listener, list[str]],
 ) -> None:

@@ -4,7 +4,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from typing import Self, override
-from unittest.mock import Mock
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -58,9 +58,18 @@ class Speaker:
 
 
 # Functions
+def test_ending_her_voice_ends_the_threads_that_translate_and_say_her_lines() -> None:
+	before = set(threading.enumerate())
+	voice = Voice(None, 1.0)
+	started = set(threading.enumerate()) - before
+	assert len(started) == 2
+	voice.end()
+	eventually(lambda: not any(thread.is_alive() for thread in started), "her threads to end")
+
+
 def test_her_voice_switched_off_hushes_her_and_stops_its_processes() -> None:
 	voice = Voice(None, 1.0)
-	engine, translator = FakeSynthesizer(), Mock()
+	engine, translator = FakeSynthesizer(), MagicMock()
 	voice.synthesizer, voice.translator.process = engine, translator  # pyright: ignore[reportAttributeAccessIssue]
 	voice.on = True
 	voice.switch(on=False, style=1)

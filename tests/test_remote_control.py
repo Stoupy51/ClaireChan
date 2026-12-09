@@ -65,6 +65,9 @@ class FakePty:
 	def write(self, text: str) -> None:
 		self.typed.append(text)
 
+	def close(self, **_options: Any) -> None:
+		self.alive = False
+
 
 # Functions
 def never_ask(_tool: str, _tool_input: JsonDict) -> str | None:
@@ -214,6 +217,8 @@ def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_t
 		eventually(lambda: "Typed: bonjour, ça va ?" in session.text(), "the message to be typed")
 	finally:
 		session.close()
+	# Its sockets closed with it, not left to the garbage collector: pywinpty forgets its descriptor once it closed them
+	eventually(lambda: session.pty.fd == -1, "the terminal's sockets to be closed")
 
 
 def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code(

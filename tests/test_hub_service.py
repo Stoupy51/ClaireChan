@@ -62,6 +62,7 @@ def test_the_hub_starts_once_it_has_a_certificate_and_again_once_it_stopped(app:
 	hub.keep_running()
 	wait_until(url, tmp_path, answering=True)
 	hub.process.kill()
+	hub.process.wait()
 
 
 def test_the_hub_ends_once_the_app_has_however_it_ended(tmp_path: Path, url: str) -> None:

@@ -91,28 +91,34 @@ class RemoteSession(Session):
 		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
 
 	def read_output(self, pty: PtyProcess, screen: pyte.Screen) -> None:
-		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe. """
+		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe,
+		then closes the terminal's two sockets once Claude Code ended. """
 		output_stream = pyte.Stream(screen)
 		resume_answered = False
-		while pty.isalive():
-			try:
-				output = pty.read(4096)
-			except EOFError:
-				break
-			with self.screen_lock:
-				output_stream.feed(output)
-			shown = self.text()
-			# Enter picks its first option, "Resume from summary", which Claude Code recommends
-			if not resume_answered and terminal.asks_to_resume(shown):
-				resume_answered = True
-				pty.write("\r")
-			if not self.started.is_set() and (url := terminal.session_url(shown)):
-				self.link = url
-				self.started.set()
+		try:
+			while pty.isalive():
+				try:
+					output = pty.read(4096)
+				except EOFError:
+					break
+				with self.screen_lock:
+					output_stream.feed(output)
+				shown = self.text()
+				# Enter picks its first option, "Resume from summary", which Claude Code recommends
+				if not resume_answered and terminal.asks_to_resume(shown):
+					resume_answered = True
+					pty.write("\r")
+				if not self.started.is_set() and (url := terminal.session_url(shown)):
+					self.link = url
+					self.started.set()
 
-		# Neither closed by the app nor replaced by the Claude Code a restart started since
-		if pty is self.pty and pty is not self.closed:
-			self.died.emit(self)
+			# Neither closed by the app nor replaced by the Claude Code a restart started since
+			if pty is self.pty and pty is not self.closed:
+				self.died.emit(self)
+		finally:
+			# pywinpty's close() does nothing once isalive() saw the end, which leaves its sockets to the garbage collector
+			pty.closed = False
+			pty.close(force=True)
 
 	def check_started(self, pty: PtyProcess) -> None:
 		if pty is self.pty and pty is not self.closed and not self.started.is_set():

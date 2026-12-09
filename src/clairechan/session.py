@@ -371,23 +371,24 @@ class StreamSession(Session):
 			text=True, encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW,
 		)
 		self.inbox: queue.Queue[str | None] = queue.Queue()
-		""" The lines for Claude Code to read, written on a thread of their own so that a session that stops reading
-		never freezes the Qt thread. None ends that thread. """
+		""" The lines for Claude Code to read, written on a thread of their own, so a stuck session never freezes Qt. None ends it. """
 		threading.Thread(target=write_input, args=(self.process, self.inbox), daemon=True).start()
 		threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
 		threading.Thread(target=log_errors, args=(self.process, self.conversation.id), daemon=True).start()
 		self.started.set()
 
 	def read_output(self, process: subprocess.Popen[str]) -> None:
-		""" Reads what the session writes, continuously so that it never blocks on a full pipe, and relays what the app reads. """
+		""" Reads and relays what the session writes, continuously so that it never blocks on a full pipe, then waits for its end. """
 		assert process.stdout
 		try:
-			for line in process.stdout:
-				self.relay(line)
+			with process.stdout:
+				for line in process.stdout:
+					self.relay(line)
 		finally:
 			# Neither closed by the app nor replaced by the Claude Code a restart started since
 			if process is self.process and process is not self.closed:
 				self.died.emit(self)
+			process.wait()
 
 	def relay(self, line: str) -> None:
 		""" Relays what a line of the session tells the app. A line it cannot read, whatever its shape, is logged and skipped. """
@@ -433,7 +434,7 @@ class StreamSession(Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		self.taking = True
-		self.write(stream.prompt(self.before_prompt(prompt), images))
+		self.inbox.put(stream.prompt(self.before_prompt(prompt), images))
 
 	@override
 	def stop(self) -> None:
@@ -441,19 +442,16 @@ class StreamSession(Session):
 			if not self.busy:
 				return
 			self.stopping = True
-		self.write(stream.interrupt(f"stop-{time.monotonic_ns()}"))
+		self.inbox.put(stream.interrupt(f"stop-{time.monotonic_ns()}"))
 
 	@override
 	def measure(self) -> None:
-		self.write(stream.measure(f"context-{time.monotonic_ns()}"))
+		self.inbox.put(stream.measure(f"context-{time.monotonic_ns()}"))
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
 		reason = refusal(tool_input, REFUSED) if allowed is False else UNANSWERED
-		self.write(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
-
-	def write(self, line: str) -> None:
-		self.inbox.put(line)
+		self.inbox.put(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
 
 	@override
 	def close(self) -> None:
@@ -495,15 +493,15 @@ def reply(
 
 
 def write_input(process: subprocess.Popen[str], inbox: queue.Queue[str | None]) -> None:
-	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading. """
+	""" Writes the lines of `inbox` to Claude Code as it reads them, until a None or until it stops reading, then closes its input. """
 	assert process.stdin
-	while (line := inbox.get()) is not None:
-		try:
-			process.stdin.write(line)
-			process.stdin.flush()
-		except OSError:
-			LOG.warning("Claude Code no longer reads its input")
-			return
+	try:
+		with process.stdin:
+			while (line := inbox.get()) is not None:
+				process.stdin.write(line)
+				process.stdin.flush()
+	except OSError:
+		LOG.warning("Claude Code no longer reads its input")
 
 
 def forget_files() -> None:
@@ -516,9 +514,10 @@ def forget_files() -> None:
 def log_errors(process: subprocess.Popen[str], conversation_id: str) -> None:
 	""" Writes in the log what Claude Code prints on its error output, which it would block on if nobody read it. """
 	assert process.stderr
-	for line in process.stderr:
-		if line.strip():
-			LOG.warning("Claude Code (%s): %s", conversation_id[:8], line.rstrip())
+	with process.stderr:
+		for line in process.stderr:
+			if line.strip():
+				LOG.warning("Claude Code (%s): %s", conversation_id[:8], line.rstrip())
 
 
 def is_local_request(headers: Message) -> bool:

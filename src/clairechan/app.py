@@ -870,7 +870,7 @@ def run() -> None:
 	):
 		heard.connect(partial(tell_face, kind))
 	listener.heard.connect(partial(tell_heard, listener.corrector))
-	for close in (core.close, voice.close, face.close, MEETING.close, listener.corrector.close):
+	for close in (core.close, voice.end, face.close, MEETING.close, listener.corrector.close):
 		app.aboutToQuit.connect(close)
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])

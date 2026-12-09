@@ -80,8 +80,10 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 
 
 @pytest.fixture
-def store(tmp_path: Path) -> Store:
-	return Store(tmp_path / "hub.db")
+def store(tmp_path: Path) -> Iterator[Store]:
+	store = Store(tmp_path / "hub.db")
+	yield store
+	store.db.close()
 
 
 @pytest.fixture

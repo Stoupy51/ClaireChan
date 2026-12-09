@@ -1,6 +1,6 @@
 """ The fixtures of the PC app, which `conftest.py` loads on Windows only: its windows, her place on screen and her chimes. """
 # Imports
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -11,6 +11,7 @@ import clairechan.config
 from clairechan.assistant import Assistant
 from clairechan.config import DEFAULTS, Config
 from clairechan.overlay import avatar, skin, sounds
+from clairechan.voice.speech import Voice
 
 
 # Functions
@@ -21,6 +22,22 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
 
 	monkeypatch.setattr(avatar, "QSettings", settings)
+
+
+@pytest.fixture(autouse=True)
+def ended_voices(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+	""" Ends the threads of each voice a test starts, which would wait for its lines for ever. """
+	made: list[Voice] = []
+	init: Callable[..., None] = Voice.__init__
+
+	def track(self: Voice, *arguments: object, **options: object) -> None:
+		init(self, *arguments, **options)
+		made.append(self)
+
+	monkeypatch.setattr(Voice, "__init__", track)
+	yield
+	for voice in made:
+		voice.end()
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
@@ -60,23 +61,24 @@ def main() -> None:
 	arguments.db.parent.mkdir(parents=True, exist_ok=True)
 	settings = HubSettings.load()
 	store = Store(arguments.db, settings.client_token_days * DAY_S)
-	match arguments.command:
-		case "serve":
-			hosts = arguments.host or list(settings.listen)
-			if not hosts or not settings.networks:
-				raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
-			if arguments.while_running:
-				threading.Thread(target=exit_after, args=(arguments.while_running,), daemon=True).start()
-			serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
-		case "pair" if arguments.qr:
-			show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
-		case "pair":
-			print(store.pair(arguments.name, arguments.role))
-		case "devices":
-			for device, revoked in store.devices():
-				print(f"{device.id}\t{device.role}\t{device.name}\t{state_of(store, device, revoked=revoked)}")
-		case _:
-			print("Revoked." if store.revoke(arguments.id) else "No such device.")
+	with closing(store.db):
+		match arguments.command:
+			case "serve":
+				hosts = arguments.host or list(settings.listen)
+				if not hosts or not settings.networks:
+					raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
+				if arguments.while_running:
+					threading.Thread(target=exit_after, args=(arguments.while_running,), daemon=True).start()
+				serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
+			case "pair" if arguments.qr:
+				show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
+			case "pair":
+				print(store.pair(arguments.name, arguments.role))
+			case "devices":
+				for device, revoked in store.devices():
+					print(f"{device.id}\t{device.role}\t{device.name}\t{state_of(store, device, revoked=revoked)}")
+			case _:
+				print("Revoked." if store.revoke(arguments.id) else "No such device.")
 
 
 def state_of(store: Store, device: Device, *, revoked: bool) -> str:

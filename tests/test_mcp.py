@@ -63,8 +63,9 @@ def test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools(app: 
 	assert [tool["name"] for tool in listed["result"]["tools"]] == [action.name for action in ACTIONS if action.child]
 	assert called["result"]["content"] == [{"type": "text", "text": "tool timer {'amount': 2}"}]
 	assert refused["error"]["message"] == "Unknown tool timer"
-	with pytest.raises(urllib.error.HTTPError):
+	with pytest.raises(urllib.error.HTTPError) as error:
 		post(server.urls["main"] + "x", "tools/list", {})
+	error.value.close()
 
 
 def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_have_to_restart(links: tuple[Link, Link]) -> None:

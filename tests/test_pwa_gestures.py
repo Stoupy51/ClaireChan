@@ -148,6 +148,7 @@ def opened(chrome: Gestures, server: ThreadingHTTPServer, touch: bool = False) -
 	finally:
 		chrome.call("Target.disposeBrowserContext", {"browserContextId": context})
 		server.shutdown()
+		server.server_close()
 
 
 @pytest.fixture(scope="module")

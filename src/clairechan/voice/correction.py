@@ -119,7 +119,8 @@ class Corrector:
 
 	def close(self) -> None:
 		if self.process:
-			self.process.kill()
+			with self.process:
+				self.process.kill()
 
 
 # Functions

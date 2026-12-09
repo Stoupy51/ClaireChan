@@ -290,7 +290,6 @@ def pair_this_machine(url: str, *, server: bool, runs: bool) -> None:
 	written to files of mode 600 and never shown, and pairs again a token issued for another hub or another device. """
 	from clairechan.hub.cli import DATABASE
 	from clairechan.hub.store import Store
-
 	paired = [("server", "runner", RUNNER_TOKEN)] if runs else []
 	if not server:
 		paired = [("pc", "runner", RUNNER_TOKEN), ("pc-terminal", "terminal", TERMINAL_TOKEN)]
@@ -300,6 +299,7 @@ def pair_this_machine(url: str, *, server: bool, runs: bool) -> None:
 		if issued_for(path) != (url, name):
 			keep_token(path, store.pair(name, role), url=url, name=name)
 			stp.info(f"Paired {name} as {role}: its token is in {path}")
+	store.db.close()
 	if not runs:
 		forget_token(RUNNER_TOKEN)
 

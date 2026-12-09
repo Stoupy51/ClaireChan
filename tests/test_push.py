@@ -38,10 +38,9 @@ class FakeNotifier:
 
 
 # Functions
-def hub(tmp_path: Path, notifier: FakeNotifier) -> tuple[Store, TestClient]:
-	store = Store(tmp_path / "hub.db")
+def hub(store: Store, tmp_path: Path, notifier: FakeNotifier) -> TestClient:
 	app = create_app(store, ["127.0.0.0/8"], lambda audio: ("", "fr"), tmp_path / "machines.toml", notifier)
-	return store, TestClient(app, client=("127.0.0.1", 50000))
+	return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def reply(store: Store, client: TestClient, phone: str) -> None:
@@ -60,9 +59,9 @@ def reply(store: Store, client: TestClient, phone: str) -> None:
 
 
 # Tests
-def test_a_subscribed_phone_is_notified_of_a_reply(tmp_path: Path) -> None:
+def test_a_subscribed_phone_is_notified_of_a_reply(store: Store, tmp_path: Path) -> None:
 	notifier = FakeNotifier()
-	store, client = hub(tmp_path, notifier)
+	client = hub(store, tmp_path, notifier)
 	phone = store.pair("phone", "client")
 	with client:
 		headers = {"Authorization": f"Bearer {phone}"}
@@ -74,8 +73,8 @@ def test_a_subscribed_phone_is_notified_of_a_reply(tmp_path: Path) -> None:
 	assert notifier.sent == [(SUBSCRIPTION, {"title": "Quel temps fait-il", "body": "Il fait beau.", "conversation": conversation})]
 
 
-def test_an_ended_subscription_is_forgotten_and_a_stranger_cannot_subscribe(tmp_path: Path) -> None:
-	store, client = hub(tmp_path, FakeNotifier(ended=True))
+def test_an_ended_subscription_is_forgotten_and_a_stranger_cannot_subscribe(store: Store, tmp_path: Path) -> None:
+	client = hub(store, tmp_path, FakeNotifier(ended=True))
 	phone = store.pair("phone", "client")
 	with client:
 		assert client.post("/api/push", json=SUBSCRIPTION).status_code == 401

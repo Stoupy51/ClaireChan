@@ -145,6 +145,7 @@ def shown(tmp_path: Path, server: ThreadingHTTPServer, query: str) -> JsonDict:
 		).stdout
 	finally:
 		server.shutdown()
+		server.server_close()
 	match = re.search(r'<pre id="report">(.*?)</pre>', dumped, re.DOTALL)
 	assert match, "the page never ran its scripts"
 	return json.loads(html.unescape(match.group(1)))

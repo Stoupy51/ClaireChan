@@ -16,8 +16,10 @@ from clairechan.hub.voice import HubVoice
 
 # Functions
 @pytest.fixture
-def store(tmp_path: Path) -> Store:
-	return Store(tmp_path / "hub.db")
+def store(tmp_path: Path) -> Iterator[Store]:
+	store = Store(tmp_path / "hub.db")
+	yield store
+	store.db.close()
 
 
 def hub(store: Store, tmp_path: Path, speaker: HubVoice | None) -> TestClient:
