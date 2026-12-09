@@ -44,10 +44,18 @@
 	"test_a_message_of_the_hub_that_cannot_be_carried_out_fails_its_turn_and_leaves_the_runner_up": [
 		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],
-	"test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_those_that_wait": [
+	"test_a_permission_request_left_unanswered_stays_open_until_a_stop_refuses_it": [
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {file_path: str}, kind: str, request: str, tool: str}, kind: str}",
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+	],
+	"test_a_permission_request_that_waited_as_long_as_the_hub_settings_permit_is_refused_and_told_to_the_hub": [
+		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {file_path: str}, kind: str, request: str, tool: str}, kind: str}",
+		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
+		"hub runner>hub event/expired: {conversation: str, event: {kind: str, request: str}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"

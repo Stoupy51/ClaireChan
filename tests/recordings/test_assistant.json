@@ -1,0 +1,25 @@
+{
+	"test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks": [
+		"link asking: {kind: str, on: bool, questions: bool}",
+		"link verdict: {allowed: bool, answers: null, kind: str, request: number}"
+	],
+	"test_a_request_left_open_in_the_dialog_holds_the_commands_until_it_is_answered": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
+	"test_a_request_the_core_gives_up_on_is_dropped_from_the_open_ones": [
+		"link asking: {kind: str, on: bool, questions: bool}",
+		"link verdict: {allowed: null, answers: null, kind: str, request: number}"
+	],
+	"test_permission_is_asked_then_thanked": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
+	"test_she_stays_until_her_voice_has_said_her_reply_but_never_leaves_for_it": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
+	"test_she_tells_when_another_conversation_ends_its_turn_but_not_while_she_asks": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
+	"test_switching_conversation_drops_what_waited_for_the_last_one": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	]
+}

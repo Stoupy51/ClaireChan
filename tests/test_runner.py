@@ -425,30 +425,52 @@ def test_a_frame_of_the_hub_of_an_unknown_kind_or_missing_a_field_is_logged_and_
 	assert ("'teleport'" in dropped[2], "`text`" in dropped[3]) == (True, True)
 
 
-def test_a_permission_request_left_unanswered_is_refused_and_a_stop_refuses_those_that_wait(
+def test_a_permission_request_left_unanswered_stays_open_until_a_stop_refuses_it(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	seen = tmp_path / "seen.jsonl"
 	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
 	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
-	monkeypatch.setattr(engine_module, "ANSWER_WAIT_S", 0.1)
 
 	async def scenario() -> None:
 		hub = Hub()
 		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]))
 		runner.socket = hub
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
-		await wait_for(hub, "reply")
-		assert sent_answers(seen) == [{"behavior": "deny", "message": "The user gave no answer in time."}]
-
-		monkeypatch.setattr(engine_module, "ANSWER_WAIT_S", WAIT_S)
-		hub.sent.clear()
-		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write todo.txt"}))
 		await wait_for(hub, "asked")
+		await asyncio.sleep(0.5)
+		assert "expired" not in [message["kind"] for message in hub.events()]
+		assert not seen.read_text(encoding="utf-8").count("control_response")
+		assert not runner.processes["c1"].expiries
+
 		await runner.handle(decoded({"kind": "stop", "conversation": "c1"}))
 		await wait_for(hub, "failed")
 		assert sent_answers(seen)[-1] == {"behavior": "deny", "message": "The user stopped the turn."}
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
+def test_a_permission_request_that_waited_as_long_as_the_hub_settings_permit_is_refused_and_told_to_the_hub(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")]), permission_wait_s=0.1)
+		runner.socket = hub
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
+		expired = await wait_for(hub, "expired")
+		assert (expired["conversation"], expired["request"]) == ("c1", "r1")
+		await wait_for(hub, "reply")
+		assert sent_answers(seen) == [{"behavior": "deny", "message": "The user gave no answer in time."}]
 		assert not runner.processes["c1"].expiries
+		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True}))
+		await asyncio.sleep(0.3)
+		assert len(sent_answers(seen)) == 1
 		await runner.close()
 
 	asyncio.run(scenario())

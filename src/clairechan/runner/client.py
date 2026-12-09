@@ -45,8 +45,11 @@ SEND_WAIT_S: float = 60.0
 class Runner:
 	""" The conversations this machine runs, and the accounts they run on, of either engine. """
 
-	def __init__(self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = CARRIED) -> None:
+	def __init__(
+		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = CARRIED, permission_wait_s: float = 0,
+	) -> None:
 		self.machine, self.model, self.pool = machine, model, pool
+		self.permission_wait_s = permission_wait_s
 		self.processes: dict[str, Engine[Any]] = {}
 		self.socket: Socket | None = None
 		self.turns: dict[str, list[tuple[str, str]]] = {}
@@ -161,6 +164,7 @@ class Runner:
 		engine = CodexProcess if chosen.engine == "codex" else Process
 		process = engine(conversation, session, chosen, self.model, self.machine, self.tell, cwd)
 		process.choice = choice
+		process.permission_wait_s = self.permission_wait_s
 		self.processes[conversation] = process
 		return process
 
@@ -291,6 +295,6 @@ def main() -> None:
 	if not settings.url:
 		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules)
+	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules, permission_wait_s=settings.permission_wait_s)
 	asyncio.run(serve(runner, settings.runners, token))
 

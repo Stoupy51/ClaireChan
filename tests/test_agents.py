@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 import clairechan.app.core as app_module
+import clairechan.app.permissions as permissions_module
 from clairechan import claude_code, matrix
 from clairechan.app.sessions import session
 from clairechan.claude_code import hooks, mcp_servers, stream, transcripts
@@ -257,6 +258,7 @@ def test_a_conversation_back_on_its_first_account_resumes_what_it_wrote_on_the_s
 def core(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[app_module.Core, Peer]:
 	peer = Peer()
 	monkeypatch.setattr(app_module, "PEER", peer)
+	monkeypatch.setattr(permissions_module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	pool = Pool([Account("perso"), Account("pro", tmp_path / "pro")])
 	monkeypatch.setattr(app_module, "Pool", SimpleNamespace(load=lambda: pool))
@@ -306,64 +308,173 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	assert face.applied == 1
 
 
-def test_a_permission_answer_reaches_the_session_that_asked(core: tuple[app_module.Core, Peer]) -> None:
+def test_a_permission_answer_reaches_the_session_that_asked_and_a_late_one_answers_nothing(
+	core: tuple[app_module.Core, Peer],
+) -> None:
 	core_, peer = core
 	asking = core_.focused()
 	core_.on_conversation("new", "")
-	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
 	asked = to_face.Permission(request=1, tool="Write", input={"file_path": "a.txt"}, title="New conversation")
 	assert peer.sent[-1] == asked
-	core_.on_verdict(1, allowed=True)
-	core_.on_verdict(1, allowed=False)
+	core_.permissions.answer(1, allowed=True)
+	core_.permissions.answer(1, allowed=False)
+	assert fake(asking).answers == [("r1", True)]
+	core_.permissions.answer(7, allowed=True)
 	assert fake(asking).answers == [("r1", True)]
 
 
-def test_a_permission_her_voice_got_no_answer_to_waits_for_the_phone_on_a_runner_of_the_hub(
-	core: tuple[app_module.Core, Peer], monkeypatch: pytest.MonkeyPatch,
+def told_to_the_hub(core_: app_module.Core) -> list[str]:
+	""" Has the hub stand in as a bridge that keeps what it is told of the requests: their events, in order. """
+	told: list[str] = []
+
+	def asked(_conversation: object, request: str, *_arguments: object) -> None:
+		told.append(f"asked {request}")
+
+	def expired(_conversation: object, request: str) -> None:
+		told.append(f"expired {request}")
+
+	core_.permissions.hub = SimpleNamespace(on_asked=asked, on_expired=expired)  # type: ignore[assignment]
+	return told
+
+
+def test_a_permission_her_voice_got_no_answer_to_stays_open_for_the_phone_on_a_pc_with_the_hub(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, peer = core
+	told = told_to_the_hub(core_)
+	asking = core_.focused()
+	core_.permissions.add(asking, "r1", "Bash", {"command": "git push"})
+	core_.permissions.answer(1, allowed=None)
+	assert fake(asking).answers == []
+	assert 1 in core_.permissions.open
+	assert to_face.PermissionExpired not in peer.kinds()
+	core_.permissions.answer(1, allowed=True)
+	assert fake(asking).answers == [("r1", True)]
+	assert told == ["asked r1"]
+
+
+def test_a_permission_her_voice_got_no_answer_to_stays_open_for_a_click_on_a_headless_session_without_the_hub(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	core_.permissions.add(asking, "r1", "Bash", {"command": "git push"})
+	core_.permissions.answer(1, allowed=None)
+	assert fake(asking).answers == []
+	assert 1 in core_.permissions.open
+	assert to_face.PermissionExpired not in peer.kinds()
+	core_.permissions.answer(1, allowed=False)
+	assert fake(asking).answers == [("r1", False)]
+
+
+def test_a_permission_her_voice_got_no_answer_to_goes_to_the_dialog_in_the_remote_control_mode_without_the_hub(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	fake(asking).terminal = True
+	core_.permissions.add(asking, "r1", "Bash", {"command": "git push"})
+	core_.permissions.answer(1, allowed=None)
+	assert fake(asking).answers == [("r1", None)]
+	assert peer.sent[-1] == to_face.PermissionExpired(request=1, open=True)
+	assert not core_.permissions.open
+	core_.permissions.answer(1, allowed=True)
+	assert fake(asking).answers == [("r1", None)]
+
+
+def test_a_permission_her_voice_got_no_answer_to_stays_open_in_the_remote_control_mode_with_the_hub(
+	core: tuple[app_module.Core, Peer],
 ) -> None:
 	core_, _peer = core
-
-	def told(*_arguments: object) -> None:
-		return None
-
-	monkeypatch.setattr(core_, "hub", SimpleNamespace(on_asked=told))
+	told_to_the_hub(core_)
 	asking = core_.focused()
-	core_.on_asked(asking, "r1", "Bash", {"command": "git push"})
-	core_.on_verdict(1, allowed=None)
-	assert fake(asking).answers == []
-	assert 1 in core_.permissions
-	core_.on_verdict(1, allowed=True)
-	assert fake(asking).answers == [("r1", True)]
+	fake(asking).terminal = True
+	core_.permissions.add(asking, "r1", "Bash", {"command": "git push"})
+	core_.permissions.answer(1, allowed=None)
+	assert fake(asking).answers == [] and 1 in core_.permissions.open
 
 
 def test_a_permission_number_is_never_given_twice(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	asking = core_.focused()
-	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
-	core_.on_expired(asking, "r1")
-	core_.on_asked(asking, "r2", "Bash", {"command": "rm -r build"})
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.permissions.expire(asking, "r1")
+	core_.permissions.add(asking, "r2", "Bash", {"command": "rm -r build"})
 	assert peer.sent[-1] == to_face.Permission(request=2, tool="Bash", input={"command": "rm -r build"}, title="")
-	core_.on_verdict(1, allowed=True)
+	core_.permissions.answer(1, allowed=True)
 	assert fake(asking).answers == []
-	core_.on_verdict(2, allowed=False)
+	core_.permissions.answer(2, allowed=False)
 	assert fake(asking).answers == [("r2", False)]
+
+
+@pytest.mark.parametrize("terminal", [False, True], ids=["refused", "left-to-the-dialog"])
+def test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_to_the_hub(
+	core: tuple[app_module.Core, Peer], *, terminal: bool,
+) -> None:
+	core_, peer = core
+	told = told_to_the_hub(core_)
+	asking = core_.focused()
+	fake(asking).terminal = terminal
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.permissions.expire(asking, "r1")
+	assert peer.sent[-1] == to_face.PermissionExpired(request=1, open=terminal)
+	assert told == ["asked r1", "expired r1"]
+	assert not core_.permissions.open
+	core_.permissions.answer(1, allowed=True)
+	assert fake(asking).answers == []
+
+
+def test_a_face_that_starts_again_is_given_the_requests_still_open_under_their_numbers(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	asking = core_.focused()
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.permissions.add(asking, "r2", "Bash", {"command": "rm -r build"})
+	core_.permissions.answer(1, allowed=True)
+	peer.sent.clear()
+	core_.permissions.replay()
+	assert peer.sent == [to_face.Permission(request=2, tool="Bash", input={"command": "rm -r build"}, title="", open=True)]
+	core_.permissions.answer(2, allowed=False)
+	assert fake(asking).answers == [("r1", True), ("r2", False)]
+
+
+def test_a_conversation_that_only_waits_for_a_permission_does_not_hold_back_a_change_of_code(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, _peer = core
+	face = core_.face
+	assert isinstance(face, Stub)
+	asking = fake(core_.focused())
+	asking.busy = True
+	core_.apply_when_free()
+	assert face.applied == 0 and core_.changes_waiting
+
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})  # type: ignore[arg-type]
+	core_.apply_when_free()
+	assert face.applied == 1 and not core_.changes_waiting
+
+	core_.on_conversation("new", "la météo")
+	other = fake(core_.focused())
+	other.busy = True
+	core_.apply_when_free()
+	assert face.applied == 1 and core_.changes_waiting
 
 
 def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	conversation = core_.registry.current()
 	asking = core_.focused()
-	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
 	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
 	assert to_face.PermissionExpired(request=1) in peer.sent
-	assert not core_.permissions
+	assert not core_.permissions.open
 
 	living = core_.focused()
 	living.started_at = -app_module.SESSION_RETRY_S
-	core_.on_asked(living, "r2", "Write", {"file_path": "b.txt"})
+	core_.permissions.add(living, "r2", "Write", {"file_path": "b.txt"})
 	core_.on_session_died(living)
 	assert to_face.PermissionExpired(request=2) in peer.sent
-	assert not core_.permissions
+	assert not core_.permissions.open
 
 
 def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_module.Core, Peer]) -> None:
@@ -398,16 +509,6 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	assert conversation.account == "pro"
 	assert fake(second).sent == [app_module.CONTINUE]
 	assert to_face.AccountSwitched(account="pro") in peer.sent
-
-
-def test_a_permission_request_left_to_the_dialog_of_claude_code_leaves_her_face(core: tuple[app_module.Core, Peer]) -> None:
-	core_, peer = core
-	asking = core_.focused()
-	core_.on_asked(asking, "r1", "Write", {"file_path": "a.txt"})
-	core_.on_expired(asking, "r1")
-	assert peer.sent[-1] == to_face.PermissionExpired(request=1, open=True)
-	core_.on_verdict(1, allowed=None)
-	assert fake(asking).answers == []
 
 
 class TerminalSession(FakeSession):

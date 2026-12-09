@@ -82,7 +82,9 @@ class Windows:
 
 	@stp.overridable
 	def on_click(self) -> None:
-		""" Does what the config's `click` asks of a click on her or on her pill. """
+		""" Asks an open permission request again, else does what the config's `click` asks of a click on her or on her pill. """
+		if self.assistant.permissions.reask():
+			return
 		match self.assistant.config.click:
 			case "agent_usage":
 				self.announce("agent_usage")

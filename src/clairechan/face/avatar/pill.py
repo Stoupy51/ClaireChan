@@ -55,6 +55,8 @@ class Pill(QWidget):
 		self.long_press.setInterval(LONG_PRESS_MS)
 		self.long_press.timeout.connect(self.start_drag)
 		self.angle = 0
+		self.waiting = 0
+		""" How many permission requests stay open, shown as a badge. """
 		self.spin = QTimer(self)
 		self.spin.setInterval(30)
 		self.spin.timeout.connect(self.turn)
@@ -79,6 +81,10 @@ class Pill(QWidget):
 		self.spin.setTimerType(Qt.TimerType.PreciseTimer)
 		self.spin.setInterval(frame_interval_ms(self.fps, self.screen().refreshRate()))
 		self.spin.start()
+
+	def set_waiting(self, count: int) -> None:
+		self.waiting = count
+		self.update()
 
 	def turn(self) -> None:
 		self.angle = -PILL_SPIN_DEG_S * time.monotonic() % 360
@@ -112,6 +118,17 @@ class Pill(QWidget):
 		sweep.setColorAt(0.31, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 0))
 		painter.setPen(QPen(QBrush(sweep), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
 		painter.drawArc(ring, round(self.angle * 16), 110 * 16)
+		if self.waiting:
+			badge = QRectF(PILL_SIZE - 26, 0, 26, 26)
+			painter.setPen(Qt.PenStyle.NoPen)
+			painter.setBrush(ACCENT)
+			painter.drawEllipse(badge)
+			font = painter.font()
+			font.setPixelSize(16)
+			font.setBold(True)
+			painter.setFont(font)
+			painter.setPen(Qt.GlobalColor.white)
+			painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, str(self.waiting))
 
 	@override
 	def mousePressEvent(self, event: QMouseEvent) -> None:

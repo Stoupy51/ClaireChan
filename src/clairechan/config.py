@@ -98,6 +98,10 @@ class Config:
 	""" Whole sentences that allow a permission request she asks about. """
 	deny: re.Pattern[str]
 	""" Whole sentences that refuse it. """
+	permission_voice_s: float
+	""" Seconds a spoken yes or no answers a permission request once her voice has said it, which then stays open. """
+	permission_wait_s: float
+	""" Seconds a permission request waits for an answer from when it came, 0 to wait without end. """
 	apps: dict[str, str]
 	""" What she may do in each application's windows, "read" or "act", by the file name of its program in lower case. """
 	prompt: str
@@ -218,6 +222,8 @@ class Config:
 			cancel=re.compile(rf"\W*\b(?:{file.cancel})\W*$", re.IGNORECASE),
 			allow=re.compile(rf"\W*(?:{file.allow})\W*", re.IGNORECASE),
 			deny=re.compile(rf"\W*(?:{file.deny})\W*", re.IGNORECASE),
+			permission_voice_s=file.permission_voice_s,
+			permission_wait_s=file.permission_wait_s,
 			apps={program.lower(): level for program, level in file.apps.items()},
 			prompt=file.prompt,
 			model=file.model,

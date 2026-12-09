@@ -21,6 +21,7 @@ from waiting import eventually
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
+from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import prompt as prompt_module
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks, transcripts, usage
@@ -47,6 +48,7 @@ class FakeSession(QObject):
 		self.model = "claude-opus-5-5"
 		self.context = 0
 		self.sent: list[str] = []
+		self.answers: list[tuple[str, bool | None]] = []
 		self.occupied = True
 		self.stopped = 0
 		self.terminal = False
@@ -55,6 +57,9 @@ class FakeSession(QObject):
 
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
+
+	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
+		self.answers.append((request, allowed))
 
 	def stop(self) -> None:
 		self.stopped += 1
@@ -77,16 +82,11 @@ class FakeCore:
 		self.switches: list[tuple[str, bool]] = []
 		self.registry = registry
 		self.sessions: dict[str, FakeSession] = {}
-		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
-		self.verdicts: list[tuple[int, bool | None]] = []
+		self.permissions = Permissions(registry, None)
 		self.listener = FakeEars()
 
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
-
-	def on_verdict(self, number: int, allowed: bool | None, answers: JsonDict | None = None) -> None:
-		self.verdicts.append((number, allowed))
-		self.permissions.pop(number, None)
 
 	def forget(self, conversation_id: str) -> None:
 		self.registry.remove(conversation_id)
@@ -410,13 +410,20 @@ def test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_
 ) -> None:
 	hub, core, _sent = bridge
 	session = core.session_of(core.registry.current())
-	core.permissions[3] = (session, "r1", {"command": "git push"})
+	shown = to_face.Permission(request=3, tool="Bash", input={"command": "git push"}, title="")
+	core.permissions.open[3] = OpenRequest(session, "r1", shown)
 	settled: list[int] = []
 	hub.settled.connect(settled.append)
 	hub.on_message(decoded({"kind": "verdict", "conversation": core.registry.focused, "request": "r1", "allowed": True}))
 	hub.on_message(decoded({"kind": "verdict", "conversation": core.registry.focused, "request": "r1", "allowed": False}))
-	assert core.verdicts == [(3, True)]
+	assert core.sessions[core.registry.focused].answers == [("r1", True)]
 	assert settled == [3]
+
+
+def test_a_permission_request_that_expired_is_told_to_the_hub(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, sent = bridge
+	hub.on_expired(core.registry.current(), "r1")
+	assert steps(sent, "expired") == [{"conversation": core.registry.current().id, "kind": "expired", "request": "r1"}]
 
 
 

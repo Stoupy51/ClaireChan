@@ -10,11 +10,12 @@ import shutil
 import threading
 import time
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import ClassVar
 
 import stouputils as stp
-from PySide6.QtCore import QObject, Signal, SignalInstance
+from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
@@ -30,6 +31,8 @@ COMMAND: tuple[str, ...] = ("claude",)
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
+LONGEST_MS: int = 2**31 - 1
+""" The longest a QTimer waits, some 24 days: a longer limit is cut to it. """
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
@@ -52,7 +55,7 @@ class Session(QObject):
 	limited = Signal(object, dict, bool)
 	""" What this session's account used of each window of its limits, from 0 to 1, and whether its calls still pass. """
 	expired = Signal(object, str)
-	""" A permission request of this session takes no spoken answer, left to Claude Code's own dialog. """
+	""" A permission request of this session waited as long as allowed: refused, or left to Claude Code's own dialog. """
 	compacted = Signal()
 	died = Signal(object)
 	""" This session's Claude Code stopped by itself, with whatever it was running. """
@@ -70,8 +73,8 @@ class Session(QObject):
 	""" What the session is told about itself, before the rule on commits and the user's additions. """
 	events: tuple[str, ...] = hooks.EVENTS
 	""" The hook events the session posts. """
-	hook_timeouts: ClassVar[dict[str, float]] = {}
-	""" The hooks that take longer than `HOOK_TIMEOUT_S` to answer. """
+	endless_s: ClassVar[float] = 0.0
+	""" How long a permission request waits when the config sets no limit, 0 when the engine can wait for ever. """
 	engine_settings: ClassVar[JsonDict] = {}
 	""" What the engine adds to the session's `--settings`. """
 	terminal: bool = False
@@ -102,15 +105,24 @@ class Session(QObject):
 		""" When the session last started, or started or ended a turn, in `time.monotonic` seconds. """
 		self.started = threading.Event()
 		""" Set once Claude Code runs, ready for prompts. """
+		self.waits: dict[str, QTimer] = {}
+		""" What ends the wait of each permission request that has a limit, by its id. """
+		# Received on the Qt thread, whichever thread asks: the session's waits are kept there
+		self.asked.connect(self.on_asked)
 		self.start(config)
+
+	def hook_timeouts(self) -> dict[str, float]:
+		""" The hooks that take longer than `HOOK_TIMEOUT_S` to answer, with the seconds Claude Code waits for each. """
+		return {}
 
 	@stp.overridable
 	def write_settings(self, config: Config) -> None:
 		""" Writes the session's `--settings`: its hooks posting to the address of its conversation, and RTK's when it is on. """
 		self.settings.parent.mkdir(parents=True, exist_ok=True)
 		url = f"{self.hooks_url}/{self.conversation.id}"
+		timeouts = self.hook_timeouts()
 		events: dict[str, list[JsonDict]] = {
-			name: [{"hooks": [{"type": "http", "url": url, "timeout": self.hook_timeouts.get(name, HOOK_TIMEOUT_S)}]}]
+			name: [{"hooks": [{"type": "http", "url": url, "timeout": timeouts.get(name, HOOK_TIMEOUT_S)}]}]
 			for name in self.events
 		}
 		user_settings = (self.account.config or CONFIG) / "settings.json"
@@ -126,6 +138,7 @@ class Session(QObject):
 
 	def start(self, config: Config) -> None:
 		""" Starts Claude Code with the config's models and prompt, which it reads only then, resuming the conversation if any. """
+		self.permission_wait_s = config.permission_wait_s
 		self.write_settings(config)
 		prompt = self.prompt
 		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
@@ -232,8 +245,30 @@ class Session(QObject):
 		raise NotImplementedError
 
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
-		""" Answers a permission request: allowed, refused, or None when the user gave no answer. """
+		""" Answers a permission request: allowed, refused, or None when the user gave no answer, which refuses it in the headless
+		mode and leaves it to Claude Code's own dialog in the remote control mode. """
 		raise NotImplementedError
+
+	def on_asked(self, _session: Session, request: str, _tool: str, _tool_input: dict[str, object]) -> None:
+		""" Has the request expire when it waited `permission_wait_s`, or `endless_s` when the config sets none. """
+		if limit := self.permission_wait_s or self.endless_s:
+			timer = QTimer(self, singleShot=True, interval=min(round(limit * 1000), LONGEST_MS))
+			timer.timeout.connect(partial(self.expire, request))
+			self.waits[request] = timer
+			timer.start()
+
+	def expire(self, request: str) -> None:
+		""" Gives up on a request nobody answered. """
+		if request in self.waits:
+			self.stop_waiting(request)
+			self.answer(request, {}, None)
+			self.expired.emit(self, request)
+
+	def stop_waiting(self, request: str) -> None:
+		""" Ends the limit of a request that was answered, or that expired. """
+		if timer := self.waits.pop(request, None):
+			timer.stop()
+			timer.deleteLater()
 
 	def stop(self) -> None:
 		""" Stops the running turn at once, keeping the session and its conversation. """
@@ -248,6 +283,8 @@ class Session(QObject):
 
 	def close(self) -> None:
 		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with. """
+		for request in list(self.waits):
+			self.stop_waiting(request)
 		stp.kill_process_tree(self.pid())
 		for file in (self.settings, self.prompt):
 			file.unlink(missing_ok=True)

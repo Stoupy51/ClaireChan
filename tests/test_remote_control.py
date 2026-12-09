@@ -9,6 +9,7 @@ import sys
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar, Self
 
@@ -86,13 +87,29 @@ def server(app: QApplication) -> HookServer:
 	return HookServer(never_ask, RemoteSession)
 
 
+def post_permission_request(server: HookServer) -> JsonDict:
+	""" The hook of a permission dialog, which Claude Code posts and waits the reply of. """
+	payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
+	with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
+		return json.loads(response.read())
+
+
 @pytest.fixture
-def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None) -> Iterator[RemoteSession]:
+def wait_s() -> float:
+	""" The `permission_wait_s` of the session's config: none, so that a request waits without end. """
+	return 0.0
+
+
+@pytest.fixture
+def session(
+	server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None, wait_s: float,
+) -> Iterator[RemoteSession]:
 	""" The session on a `FakePty` that already shows Remote Control's address, its hooks followed as the core does. """
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
 	FakePty.spawned.clear()
-	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
+	config = replace(Config.load(), permission_wait_s=wait_s)
+	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", config)
 
 	def follow(_conversation: str, event: hooks.Event) -> None:
 		session.on_hook(event)
@@ -104,15 +121,19 @@ def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 	FakePty.spawned[-1].output.put(None)
 
 
-def test_the_session_is_ready_once_it_shows_its_address_and_its_dialog_hook_outlasts_the_spoken_answer(
-	app: QApplication, session: RemoteSession,
+@pytest.mark.parametrize(("wait_s", "timeout"), [
+	(0.0, remote_module.ENDLESS_S + remote_module.MARGIN_S),
+	(30.0, 30.0 + remote_module.MARGIN_S),
+])
+def test_the_session_is_ready_once_it_shows_its_address_and_its_dialog_hook_outlasts_the_wait_the_config_sets(
+	app: QApplication, session: RemoteSession, timeout: float,
 ) -> None:
 	eventually(session.started.is_set, "the session to start")
 	assert session.link == "https://claude.ai/code/session_01AbC"
 	argv = FakePty.spawned[-1].argv
 	assert argv[argv.index("--session-id") + 1] == "c1"
 	settings = json.loads(session.settings.read_text(encoding="utf-8"))
-	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] > remote_module.ANSWER_WAIT_S
+	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] == timeout
 
 
 def test_the_model_and_effort_of_the_conversation_reach_claude_code_once_it_starts_again(
@@ -152,16 +173,31 @@ def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, ser
 
 	session.asked.connect(on_asked)
 
-	def post() -> JsonDict:
-		payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
-			return json.loads(response.read())
-
 	with ThreadPoolExecutor() as pool:
-		reply = pool.submit(post)
+		reply = pool.submit(post_permission_request, server)
 		eventually(reply.done, "the reply")
 	assert asked == ["Write"]
 	assert reply.result()["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": session_module.REFUSED}
+
+
+def test_a_permission_request_waits_without_end_when_the_config_sets_no_limit(
+	app: QApplication, server: HookServer, session: RemoteSession,
+) -> None:
+	asked: list[str] = []
+
+	def on_asked(_asking: Session, request: str, _tool: str, _tool_input: JsonDict) -> None:
+		asked.append(request)
+
+	session.asked.connect(on_asked)
+	with ThreadPoolExecutor() as pool:
+		reply = pool.submit(post_permission_request, server)
+		eventually(lambda: asked, "the request to be asked")
+		assert session.waits[asked[0]].interval() == round(remote_module.ENDLESS_S * 1000)
+		assert not reply.done()
+		session.answer(asked[0], {"file_path": "a.txt"}, allowed=True)
+		eventually(reply.done, "the reply")
+	assert reply.result()["hookSpecificOutput"]["decision"]["behavior"] == "allow"
+	assert not session.waits
 
 
 def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_kept_nowhere(
@@ -220,27 +256,22 @@ def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_t
 	eventually(lambda: session.pty.fd == -1, "the terminal's sockets to be closed")
 
 
-def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code(
-	app: QApplication, server: HookServer, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("wait_s", [0.2])
+def test_a_permission_request_that_waited_as_long_as_the_config_permits_is_left_to_the_dialog_of_claude_code(
+	app: QApplication, server: HookServer, session: RemoteSession,
 ) -> None:
-	monkeypatch.setattr(remote_module, "ANSWER_WAIT_S", 0.2)
 	expired: list[str] = []
 
 	def on_expired(_session: Session, request: str) -> None:
 		expired.append(request)
 
 	session.expired.connect(on_expired)
-
-	def post() -> JsonDict:
-		payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
-			return json.loads(response.read())
-
 	with ThreadPoolExecutor() as pool:
-		reply = pool.submit(post)
+		reply = pool.submit(post_permission_request, server)
 		eventually(lambda: reply.done() and expired, "the request to expire and the reply")
 	assert reply.result() == {}
 	assert not session.requests
+	assert not session.waits
 
 
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(

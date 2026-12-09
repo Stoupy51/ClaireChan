@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
-KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "reply", "failed", "died")
+KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "expired", "reply", "failed", "died")
 """ The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way,
 its results those of the tool calls that failed or returned pictures. """
 HEAVY_CONTEXT: int = 350_000
@@ -113,8 +113,8 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 		case to_hub.Result(images=images):
 			fields["images"] = keep_pictures(hub, images)
 		case (
-			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
-			| to_hub.Died()
+			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Expired() | to_hub.Place() | to_hub.Reply()
+			| to_hub.Failed() | to_hub.Died()
 		):
 			pass
 		case _:

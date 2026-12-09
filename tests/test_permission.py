@@ -1,6 +1,5 @@
 """ The detail of a tool call waiting for the user's permission, as her bubble and the hub's devices show it. """
 # Imports
-from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
@@ -10,6 +9,7 @@ from clairechan.face.assistant import Assistant
 from clairechan.face.permission import view as permission_view
 from clairechan.face.permission.view import bubble_markdown
 from clairechan.hub_protocol.events import asked_of
+from clairechan.link import to_face
 
 
 # Functions
@@ -64,7 +64,8 @@ def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(w
 
 
 def test_her_bubble_asks_with_the_detail_of_the_call(assistant: Assistant) -> None:
-	assistant.on_permission_request("mcp__chat__send_message", {"recipient": "Alice", "text": "Salut"}, "Discord", Future())
+	call: dict[str, object] = {"recipient": "Alice", "text": "Salut"}
+	assistant.permissions.on_request(to_face.Permission(request=1, tool="mcp__chat__send_message", input=call, title="Discord"))
 	assert assistant.avatar.expression == "please"
 	bubble = assistant.avatar.bubble.text
 	assert "Send message (MCP chat)" in bubble

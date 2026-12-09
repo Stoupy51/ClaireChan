@@ -16,7 +16,6 @@ import random
 import subprocess
 import tempfile
 import wave
-from concurrent.futures import Future
 from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
@@ -83,6 +82,7 @@ from clairechan.face.menu import HOVER_MS, SHOW_MS
 from clairechan.face.menu.painting import slider_track
 from clairechan.face.menu.rows import Slider, Submenu
 from clairechan.face.sounds import RATE as CHIME_RATE
+from clairechan.link import to_face
 from clairechan.paths import ROOT
 from clairechan.voice.listener import Listener
 
@@ -208,6 +208,7 @@ class Studio:
 		""" When the video ends, which each `Read` pushes back. """
 		self.sounds: list[tuple[float, np.ndarray[tuple[int], np.dtype[np.float32]]]] = []
 		self.sent: list[str] = []
+		self.requests = 0
 		self.said: tuple[Speak, float] | None = None
 		self.titled: tuple[Title, float] | None = None
 		self.outro_at: float | None = None
@@ -267,9 +268,9 @@ class Studio:
 		# Not `woke`: each request is said in one breath with the wake phrase, so its own bubble would replace her "Yes?" at once
 		self.listener.dictated.connect(self.assistant.on_dictation)
 		self.listener.heard.connect(self.assistant.on_command)
-		self.listener.answered.connect(self.assistant.on_verdict)
-		self.assistant.listening_for_answer.connect(lambda: setattr(self.listener, "asking", True))
-		self.assistant.answer_settled.connect(lambda: setattr(self.listener, "asking", False))
+		self.listener.answered.connect(self.assistant.permissions.on_verdict)
+		self.assistant.permissions.asked.connect(lambda: setattr(self.listener, "asking", True))
+		self.assistant.permissions.settled.connect(lambda: setattr(self.listener, "asking", False))
 
 		self.size = QPointF(self.avatar.width(), self.avatar.height()) / ZOOM
 		self.spot = QPointF(WIDTH, HEIGHT - TASKBAR) - self.size
@@ -366,7 +367,8 @@ class Studio:
 			case hooks.UserPromptSubmit(prompt=""):
 				self.assistant.on_hook(msgspec.structs.replace(event, prompt=self.sent[-1]))
 			case hooks.PermissionRequest(tool_name=tool, tool_input=tool_input):
-				self.assistant.on_permission_request(tool, tool_input, "", Future())
+				self.requests += 1
+				self.assistant.permissions.on_request(to_face.Permission(request=self.requests, tool=tool, input=tool_input, title=""))
 			case _:
 				self.assistant.on_hook(event)
 

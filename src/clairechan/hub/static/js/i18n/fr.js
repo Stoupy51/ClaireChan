@@ -129,6 +129,7 @@ export const fr = {
 	oneImage: "1 image jointe",
 	cancel: "Annuler",
 	asks: "Claire demande ton accord : {0}",
+	askExpired: "Cette demande a expiré : personne n'y a répondu à temps.",
 	allowConfirm: "Autoriser vraiment {0}, depuis ce téléphone ?\n\n{1}",
 	seeAll: "Voir tout",
 	seeLess: "Réduire",

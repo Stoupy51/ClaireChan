@@ -26,7 +26,7 @@ from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.face.actions.report import Answer
 from clairechan.face.actions.tools import content, listed
-from clairechan.face.assistant import Assistant, Verdict
+from clairechan.face.assistant import Assistant
 from clairechan.face.windows import Windows
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
@@ -39,8 +39,6 @@ CONNECT_MS: int = 5000
 """ How long the core may take to answer on its socket. """
 SAVED_MS: int = 300
 """ Quiet time after the config file changed before it is read, as editors write it in several steps. """
-ASKED: dict[int, Future[Verdict]] = {}
-""" The answers to the permission requests she asks, or will ask in turn, by the number the core gave each. """
 
 
 # Functions
@@ -77,8 +75,6 @@ def run(core: str) -> None:
 
 	assistant.send.connect(type_prompt)
 	assistant.speak.connect(say)
-	assistant.listening_for_answer.connect(listen_for_answer)
-	assistant.answer_settled.connect(lambda: PEER.send(to_core.Asking(on=False)))
 	for signal, message in (
 		(assistant.hush, to_core.Hush()), (assistant.idle, to_core.Compact()), (assistant.restart, to_core.RestartSession()),
 		(assistant.interrupt, to_core.Interrupt()), (assistant.restart_app, to_core.RestartApp()), (assistant.free, to_core.Free()),
@@ -153,10 +149,6 @@ def tell_refused(child_id: str, why: str) -> None:
 	PEER.send(to_core.ChildRefused(id=child_id, text=why))
 
 
-def listen_for_answer(questions: bool) -> None:
-	PEER.send(to_core.Asking(on=True, questions=questions))
-
-
 def say(text: str, style: int) -> None:
 	PEER.send(to_core.Say(text=text, style=style))
 
@@ -167,22 +159,19 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 	if isinstance(message, to_face.Ear):
 		i18n.heard = message.language
 	match message:
-		case to_face.Welcome(tools_url=tools_url, terminal=terminal, phone=phone):
+		case to_face.Welcome(tools_url=tools_url, terminal=terminal):
 			CHILDREN.tools_url = tools_url
 			assistant.terminal = terminal
-			assistant.phone = phone
 		case to_face.TellChild(id=child_id, text=text):
 			CHILDREN.tell(child_id, text)
 		case to_face.Hook(event=event):
 			assistant.on_hook(event)
-		case to_face.Permission(request=request, tool=tool, input=tool_input, title=title):
-			assistant.on_permission_request(tool, tool_input, title, verdict(request))
-		case to_face.Settled(request=request) if request in ASKED:
-			assistant.on_answered_elsewhere(ASKED[request])
-		case to_face.PermissionExpired(request=request, open=left_open) if request in ASKED:
-			assistant.on_permission_expired(ASKED[request], left_open=left_open)
-		case to_face.Settled() | to_face.PermissionExpired():
-			pass  # Her own answer settled it already
+		case to_face.Permission():
+			assistant.permissions.on_request(message)
+		case to_face.Settled(request=request):
+			assistant.permissions.on_settled(request)
+		case to_face.PermissionExpired(request=request, open=left_open):
+			assistant.on_permission_expired(request, left_open=left_open)
 		case to_face.Background(title=title, reply=reply, failed=failed):
 			assistant.on_background(title, reply, failed=failed)
 		case to_face.Focus(busy=busy):
@@ -206,9 +195,9 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.Cancelled():
 			assistant.on_cancel()
 		case to_face.Answered(value=allowed):
-			assistant.on_verdict(allowed)
+			assistant.permissions.on_verdict(allowed)
 		case to_face.Replied(value=text):
-			assistant.on_reply(text)
+			assistant.permissions.on_reply(text)
 		case to_face.Speaking(vowels=vowels):
 			assistant.on_speaking(vowels)
 			windows.avatar.speak(vowels)
@@ -241,23 +230,6 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			assistant.on_quitting(compacting_s)
 		case _:
 			assert_never(message)
-
-
-def verdict(request: int) -> Future[Verdict]:
-	""" The answer to a permission request the core holds: what it is set to, or its cancellation, goes back to the core. """
-	answer: Future[Verdict] = Future()
-	ASKED[request] = answer
-	answer.add_done_callback(partial(send_verdict, request))
-	return answer
-
-
-def send_verdict(request: int, answer: Future[Verdict]) -> None:
-	ASKED.pop(request, None)
-	given = None if answer.cancelled() else answer.result()
-	if isinstance(given, dict):
-		PEER.send(to_core.Verdict(request=request, allowed=True, answers=given))
-	else:
-		PEER.send(to_core.Verdict(request=request, allowed=given))
 
 
 def call_tool(assistant: Assistant, call: to_face.Tool) -> None:

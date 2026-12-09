@@ -117,6 +117,7 @@ class StreamSession(session.Session):
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+		self.stop_waiting(request)
 		reason = refusal(tool_input, session.REFUSED) if allowed is False else UNANSWERED
 		self.inbox.put(stream.answer(request, tool_input, allowed=bool(allowed), reason=reason))
 

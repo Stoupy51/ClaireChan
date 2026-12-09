@@ -17,7 +17,7 @@ COMMAND: tuple[str, ...] = ("codex", "app-server")
 """ What starts Codex, which the tests replace with a script that plays its part. """
 HOME_VAR: str = "CODEX_HOME"
 """ The environment variable that gives Codex another folder of its own, and so another account. """
-ANSWER_WAIT_S: float = 60.0
+CALL_WAIT_S: float = 60.0
 """ How long a request to Codex may take before the runner gives up on it. """
 
 
@@ -67,7 +67,7 @@ class CodexProcess(Engine[protocol.Message]):
 		self.pending[number] = answer
 		try:
 			await self.write(protocol.request(number, method, params))
-			return await asyncio.wait_for(answer, ANSWER_WAIT_S)
+			return await asyncio.wait_for(answer, CALL_WAIT_S)
 		finally:
 			self.pending.pop(number, None)
 

@@ -59,9 +59,17 @@ cancel = "cancel prompt|laisse tomber"
 cancel_alone = "cancel|annule"
 
 # When she asks your permission, say one of these words, as a sentence of its own, to answer her.
-# Regexes matched ignoring case. Clicking on her and answering in Claude Code works as well.
+# Regexes matched ignoring case. Your phone and Claude Code's own dialog answer as well.
 allow = "yes|ok|go|oui|vas-y|d'accord|はい|ハイ|hai"
 deny = "no|non|refuse|pas question|いいえ"
+# Seconds after she finished saying a permission request (after it showed, when her voice is off) during which a spoken answer counts.
+# Then she takes no answer, without refusing it: the request stays open, on her pill and on your phone, and she asks the next one.
+# A click on her asks the open requests again. Without the hub, the remote control mode leaves it to Claude Code's own dialog instead.
+permission_voice_s = 15
+# Seconds a permission request may wait for an answer from when it came, 0 to wait without end. Past it, the remote control mode
+# leaves it to Claude Code's own dialog, the headless mode refuses it, and the hub is told it expired.
+# A runner reads its own from hub.toml.
+permission_wait_s = 0
 
 # Model of the hidden Claude session, which answers quick requests: "sonnet", "opus", "haiku", or a full model name
 model = "sonnet"

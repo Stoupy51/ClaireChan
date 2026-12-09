@@ -227,6 +227,12 @@ class Asked(Happened, tag="asked"):
 	detail: Detail | msgspec.UnsetType = msgspec.UNSET
 
 
+class Expired(Happened, tag="expired"):
+	""" A permission request waited as long as the settings allow, so that its tool call was refused or left to Claude Code's own
+	dialog: the card of the `asked` event with the same `request` shows closed. """
+	request: str
+
+
 class Place(Happened, tag="place"):
 	""" Where and how a conversation works, which the hub shows above its thread. """
 	cwd: str
@@ -253,7 +259,7 @@ class Died(Happened, tag="died"):
 Message = Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Focus
 """ Every message of a runner but its events. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
-	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Place | Reply | Failed | Died
+	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
 )
 """ Every event of a runner. """
 Frame = Message | Event

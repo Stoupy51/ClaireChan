@@ -47,7 +47,7 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?dictated"].includes(location.search)) {
+if (!["?new", "?dictated", "?expired"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
 if (location.search === "?new") after(1000, () => {
@@ -73,6 +73,21 @@ const step = (id) => {
 };
 const tap = () => document.querySelector("details.child-prompt summary")?.click();
 if (location.search === "?child") [() => step(2), tap, tap, () => step(3)].forEach((act, i) => after(1500 + i * 200, act));
+// A request asked and then expired, as the hub tells it: its card is open, then closed with the reason
+const expiry = [];
+if (location.search === "?expired") {
+	const tell = (id, kind, fields) => {
+		const event = { id, kind, at: id, ...fields };
+		window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "c1", event }) });
+	};
+	const cards = () => [...document.querySelectorAll(".ask")].map(
+		(node) => `${node.classList.contains("done") ? "done" : "open"} ${node.querySelector(".alert")?.textContent ?? ""}`.trim(),
+	);
+	after(1500, () => tell(4, "asked", { request: "r9", tool: "Bash", input: { command: "git push" } }));
+	after(1900, () => expiry.push(cards()));
+	after(2000, () => tell(5, "expired", { request: "r9" }));
+	after(2400, () => expiry.push(cards()));
+}
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
 let before = 0;
@@ -109,7 +124,7 @@ after(3000, () => {
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
-		banner: text("offline"), pairing: text("pairing-error"), card, dictated,
+		banner: text("offline"), pairing: text("pairing-error"), card, dictated, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
@@ -171,6 +186,12 @@ def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its
 	report = report_of(tmp_path, "?pictured#conversation=child-1")
 	assert report["errors"] == []
 	assert report["pictured"] == [1, "Regarde."]
+
+
+def test_a_permission_request_that_expired_closes_its_card_and_tells_why(tmp_path: Path) -> None:
+	report = report_of(tmp_path, "?expired#conversation=c1")
+	assert report["errors"] == []
+	assert report["expiry"] == [["open"], ["done This request expired: nobody answered it in time."]]
 
 
 def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:

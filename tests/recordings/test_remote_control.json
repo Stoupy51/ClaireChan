@@ -1,8 +1,11 @@
 {
-	"test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code": [
+	"test_a_permission_request_that_waited_as_long_as_the_config_permits_is_left_to_the_dialog_of_claude_code[0.2]": [
 		"file hook_payloads: {*: [str]}"
 	],
 	"test_a_permission_request_waits_for_the_spoken_answer": [
+		"file hook_payloads: {*: [str]}"
+	],
+	"test_a_permission_request_waits_without_end_when_the_config_sets_no_limit": [
 		"file hook_payloads: {*: [str]}"
 	],
 	"test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file": [

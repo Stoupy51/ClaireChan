@@ -129,6 +129,7 @@ export const en = {
 	oneImage: "1 attached image",
 	cancel: "Cancel",
 	asks: "Claire asks for your approval: {0}",
+	askExpired: "This request expired: nobody answered it in time.",
 	allowConfirm: "Allow {0} for real, from this phone?\n\n{1}",
 	seeAll: "See all",
 	seeLess: "See less",

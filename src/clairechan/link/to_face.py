@@ -26,8 +26,6 @@ class Welcome(ToFace, tag="welcome"):
 	tools_url: str
 	terminal: bool
 	""" Whether her session is the terminal of the remote control mode. """
-	phone: bool = False
-	""" Whether the PC is the hub's runner. """
 
 
 class TellChild(ToFace, tag="tell_child"):
@@ -45,10 +43,12 @@ class Permission(ToFace, tag="permission"):
 	""" A session asks the user's permission, `request` being the number the verdict will carry. """
 	request: int
 	tool: str
-	input: JsonDict
+	input: dict[str, object]
 	""" The tool's input, in Claude Code's format. """
 	title: str
 	""" The conversation asking, empty when her voice talks to it. """
+	open: bool = False
+	""" Whether her face asked it before it started again: it shows it open, without asking it aloud again. """
 
 
 class Settled(ToFace, tag="settled"):
@@ -57,7 +57,7 @@ class Settled(ToFace, tag="settled"):
 
 
 class PermissionExpired(ToFace, tag="permission_expired"):
-	""" A permission request stops being asked: its session ended, or it was left to Claude Code's own dialog when `open`. """
+	""" A permission request stops being asked: its session ended or refused it, or left it to Claude Code's dialog when `open`. """
 	request: int
 	open: bool = False
 

@@ -61,6 +61,8 @@ class HubSettings(msgspec.Struct, frozen=True):
 	""" The most the copies take together, those of the conversations idle the longest deleted beyond. """
 	takeover_minutes: float = TAKEOVER_MINUTES
 	""" Minutes a machine stays away while prompts wait for it before the hub suggests resuming its conversation on another one. """
+	permission_wait_s: float = 0.0
+	""" Seconds a permission request waits for an answer on a runner before it is refused, 0 to wait without end. """
 
 	@classmethod
 	def load(cls, path: Path = SETTINGS) -> Self:
@@ -94,6 +96,7 @@ class HubSettings(msgspec.Struct, frozen=True):
 			copies_days=max(settings.copies_days, 1),
 			copies_gb=max(settings.copies_gb, 0.1),
 			takeover_minutes=max(settings.takeover_minutes, 1.0),
+			permission_wait_s=max(settings.permission_wait_s, 0.0),
 		)
 
 	@property
@@ -154,6 +157,11 @@ class HubSettings(msgspec.Struct, frozen=True):
 				]
 		if self.wsl:
 			lines += ["# The PC app starts a runner in WSL beside itself.", "wsl = true"]
+		if self.permission_wait_s:
+			lines += [
+				"# Seconds a permission request waits for an answer on a runner before it is refused, 0 to wait without end.",
+				f"permission_wait_s = {self.permission_wait_s:g}",
+			]
 		lines += self.copy_lines()
 		if self.voice:
 			lines += [

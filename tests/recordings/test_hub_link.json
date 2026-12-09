@@ -25,6 +25,10 @@
 	"test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_face": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_permission_request_that_expired_is_told_to_the_hub": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub event/expired: {conversation: str, event: {kind: str, request: str}, kind: str}"
+	],
 	"test_a_phone_prompt_sent_during_a_turn_is_shown_once_when_the_turn_takes_it": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub event/tool: {conversation: str, event: {input: {command: str}, kind: str, tool: str, use: str}, kind: str}"

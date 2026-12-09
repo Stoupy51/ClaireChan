@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.app.hub_link.link import MACHINE, HubLink
+from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, Choice, effort, hooks, panels, transcripts
@@ -44,11 +45,9 @@ class Core(Protocol):
 	registry: Registry
 	sessions: dict[str, Session]
 	listener: Listener
-	permissions: dict[int, tuple[Session, str, JsonDict]]
+	permissions: Permissions
 
 	def session_of(self, conversation: Conversation) -> Session: ...
-
-	def on_verdict(self, number: int, allowed: bool | None, answers: dict[str, str] | None = None) -> None: ...
 
 	def forget(self, conversation_id: str) -> None: ...
 
@@ -209,10 +208,8 @@ class HubBridge(QObject):
 
 	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: dict[str, str] | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
-		for number, (session, asked, _tool_input) in list(self.core.permissions.items()):
-			if session.conversation.id == conversation_id and asked == request:
-				self.core.on_verdict(number, allowed, answers)
-				self.settled.emit(number)
+		if (number := self.core.permissions.answer_by_id(conversation_id, request, allowed=allowed, answers=answers)) is not None:
+			self.settled.emit(number)
 
 	def others(self) -> list[to_runner.Listed]:
 		""" The hub's conversations that are not the PC's yet, the last used first. """
@@ -442,6 +439,9 @@ class HubBridge(QObject):
 
 	def on_asked(self, conversation: Conversation, request: str, tool: str, tool_input: JsonDict) -> None:
 		self.link.tell(conversation.id, asked_of(request, tool, tool_input))
+
+	def on_expired(self, conversation: Conversation, request: str) -> None:
+		self.link.tell(conversation.id, to_hub.Expired(request=request))
 
 	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
 		self.link.tell(conversation.id, to_hub.Limits(used=used, allowed=allowed, account=account))

@@ -1643,6 +1643,9 @@
 								"$ref": "#/$defs/Asked"
 							},
 							{
+								"$ref": "#/$defs/Expired"
+							},
+							{
 								"$ref": "#/$defs/Place"
 							},
 							{
@@ -1660,6 +1663,7 @@
 								"asked": "#/$defs/Asked",
 								"context": "#/$defs/Context",
 								"died": "#/$defs/Died",
+								"expired": "#/$defs/Expired",
 								"failed": "#/$defs/Failed",
 								"limits": "#/$defs/Limits",
 								"place": "#/$defs/Place",
@@ -1687,6 +1691,25 @@
 					"event"
 				],
 				"title": "Event",
+				"type": "object"
+			},
+			"Expired": {
+				"description": "A permission request waited as long as the settings allow, so that its tool call was refused or left to Claude Code's own\ndialog: the card of the `asked` event with the same `request` shows closed. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"expired"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request"
+				],
+				"title": "Expired",
 				"type": "object"
 			},
 			"Failed": {

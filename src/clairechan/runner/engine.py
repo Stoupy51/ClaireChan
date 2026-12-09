@@ -28,8 +28,6 @@ PROMPT: str = (
 	"A tool call the permission mode does not allow is asked of the user on their device. "
 	"They often read your replies on a phone: keep them short.\n"
 )
-ANSWER_WAIT_S: float = 60.0
-""" How long a permission request waits for the user's verdict before it is refused, as her own sessions do. """
 STOP_WAIT_S: float = 5.0
 """ How long an agent has to end after SIGTERM before it is killed. """
 REFUSED: str = "The user refused it."
@@ -64,10 +62,12 @@ class Engine[Message]:
 		""" The tasks that read what the agent writes, kept so that they are not collected while they run. """
 		self.stopping = False
 		""" Whether the running turn was told to stop, which ends it as failed. """
+		self.permission_wait_s = 0.0
+		""" How long a permission request waits for the user's verdict before it is refused, 0 for ever: set by the runner. """
 		self.asked: dict[str, dict[str, object]] = {}
 		""" The input of each tool call that waits for the user's verdict, by its request. """
 		self.expiries: dict[str, asyncio.Task[None]] = {}
-		""" What refuses each of them once `ANSWER_WAIT_S` passed. """
+		""" What refuses each of them once `permission_wait_s` passed. """
 
 	async def start(self) -> None:
 		raise NotImplementedError
@@ -87,18 +87,20 @@ class Engine[Message]:
 		raise NotImplementedError
 
 	def ask(self, request: str, tool_input: dict[str, object]) -> None:
-		""" Keeps a permission request until the user's verdict, for `ANSWER_WAIT_S` at most. """
+		""" Keeps a permission request until the user's verdict, refused once `permission_wait_s` passed when that is set. """
 		self.asked[request] = tool_input
-		self.expiries[request] = asyncio.create_task(self.expire(request))
+		if self.permission_wait_s:
+			self.expiries[request] = asyncio.create_task(self.expire(request))
 
 	async def expire(self, request: str) -> None:
-		await asyncio.sleep(ANSWER_WAIT_S)
+		await asyncio.sleep(self.permission_wait_s)
 		self.expiries.pop(request, None)
 		LOG.warning("%s (%s): no verdict for %s, refused", self.name, self.conversation[:8], request)
 		try:
 			await self.answer(request, allowed=False, reason=UNANSWERED)
 		except (OSError, ConnectionError) as error:
 			LOG.warning("%s (%s): the refusal was not sent (%s)", self.name, self.conversation[:8], error)
+		await self.report(to_hub.Expired(request=request))
 
 	async def answer(self, request: str, allowed: bool, reason: str = "", answers: dict[str, str] | None = None) -> None:
 		""" Answers a permission request that still waits, the `reason` of a refusal told to the model, the user's own when

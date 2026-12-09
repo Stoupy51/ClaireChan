@@ -26,6 +26,7 @@ export function renderThread() {
 	}
 	const nodes = [];
 	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
+	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
 	let tools = [];
 	events.forEach((event, index) => {
 		if (event.kind === "tool") {
@@ -35,7 +36,7 @@ export function renderThread() {
 		if (event.kind === "result") return;
 		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
-		const node = renderEvent(event, events[index + 1], index === events.length - 1);
+		const node = renderEvent(event, events[index + 1], index === events.length - 1, expired);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) nodes.push(node);
 	});
@@ -66,7 +67,7 @@ function keepTyping(thread, before) {
 	field.setSelectionRange(before.selectionStart, before.selectionEnd);
 }
 
-function renderEvent(event, next, last) {
+function renderEvent(event, next, last, expired) {
 	switch (event.kind) {
 		case "prompt": {
 			if (event.origin) return written(event);
@@ -89,7 +90,7 @@ function renderEvent(event, next, last) {
 			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
 			return next?.kind === "reply" && next.text ? null : rich(element("div", "msg interim"), event.text);
 		case "asked":
-			return renderAsk(event, last);
+			return renderAsk(event, last, expired.has(event.request));
 		case "reply": {
 			const text = hubText(event.text);
 			const node = rich(element("div", "msg hers"), text);

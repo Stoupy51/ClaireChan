@@ -58,10 +58,11 @@ function askDetail(detail) {
 	return nodes;
 }
 
-export function renderAsk(event, last) {
+export function renderAsk(event, last, expired) {
 	const id = state.current;
-	const done = !last || state.answered.has(`${id}/${event.request}`);
+	const done = expired || !last || state.answered.has(`${id}/${event.request}`);
 	const card = element("div", `ask${done ? " done" : ""}`);
+	if (expired) card.append(element("div", "alert", t("askExpired")));
 	if (event.detail?.questions?.length) return renderQuestions(card, event, done);
 	if (event.detail) card.append(...askDetail(event.detail));
 	else card.append(element("div", "what", t("asks", event.tool)), element("code", "", summary(event.input)));

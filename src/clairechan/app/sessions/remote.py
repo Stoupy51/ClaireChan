@@ -17,7 +17,7 @@ from typing import ClassVar, override
 import msgspec
 import pyte
 import stouputils as stp
-from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
+from PySide6.QtCore import QTimer, SignalInstance
 from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
@@ -37,9 +37,11 @@ SUBMIT_WAIT_MS: int = 15_000
 """ How long a typed prompt may take to start a turn before the session counts as stuck on something on its screen. """
 START_WAIT_MS: int = 60_000
 """ How long Claude Code may take to print the session's link before what its hidden screen shows counts as what holds it. """
-ANSWER_WAIT_S: float = 60.0
-""" How long a permission request posted by a hook waits for the spoken answer. Then Claude Code's own dialog asks it,
-which the user answers on claude.ai or on their phone. """
+ENDLESS_S: float = 24 * 3600.0
+""" How long a permission request waits when the config sets no limit. The hook needs a timeout: a day outlasts any request,
+and stays far below what a timer holds (24 days). Then Claude Code's own dialog asks it. """
+MARGIN_S: float = 10.0
+""" How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
 ESCAPE: str = "\x1b"
 CONTEXT_WAIT_S: float = 60.0
 """ How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
@@ -57,20 +59,12 @@ INTRO: str = CLAIRE + (
 
 
 # Classes
-class Expiry(QObject):
-	""" Tells the Qt thread which permission requests their hook left to Claude Code's dialog, the user giving no spoken answer. """
-	expired = Signal(str)
-
-
-EXPIRY: Expiry = Expiry()
-
-
 @stp.inheritable
 class RemoteSession(Session):
 	""" Claude Code as the user would run it in a terminal, typed into: Remote Control shows it on their other devices. """
 	intro = INTRO
 	events = (*hooks.EVENTS, hooks.PERMISSION_REQUEST)
-	hook_timeouts: ClassVar[dict[str, float]] = {hooks.PERMISSION_REQUEST: ANSWER_WAIT_S + 10}
+	endless_s = ENDLESS_S
 	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
 	""" Remote Control notifies the user's phone when Claude Code waits for them. """
 	terminal = True
@@ -81,7 +75,6 @@ class RemoteSession(Session):
 		""" How many prompts started a turn. """
 		self.requests: set[str] = set()
 		""" The permission requests of this session whose hook waits for the user's answer. """
-		EXPIRY.expired.connect(self.on_expired)
 		self.screen_lock = threading.Lock()
 		self.started.clear()
 		name = session_name(self.conversation.title)
@@ -91,6 +84,10 @@ class RemoteSession(Session):
 		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
 		threading.Thread(target=self.read_output, args=(self.pty, self.screen), daemon=True).start()
 		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
+
+	@override
+	def hook_timeouts(self) -> dict[str, float]:
+		return {hooks.PERMISSION_REQUEST: (self.permission_wait_s or ENDLESS_S) + MARGIN_S}
 
 	def read_output(self, pty: PtyProcess, screen: pyte.Screen) -> None:
 		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe,
@@ -200,18 +197,14 @@ class RemoteSession(Session):
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+		self.stop_waiting(request)
 		self.requests.discard(request)
 		settle(request, tool_input, allowed)
 
-	def on_expired(self, request: str) -> None:
-		if request in self.requests:
-			self.requests.discard(request)
-			self.expired.emit(self, request)
-
 	@override
 	def close(self) -> None:
-		with contextlib.suppress(RuntimeError):
-			EXPIRY.expired.disconnect(self.on_expired)
+		for request in list(self.requests):
+			self.answer(request, {}, None)
 		self.closed = self.pty
 		super().close()
 
@@ -243,17 +236,14 @@ def session_name(title: str) -> str:
 
 
 def wait_for_answer(relay: SignalInstance, conversation_id: str, event: hooks.PermissionRequest) -> bytes:
-	""" Relays a permission request with the id `settle` takes, and waits for the user's spoken answer to give it to Claude Code,
-	or leaves the request to Claude Code's own dialog after `ANSWER_WAIT_S`. """
+	""" Relays a permission request with the id `settle` takes, and waits for what the session gives it to Claude Code:
+	the user's answer, or the leave to Claude Code's own dialog. """
 	request = secrets.token_hex(8)
 	answer: Future[bytes] = Future()
 	WAITING[request] = answer
 	relay.emit(conversation_id, msgspec.structs.replace(event, request=request))
 	try:
-		return answer.result(ANSWER_WAIT_S)
-	except TimeoutError:
-		EXPIRY.expired.emit(request)
-		return hooks.permission_decision(None, "", {})
+		return answer.result()
 	finally:
 		WAITING.pop(request, None)
 

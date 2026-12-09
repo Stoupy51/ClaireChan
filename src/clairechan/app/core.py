@@ -19,6 +19,7 @@ from stouputils.typing import JsonDict
 from clairechan import i18n, matrix, modules, parts, updater
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
+from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
@@ -26,7 +27,6 @@ from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import hooks as claude_hooks, mcp_servers, stream, transcripts, usage
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
 from clairechan.i18n import tr
 from clairechan.link import PEER, Reply, to_core, to_face
@@ -76,11 +76,6 @@ class Core(QObject):
 		self.pool = Pool.load()
 		self.sessions: dict[str, Session] = {}
 		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
-		self.permissions: dict[int, tuple[Session, str, JsonDict]] = {}
-		""" The permission requests waiting for the user's answer, by the number her face was given. """
-		self.asked_count = 0
-		""" How many permission requests her face was given, the number of the last one: a number is never given twice,
-		so that a late answer never reaches a newer request. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.groups: list[matrix.Group] = []
@@ -98,6 +93,7 @@ class Core(QObject):
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
 			self.hub.settled.connect(tell_settled)
+		self.permissions = Permissions(self.registry, self.hub)
 		PEER.received.connect(self.on_message)
 		hooks.posted.connect(self.on_hook)
 		self.tidy = QTimer(self, interval=TIDY_MS)
@@ -118,8 +114,9 @@ class Core(QObject):
 
 	def apply_when_free(self) -> None:
 		""" Reloads the code changed once no conversation runs a turn, as restarting the core would cut the turn of another
-		conversation than the one her face shows. """
-		self.changes_waiting = any(session.occupied for session in self.sessions.values())
+		conversation than the one her face shows. A turn that only waits for permission answers does not hold it back. """
+		asked = {request.session for request in self.permissions.open.values()}
+		self.changes_waiting = any(session.occupied and session not in asked for session in self.sessions.values())
 		if not self.changes_waiting:
 			self.face.apply_changes()
 
@@ -127,7 +124,8 @@ class Core(QObject):
 		match message:
 			case to_core.Hello() as offer:
 				self.take_tools(offer)
-				PEER.send(to_face.Welcome(tools_url=self.tools.urls["child"], terminal=self.engine.terminal, phone=bool(self.hub)))
+				PEER.send(to_face.Welcome(tools_url=self.tools.urls["child"], terminal=self.engine.terminal))
+				self.permissions.replay()
 				self.face.on_hello()
 				self.tell_problems()
 			case to_core.Tools() as offer:
@@ -158,7 +156,7 @@ class Core(QObject):
 			case to_core.Cancel():
 				self.listener.cancel()
 			case to_core.Verdict(request=request, allowed=allowed, answers=answers):
-				self.on_verdict(request, allowed, answers)
+				self.permissions.answer(request, allowed=allowed, answers=answers)
 			case to_core.Meeting(ask=ask, on=on):
 				PEER.send(Reply(to=ask, text=start_meeting() if on else MEETING.stop()))
 			case to_core.Child():
@@ -257,8 +255,8 @@ class Core(QObject):
 		if account.name != conversation.account:
 			self.move(conversation, account)
 		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
-		session.asked.connect(self.on_asked)
-		session.expired.connect(self.on_expired)
+		session.asked.connect(self.permissions.add)
+		session.expired.connect(self.permissions.expire)
 		session.limited.connect(self.on_limited)
 		session.died.connect(self.on_session_died)
 		session.stopped.connect(self.on_stopped)
@@ -367,6 +365,7 @@ class Core(QObject):
 	def on_turn_end(self, session: Session, event: claude_hooks.TurnEnd, *, focused: bool, remote: bool) -> None:
 		""" A turn ended: a reply of the conversation her voice talks to is kept for the corrections of the next requests,
 		another conversation's is told to her face unless the hub told its user, and a rate limit changes the account. """
+		self.permissions.forget(session)
 		if focused and not event.failed:
 			self.listener.corrector.remember(self.listener.config.name, event.text)
 		elif not focused and not remote:
@@ -375,33 +374,6 @@ class Core(QObject):
 			self.on_rate_limit(session)
 		elif self.changes_waiting and not focused:
 			self.apply_when_free()
-
-	def on_asked(self, session: Session, request: str, tool: str, tool_input: JsonDict) -> None:
-		self.asked_count += 1
-		number = self.asked_count
-		self.permissions[number] = (session, request, tool_input)
-		title = "" if session.conversation.id == self.registry.focused else name(session.conversation)
-		PEER.send(to_face.Permission(request=number, tool=tool, input=tool_input, title=title))
-		if self.hub:
-			self.hub.on_asked(session.conversation, request, tool, tool_input)
-
-	def on_verdict(self, number: int, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
-		""" Gives the session that waits the user's answer: True, False, or None when they gave none, with the `answers`
-		picked on the phone for a question. With the hub, a request her voice got no answer to waits for the phone instead,
-		which answers it or not. """
-		if allowed is None and self.hub and number in self.permissions:
-			LOG.info("Permission %s unanswered by voice, left to the phone", number)
-			return
-		if pending := self.permissions.pop(number, None):
-			session, request, tool_input = pending
-			session.answer(request, answered(tool_input, answers) if answers else tool_input, allowed)
-
-	def on_expired(self, session: Session, request: str) -> None:
-		""" Has her face stop asking a permission request that its session left to Claude Code's dialog, unanswered by voice. """
-		for number, (asking, asked, _tool_input) in list(self.permissions.items()):
-			if asking is session and asked == request:
-				del self.permissions[number]
-				PEER.send(to_face.PermissionExpired(request=number, open=True))
 
 	def on_limited(self, session: Session, used: dict[str, float], allowed: bool) -> None:
 		self.pool.update(session.account.name, used, allowed=allowed)
@@ -424,6 +396,7 @@ class Core(QObject):
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """
+		self.permissions.forget(session)
 		if self.hub:
 			self.hub.on_stopped(session.conversation)
 		if session.conversation.id == self.registry.focused:
@@ -453,7 +426,7 @@ class Core(QObject):
 			return
 		self.lost(session)
 		del self.sessions[conversation.id]
-		self.forget_permissions(session)
+		self.permissions.forget(session)
 		if conversation.id != self.registry.focused:
 			LOG.warning("Claude Code of the conversation %s stopped by itself", conversation.id[:8])
 			return
@@ -485,14 +458,7 @@ class Core(QObject):
 		""" Closes a session, whose conversation starts again on its next prompt. """
 		session.close()
 		del self.sessions[session.conversation.id]
-		self.forget_permissions(session)
-
-	def forget_permissions(self, session: Session) -> None:
-		""" Has her face stop asking the permission requests of a session that has ended, whose answer reaches nobody. """
-		for number, (asking, _request, _tool_input) in list(self.permissions.items()):
-			if asking is session:
-				del self.permissions[number]
-				PEER.send(to_face.PermissionExpired(request=number))
+		self.permissions.forget(session)
 
 	def restart_sessions(self) -> None:
 		""" Starts again the session her voice talks to, and closes the others that run nothing. """
@@ -501,7 +467,7 @@ class Core(QObject):
 				self.lost(session)
 				with session.lock:
 					session.busy = session.taking = False
-				self.forget_permissions(session)
+				self.permissions.forget(session)
 				session.restart(self.listener.config)
 			elif not session.occupied:
 				self.drop(session)
