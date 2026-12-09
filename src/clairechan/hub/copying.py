@@ -11,17 +11,20 @@ import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol, cast
 
-from starlette.websockets import WebSocket
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import stream, transcripts
 from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
+from clairechan.hub import runners
 from clairechan.hub.push import notification
-from clairechan.hub.store import Conversation, Store
+from clairechan.hub.store import Conversation
 from clairechan.hub_protocol.events import usage_of
 from clairechan.hub_protocol.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
@@ -40,27 +43,10 @@ class Notifier(Protocol):
 	async def send(self, payload: JsonDict) -> None: ...
 
 
-class HubCore(Protocol):
-	""" What `Copying` needs of the hub. """
-	store: Store
-	runners: dict[str, WebSocket]
-	contexts: dict[str, JsonDict]
-	late: set[str]
-	queues: dict[str, list[JsonDict]]
-
-	async def send_runner(self, name: str, message: JsonDict) -> bool: ...
-
-	async def broadcast(self, message: JsonDict) -> None: ...
-
-	async def on_runner_event(self, runner: str, message: JsonDict) -> None: ...
-
-	def notifier(self) -> Notifier | None: ...
-
-
 class Copying:
 	""" The copies of the conversations the runners hold, and what the hub does with them. """
 
-	def __init__(self, hub: HubCore, root: Path) -> None:
+	def __init__(self, hub: Hub, root: Path) -> None:
 		self.hub = hub
 		self.copies = Copies(root)
 		self.days, self.total_bytes = float(COPIES_DAYS), COPIES_GB * 1e9
@@ -189,11 +175,11 @@ class Copying:
 		if not spent.steps:
 			return
 
-		await self.hub.on_runner_event(conversation.runner, {
+		await runners.on_event(self.hub, conversation.runner, {
 			"conversation": conversation.id, "type": "usage", **usage_of(spent, context, model, conversation.account),
 		})
 		fixed = await asyncio.to_thread(first_context, path)
-		await self.hub.on_runner_event(conversation.runner, {
+		await runners.on_event(self.hub, conversation.runner, {
 			"conversation": conversation.id, "type": "context", **self.estimate(model, context, fixed),
 		})
 

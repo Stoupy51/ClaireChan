@@ -1,0 +1,103 @@
+""" The sister sessions a runner started in the background, which the clients see among the conversations. """
+# Imports
+import time
+from typing import TYPE_CHECKING
+
+from stouputils.typing import JsonDict
+
+from clairechan.hub import placement, runners
+from clairechan.hub.store import CHILD_STATES, Conversation, Store
+from clairechan.hub_protocol.events import PICTURES
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
+
+# Constants
+LIVE_STEPS: int = 20
+""" The most steps of a child session sent to the clients one by one: past that, they read its history again. """
+
+
+# Functions
+async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: list[JsonDict]) -> None:
+	""" Has the runner type the message into a sister session.
+	Nothing is kept here: it comes back with the child's steps, once typed, and takes its pictures then. """
+	pictures = placement.readable(images)
+	typed: JsonDict = {"kind": "child_prompt", "conversation": conversation.id, "text": text, "images": pictures}
+	if not await hub.send_runner(conversation.runner, typed):
+		await hub.broadcast({"kind": "error", "conversation": conversation.id, "text": "No runner is connected."})
+	elif pictures:
+		hub.sent_pictures.setdefault(conversation.id, []).append((f"{text} {PICTURES}".lstrip(), pictures))
+
+
+async def on_child(hub: Hub, runner: str, message: JsonDict) -> None:
+	""" Shows a child session a runner started in the background: its name, whether it still works,
+	and its steps (`prompt`, `said`, `tool`, `reply`), the `events` that follow its `start` first ones.
+	The clients are sent the new steps as they come, or told to read its history again when it was rewritten. """
+	state, conversation_id = str(message.get("state") or ""), str(message.get("conversation") or "")
+	existing = hub.store.conversation(conversation_id)
+	if state not in CHILD_STATES or not conversation_id or (existing and not existing.child):
+		return
+	conversation = existing or Conversation(conversation_id, title=str(message.get("title") or "").strip())
+	before = (conversation.child, conversation.session)
+	conversation.runner, conversation.child = runner, state
+	conversation.session = str(message.get("session") or conversation.session)
+	conversation.cwd = str(message.get("cwd") or conversation.cwd)
+	hub.store.save(conversation)
+
+	events: list[JsonDict] = message.get("events") or []
+	sent = hub.sent_pictures.get(conversation_id, [])
+	added, rewritten = follow_child(hub.store, conversation_id, int(message.get("start") or 0), events, sent)
+	if existing and not added and before == (conversation.child, conversation.session):
+		return
+	conversation.updated = time.time()
+	hub.store.save(conversation)
+
+	for event in [] if rewritten else added:
+		fields = {key: value for key, value in event.items() if key != "kind"}
+		await hub.broadcast({"kind": "event", "conversation": conversation_id, "type": event["kind"], **fields})
+	await hub.broadcast({"kind": "conversation", **conversation.public(), "rewritten": rewritten})
+
+
+def follow_child(
+	store: Store, conversation_id: str, start: int, events: list[JsonDict], sent: list[tuple[str, list[JsonDict]]],
+) -> tuple[list[JsonDict], bool]:
+	""" Keeps the steps of a child session that follow its `start` first ones, and gives those it added and whether it rewrote any.
+	The steps the hub has are left, and from the first that differs, its own are replaced.
+	A runner that tells steps after some the hub never had is ignored until it tells them all.
+	A new prompt takes the pictures `sent` with it, which leave that list. """
+	kept = store.events(conversation_id, skip=max(start - 1, 0))
+	if start and not kept:
+		return [], False
+	kept = kept[1:] if start else kept
+	same = 0
+	while same < min(len(kept), len(events)) and step_of(kept[same]) == events[same]:
+		same += 1
+
+	replaced = kept[same:] if same < len(events) else []
+	for event in replaced:
+		store.delete_event(int(event["id"]))
+	fresh = [event for event in events[same:] if event.get("kind") in runners.KEPT]
+	for event in [event for event in fresh if event["kind"] == "prompt"]:
+		if match := next((each for each in sent if str(event.get("text", "")).startswith(each[0])), None):
+			sent.remove(match)
+			event["images"] = [store.keep_image(str(image["type"]), str(image["data"])) for image in match[1]]
+
+	if replaced or len(fresh) > LIVE_STEPS:
+		store.add_events(conversation_id, [(str(event["kind"]), fields_of(event)) for event in fresh])
+		return fresh, True
+
+	# Few steps go to the clients one by one, with the number the hub gave each
+	numbers = [store.add_event(conversation_id, str(event["kind"]), fields_of(event)) for event in fresh]
+	return [{**event, "id": number, "at": time.time()} for event, number in zip(fresh, numbers, strict=True)], False
+
+
+def step_of(event: JsonDict) -> JsonDict:
+	""" A step of a child session as its runner tells it, from one the hub keeps:
+	without its number, its time and the pictures the hub gave it. """
+	return {key: value for key, value in event.items() if key not in ("id", "at", "images")}
+
+
+def fields_of(event: JsonDict) -> JsonDict:
+	""" What the hub keeps of a step besides its kind. """
+	return {key: value for key, value in event.items() if key not in ("id", "at", "kind")}
+

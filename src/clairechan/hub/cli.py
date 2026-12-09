@@ -18,7 +18,7 @@ from clairechan.hub_protocol.settings import SETTINGS, HubSettings
 from clairechan.paths import APP_DATA, ROOT
 
 if TYPE_CHECKING:
-	from clairechan.hub.server import Speaker
+	from clairechan.hub.voice import Speaker
 
 # Constants
 DATABASE: Path = APP_DATA / "hub.db"
@@ -110,9 +110,10 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 
 	follow = (settings.update_branch, settings.update_verify_signatures)
 	try:
+		from clairechan.hub.clients import MESSAGE_BYTES
 		from clairechan.hub.ears import Ears
 		from clairechan.hub.push import Pusher
-		from clairechan.hub.server import MESSAGE_BYTES, create_app
+		from clairechan.hub.server import create_app
 		from clairechan.voice.correction import Corrector
 
 		ears = Ears(Corrector(env) if (env := claude_environment()) else None)

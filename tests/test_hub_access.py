@@ -8,7 +8,7 @@ from hub_clients import ears, runner
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
-from clairechan.hub import server
+from clairechan.hub import terminals
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 
@@ -67,7 +67,7 @@ def test_a_body_too_long_or_not_json_is_refused_and_a_token_in_the_url_opens_onl
 ) -> None:
 	terminal, phone = store.pair("pc-terminal", "terminal"), store.pair("phone", "client")
 	headers = {"Authorization": f"Bearer {terminal}"}
-	monkeypatch.setattr(server, "HOOK_BYTES", 100)
+	monkeypatch.setattr(terminals, "HOOK_BYTES", 100)
 	assert client.post("/api/hook", content=b"{" + b" " * 200 + b"}", headers=headers).status_code == 413
 	assert client.post("/api/hook", content=b"[1]", headers=headers).status_code == 400
 	assert client.post("/api/import", json={"conversations": "all"}, headers=headers).status_code == 400

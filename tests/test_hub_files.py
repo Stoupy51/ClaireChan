@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 from stouputils.typing import JsonDict
 
-from clairechan.hub import server
+from clairechan.hub import clients
 from clairechan.hub.store import Store
 
 
@@ -83,7 +83,7 @@ def test_a_dropped_program_an_empty_or_too_large_file_is_refused(
 	refused = client.post("/api/files?name=setup.EXE", content=b"MZ", headers=headers)
 	assert refused.status_code == 415 and ".EXE" in refused.json()["error"]
 	assert client.post("/api/files?name=empty.txt", content=b"", headers=headers).status_code == 415
-	monkeypatch.setattr(server, "FILE_BYTES", 4)
+	monkeypatch.setattr(clients, "FILE_BYTES", 4)
 	assert client.post("/api/files?name=big.txt", content=b"12345", headers=headers).status_code == 413
 	assert not store.files.exists() or not any(path.is_file() for path in store.files.rglob("*"))
 
