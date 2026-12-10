@@ -71,7 +71,7 @@ class Windows:
 		self.pill.set_fps(assistant.config.fps)
 		self.avatar.clicked.connect(self.on_click)
 		self.pill.clicked.connect(self.on_click)
-		self.pill.menu_requested.connect(lambda: self.tray.menu.toggle_by(self.pill.geometry()))
+		self.pill.menu_requested.connect(self.toggle_menu)
 		self.avatar.read.connect(assistant.on_read)
 		self.avatar.heard_marked.connect(assistant.on_heard_mark)
 		self.avatar.reskinned.connect(self.follow_skin)
@@ -79,6 +79,9 @@ class Windows:
 		for dismissed in (self.avatar.closed, self.avatar.hidden):
 			dismissed.connect(assistant.leave)
 			dismissed.connect(lambda: PEER.send(to_core.Hush()))
+
+	def toggle_menu(self) -> None:
+		self.tray.menu.toggle_by(self.pill.geometry())
 
 	@stp.overridable
 	def on_click(self) -> None:

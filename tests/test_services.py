@@ -262,7 +262,7 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 		return {"ab12": {"name": "Rêve", "status": "idle"}, "cd34": {"name": "Tri", "status": "waiting"}}
 	def spawn(*_arguments: object, **_options: object) -> Terminal:
 		return Terminal()
-	def follow(_child_id: str, name: str, **_options: object) -> None:
+	def follow(_self: object, _child_id: str, name: str, **_options: object) -> None:
 		followed.append(name)
 	def note(child_id: str, _why: str) -> None:
 		refused.append(child_id)
@@ -271,7 +271,7 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 	monkeypatch.setattr(children.PtyProcess, "spawn", spawn)
 	monkeypatch.setattr(children, "SUBMIT_S", 0)
 	watched = children.Children()
-	monkeypatch.setattr(watched, "follow", follow)
+	monkeypatch.setattr(children.Children, "follow", follow)
 	watched.refused.connect(note)
 
 	watched.deliver("ab12", "Continue.\nMerci")
@@ -501,13 +501,13 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 	def poll(*_: int) -> dict[str, JsonDict]:
 		return listed
 
-	def start_watching(child_id: str, _name: str) -> None:
+	def start_watching(_self: object, child_id: str, _name: str) -> None:
 		watched.append(child_id)
 
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
 	shown: list[to_core.Child] = []
-	monkeypatch.setattr(sisters, "start_watching", start_watching)
+	monkeypatch.setattr(children.Children, "start_watching", start_watching)
 	sisters.changed.connect(shown.append)
 
 	# The list of children waited for was lost, as the app started again without the one woken by a message
@@ -540,7 +540,7 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	sisters = children.Children()
-	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
 	done = finished_by(sisters)
 	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
@@ -580,7 +580,7 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
-	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
 	done = finished_by(sisters)
 	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)

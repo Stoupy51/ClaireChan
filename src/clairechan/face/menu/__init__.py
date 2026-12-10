@@ -2,6 +2,7 @@
 Its submenus slide out beside it, and a row says what it does as the cursor stays on it. """
 # Imports
 import ctypes
+import weakref
 from collections.abc import Mapping
 from typing import override
 
@@ -111,7 +112,7 @@ class Menu(QWidget):
 		)
 		self.setMouseTracking(True)
 		self.sections = sections
-		self.owner = owner
+		self.owner: Menu | None = weakref.proxy(owner) if owner else None
 		self.hints = hints or {}
 		""" What a row says as the cursor stays on it, by its label. """
 		self.unfolded: Submenu | None = None
@@ -173,8 +174,7 @@ class Menu(QWidget):
 		listed = [row for section in self.sections for row in section if isinstance(row, Choice | Checklist)]
 		room = max((min(len(row.options), MAX_OPTIONS) * OPTION for row in listed), default=0.0)
 		top = MARGIN + room
-		self.rows = []
-		self.lines = []
+		self.rows, self.lines = [], []
 		y = top + (FLYOUT_TOP if self.owner else TOP)
 		for index, section in enumerate(self.sections):
 			if index:

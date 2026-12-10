@@ -51,11 +51,14 @@ class Face(QObject):
 		""" Set once a face has said hello. """
 		self.server = QLocalServer(self)
 		self.server.listen(f"{INSTANCE_NAME}-{os.getpid()}")
-		self.server.newConnection.connect(lambda: PEER.attach(self.server.nextPendingConnection(), to_core.DECODER.decode))
+		self.server.newConnection.connect(self.on_connection)
 		self.late = QTimer(self, singleShot=True, interval=round(1000 * FACE_START_S))
 		self.late.timeout.connect(self.on_failed)
 		self.stopped.connect(self.on_stopped)
 		self.start()
+
+	def on_connection(self) -> None:
+		PEER.attach(self.server.nextPendingConnection(), to_core.DECODER.decode)
 
 	def start(self) -> None:
 		self.started_at = time.monotonic()

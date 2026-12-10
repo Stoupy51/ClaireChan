@@ -116,12 +116,12 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 	sent: list[JsonDict] = []
 	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
 
-	def send(message: to_hub.Frame) -> None:
+	def send(_link: HubLink, message: to_hub.Frame) -> None:
 		text = to_hub.ENCODER.encode(message).decode()
 		recording.RECORDER.wire(recording.RUNNER_TO_HUB, text)
 		sent.append(json.loads(text))
 
-	monkeypatch.setattr(link, "send", send)
+	monkeypatch.setattr(HubLink, "send", send)
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
 	core =FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	yield HubBridge(link, core), core, sent  # type: ignore[arg-type]

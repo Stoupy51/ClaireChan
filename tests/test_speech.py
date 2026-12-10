@@ -84,6 +84,8 @@ def test_an_engine_still_starting_when_her_voice_is_switched_off_is_stopped() ->
 	voice.ready_engine(1)
 	assert engine.readied == [1]
 	assert engine.stopped == 2
+	# The callback holds the voice that holds the engine: a cycle the cyclic GC would free on any thread
+	engine.starting = lambda: None
 
 
 def test_her_voice_switched_on_again_readies_the_engine_with_her_style() -> None:
