@@ -13,7 +13,7 @@ from render import IDLE_PRIORITY_CLASS, Devtools, chrome, open_shot, serve
 
 # Constants
 OUT: Path = Path(__file__).with_name("out")
-FPS: int = 30
+FPS: int = 60
 LOOK: str = "look=night&font=b&who=me&caption=serif"
 JOINS: list[str] = ["fade", "smoothleft", "fade", "fade", "smoothleft", "fade", "fade", "smoothleft", "fade", "fade", "fadeblack"]
 """ The ffmpeg xfade transition after each shot but the last: a slide where a new gain starts, a fade elsewhere. """

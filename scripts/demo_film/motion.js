@@ -40,8 +40,15 @@ export function words(element, at, { stagger = 0.08, dim = false } = {}) {
 	return at + spans.length * stagger;
 }
 
-// A slow push of the camera over the whole shot, so no frame stands still
-export const push = (stage, duration) => animate(stage, [{ scale: "1" }, { scale: "1.035" }], 0, duration, "linear");
+// Where an element's centre sits in the stage, from its layout box, so a running animation of it or its parents does not move the answer
+export function centre(element) {
+	let [x, y] = [element.offsetWidth / 2, element.offsetHeight / 2];
+	for (let node = element; node && node.id !== "stage"; node = node.offsetParent) {
+		x += node.offsetLeft;
+		y += node.offsetTop;
+	}
+	return [x, y];
+}
 
 export async function seekTo(stage, seconds) {
 	for (const animation of document.getAnimations()) {

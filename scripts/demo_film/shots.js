@@ -1,10 +1,10 @@
 // The 12 shots of the demo film: each builds its stage, sets its motion from its first second, and returns the promises to wait for
-import { animate, enter, pop, push, travel, words } from "./motion.js";
+import { animate, centre, enter, pop, travel, words } from "./motion.js";
 import { H, W, canvas, city, floor, halftone, led, random, sparks, stars } from "./space.js";
 import { terminalWindow } from "./terminal.js";
 
-// Seconds each shot lasts, 45 in all; the video overlaps each with the next one for TRANSITION
-export const DURATIONS = [2.5, 2.5, 3, 4, 4, 4, 4, 4, 3, 5, 3, 6];
+// Seconds each shot lasts, 46.5 in all; the video overlaps each with the next one for TRANSITION
+export const DURATIONS = [2.5, 2.5, 3, 4, 4, 4, 4, 4, 4.5, 5, 3, 6];
 export const TRANSITION = 0.4;
 // The seconds of terminal/session.cast where the work starts showing and where the permission dialog of the push is drawn
 const WORK_AT = 14;
@@ -134,8 +134,9 @@ async function shot5(stage) {
 	add(stage, claire("please", "right:0;bottom:-8px;height:640px"));
 	const happy = add(stage, claire("happy", "right:0;bottom:-8px;height:640px"));
 	animate(happy, [{ opacity: 0 }, { opacity: 1 }], 1.5, 0.25);
-	const bubble = add(stage, `<div class="bubble" style="right:300px;top:200px">Tests pass. Can I push?<div class="choices"><span class="yes">Yes</span><span>No</span></div></div>`);
-	travel(add(stage, `<div class="cursor" style="left:1455px;top:395px"></div>`), 0.6, "380px 420px", 0.8);
+	const bubble = add(stage, `<div class="bubble" style="right:300px;top:150px">Tests pass. Can I push?<div class="choices"><span class="yes">Yes</span><span>No</span></div></div>`);
+	const [yesX, yesY] = centre(bubble.querySelector(".yes"));
+	travel(add(stage, `<div class="cursor" style="left:${yesX - 6}px;top:${yesY - 4}px"></div>`), 0.6, "380px 420px", 0.8);
 	sayAnywhere(stage, 84, 0);
 	caption(stage, "Answer out loud. Or just click.", 1.6);
 	stage.seek = (second) => bubble.querySelector(".yes").classList.toggle("pressed", second >= 1.45);
@@ -243,10 +244,10 @@ async function shot9(stage) {
 	words(said, 0.3, { stagger: 0.16, dim: true });
 	RULES.forEach((rule, index) => add(stage, `<div class="memory on-light" style="left:${130 + index * 6}px;top:${560 + index * 62}px;opacity:${1 - index * 0.18}">${rule}</div>`));
 	const fresh = add(stage, `<div class="memory on-light" style="left:640px;top:500px;transform:rotate(-5deg) scale(1.12);box-shadow:0 0 60px rgba(255,210,110,0.8)">No em-dash in docs</div>`);
-	animate(fresh, [{ opacity: 0, translate: "160px -190px", scale: "0.6" }, { opacity: 1, translate: "0 0", scale: "1" }], 1.3, 0.6);
+	animate(fresh, [{ opacity: 0, translate: "160px -190px", scale: "0.6" }, { opacity: 1, translate: "0 0", scale: "1" }], 2.0, 0.6);
 	const counter = add(stage, `<div class="counter" style="left:136px;top:860px">memory · <b>41</b> rules</div>`);
 	stage.seek = (second) => {
-		counter.querySelector("b").textContent = second >= 1.9 ? "41" : "40";
+		counter.querySelector("b").textContent = second >= 2.6 ? "41" : "40";
 	};
 	return [];
 }
@@ -311,19 +312,39 @@ async function shot10(stage) {
 	const sky = canvas(stage);
 	constellation(sky);
 	animate(sky.canvas, [{ opacity: 0 }, { opacity: 1 }], 2.6, 0.8);
-	add(stage, claire("idle_blink", "left:50%;bottom:-8px;height:620px;transform:translateX(-50%)"));
-	const memories = [
-		add(stage, `<div class="memory" style="left:640px;top:420px;transform:rotate(-4deg)">Commit messages in English</div>`),
-		add(stage, `<div class="memory" style="left:1130px;top:420px;transform:rotate(3deg)">No em-dash in docs</div>`),
-		add(stage, `<div class="memory" style="left:690px;top:560px;transform:scale(0.85)">no em-dashes, ever</div>`),
-		add(stage, `<div class="memory" style="left:1210px;top:560px">used the blue theme once</div>`),
-	];
-	memories.forEach((memory, index) => animate(memory, [{ opacity: 0, translate: "0 260px" }, { opacity: 1, translate: "0 0" }], 0.6 + index * 0.25, 1.1));
-	animate(memories[3], [{ opacity: 1, filter: "blur(0)" }, { opacity: 0.28, filter: "blur(1.5px)" }], 2.4, 0.8);
-	animate(memories[2], [{ opacity: 1 }, { opacity: 0, translate: "440px -140px" }], 2.6, 0.9);
+	add(stage, claire("idle_blink", "left:50%;bottom:-8px;height:620px;transform:translateX(-50%);z-index:5"));
+	const memories = ["Commit messages in English", "No em-dash in docs", "no em-dashes, ever", "used the blue theme once"]
+		.map((text) => add(stage, `<div class="memory" style="left:0;top:0">${text}</div>`));
+	animate(memories[3], [{ filter: "blur(0)" }, { filter: "blur(1.5px)" }], 2.4, 0.8);
+	stage.seek = (second) => memories.forEach((memory, index) => carousel(memory, index, second));
 	const line = add(stage, `<div class="soft-line" style="left:0;right:0;top:60px;text-align:center;font-size:110px;color:#fff6d8;text-shadow:0 0 40px rgba(255,215,110,0.5)">She dreams on it.</div>`);
 	words(line, 0.4, { stagger: 0.12 });
 	return [];
+}
+
+// The memories circle around Claire's head on a tilted ring, nearer ones larger and in front of her, after spiralling out of her
+function carousel(memory, index, second) {
+	const [centreX, centreY, width, depth] = [960, 470, 560, 120];
+	const born = 0.5 + index * 0.25;
+	const grown = Math.min(1, Math.max(0, (second - born) / 1.1));
+	const eased = 1 - (1 - grown) ** 3;
+	let angle = index * (Math.PI / 2) + second * ((Math.PI * 2) / 6);
+	let reach = 0.3 + 0.7 * eased;
+	let opacity = eased;
+	// The twin of "No em-dash in docs" slides onto it along the ring and fades into it
+	if (index === 2 && second > 2.6) {
+		const merge = Math.min(1, (second - 2.6) / 0.9);
+		angle += (Math.PI / 2 - Math.PI) * merge;
+		opacity = 1 - merge;
+	}
+	if (index === 3) opacity = Math.min(opacity, 1 - 0.72 * Math.min(1, Math.max(0, (second - 2.4) / 0.8)));
+	const front = Math.sin(angle);
+	const scale = 0.85 + 0.25 * front;
+	const x = centreX + Math.cos(angle) * width * reach - memory.offsetWidth / 2;
+	const y = centreY + front * depth * reach - memory.offsetHeight / 2;
+	memory.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+	memory.style.opacity = String(opacity);
+	memory.style.zIndex = front > 0 ? "6" : "4";
 }
 
 function sunrise(context) {
@@ -346,12 +367,25 @@ async function shot11(stage) {
 	enter(add(stage, claire("happy", "right:120px;bottom:-8px;height:660px")), 0, { rise: 40 });
 	const bubble = add(stage, `<div class="bubble" style="right:620px;top:230px">I dreamt of 2 new rules.<br>Keep them?<div class="choices"><span class="yes">Keep</span><span>Drop</span></div></div>`);
 	pop(bubble, 0.25);
-	travel(add(stage, `<div class="cursor" style="left:1000px;top:440px"></div>`), 0.5, "420px 380px", 0.8);
+	const [keepX, keepY] = centre(bubble.querySelector(".yes"));
+	travel(add(stage, `<div class="cursor" style="left:${keepX - 6}px;top:${keepY - 4}px"></div>`), 0.5, "420px 380px", 0.8);
+	// Once kept, the two rules leave the bubble, fly into Claire's head and fade, and her head glows as they land
+	const [headX, headY] = [1340, 640];
 	const kept = [
-		add(stage, `<div class="memory on-light" style="left:150px;top:620px">No em-dash in docs</div>`),
-		add(stage, `<div class="memory on-light" style="left:190px;top:700px">Commit messages in English</div>`),
+		add(stage, `<div class="memory on-light" style="left:760px;top:540px">No em-dash in docs</div>`),
+		add(stage, `<div class="memory on-light" style="left:800px;top:610px">Commit messages in English</div>`),
 	];
-	kept.forEach((memory, index) => animate(memory, [{ opacity: 0, translate: "700px -300px", scale: "0.5" }, { opacity: 1, translate: "0 0", scale: "1" }], 1.5 + index * 0.15, 0.6));
+	kept.forEach((memory, index) => {
+		const [x, y] = centre(memory);
+		animate(memory, [
+			{ opacity: 0, translate: "0 -40px", scale: "0.8", easing: "cubic-bezier(0.05, 0.7, 0.1, 1)" },
+			{ opacity: 1, translate: "0 0", scale: "1", offset: 0.25 },
+			{ opacity: 1, translate: "0 0", scale: "1", offset: 0.45, easing: "cubic-bezier(0.3, 0, 0.8, 0.15)" },
+			{ opacity: 0, translate: `${headX - x}px ${headY - y}px`, scale: "0.2" },
+		], 1.45 + index * 0.12, 1.4, "linear");
+	});
+	const glow = add(stage, `<div class="halo" style="left:${headX - 110}px;top:${headY - 110}px;width:220px;height:220px;background:radial-gradient(closest-side, rgba(255,226,140,0.85), rgba(255,226,140,0))"></div>`);
+	animate(glow, [{ opacity: 0, scale: "0.5" }, { opacity: 1, scale: "1.1", offset: 0.4 }, { opacity: 0, scale: "1.3" }], 2.55, 0.6);
 	title(stage, `She <span class="key">remembers.</span><br><span class="soft" style="font-size:0.6em">everywhere</span>`, "left:110px;top:80px;--size:118px", 0.1);
 	caption(stage, "Your rules, in every session.", 1.5);
 	stage.seek = (second) => bubble.querySelector(".yes").classList.toggle("pressed", second >= 1.35);
@@ -377,6 +411,5 @@ const SHOT_LIST = [shot1, shot2, shot3, shot4, shot5, shot6, shot7, shot8, shot9
 export async function build(stage, shot) {
 	await Promise.all(FONTS.map((font) => document.fonts.load(font)));
 	const waits = await SHOT_LIST[shot - 1](stage);
-	push(stage, DURATIONS[shot - 1] + TRANSITION);
 	return waits;
 }
