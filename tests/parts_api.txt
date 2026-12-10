@@ -1,3 +1,4 @@
+version 2
 windows: inheritable Windows
 windows: overridable on_click(self) -> None
 assistant: hook after_reply(self, reply: str) -> None

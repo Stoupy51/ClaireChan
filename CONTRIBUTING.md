@@ -142,7 +142,7 @@ What a subclass may count on is marked with the decorators of [stouputils](https
 $env:CLAIRECHAN_SNAPSHOT = 1; uv run pytest tests/test_parts.py
 ```
 
-Never rename or remove a marked member lightly. A new role goes in `parts.ROLES` and is built with `part`.
+Never rename or remove a marked member lightly: writing the snapshot again refuses a member gone or changed unless the major version in `pyproject.toml` went up first. A new role goes in `parts.ROLES` and is built with `part`.
 
 
 ## 🗂️ Where a change goes
