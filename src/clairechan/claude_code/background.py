@@ -17,7 +17,7 @@ BACKGROUND_KEYS: tuple[str, ...] = ("id", "sessionId", "state")
 """ What a row of a background session has on top of `ROW_KEYS`. """
 ENDED: tuple[str, ...] = ("done", "failed", "stopped")
 """ The `state` of a background session that will not work again, the others being "working" and "blocked". """
-FLAGS: tuple[str, ...] = ("--bg", "--name", "--model", "--effort")
+FLAGS: tuple[str, ...] = ("--bg", "--name", "--model", "--effort", "--settings")
 """ The options of `claude --bg` the app passes, which `claude --help` must still list. """
 ATTACH: tuple[str, ...] = ("claude", "attach")
 """ Followed by a child's id, opens it in the terminal, which it keeps running without. """

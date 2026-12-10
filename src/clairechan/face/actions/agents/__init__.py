@@ -26,7 +26,7 @@ ACTIONS: list[Action] = [
 		),
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
-			arguments.get("model") or "", arguments.get("effort") or "",
+			arguments.get("model") or "", arguments.get("effort") or "", int(arguments.get("context") or 0),
 		),
 		parameters={
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
@@ -34,6 +34,11 @@ ACTIONS: list[Action] = [
 			"folder": Parameter("Project folder the session works in.", required=True),
 			"model": Parameter("opus, sonnet, haiku, or a full id such as claude-fable-5-2. The user's default when left out."),
 			"effort": Parameter("The user's default when left out.", choices=("low", "medium", "high", "xhigh", "max")),
+			"context": Parameter(
+				"Tokens before the session compacts, the user's setting when left out. 1000000 only for a very long job, "
+				"such as rendering a video or a big refactor: ask the user first when in doubt.",
+				kind="number",
+			),
 		},
 		threaded=True,
 	),

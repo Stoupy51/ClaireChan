@@ -65,17 +65,19 @@ class Children(QObject):
 		self.denied: list[str] = []
 		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
-	def start(self, name: str, brief: str, folder: str, model: str = "", effort: str = "") -> str:
+	def start(self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0) -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
 
 		Args:
-			model:  As `claude --model` takes it, empty for the default one.
-			effort: As `claude --effort` takes it, empty for the default one.
+			model:   As `claude --model` takes it, empty for the default one.
+			effort:  As `claude --effort` takes it, empty for the default one.
+			context: Tokens the child fills before it compacts, 0 for the user's `autoCompactWindow`.
 		"""
 		path = Path(folder).resolve()
 		if any(path.is_relative_to(root) for root in Config.load().trusted_folders):
 			trust.trust(path)
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
+		options += ["--settings", msgspec.json.encode({"autoCompactWindow": context}).decode()] if context else []
 		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
 		tools = msgspec.json.encode(
 			{"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}},
