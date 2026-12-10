@@ -78,6 +78,9 @@ SYSTEM_PROMPT: str = CLAIRE + (
 def system_prompt(additions: str, *, commit: bool, intro: str = SYSTEM_PROMPT) -> str:
 	""" Text for `--append-system-prompt-file`: the session's `intro`, the rule on committing, then the user's additions if any.
 
+	Claude Code records it at the conversation's first request and reuses it until the next compaction, even when a later start
+	passes another text (`--system-prompt-snapshot`, on by default). A change of the committing rule applies after a `/compact`.
+
 	>>> system_prompt("\\n", commit=False) == SYSTEM_PROMPT + REVIEW_CHANGES
 	True
 	>>> system_prompt("Mes jeux sont dans E:/Games.\\n", commit=True).removeprefix(SYSTEM_PROMPT + COMMIT_CHANGES)

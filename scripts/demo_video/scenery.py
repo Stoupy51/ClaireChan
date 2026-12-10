@@ -168,7 +168,7 @@ def editor(painter: QPainter) -> None:
 	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 26), "EXPLORER")
 	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 56), "CLAIRECHAN")
 	painter.setFont(font(14))
-	for row, name in enumerate(("src/clairechan", *FILES, "tests", "README.md", "PLAN.md")):
+	for row, name in enumerate(("src/clairechan", *FILES, "tests", "README.md", "CONTRIBUTING.md")):
 		y = sidebar.top() + 70 + 26 * row
 		nested = 0 < row <= len(FILES)
 		if name == "actions.py":

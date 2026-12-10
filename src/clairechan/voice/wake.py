@@ -1,4 +1,7 @@
-""" The wake phrase spotted in the sound by a small model, so that a computer without an NVIDIA GPU runs Whisper only after it. """
+""" The wake phrase spotted in the sound by a small model, so that a computer without an NVIDIA GPU runs Whisper only after it.
+
+Picovoice has no free offer, and the openWakeWord "hey claude" model exists in English only, hence sherpa-onnx's spotter.
+"""
 # Imports
 import io
 import logging

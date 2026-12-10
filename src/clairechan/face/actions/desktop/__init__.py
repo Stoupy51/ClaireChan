@@ -1,4 +1,7 @@
-""" Other applications: launched, and their windows read, looked at, pressed and filled without the mouse. """
+""" Other applications: launched, and their windows read, looked at, pressed and filled without the mouse.
+
+Discord is read through the accessibility tree, never through its API with the account's token, which Discord forbids to automate.
+"""
 # Imports
 from clairechan.face.actions.base import Action, Group, Parameter
 from clairechan.face.actions.desktop import consent, programs, service as desktop

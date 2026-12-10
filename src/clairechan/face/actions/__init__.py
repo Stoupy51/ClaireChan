@@ -1,5 +1,8 @@
 """ What she does on the computer: said aloud as the phrases of an action, or called by the session as an MCP tool.
 
+A request that is exactly one of an action's phrases is done at once, any other goes to Claude.
+No small local model sits between them, nor a local vision model for screenshots.
+They would take too many resources beside Whisper and games.
 The actions come in groups, one module each, which the tool matrix switches on and off (`clairechan.matrix`).
 The built-in groups are the modules of `BUILT_IN`.
 A package installed beside ClaireChan adds its own through the entry points of `clairechan.actions`,

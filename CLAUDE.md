@@ -1,7 +1,7 @@
 
 # ClaireChan
 
-A voice assistant with an anime overlay (PySide6), driving a hidden Claude Code session. `README.md` says how to run it, `PLAN.md` what is done and planned.
+A voice assistant with an anime overlay (PySide6), driving a hidden Claude Code session. `README.md` says how to run it, and the issues what is planned.
 
 ## Layout
 

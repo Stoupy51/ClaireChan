@@ -1,5 +1,12 @@
 """ The events Claude Code posts to the app's `type: "http"` hooks, decoded once into one frozen `Struct` each with the fields the app
-reads, and what the app answers to them. """
+reads, and what the app answers to them.
+
+The hooks are declared in the file given to `--settings`.
+`SessionStart` takes only `command` and `mcp_tool` hooks, so it is not followed.
+A typed `/compact` posts `PreCompact` and `PostCompact` with `trigger: manual`, but no `UserPromptSubmit`.
+It also posts a `SubagentStop` with no `SubagentStart`, for the agent that summarizes.
+Claude Code also compacts by itself during a turn, with `trigger: auto`.
+"""
 # Imports
 import json
 import threading

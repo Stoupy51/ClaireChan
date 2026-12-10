@@ -1,4 +1,7 @@
-""" Claude Code as the app reaches it: the only package that knows the formats it writes and reads. """
+""" Claude Code as the app reaches it: the only package that knows the formats it writes and reads.
+
+A Claude subscription works only in Claude Code and on claude.ai, so the app drives the real `claude` command and never the API.
+"""
 # Imports
 import json
 import logging

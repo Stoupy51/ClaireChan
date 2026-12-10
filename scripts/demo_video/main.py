@@ -8,6 +8,7 @@ Her voice plays the clips of `voice/`, which only a line never said before needs
 Run with `uv run scripts/demo_video/main.py`, which needs ffmpeg on the PATH and writes `dist/demo.mp4`,
 and `dist/demo_small.mp4` under the 10 MB GitHub takes for the README.
 `--stills 12 30.5` saves the frames at those seconds as PNG images instead, to check a change in a few seconds.
+Rendered off screen (`QT_QPA_PLATFORM=offscreen`), the text shows as squares unless `QT_QPA_FONTDIR=C:/Windows/Fonts` is set.
 """
 # Imports
 import argparse

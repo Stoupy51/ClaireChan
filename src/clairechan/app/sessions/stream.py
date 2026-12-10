@@ -1,4 +1,9 @@
-""" The default engine, a headless `claude --print` in stream-json. """
+""" The engine of `remote_control = false`, a headless `claude --print` in stream-json.
+
+A prompt is one `{"type": "user", ...}` line, `/compact` included. Claude Code queues it behind the turn that runs.
+With `--permission-prompt-tool stdio`, a permission is a `control_request` of subtype `can_use_tool`.
+It waits for a `control_response`.
+"""
 # Imports
 import logging
 import queue

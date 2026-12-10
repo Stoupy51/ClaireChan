@@ -1,4 +1,8 @@
-""" Sound coming in: the microphone and the PC's own output, cut into sentences by Silero VAD for Whisper. """
+""" Sound coming in: the microphone and the PC's own output, cut into sentences by Silero VAD for Whisper.
+
+Whisper gets numpy arrays: faster-whisper's own decoding through PyAV crashes. On the GPU, cuDNN comes with ctranslate2's wheel
+and cuBLAS from the CUDA Toolkit 12, which must be on the PATH.
+"""
 # Imports
 import contextlib
 import functools

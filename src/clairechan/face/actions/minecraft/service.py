@@ -1,4 +1,7 @@
-""" The test Minecraft clients of tools/minecraft, game instances of their own, each driven through the HTTP bridge its mod opens. """
+""" The test Minecraft clients of tools/minecraft, game instances of their own, each driven through the HTTP bridge its mod opens.
+
+On close, the JVM exits on a native crash (0xC0000005) after "Stopping!", which does no harm to a test client.
+"""
 # Imports
 import json
 import shutil

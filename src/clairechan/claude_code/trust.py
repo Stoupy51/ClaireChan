@@ -1,4 +1,7 @@
-""" The folders Claude Code trusts, recorded as `hasTrustDialogAccepted` per project in `~/.claude.json`. """
+""" The folders Claude Code trusts, recorded as `hasTrustDialogAccepted` per project in `~/.claude.json`.
+
+Claude Code's trust dialog defaults to "No, exit", so the app never answers it: the user runs `claude` once in the folder.
+"""
 # Imports
 import json
 from pathlib import Path

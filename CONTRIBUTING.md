@@ -3,7 +3,7 @@
 
 Thank you for helping her grow. This guide tells where a change goes, how ClaireChan is extended without touching its code, and what a pull request must pass.
 
-[README.md](README.md) says how to install and run her, [PLAN.md](PLAN.md) what is done and planned, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module.
+[README.md](README.md) says how to install and run her, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module. What is planned lives in the issues.
 
 
 ## 🧪 Checks

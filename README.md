@@ -10,7 +10,7 @@
 https://github.com/user-attachments/assets/362c7b06-fcf6-4984-8b7d-4766ba969d6c
 
 > [!NOTE]
-> Work in progress: the roadmap is in [PLAN.md](PLAN.md), in French.
+> Work in progress: what is planned is in the [issues](https://github.com/Stoupy51/ClaireChan/issues).
 
 ## ✨ Features
 
@@ -385,7 +385,7 @@ With a GPU, `wake_gate = true` in the config gives it the same role, so that Whi
 
 *Open the config* in the tray menu opens `%APPDATA%\ClaireChan\config.toml`, or the file the `CLAIRECHAN_CONFIG` user environment variable names (in a repository of your own, say), which explains each key:
 the speech recognition language, the wake phrase, the pause and the phrases that end a spoken request,
-the models of the hidden session (Sonnet) and of the agent it hands complicated requests to (Opus), whether she commits the changes to her own code, the applications she may use, her size on screen, the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls), her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
+the models of the hidden session and of the agent it hands complicated requests to, `sonnet` and `opus` by default (Sonnet answers quick requests faster than Opus, which suits the session that is always on, while Opus takes the complicated ones), whether she commits the changes to her own code, the applications she may use, her size on screen, the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls), her voice, and your additions to the session's system prompt, such as where your folders are. Her sessions, on the PC and on the server, also read `~/.claude/claire/CLAUDE.md`, your personal instructions, which other Claude Code sessions do not.
 `glossary` lists your own words, such as `"Kubernetes: Cubernetis, Kubernetis"` with the ways Whisper misheard them after a colon: Whisper is told as many as fit in its 223-token prompt before each sentence. Two experimental switches, both off by default and also under *Listening* in the tray menu, have Claude Haiku replace the words Whisper misheard, from the glossary and the last messages, in about 0.6 s, or leave the text as heard past 3 s: `correct_messages` for each request before it is sent to her, by voice on the PC or by the web app's microphone, and `correct_dictation` for the dictation that Ctrl held with the push to talk keys types into the focused window, which then types each sentence once Whisper ended it and Haiku checked it, rather than word by word. The conversation keeps the corrected text. A corrected request carries a "corrected" mark. In her bubble, a click on it turns the request into what Whisper wrote, and back. In the web app, the mouse over it puts what Whisper heard in place of the request, and a click or a tap shows both versions, labelled "Heard" and "Corrected", until the next one. The PC sends the glossary and `correct_messages` to the hub, whose Whisper and Haiku, on the first Claude account of its `accounts.toml`, do the same for the phone's push to talk.
 A change applies as soon as you save the file, and she tells you what changed. The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
@@ -476,7 +476,7 @@ uv run python -m clairechan.voice.bench replay           # recall, false alarms 
 The demo video at the top of this file is the `_small` copy of that script's video, uploaded with the [gh-image](https://github.com/drogers0/gh-image) extension:
 `gh image dist/demo_small.mp4 --repo Stoupy51/ClaireChan` prints the link to paste in place of the old one.
 
-The sprites in `src/clairechan/content/skins/claire/` come out of `tools/sprites/`, a separate uv project described in [PLAN.md](PLAN.md#sprites).
+The sprites in `src/clairechan/content/skins/claire/` come out of `tools/sprites/`, a separate uv project described at the top of its `build.py`.
 
 ### With Claude Code in auto mode
 

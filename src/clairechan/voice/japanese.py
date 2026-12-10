@@ -1,5 +1,9 @@
 """ Her lines in spoken Japanese: translated by Claude Haiku, then synthesized by AivisSpeech Engine, without Qt or a sound device,
-so that the PC's voice and the hub on the server say them the same way. """
+so that the PC's voice and the hub on the server say them the same way.
+
+Each line costs a little of the plan's usage. A local translator would take 3.3 GB of VRAM beside Whisper and games.
+AivisSpeech spells Latin letters one by one, and a translation with no kana is not said.
+"""
 # Imports
 import json
 import logging
