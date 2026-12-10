@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>ClaireChan demo film</title>
+	<link rel="stylesheet" href="vendor/xterm.css">
+	<link rel="stylesheet" href="film.css">
+	<script src="vendor/xterm.js"></script>
+</head>
+<body>
+	<div id="stage"></div>
+	<script type="module">
+		import { DURATIONS, build } from "./shots.js";
+		import { seekTo } from "./motion.js";
+		const query = new URLSearchParams(location.search);
+		const stage = document.getElementById("stage");
+		const shot = Number(query.get("shot") || 1);
+		stage.dataset.look = query.get("look") || "night";
+		stage.dataset.font = query.get("font") || "b";
+		stage.dataset.who = query.get("who") || "me";
+		stage.dataset.caption = query.get("caption") || "serif";
+		await document.fonts.ready;
+		const waits = await build(stage, shot);
+		await Promise.all([...waits, ...[...stage.querySelectorAll("img")].map((image) => image.decode())]);
+		window.seekTo = (seconds) => seekTo(stage, seconds);
+		await window.seekTo(Number(query.get("t") ?? DURATIONS[shot - 1]));
+		window.__ready = true;
+	</script>
+</body>
+</html>

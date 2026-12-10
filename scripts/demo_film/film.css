@@ -1,0 +1,132 @@
+/* The demo film's stage: 1920x1080, a look (night after Claire's origin video, day after screenpipe) and a font pairing. */
+@import url("https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Unbounded:wght@600;700&family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,600&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=block");
+
+:root {
+	--ui: "Bricolage Grotesque", system-ui, sans-serif;
+	--mono: "Cascadia Mono", Consolas, monospace;
+}
+
+html, body { margin: 0; background: #000; overflow: hidden }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; font-family: var(--ui); color: var(--ink) }
+#stage * { box-sizing: border-box }
+
+/* Font pairings, a face for titles and a serif italic for what is said and soft lines.
+   a: the origin video's poster capitals. b: the hub's own Bricolage, in sentence case. c: wide rounded pop capitals. */
+[data-font="a"] { --title: "Anton", sans-serif; --title-weight: 400; --title-track: 0.01em; --title-case: uppercase; --soft: "Instrument Serif", serif; --soft-weight: 400 }
+[data-font="b"] { --title: "Bricolage Grotesque", sans-serif; --title-weight: 800; --title-track: -0.035em; --title-case: none; --title-scale: 0.9; --soft: "Instrument Serif", serif; --soft-weight: 400 }
+[data-font="c"] { --title: "Unbounded", sans-serif; --title-weight: 700; --title-track: -0.02em; --title-case: uppercase; --title-scale: 0.72; --soft: "Fraunces", serif; --soft-weight: 400 }
+
+/* Looks. Each shot sets --glow, the colour of its light, which the night look spreads over the floor and the sky. */
+[data-look="night"] {
+	--bg: #060508; --ink: #f6f1e8; --muted: #b5ab9c; --key: #ffd23f; --alarm: #ff3b3b; --panel: rgba(16, 14, 18, 0.92);
+	--panel-edge: rgba(255, 220, 170, 0.16); --shadow: 0 30px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--panel-edge);
+	--bubble: #fffdf8; --bubble-ink: #1a1714; --yes: #2fb36a;
+	background: var(--bg);
+}
+[data-look="day"] {
+	--bg: #ecebe7; --ink: #141414; --muted: #5d5d58; --key: #e5541f; --alarm: #e03030; --panel: #ffffff;
+	--panel-edge: #141414; --shadow: 8px 8px 0 #141414; --bubble: #ffffff; --bubble-ink: #141414; --yes: #2f9e5b;
+	background: var(--bg);
+}
+
+/* Layers, back to front */
+.layer { position: absolute; inset: 0 }
+canvas.layer { width: 1920px; height: 1080px }
+[data-look="day"] .night-only { display: none !important }
+[data-look="night"] .day-only { display: none !important }
+.dotgrid { background-image: radial-gradient(#c6c5bf 1.6px, transparent 2px); background-size: 26px 26px }
+.vignette { background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 55%, rgba(0, 0, 0, 0.7) 100%) }
+.grain { opacity: 0.07; mix-blend-mode: overlay }
+
+/* Something standing in the space, mirrored by the glossy floor at night */
+.stand { position: absolute; transform-origin: 50% 100% }
+[data-look="night"] .stand.mirror { -webkit-box-reflect: below 0 linear-gradient(transparent 52%, rgba(255, 255, 255, 0.32)) }
+.cutout { display: block; height: 100%; width: auto; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.4)) }
+[data-look="night"] .cutout { filter: drop-shadow(0 0 18px rgba(255, 200, 140, 0.18)) }
+[data-look="day"] .cutout { filter: drop-shadow(6px 6px 0 rgba(20, 20, 20, 0.14)) }
+
+/* Titles */
+.title {
+	position: absolute; font-family: var(--title); font-weight: var(--title-weight); font-stretch: var(--title-stretch, 100%);
+	letter-spacing: var(--title-track); text-transform: var(--title-case); line-height: 0.92; color: var(--ink); margin: 0;
+	font-size: calc(var(--size) * var(--title-scale, 1));
+}
+[data-look="night"] .title { text-shadow: 0 0 40px rgba(255, 190, 120, 0.25), 0 4px 0 rgba(0, 0, 0, 0.5) }
+.title .key { color: var(--key) }
+.title .soft { font-family: var(--soft); font-weight: var(--soft-weight); font-style: italic; text-transform: none; letter-spacing: 0 }
+.dissolve { -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 100%) }
+.soft-line { position: absolute; font-family: var(--soft); font-style: italic; font-weight: var(--soft-weight); color: var(--ink); line-height: 1.05 }
+[data-look="night"] .soft-line { text-shadow: 0 0 30px rgba(0, 0, 0, 0.8) }
+
+/* What the user says, at the bottom, karaoke: the words not said yet are dim */
+.said { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font-family: var(--soft); font-style: italic; font-size: 64px; line-height: 1.1; color: var(--ink) }
+.said .ahead { opacity: 0.28 }
+.said .key { color: var(--key) }
+[data-look="night"] .said { text-shadow: 0 2px 24px rgba(0, 0, 0, 0.9) }
+.said .mic { display: inline-block; width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--alarm); margin-right: 0.35em; vertical-align: 0.12em; box-shadow: 0 0 0 0.16em rgba(255, 59, 59, 0.25) }
+
+/* Caption, the 3 to 6 words that change every few seconds */
+.caption { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); font-family: var(--soft); font-style: italic; font-size: 52px; white-space: nowrap; color: var(--ink) }
+[data-look="night"] .caption { text-shadow: 0 2px 24px rgba(0, 0, 0, 0.9) }
+[data-look="day"] .caption { background: #141414; color: #fff; padding: 4px 22px 10px }
+[data-caption="sans"] .caption { font-family: var(--ui); font-style: normal; font-weight: 600; font-size: 42px; letter-spacing: -0.015em }
+
+/* A window of Windows Terminal holding the real Claude Code */
+.window { position: absolute; background: #0c0c0c; border-radius: 10px; overflow: hidden; box-shadow: var(--shadow) }
+[data-look="day"] .window { border: 3px solid #141414; border-radius: 6px }
+.window .tabs { height: 44px; background: #202020; display: flex; align-items: flex-end; padding-left: 10px; gap: 2px }
+.window .tab { height: 36px; background: #0c0c0c; border-radius: 8px 8px 0 0; color: #e8e8e8; font: 500 15px "Segoe UI", system-ui, sans-serif; display: flex; align-items: center; gap: 10px; padding: 0 18px 0 14px }
+.window .tab i { width: 14px; height: 14px; background: #d97757; -webkit-mask: url("img/claude-mark.svg") center / contain no-repeat; mask: url("img/claude-mark.svg") center / contain no-repeat }
+.window .term { padding: 14px 16px }
+.xterm .xterm-viewport { overflow: hidden !important; background: transparent !important }
+.xterm .xterm-helper-textarea, .xterm .xterm-accessibility { display: none }
+
+/* Claire's speech bubble, the real one's shape, with the buttons to code into the app */
+.bubble { position: absolute; background: var(--bubble); color: var(--bubble-ink); border-radius: 26px; padding: 22px 30px 24px; font-size: 34px; font-weight: 500; line-height: 1.25; box-shadow: var(--shadow) }
+[data-look="night"] .bubble { box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 210, 160, 0.18) }
+[data-look="day"] .bubble { border: 3px solid #141414 }
+.bubble::after { content: ""; position: absolute; width: 34px; height: 34px; background: inherit; bottom: -14px; right: 56px; transform: rotate(45deg); border-radius: 0 0 6px 0 }
+[data-look="day"] .bubble::after { border: solid #141414; border-width: 0 3px 3px 0 }
+.bubble.left::after { right: auto; left: 56px }
+.choices { display: flex; gap: 14px; margin-top: 18px }
+.choices span { font-size: 28px; font-weight: 600; padding: 8px 26px 10px; border-radius: 999px; border: 2.5px solid #d9d3ca }
+.choices .yes { background: var(--yes); border-color: var(--yes); color: #fff }
+.choices .pressed { transform: scale(0.94); box-shadow: 0 0 0 10px rgba(47, 179, 106, 0.28) }
+
+/* Small things */
+.chip { position: absolute; font-size: 26px; font-weight: 600; padding: 8px 20px; border-radius: 999px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow) }
+[data-look="day"] .chip { border: 3px solid #141414 }
+.cursor { position: absolute; width: 46px; height: 46px; background: url("img/cursor.svg") 0 0 / contain no-repeat; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)) }
+.halo { position: absolute; border-radius: 50%; pointer-events: none }
+
+/* The phone holding the hub's real page */
+.phone { position: absolute; width: 430px; height: 900px; border-radius: 64px; background: #101012; padding: 14px; box-shadow: 0 50px 120px rgba(0, 0, 0, 0.7), inset 0 0 0 2px #3a3a40, inset 0 0 0 5px #121214 }
+[data-look="day"] .phone { box-shadow: 12px 12px 0 #141414; outline: 3px solid #141414 }
+/* The status bar keeps the page clear of the camera, as a phone's safe area does */
+.phone .screen { height: 100%; border-radius: 50px; overflow: hidden; background: #111113; display: flex; flex-direction: column }
+.phone .status { flex: 0 0 58px; display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 40px; font: 600 17px var(--ui); color: #f2f2f2 }
+.phone .island { width: 118px; height: 34px; border-radius: 20px; background: #000 }
+.phone .battery { display: inline-block; width: 27px; height: 13px; border: 2px solid #f2f2f2; border-radius: 4px; padding: 1px; margin-left: 8px; vertical-align: -1px }
+.phone .battery i { display: block; height: 100%; width: 70%; background: #f2f2f2; border-radius: 1px }
+.phone iframe { flex: 1; width: 100%; border: 0; background: #111113; display: block }
+
+/* A session card, the sister sessions of gain 2 */
+.job { position: absolute; width: 380px; padding: 20px 24px 22px; border-radius: 20px; background: var(--panel); color: var(--ink); box-shadow: var(--shadow); font-size: 26px; font-weight: 600 }
+[data-look="day"] .job { border: 3px solid #141414; border-radius: 10px }
+.job small { display: block; font: 500 18px var(--mono); color: var(--muted); margin-top: 6px }
+.job .bar { height: 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.25); margin-top: 16px; overflow: hidden }
+.job .bar i { display: block; height: 100%; border-radius: 4px; background: var(--hue, var(--key)) }
+.job.alert { outline: 3px solid var(--alarm); outline-offset: 0 }
+
+/* Memory and the dream */
+.memory { position: absolute; padding: 12px 22px; border-radius: 14px; font: 600 26px var(--ui); white-space: nowrap; color: #fff8dc; background: rgba(255, 220, 140, 0.13); border: 1.5px solid rgba(255, 228, 160, 0.75); box-shadow: 0 0 30px rgba(255, 210, 110, 0.45); text-shadow: 0 0 12px rgba(255, 215, 110, 0.9) }
+[data-look="day"] .memory.on-light { color: #141414; background: #fff; border: 3px solid #141414; box-shadow: 6px 6px 0 #141414; text-shadow: none }
+.memory.faded { opacity: 0.28; filter: blur(1.5px) }
+.counter { position: absolute; font: 600 24px var(--mono); color: var(--muted) }
+.counter b { color: var(--key); font-weight: 700 }
+
+/* The end card */
+.command { position: absolute; font: 500 40px var(--mono); color: var(--ink); padding: 20px 34px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); white-space: nowrap }
+[data-look="day"] .command { border: 3px solid #141414 }
+.command .dollar { color: var(--muted) }
+.command .caret { display: inline-block; width: 0.55em; height: 1.05em; vertical-align: -0.18em; background: var(--key); margin-left: 4px }

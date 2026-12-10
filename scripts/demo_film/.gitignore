@@ -1,0 +1,8 @@
+# What render.py and film.py write, and the review page's thumbnails
+frames/
+out/
+review/generated/
+# Every generated try stays on disk, git keeps only the pictures the scenes load
+generated/*
+!generated/*-cut.png
+!generated/room-22.png

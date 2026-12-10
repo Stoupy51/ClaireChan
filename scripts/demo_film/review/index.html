@@ -1,0 +1,133 @@
+<title>ClaireChan Style Frames</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap">
+<style>
+/* Layout: one board per shot, the frame large with its look and font switches beside the storyboard notes; dark on purpose, as the film is mostly night. */
+:root {
+	--bg: #0d0c0f; --panel: #17151a; --line: #2a2730; --fg: #f1ece4; --muted: #a39d94; --key: #ffd23f; --night: #8fa2ff;
+	--display: "Anton", "Impact", sans-serif; --soft: "Instrument Serif", Georgia, serif; --ui: "Bricolage Grotesque", system-ui, sans-serif;
+	color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 16px/1.55 var(--ui) }
+.wrap { max-width: 1280px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 48px 96px }
+h1 { font: 400 clamp(40px, 7vw, 84px)/0.95 var(--display); text-transform: uppercase; margin: 0; letter-spacing: 0.01em }
+h1 em { font: italic 400 0.62em var(--soft); text-transform: none; color: var(--key) }
+.lede { color: var(--muted); max-width: 68ch; margin: 18px 0 0; font-size: 17px }
+h2 { font: 400 32px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; margin: 64px 0 6px; text-wrap: balance }
+h2 small { font: italic 400 22px var(--soft); text-transform: none; color: var(--muted); margin-left: 10px; letter-spacing: 0 }
+.note { color: var(--muted); margin: 0 0 18px; max-width: 72ch }
+img { display: block; width: 100%; height: auto; border-radius: 10px; background: #000 }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px }
+figure { margin: 0; min-width: 0 }
+figcaption { margin-top: 8px; font-size: 15px; color: var(--muted) }
+figcaption b { color: var(--fg); font-weight: 700 }
+.board { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); gap: 22px; padding: 26px 0; border-top: 1px solid var(--line); align-items: start }
+@media (max-width: 860px) { .board { grid-template-columns: 1fr } }
+.tc { font: 600 13px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; color: var(--key) }
+.board h3 { font: 400 28px/1.05 var(--display); text-transform: uppercase; margin: 4px 0 10px; letter-spacing: 0.01em }
+.board p { margin: 0 0 10px; font-size: 15px }
+.board .said { font: italic 400 22px/1.2 var(--soft); color: var(--fg) }
+.switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px }
+.switch span { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); width: 100%; margin-bottom: 2px }
+button { font: 600 14px var(--ui); color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer }
+button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg) }
+button:focus-visible { outline: 2px solid var(--key); outline-offset: 2px }
+.tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 6px; background: #3b2f0b; color: var(--key); margin-left: 6px; vertical-align: 3px }
+.tries { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px }
+.tries img { background: #fff; aspect-ratio: auto }
+.tries figure.wide { grid-column: span 2 }
+.picked { outline: 3px solid var(--key); outline-offset: 3px; border-radius: 10px }
+@media (prefers-reduced-motion: no-preference) { img { transition: opacity 0.2s } }
+</style>
+
+<div class="wrap">
+	<h1>Never out of reach <em>style frames</em></h1>
+	<p class="lede">Une image fixe au rendu final pour chacun des 12 plans, sortie du code de scène qui servira à l'animation. Version 2, en nuit et police B comme choisi : sous-titre jaune lisible sur la ville, nom de la fin d'une seule police, téléphone avec sa barre d'état autour de la caméra, terminal réenregistré, et ton personnage en essai. Les autres ambiances et polices restent consultables plan par plan.</p>
+
+	<h2>Les légendes <small>serif italique ou Bricolage, sur le plan 1</small></h2>
+	<p class="note">La légende du bas peut garder la serif italique ou passer à la police du hub. Le choix vaut pour toutes les légendes ; ce que l'on dit à voix haute reste en italique.</p>
+	<div class="pairs">
+		<figure><img src="frames/01-night-b.webp" alt="Plan 1, légende en serif italique" loading="lazy" width="1920" height="1080"><figcaption><b>Serif</b> : Instrument Serif italique, plus doux, proche de la vidéo d'origine.</figcaption></figure>
+		<figure><img src="frames/01-night-b-sans.webp" alt="Plan 1, légende en Bricolage" loading="lazy" width="1920" height="1080"><figcaption><b>Bricolage</b> : la police des titres, plus nette et plus lisible en petit.</figcaption></figure>
+	</div>
+
+	<h2>Les polices <small>titre et ligne douce, sur le plan 2</small></h2>
+	<p class="note">Le titre porte la phrase choc, la serif italique porte ce que l'on dit et les lignes douces. Les cases à cocher de chaque plan permettent de voir n'importe quelle association partout.</p>
+	<div class="pairs" id="pairs"></div>
+
+	<h2>Les 12 plans <small>45 secondes, sans le son</small></h2>
+	<div id="boards"></div>
+
+	<h2>Le personnage <small>plans 3 à 5, tous les essais</small></h2>
+	<p class="note" id="people-note">Généré avec WAI-Anima sur cette machine, puis détouré. Chaque essai est gardé. Le cadre jaune marque celui utilisé dans les plans. « Toi » est décrit d'après ta photo : cheveux bruns sur le côté, barbe courte, t-shirt marine à poche, lunettes de soleil sur la tête.</p>
+	<div class="tries" id="tries"></div>
+</div>
+
+<script>
+const PAIRS = [
+	{ id: "a", name: "Affiche", fonts: "Anton et Instrument Serif", why: "Les capitales étroites et la serif italique de la vidéo d'origine." },
+	{ id: "b", name: "Hub", fonts: "Bricolage Grotesque et Instrument Serif", why: "La police de la vraie page du hub, en minuscules, plus produit." },
+	{ id: "c", name: "Pop", fonts: "Unbounded et Fraunces", why: "Large et ronde, plus anime, moins sérieuse." },
+];
+const SHOTS = [
+	{ time: "0 à 2,5 s", name: "Le terminal attend", seen: "La vraie session Claude Code, bloquée sur la demande d'autorisation du push. L'horloge en LED rouge dit depuis combien de temps.", caption: "Claude Code is waiting for you." },
+	{ time: "2,5 à 5 s", name: "Claire entre, la phrase choc", seen: "Le terminal recule et se floute, Claire salue et porte la question. Le dernier mot du titre part en particules, comme dans la vidéo d'origine.", caption: "Never out of reach of your Claude." },
+	{ time: "5 à 8 s", name: "Il parle de loin", seen: "Il s'est levé de son PC, un livre à la main, et parle à Claire de l'autre bout de la pièce. Sa phrase s'écrit mot à mot en bas.", said: "\"Claire, fix the export bug and run the tests.\"", people: true },
+	{ time: "8 à 12 s", name: "Elle travaille, puis demande", seen: "Il lit. La vraie session corrige, teste, puis demande la permission de pousser. Claire relaie la question avec deux boutons.", caption: "She works. She asks.", people: true, toCode: true },
+	{ time: "12 à 16 s", name: "Oui, à la voix ou d'un clic", seen: "Il dit oui sans bouger, et le curseur montre l'autre façon : le bouton de la bulle.", caption: "Answer out loud. Or just click.", people: true, toCode: true },
+	{ time: "16 à 20 s", name: "Cinq chantiers à la fois", seen: "Claire présente cinq sessions qui avancent chacune à son rythme, devant la ville néon.", caption: "Run five jobs. Follow them anywhere." },
+	{ time: "20 à 24 s", name: "Dans la poche", seen: "Les cartes volent vers le téléphone, qui montre la vraie liste du hub. La notification tombe.", caption: "Same sessions. In your pocket." },
+	{ time: "24 à 28 s", name: "Réponse du canapé", seen: "La vraie demande d'autorisation du hub, et le toucher sur Yes.", caption: "Answer from the couch." },
+	{ time: "28 à 31 s", name: "Une correction devient un souvenir", seen: "Ta phrase, puis la carte qui rejoint la pile des règles. Le sol est fait des lettres des règles.", said: "\"No em-dashes in my docs. Ever.\"" },
+	{ time: "31 à 36 s", name: "Elle en rêve", seen: "La nuit tombe seulement autour d'elle. Les souvenirs flottent, les semblables fusionnent, l'inutile s'efface, la constellation se forme.", caption: "She dreams on it.", toCode: true },
+	{ time: "36 à 39 s", name: "Le matin, tu gardes", seen: "Lever de soleil, deux règles proposées, le clic sur Keep.", caption: "Your rules, in every session." },
+	{ time: "39 à 45 s", name: "Son nom, et l'installation", seen: "Le nom, la commande qui se tape, Claire qui salue.", caption: "uv run clairechan-setup" },
+];
+const pad = (shot) => String(shot).padStart(2, "0");
+// The Bricolage captions are rendered in the chosen look and font only: night and B
+const frame = (shot, look, font, who = "man", caption = "serif") => {
+	const person = SHOTS[shot - 1].people ? `-${who}` : "";
+	const sans = caption === "sans" && look === "night" && font === "b" ? "-sans" : "";
+	return `frames/${pad(shot)}-${look}-${font}${person}${sans}.webp`;
+};
+const LOOKS = [["night", "Nuit"], ["day", "Jour"]];
+const PEOPLE = [["man", "Lui"], ["me", "Toi"], ["woman", "Elle"]];
+const CAPTIONS = [["serif", "Serif"], ["sans", "Bricolage (nuit, B)"]];
+const switches = (key, options, chosen, label) => `<div class="switch" data-key="${key}"><span>${label}</span>${options.map(([id, name]) => `<button type="button" data-value="${id}" aria-pressed="${id === chosen}">${name}</button>`).join("")}</div>`;
+
+document.getElementById("pairs").innerHTML = PAIRS.map((pair) => `<figure><img src="${frame(2, "night", pair.id)}" alt="Plan 2 avec ${pair.fonts}" loading="lazy" width="1920" height="1080"><figcaption><b>${pair.id.toUpperCase()}. ${pair.name}</b> : ${pair.fonts}. ${pair.why}</figcaption></figure>`).join("");
+
+const boards = document.getElementById("boards");
+SHOTS.forEach((shot, index) => {
+	const number = index + 1;
+	const state = { look: "night", font: "b", who: "me", caption: "serif" };
+	const board = document.createElement("section");
+	board.className = "board";
+	board.innerHTML = `
+		<img src="${frame(number, "night", "b", "me")}" alt="Plan ${number}, ${shot.name}" loading="lazy" width="1920" height="1080">
+		<div>
+			<div class="tc">Plan ${number} · ${shot.time}</div>
+			<h3>${shot.name}${shot.toCode ? '<span class="tag">À coder</span>' : ""}</h3>
+			<p>${shot.seen}</p>
+			${shot.said ? `<p class="said">${shot.said}</p>` : ""}
+			${shot.caption ? `<p class="said">${shot.caption}</p>` : ""}
+			${switches("look", LOOKS, "night", "Ambiance")}
+			${switches("font", PAIRS.map((pair) => [pair.id, `${pair.id.toUpperCase()}. ${pair.name}`]), "b", "Police")}
+			${shot.caption ? switches("caption", CAPTIONS, "serif", "Légende") : ""}
+			${shot.people ? switches("who", PEOPLE, "me", "Personnage") : ""}
+		</div>`;
+	const image = board.querySelector("img");
+	board.querySelectorAll(".switch").forEach((group) => group.addEventListener("click", (event) => {
+		const button = event.target.closest("button");
+		if (!button) return;
+		state[group.dataset.key] = button.dataset.value;
+		group.querySelectorAll("button").forEach((other) => other.setAttribute("aria-pressed", String(other === button)));
+		image.src = frame(number, state.look, state.font, state.who, state.caption);
+	}));
+	boards.append(board);
+});
+
+fetch("review/generated/tries.json").then((response) => response.json()).then((tries) => {
+	document.getElementById("tries").innerHTML = tries.map((item) => `<figure class="${item.wide ? "wide" : ""}"><img class="${item.picked ? "picked" : ""}" src="review/generated/${item.file}" alt="${item.label}" loading="lazy"><figcaption>${item.label}</figcaption></figure>`).join("");
+});
+</script>

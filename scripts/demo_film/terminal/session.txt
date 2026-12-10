@@ -1,0 +1,30 @@
+         +e in invoices]                                                                        
+      23      writer.writerows(rows)                                                            
+      24    return len(rows)                                                                    
+      25                                                                                        
+                                                                                                
+  Ran 1 shell command                                                                           
+                                                                                                
+● Tests pass. You asked for a push, which needs a commit, so I'll commit the one-line fix and   
+  push it.                                                                                      
+                                                                                                
+  Pushed to main                                                                                
+                                                                                                
+● Fixed, tested and pushed: main moved from 6ac3186 to e535e89.                                 
+                                                                                                
+  - Bug: export_csv in src/export.py iterated over invoices[:-1], so the last invoice was never 
+    written and the count was off by one. I changed it to iterate over invoices.                
+  - Tests: pytest failed before the fix (assert 2 == 3) and passes now (3 passed).              
+  - Commit: e535e89 fix(export): :bug: Write every invoice to CSV. The git push printed a stderr
+    line, but the push succeeded.                                                               
+  - Diff: src/export.py +1 -1 (net 0).                                                          
+                                                                                                
+  The commit subject uses the :bug: shortcode where your style calls for the 🐛 emoji. I can    
+  amend it, but that needs a force push, so I left it as is unless you want it changed.         
+                                                                                                
+✻ Cogitated for 21s · done 9:51 PM                                                              
+                                                                                                
+────────────────────────────────────────────────────────────────────────────────────────────────
+❯                                                                                               
+────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← 16 agents                                              
