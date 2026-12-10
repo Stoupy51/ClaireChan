@@ -144,9 +144,11 @@ def licensed(folder: Folder) -> str:
 	return license
 
 
-def loaded(group: str) -> Iterator[tuple[EntryPoint, object]]:
-	""" What each entry point of `group` names, loaded, one that fails to load skipped with a problem told. """
+def loaded(group: str, name: str | None = None) -> Iterator[tuple[EntryPoint, object]]:
+	""" What each entry point of `group` called `name` (all when None) names, loaded, a failing one skipped with a problem told. """
 	for entry in sorted(entry_points(group=group), key=lambda entry: entry.name):
+		if name is not None and entry.name != name:
+			continue
 		try:
 			yield entry, entry.load()
 		# A module of someone else, which may raise anything as it is imported

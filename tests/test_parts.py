@@ -86,6 +86,23 @@ def test_a_package_replaces_her_assistant_and_reacts_after_each_reply(quiet_chim
 	assert modules.told() == []
 
 
+def test_building_a_role_loads_only_the_packages_of_that_role(monkeypatch: pytest.MonkeyPatch) -> None:
+	provide(monkeypatch, ("cheer", "assistant", Cheerful))
+	entries = modules.entry_points
+
+	def explode() -> None:
+		raise RuntimeError("loaded for another role")
+
+	elsewhere = SimpleNamespace(name="avatar", value="broken:Avatar", dist=SimpleNamespace(name="broken"), load=explode)
+
+	def with_elsewhere(*, group: str) -> list[object]:
+		return [*entries(group=group), elsewhere]
+
+	monkeypatch.setattr(modules, "entry_points", with_elsewhere)
+	assert part("assistant", Assistant) is Cheerful
+	assert modules.told() == []
+
+
 def test_a_class_that_does_not_derive_from_the_default_is_refused_and_told(monkeypatch: pytest.MonkeyPatch) -> None:
 	provide(monkeypatch, ("odd", "assistant", Stranger))
 	assert part("assistant", Assistant) is Assistant

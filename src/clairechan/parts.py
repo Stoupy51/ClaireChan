@@ -60,9 +60,7 @@ ORDER: list[str] = []
 def part[T: type[Any]](role: str, default: T) -> T:
 	""" The class that plays `role`: `default`, or the subclasses of it the packages give, combined. """
 	found: list[tuple[str, type[Any]]] = []
-	for entry, replacement in modules.loaded(GROUP):
-		if entry.name != role:
-			continue
+	for entry, replacement in modules.loaded(GROUP, role):
 		package = entry.dist.name if entry.dist else entry.value.split(".")[0]
 		if not (isinstance(replacement, type) and issubclass(replacement, default)):
 			modules.problem(f"The {role} of {package} ({entry.value}) is no subclass of {default.__name__}, so it is left out")
