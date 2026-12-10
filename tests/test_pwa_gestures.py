@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from typing import Any
 
 import pytest
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, launched, opened as page_of, serve
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, launched, loaded, opened as page_of, serve
 from stouputils.typing import JsonDict
 from waiting import eventually
 from websockets.sync.client import ClientConnection
@@ -111,7 +111,7 @@ def driven(chrome: Devtools, events: list[JsonDict], ready: str, touch: bool) ->
 	DevTools protocol, which emulates a phone and its touch screen when `touch`. """
 	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
 	with opened(chrome, server, touch) as driver:
-		driver.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/"})
+		loaded(driver, f"http://127.0.0.1:{server.server_port}/")
 		eventually(
 			lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length && settled()"), f"the thread to show {ready}",
 		)
@@ -326,7 +326,7 @@ def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_script
 def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is_empty(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
 	with opened(chrome, server) as page:
-		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated"})
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?outdated")
 		eventually(lambda: page.run("Number(localStorage.getItem('loads')) === 2 && window.__greeted"), "the page to reload")
 		assert page.run("window.__errors") == []
 
@@ -334,9 +334,7 @@ def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is
 def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sent(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
 	with opened(chrome, server) as page:
-		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated-typing"})
-		opened_socket = "Boolean(window.__socket) && Boolean(document.getElementById('text'))"
-		eventually(lambda: page.run(opened_socket), "the page to open its socket")
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?outdated-typing")
 		page.run("document.getElementById('text').value = 'Draft'")
 		eventually(lambda: page.run("window.__greeted"), "the hub to tell its version")
 		time.sleep(1.5)  # Longer than the page waits before it reloads

@@ -160,6 +160,8 @@ def serve(api: dict[str, object], mock: str, *, worker: bool = False) -> PageSer
 				return
 			self.send_response(200)
 			self.send_header("Content-Type", kind)
+			# Without it, the page knows a file is whole only once the connection closes, which a reset under load cuts short
+			self.send_header("Content-Length", str(len(body)))
 			self.end_headers()
 			self.wfile.write(body)
 
@@ -176,12 +178,16 @@ class Devtools:
 
 	def __init__(self, socket: ClientConnection) -> None:
 		self.socket, self.sent = socket, 0
+		self.failed: list[str] = []
+		""" Why each load of the page failed, as Chrome tells it once `Network.enable` is called, read with the answers. """
 
 	def call(self, method: str, params: JsonDict | None = None) -> JsonDict:
 		self.sent += 1
 		self.socket.send(json.dumps({"id": self.sent, "method": method, "params": params or {}}))
+		# Until the answer, the events of the page, of which only the failed loads matter
 		while (message := json.loads(self.socket.recv(timeout=30))).get("id") != self.sent:
-			pass  # An event of the page, not the answer
+			if message.get("method") == "Network.loadingFailed":
+				self.failed.append(message["params"]["errorText"])
 		assert "error" not in message, message
 		return message["result"]
 
@@ -230,6 +236,18 @@ def opened[D: Devtools](chrome: Devtools, server: PageServer, driver: Callable[[
 		server.server_close()
 
 
+def loaded(page: Devtools, address: str) -> None:
+	""" Opens `address` in `page` and waits for its mock socket, which the page opens once its modules are loaded.
+	When it never does, tells how the page loaded, each file with its status, and why the loads that failed did. """
+	page.call("Network.enable")
+	navigated = page.call("Page.navigate", {"url": address})
+	assert "errorText" not in navigated, navigated
+	try:
+		eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
+	except AssertionError as error:
+		raise AssertionError(f"{error}: {page.run(LOAD)}, failed loads: {page.failed}") from None
+
+
 def shown(chrome: Devtools, server: PageServer, query: str) -> JsonDict:
 	""" The report the mock script of `server` writes into the page, which a page of `chrome` loads from it.
 
@@ -237,17 +255,11 @@ def shown(chrome: Devtools, server: PageServer, query: str) -> JsonDict:
 	It then runs on a virtual clock that runs ahead while nothing is fetched, so that the delays of the mock cost nothing.
 	The mock's steps count from there, so that a page slowed down before cannot see them early. """
 	with opened(chrome, server, Devtools) as page:
-		navigated = page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/{query}"})
-		assert "errorText" not in navigated, navigated
-		try:
-			eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
-		except AssertionError as error:
-			raise AssertionError(f"{error}: {page.run(LOAD)}") from None
+		loaded(page, f"http://127.0.0.1:{server.server_port}/{query}")
 		page.call("Emulation.setVirtualTimePolicy", {"policy": "pauseIfNetworkFetchesPending"})
 		page.run("window.__go()")
 		report = eventually(lambda: page.run('document.getElementById("report")?.textContent'), "the page to write its report")
 	return json.loads(str(report))
-
 
 
 def asked(questions: list[JsonDict]) -> JsonDict:
