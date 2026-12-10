@@ -1,10 +1,11 @@
-""" What the demo video draws around the overlay: a desktop, what the user says, and the cards that title it. """
+""" The desktop the demo video happens on: an editor on the code she fixes, a chat window to dictate into, and the taskbar. """
 # Imports
-import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
 
+from cards import MUTED, WHITE, font
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
 	QColor,
@@ -17,23 +18,16 @@ from PySide6.QtGui import (
 	QPainterPath,
 	QPen,
 	QPicture,
-	QPixmap,
 	QRadialGradient,
 )
 
 from clairechan.face.avatar import face
-from clairechan.face.effects import ACCENT
-from clairechan.modules import skins
-from clairechan.paths import ROOT
 
 # Constants
 WIDTH: int = 1920
 HEIGHT: int = 1080
 TASKBAR: float = 48.0
-UI: str = "Segoe UI"
 MONO: str = "Cascadia Mono"
-WHITE: QColor = QColor(255, 255, 255)
-MUTED: QColor = QColor(255, 255, 255, 170)
 RIGHT: Qt.AlignmentFlag = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight
 CODE: QColor = QColor(212, 212, 212)
 SYNTAX: dict[str, QColor] = {
@@ -45,52 +39,55 @@ TOKENS: re.Pattern[str] = re.compile(
 	r'(?P<comment>#.*)|(?P<string>[rf]*"[^"]*"?)|(?P<keyword>\b(?:def|return|class|import|from|lambda|if|else|for|in|not|and|or|None|True|False)\b)'
 	r"|(?P<number>\b\d+\b)|(?P<call>\w+(?=\())",
 )
-SHOWN_FILE: Path = ROOT / "src" / "clairechan" / "face" / "actions" / "everyday" / "__init__.py"
-""" The file the editor shows. """
-SHOWN_CODE: str = "ACTIONS: list[Action] = ["
-""" The editor scrolls to this line of `SHOWN_FILE`, a few lines above it. """
-TERMINAL: tuple[tuple[str, QColor], ...] = (
-	("PS D:\\dev\\ClaireChan> uv run clairechan", CODE),
-	("[PROGRESS 14:31:12] Starting ClaireChan, which takes about 15 s...", QColor(214, 112, 214)),
-	("[INFO  14:31:26] Claude Code session resumed: https://claude.ai/code/session_01HcV8", QColor(35, 209, 139)),
-	("[INFO  14:31:29] Plan usage: Claude plan", QColor(35, 209, 139)),
-	("5-hour window: 22% used, resets 6:30pm", QColor(35, 209, 139)),
-	("Week: 27% used, resets Oct 19, 12am", QColor(35, 209, 139)),
-	("[INFO  14:31:29] Whisper runs on the GPU", QColor(35, 209, 139)),
-	('[INFO  14:31:29] Say "Hey Claire, ..." to ask her something', QColor(35, 209, 139)),
-	("PS D:\\dev\\ClaireChan> ", CODE),
+EXPORT: tuple[str, ...] = (
+	'""" Exports a document to the formats a user downloads. """',
+	"from pathlib import Path",
+	"",
+	"from app.documents import Document",
+	"",
+	"",
+	"def export_pdf(document: Document, folder: Path) -> Path:",
+	'\t""" Writes the document as a PDF named after its title. """',
+	"\tname = document.title.strip()",
+	'\tpath = folder / f"{name}.pdf"',
+	"\tpath.write_bytes(document.render_pdf())",
+	"\treturn path",
+	"",
+	"",
+	"def export_csv(document: Document, folder: Path) -> Path:",
+	'\tpath = folder / f"{document.slug}.csv"',
+	"\tpath.write_text(document.table().to_csv())",
+	"\treturn path",
 )
-""" What `uv run clairechan` prints, each line in its color. """
+""" The file the editor shows, whose `BROKEN` line crashes on a document without a title. """
+BROKEN: int = 8
+FIX: str = '\tname = (document.title or "Untitled").strip()'
+FILES: tuple[tuple[int, str], ...] = (
+	(0, "src/app"), (1, "__init__.py"), (1, "documents.py"), (1, "export.py"), (1, "views.py"),
+	(0, "tests"), (1, "test_export.py"), (0, "pyproject.toml"), (0, "README.md"),
+)
+""" The editor's file tree, each name with its depth. """
 EDITOR_FRAME: QRectF = QRectF(64, 44, 1150, 800)
-TERMINAL_FRAME: QRectF = QRectF(420, 590, 780, 330)
-TERMINAL_ICON: QPointF = QPointF(WIDTH / 2 + 48, HEIGHT - TASKBAR / 2)
-""" Where the terminal's window goes when it is minimized, its button in the taskbar. """
+CODE_TOP: float = EDITOR_FRAME.top() + 34 + 66
+CODE_LEFT: float = EDITOR_FRAME.left() + 48 + 230
+CHAT_FRAME: QRectF = QRectF(1250, 70, 600, 470)
+CHAT_FIELD: QRectF = QRectF(CHAT_FRAME.left() + 18, CHAT_FRAME.bottom() - 70, CHAT_FRAME.width() - 36, 52)
+""" The chat window's message field, where the dictation types. """
 TRAY_ICON: QRectF = QRectF(WIDTH - 162, HEIGHT - TASKBAR / 2 - 11, 22, 22)
 """ Her face by the clock, which opens her menu. """
-FILES: tuple[tuple[int, str], ...] = (
-	(1, "app"), (1, "face"), (2, "actions"), (3, "everyday"), (4, "__init__.py"), (1, "hub"), (1, "voice"), (1, "config.py"),
-	(1, "i18n.py"),
-)
-""" The editor's file tree below `src/clairechan`, each name with its depth. """
 
 
 # Classes
 @dataclass(frozen=True)
 class Desktop:
-	""" The desktop in three layers, as vectors to stay sharp when zoomed. The terminal in between is minimized during the video. """
-	windows: QPicture
-	terminal: QPicture
+	""" The desktop in layers, as vectors to stay sharp when zoomed: the editor before and after her fix, the chat, the taskbar. """
+	broken: QPicture
+	fixed: QPicture
+	chat: QPicture
 	taskbar: QPicture
 
 
 # Functions
-def font(size: float, weight: QFont.Weight = QFont.Weight.Normal, family: str = UI) -> QFont:
-	shown = QFont(family)
-	shown.setPixelSize(round(size))
-	shown.setWeight(weight)
-	return shown
-
-
 def wallpaper(scale: float) -> QImage:
 	""" A dark gradient lit by soft colored glows, `scale` times the video's size so the camera can zoom in on it. """
 	image = QImage(round(WIDTH * scale), round(HEIGHT * scale), QImage.Format.Format_RGB32)
@@ -114,16 +111,19 @@ def wallpaper(scale: float) -> QImage:
 
 
 def desktop() -> Desktop:
-	""" An editor on the code of the actions, the terminal ClaireChan started from, and the taskbar. """
-	pictures: list[QPicture] = []
-	for draw in (editor, terminal, taskbar):
-		picture = QPicture()
-		painter = QPainter(picture)
-		painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-		draw(painter)
-		painter.end()
-		pictures.append(picture)
-	return Desktop(*pictures)
+	fixed = (*EXPORT[:BROKEN], FIX, *EXPORT[BROKEN + 1:])
+	return Desktop(
+		picture(partial(editor, lines=EXPORT)), picture(partial(editor, lines=fixed)), picture(chat), picture(taskbar),
+	)
+
+
+def picture(draw: Callable[[QPainter], None]) -> QPicture:
+	drawn = QPicture()
+	painter = QPainter(drawn)
+	painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+	draw(painter)
+	painter.end()
+	return drawn
 
 
 def window(painter: QPainter, frame: QRectF, title: str, body: QColor) -> QRectF:
@@ -157,8 +157,8 @@ def window(painter: QPainter, frame: QRectF, title: str, body: QColor) -> QRectF
 	return QRectF(frame.left(), bar.bottom(), frame.width(), frame.height() - bar.height())
 
 
-def editor(painter: QPainter) -> None:
-	area = window(painter, EDITOR_FRAME, f"{SHOWN_FILE.name} - ClaireChan - Visual Studio Code", QColor(30, 31, 38))
+def editor(painter: QPainter, lines: tuple[str, ...]) -> None:
+	area = window(painter, EDITOR_FRAME, "export.py - app - Visual Studio Code", QColor(30, 31, 38))
 	status = QRectF(area.left(), area.bottom() - 24, area.width(), 24)
 	painter.fillRect(QRectF(area.left(), area.top(), 48, area.height() - 24), QColor(36, 37, 46))
 	for row in range(4):
@@ -168,15 +168,15 @@ def editor(painter: QPainter) -> None:
 
 	sidebar = QRectF(area.left() + 48, area.top(), 230, area.height() - 24)
 	painter.fillRect(sidebar, QColor(26, 27, 33))
-	painter.setFont(font(12, QFont.Weight.DemiBold))
+	painter.setFont(font(12, QFont.Weight.Bold))
 	painter.setPen(QColor(170, 170, 185))
 	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 26), "EXPLORER")
-	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 56), "CLAIRECHAN")
+	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 56), "APP")
 	painter.setFont(font(14))
-	for row, (depth, name) in enumerate(((0, "src/clairechan"), *FILES, (0, "tests"), (0, "README.md"), (0, "CONTRIBUTING.md"))):
+	for row, (depth, name) in enumerate(FILES):
 		y = sidebar.top() + 70 + 26 * row
 		x = sidebar.left() + 24 + 20 * depth
-		if name == SHOWN_FILE.name:
+		if name == "export.py":
 			painter.fillRect(QRectF(sidebar.left(), y, sidebar.width(), 26), QColor(55, 58, 75))
 		painter.setPen(QColor(220, 220, 230) if "." in name else QColor(170, 170, 185))
 		painter.drawText(QPointF(x, y + 18), name)
@@ -185,7 +185,7 @@ def editor(painter: QPainter) -> None:
 
 	tabs = QRectF(sidebar.right(), area.top(), area.right() - sidebar.right(), 36)
 	painter.fillRect(tabs, QColor(24, 25, 31))
-	for column, name in enumerate((SHOWN_FILE.name, "weather.py")):
+	for column, name in enumerate(("export.py", "test_export.py")):
 		tab = QRectF(tabs.left() + 150 * column, tabs.top(), 150, 36)
 		if not column:
 			painter.fillRect(tab, QColor(30, 31, 38))
@@ -195,8 +195,8 @@ def editor(painter: QPainter) -> None:
 		painter.drawText(tab, Qt.AlignmentFlag.AlignCenter, name)
 	painter.setFont(font(13))
 	painter.setPen(QColor(150, 150, 165))
-	painter.drawText(QPointF(tabs.left() + 16, tabs.bottom() + 20), "  >  ".join(SHOWN_FILE.relative_to(ROOT).parts))
-	code(painter, QRectF(tabs.left(), tabs.bottom() + 30, tabs.width(), status.top() - tabs.bottom() - 30))
+	painter.drawText(QPointF(tabs.left() + 16, tabs.bottom() + 20), "src  >  app  >  export.py")
+	code(painter, lines, QRectF(tabs.left(), CODE_TOP, tabs.width(), status.top() - CODE_TOP))
 
 	painter.fillRect(status, QColor(0, 122, 204))
 	painter.setFont(font(13))
@@ -205,54 +205,74 @@ def editor(painter: QPainter) -> None:
 	painter.drawText(status.adjusted(12, 0, -16, 0), RIGHT, "Python 3.14    UTF-8    LF")
 
 
-def code(painter: QPainter, area: QRectF) -> None:
-	""" The lines of `SHOWN_FILE` around `SHOWN_CODE`, numbered and colored as VS Code shows them. """
-	lines = SHOWN_FILE.read_text(encoding="utf-8").splitlines()
-	first = next(i for i, line in enumerate(lines) if line.startswith(SHOWN_CODE)) - 4
-	mono = font(15, family=MONO)
+def code(painter: QPainter, lines: tuple[str, ...], area: QRectF) -> None:
+	""" The lines numbered and colored as VS Code shows them, the one she changes marked in the gutter once changed. """
+	mono = font(16, family=MONO)
 	advance = QFontMetricsF(mono).horizontalAdvance
 	painter.save()
 	painter.setClipRect(area)
 	painter.setFont(mono)
-	for row in range(int(area.height() // 22)):
-		y = area.top() + 22 * row
-		if row == 6:
-			painter.fillRect(QRectF(area.left(), y, area.width(), 22), QColor(40, 42, 54))
-		painter.setPen(QColor(110, 112, 128) if row != 6 else QColor(200, 200, 210))
-		painter.drawText(QRectF(area.left(), y, 48, 22), RIGHT, str(first + row + 1))
-		text = lines[first + row].replace("\t", "    ")
+	for row, line in enumerate(lines):
+		y = area.top() + 24 * row
+		if line == FIX:
+			painter.fillRect(QRectF(area.left(), y, area.width(), 24), QColor(46, 160, 67, 46))
+			painter.fillRect(QRectF(area.left() + 52, y, 4, 24), QColor(46, 160, 67))
+		painter.setPen(QColor(110, 112, 128))
+		painter.drawText(QRectF(area.left(), y, 44, 24), RIGHT, str(row + 1))
+		text = line.replace("\t", "    ")
 		x, end = area.left() + 72, 0
 		for token in TOKENS.finditer(text):
 			for part, color in ((text[end:token.start()], CODE), (token.group(), SYNTAX[token.lastgroup or "call"])):
 				painter.setPen(color)
-				painter.drawText(QPointF(x, y + 16), part)
+				painter.drawText(QPointF(x, y + 18), part)
 				x += advance(part)
 			end = token.end()
 		painter.setPen(CODE)
-		painter.drawText(QPointF(x, y + 16), text[end:])
+		painter.drawText(QPointF(x, y + 18), text[end:])
 	painter.restore()
 
 
-def terminal(painter: QPainter) -> None:
-	area = window(painter, TERMINAL_FRAME, "PowerShell", QColor(12, 12, 16))
-	painter.setFont(font(15, family=MONO))
-	for row, (line, color) in enumerate(TERMINAL):
-		painter.setPen(color)
-		painter.drawText(QPointF(area.left() + 16, area.top() + 30 + 26 * row), line)
-	cursor = QFontMetricsF(font(15, family=MONO)).horizontalAdvance(TERMINAL[-1][0])
-	painter.fillRect(QRectF(area.left() + 16 + cursor, area.top() + 14 + 26 * (len(TERMINAL) - 1), 9, 20), CODE)
+def chat(painter: QPainter) -> None:
+	""" A team's chat, two messages in, its field empty for the dictation. """
+	area = window(painter, CHAT_FRAME, "Team chat", QColor(32, 33, 40))
+	messages = (("Léa", QColor(88, 101, 242), "Standup in 5 min, everyone ready?"), ("Hugo", QColor(46, 160, 67), "On my way!"))
+	for row, (name, color, text) in enumerate(messages):
+		top = area.top() + 26 + 84 * row
+		painter.setPen(Qt.PenStyle.NoPen)
+		painter.setBrush(color)
+		painter.drawEllipse(QRectF(area.left() + 22, top, 40, 40))
+		painter.setFont(font(16, QFont.Weight.Bold))
+		painter.setPen(WHITE)
+		painter.drawText(QPointF(area.left() + 78, top + 16), name)
+		painter.setFont(font(17))
+		painter.setPen(QColor(220, 220, 228))
+		painter.drawText(QPointF(area.left() + 78, top + 42), text)
+	painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+	painter.setBrush(QColor(44, 45, 54))
+	painter.drawRoundedRect(CHAT_FIELD, 10, 10)
+
+
+def chat_text(painter: QPainter, text: str, *, caret: bool) -> None:
+	""" What the dictation typed so far into the chat's field, or its placeholder before. """
+	painter.setFont(font(18))
+	painter.setPen(WHITE if text else MUTED)
+	field = CHAT_FIELD.adjusted(18, 0, -18, 0)
+	painter.drawText(field, Qt.AlignmentFlag.AlignVCenter, text or "Message #team")
+	if caret:
+		x = field.left() + (QFontMetricsF(font(18)).horizontalAdvance(text) if text else 0) + 2
+		painter.fillRect(QRectF(x, field.center().y() - 12, 2, 24), WHITE)
 
 
 def taskbar(painter: QPainter) -> None:
-	""" Windows 11's taskbar: centered app icons, the editor and the terminal open, and her tray icon by the clock. """
+	""" Windows 11's taskbar: centered app icons, the editor and the chat open, and her tray icon by the clock. """
 	bar = QRectF(0, HEIGHT - TASKBAR, WIDTH, TASKBAR)
 	painter.fillRect(bar, QColor(28, 28, 36, 245))
 	painter.fillRect(QRectF(0, bar.top(), WIDTH, 1), QColor(255, 255, 255, 24))
-	icons = (start_icon, search_icon, folder_icon, editor_icon, terminal_icon, chat_icon, browser_icon)
+	icons = (start_icon, search_icon, folder_icon, editor_icon, chat_icon, browser_icon)
 	for i, icon in enumerate(icons):
 		center = QPointF(WIDTH / 2 + 48 * (i - (len(icons) - 1) / 2), bar.center().y())
 		icon(painter, center)
-		if icon in (editor_icon, terminal_icon):
+		if icon in (editor_icon, chat_icon):
 			painter.setPen(Qt.PenStyle.NoPen)
 			painter.setBrush(QColor(200, 200, 210))
 			painter.drawRoundedRect(QRectF(center.x() - 4, bar.bottom() - 5, 8, 3), 1.5, 1.5)
@@ -270,7 +290,7 @@ def taskbar(painter: QPainter) -> None:
 	painter.setPen(WHITE)
 	clock = QRectF(WIDTH - 110, bar.top(), 96, TASKBAR)
 	painter.drawText(clock.adjusted(0, 5, 0, -TASKBAR / 2), RIGHT, "14:32")
-	painter.drawText(clock.adjusted(0, TASKBAR / 2 - 5, 0, 0), RIGHT, "13/10/2026")
+	painter.drawText(clock.adjusted(0, TASKBAR / 2 - 5, 0, 0), RIGHT, "10/12/2026")
 
 
 def start_icon(painter: QPainter, center: QPointF) -> None:
@@ -304,15 +324,6 @@ def editor_icon(painter: QPainter, center: QPointF) -> None:
 	painter.drawPolyline([center + QPointF(2, -5), center + QPointF(7, 0), center + QPointF(2, 5)])
 
 
-def terminal_icon(painter: QPainter, center: QPointF) -> None:
-	painter.setPen(QPen(QColor(120, 120, 135), 1))
-	painter.setBrush(QColor(30, 30, 38))
-	painter.drawRoundedRect(QRectF(center.x() - 11, center.y() - 10, 22, 20), 4, 4)
-	painter.setPen(QPen(WHITE, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-	painter.drawPolyline([center + QPointF(-6, -3), center + QPointF(-2, 0), center + QPointF(-6, 3)])
-	painter.drawLine(center + QPointF(0, 4), center + QPointF(6, 4))
-
-
 def chat_icon(painter: QPainter, center: QPointF) -> None:
 	painter.setPen(Qt.PenStyle.NoPen)
 	painter.setBrush(QColor(88, 101, 242))
@@ -333,149 +344,4 @@ def browser_icon(painter: QPainter, center: QPointF) -> None:
 	painter.drawEllipse(center, 5.5, 5.5)
 	painter.setBrush(QColor(66, 133, 244))
 	painter.drawEllipse(center, 4, 4)
-
-
-def caption(painter: QPainter, who: str, language: str, text: str, said: float, level: float) -> None:
-	""" What the user says, on a dark card under her bubble once the camera is on her.
-
-	It shows who speaks, the language Whisper hears, and the words said so far.
-
-	Args:
-		said:  Share of the text said so far, from 0 to 1, shown a whole word at a time.
-		level: Loudness of the voice for the microphone's rings, from 0 for silence to 1.
-	"""
-	words = font(30, QFont.Weight.DemiBold)
-	width = max(360.0, QFontMetricsF(words).horizontalAdvance(text) + 150)
-	card = QRectF(72, 600, width, 112)
-	shadow(painter, card, 22)
-	painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
-	painter.setBrush(QColor(16, 16, 24, 225))
-	painter.drawRoundedRect(card, 22, 22)
-
-	mic = QPointF(card.left() + 56, card.center().y())
-	painter.setPen(Qt.PenStyle.NoPen)
-	for ring in range(3):
-		painter.setBrush(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), round(70 * level / (ring + 1))))
-		painter.drawEllipse(mic, 26 + 7 * ring * level, 26 + 7 * ring * level)
-	painter.setBrush(ACCENT)
-	painter.drawEllipse(mic, 24, 24)
-	painter.setPen(QPen(WHITE, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-	painter.setBrush(WHITE)
-	painter.drawRoundedRect(QRectF(mic.x() - 5, mic.y() - 13, 10, 17), 5, 5)
-	painter.setBrush(Qt.BrushStyle.NoBrush)
-	painter.drawArc(QRectF(mic.x() - 9, mic.y() - 8, 18, 16), 200 * 16, 140 * 16)
-	painter.drawLine(mic + QPointF(0, 8), mic + QPointF(0, 12))
-
-	left = card.left() + 104
-	painter.setFont(font(15, QFont.Weight.Bold))
-	painter.setPen(QColor(240, 160, 130))
-	label = who.upper()
-	painter.drawText(QPointF(left, card.top() + 36), label)
-	badge = QRectF(left + QFontMetricsF(font(15, QFont.Weight.Bold)).horizontalAdvance(label) + 12, card.top() + 19, 36, 22)
-	painter.setPen(QPen(QColor(240, 160, 130, 160), 1.2))
-	painter.drawRoundedRect(badge, 6, 6)
-	painter.setFont(font(12, QFont.Weight.Bold))
-	painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, language.upper())
-	units, glue = (text.split(" "), " ") if " " in text else (list(text), "")
-	painter.setFont(words)
-	painter.setPen(WHITE)
-	painter.drawText(QPointF(left, card.top() + 82), glue.join(units[:math.ceil(len(units) * said)]))
-
-
-def chapter_card(painter: QPainter, number: int, title: str, subtitle: str) -> None:
-	""" The number, name and line of the chapter, right above her bubble once the camera is on her. """
-	heading, line = font(40, QFont.Weight.DemiBold), font(21)
-	width = max(QFontMetricsF(heading).horizontalAdvance(title), QFontMetricsF(line).horizontalAdvance(subtitle)) + 130
-	card = QRectF(525, 170, width, 118)
-	shadow(painter, card, 18)
-	painter.setPen(Qt.PenStyle.NoPen)
-	painter.setBrush(QColor(14, 14, 22, 215))
-	painter.drawRoundedRect(card, 18, 18)
-	painter.setBrush(ACCENT)
-	painter.drawRoundedRect(QRectF(card.left() + 22, card.top() + 24, 5, card.height() - 48), 2.5, 2.5)
-	painter.setFont(font(20, QFont.Weight.Bold))
-	painter.setPen(QColor(240, 160, 130))
-	painter.drawText(QPointF(card.left() + 46, card.top() + 50), f"{number:02d}")
-	painter.setFont(heading)
-	painter.setPen(WHITE)
-	painter.drawText(QPointF(card.left() + 92, card.top() + 54), title)
-	painter.setFont(line)
-	painter.setPen(MUTED)
-	painter.drawText(QPointF(card.left() + 92, card.top() + 90), subtitle)
-
-
-def title_card(painter: QPainter, sprite: str, tagline: str, footer: tuple[str, ...], appeared: float) -> None:
-	""" A full-screen card: her sprite on a glow, her name, a line under it, and footer lines, sliding in as `appeared` goes to 1. """
-	painter.fillRect(QRectF(0, 0, WIDTH, HEIGHT), QColor(12, 10, 20, 225))
-	glow = QRadialGradient(QPointF(1390, 560), 520)
-	glow.setColorAt(0, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 90))
-	glow.setColorAt(1, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 0))
-	painter.fillRect(QRectF(0, 0, WIDTH, HEIGHT), glow)
-
-	rise = 60 * (1 - ease(appeared))
-	pixmap = QPixmap(str(skins.current().path / f"{sprite}.png"))
-	height = 760.0
-	width = height * pixmap.width() / pixmap.height()
-	painter.drawPixmap(QRectF(1390 - width / 2, HEIGHT - height + rise, width, height), pixmap, QRectF(pixmap.rect()))
-
-	name = QPainterPath()
-	name.addText(QPointF(150, 470 + rise / 2), font(132, QFont.Weight.Bold), "Claire")
-	shine = QLinearGradient(150, 360, 900, 470)
-	shine.setColorAt(0, QColor(255, 214, 186))
-	shine.setColorAt(1, ACCENT)
-	painter.setPen(Qt.PenStyle.NoPen)
-	painter.setBrush(shine)
-	painter.drawPath(name)
-	painter.setFont(font(36))
-	painter.setPen(WHITE)
-	painter.drawText(QPointF(156, 550 + rise / 2), tagline)
-	painter.setFont(font(24))
-	painter.setPen(MUTED)
-	for row, line in enumerate(footer):
-		painter.setFont(font(26, family=MONO) if line.startswith("uv ") else font(24))
-		painter.drawText(QPointF(156, 660 + 50 * row + rise / 2), line)
-
-
-def shadow(painter: QPainter, card: QRectF, radius: float) -> None:
-	painter.setPen(Qt.PenStyle.NoPen)
-	for spread in range(1, 12):
-		painter.setBrush(QColor(0, 0, 0, 9))
-		painter.drawRoundedRect(card.adjusted(-spread, -spread + 4, spread, spread + 8), radius + spread, radius + spread)
-
-
-def pointer(painter: QPainter, tip: QPointF, held: float | None) -> None:
-	""" The mouse pointer, with a ring around its tip while its button is down that closes as a long press lets her be dragged.
-
-	Args:
-		held: Share of the long press done, from 0 to 1, or None while the button is up.
-	"""
-	if held is not None:
-		ring = QRectF(tip.x() - 15, tip.y() - 15, 30, 30)
-		painter.setPen(Qt.PenStyle.NoPen)
-		painter.setBrush(QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 70))
-		painter.drawEllipse(ring)
-		painter.setPen(QPen(ACCENT, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-		painter.setBrush(Qt.BrushStyle.NoBrush)
-		painter.drawArc(ring, 90 * 16, round(-360 * 16 * held))
-	arrow = QPainterPath(tip)
-	for x, y in ((0, 25), (6, 19.5), (10, 28.5), (14, 26.8), (10, 18), (18, 18)):
-		arrow.lineTo(tip + QPointF(x, y))
-	arrow.closeSubpath()
-	painter.setPen(QPen(QColor(10, 10, 14), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-	painter.setBrush(WHITE)
-	painter.drawPath(arrow)
-
-
-def ease(progress: float) -> float:
-	""" Cubic ease-out of a progress clamped to 0 to 1, the curve of her slides.
-
-	>>> ease(0.0), ease(1.0), ease(2.0)
-	(0.0, 1.0, 1.0)
-	"""
-	return 1 - (1 - min(1.0, max(0.0, progress))) ** 3
-
-
-def level(now: float) -> float:
-	""" A voice's loudness at `now`, from 0.35 to 1, wavering like speech. """
-	return 0.35 + 0.65 * abs(math.sin(9.1 * now) * math.sin(3.7 * now + 1.3))
 
