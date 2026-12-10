@@ -1,18 +1,40 @@
 
-# 🎙️ ClaireChan
-
 <div align="center">
 
-*Say "Hey Claire": Claire pops up on your screen while hidden Claude Code conversations, running on your Claude subscription, do the work.*
+# 🎙️ ClaireChan
+
+**Never out of reach of your Claude.**
+
+A voice and a face for Claude Code on Windows, on your own Claude subscription.
 
 </div>
 
-https://github.com/user-attachments/assets/362c7b06-fcf6-4984-8b7d-4766ba969d6c
+https://github.com/user-attachments/assets/aa96f23f-de15-49b6-aca3-930d36a95323
+
+- 🗣️ **Say it from anywhere.** *"Hey Claire, fix the export bug."* Whisper hears you on your own GPU, a hidden Claude Code session does the work, and she asks before anything risky: answer *"yes"* from across the room.
+- 📱 **Run five jobs. Follow them anywhere.** Conversations and sister sessions run side by side, and a hub on your own network puts them on your phone, permissions included.
+- 🧠 **Correct her once.** Her sessions share one memory, and her dream turns your corrections into rules you keep or drop.
+
+## 🚀 Quick start
+
+You need Windows 10 or 11, a microphone, [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Claude Code](https://code.claude.com/docs/en/setup) signed in to a Claude Pro or Max plan. An NVIDIA GPU makes her faster.
+
+```powershell
+git clone https://github.com/Stoupy51/ClaireChan
+cd ClaireChan
+uv run clairechan-setup
+uv run clairechan
+```
+
+Then say *"Hey Claire, ..."*, or hold the push to talk keys. For your phone, run `uv run clairechan-setup --mode both`, then scan the QR code of `uv run clairechan-hub pair phone --qr`.
 
 > [!NOTE]
 > Work in progress: what is planned is in the [issues](https://github.com/Stoupy51/ClaireChan/issues).
 
-## ✨ Features
+## 📚 In detail
+
+<details>
+<summary><b>✨ Everything she does</b></summary>
 
 - 🎙️ **Voice**: say *"Hey Claire, ..."* or hold a key, and Whisper transcribes you on your own GPU, or on the CPU behind a wake phrase spotter.
 - 🗂️ **Conversations**: start, name and resume several conversations by voice, which run side by side, and go on with another Claude account when one reaches its limits.
@@ -23,6 +45,11 @@ https://github.com/user-attachments/assets/362c7b06-fcf6-4984-8b7d-4766ba969d6c
 - 🖥️ **Actions on the computer**: screenshots, meeting transcripts, timers, weather, programs, other apps' windows and ShadowPlay clips, see [Actions](#-actions).
 - ⛏️ **Test clients**: a Minecraft client of its own, and any program on a hidden desktop, which the session drives without taking your screen.
 - ♻️ **She changes her own code**: ask for a new action and she writes it, restarts her face on it without losing the conversation, and puts a change that breaks her aside in git.
+
+</details>
+
+<details>
+<summary><b>🔧 Requirements and installation</b>: setup modes, GPU, Remote Control, hub, server, runners</summary>
 
 ## 📋 Requirements
 
@@ -226,6 +253,11 @@ A hub served here goes on being served under a new `--url` on the same host, whi
 Going back to `app` puts the hub's settings aside in `%APPDATA%\ClaireChan\hub.off.toml`, and the next `--mode both` takes them again with the tokens.
 Each token has a record beside it, such as `runner.token.toml`, of the hub and the device it was issued for: once either changes, the setup pairs this machine again when it serves the hub, else drops the token and asks for a new one.
 
+</details>
+
+<details>
+<summary><b>🗣️ Running and talking to her</b>: wake phrase, push to talk, dictation, permissions, questions, her voice</summary>
+
 ## ▶️ Running her
 
 ```powershell
@@ -265,6 +297,11 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
 
 A game that runs as administrator hides the keyboard from her. `scripts/key_relay/install.ps1`, run once from an elevated PowerShell, builds a small relay into Program Files that reads only the keys of her two shortcuts, at most four each, and runs elevated at each logon.
 Run it again after recording other keys. An anti-cheat may still flag an elevated process that runs all the time: remove it with `Unregister-ScheduledTask 'ClaireChan key relay (admin)' -TaskPath '\ClaireChan\' -Confirm:$false; Stop-Process -Name key-relay; Remove-Item -Recurse "$env:ProgramFiles\ClaireChan"`.
+
+</details>
+
+<details>
+<summary><b>🧰 Actions</b>: what she does on the computer, by voice or as tools, and the tool matrix</summary>
 
 ### 🧰 Actions
 
@@ -343,6 +380,11 @@ The switches live in `%APPDATA%\ClaireChan\tools.toml`, absent until one is swit
 
 A package installed beside ClaireChan adds a group through an entry point, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+</details>
+
+<details>
+<summary><b>🗂️ Conversations and accounts</b>: several Claude accounts, Codex, an OpenAI-compatible API</summary>
+
 ## 🗂️ Conversations and accounts
 
 Each conversation is a Claude Code session of its own, resumed by its id, listed in `%APPDATA%\ClaireChan\conversations.json`.
@@ -378,6 +420,11 @@ A turn that fails on the limits goes on with another account, its transcript cop
 > Using several Claude accounts must follow [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms) and the terms of each plan: check that yours allow it before you list more than one account.
 > Moving to another account copies the conversation's whole transcript to that account's folder: your prompts, the code and files the session read, the output of its commands, and any secret they showed. Do not list together accounts that must stay apart, such as a work account and a personal one.
 
+</details>
+
+<details>
+<summary><b>🛰️ The hub and the phone</b>: the web app, devices, notifications, <code>claire</code> in a terminal</summary>
+
 ## 🛰️ The hub and the phone
 
 On a network the hub answers, `clairechan-hub pair phone --qr` prints a QR code that opens the hub's URL with its token, kept after the `#` and never sent to the server.
@@ -412,6 +459,11 @@ The hub takes the machine from the token's name (`pc-terminal` posts for `pc`, `
 
 `uv run clairechan-import` hands the hub the past Claude Code sessions of the PC and of WSL (`--dry-run` counts them first), with their history, so that Claire lists them and picks them up where they stopped.
 
+</details>
+
+<details>
+<summary><b>🔄 Updates and her own code</b>: following a branch, signed commits, changes she makes to herself</summary>
+
 ## 🔄 Updates
 
 With `update_branch = "main"` in her config (or `clairechan-setup --update-branch main`), the app checks that branch every minute.
@@ -437,6 +489,11 @@ Once the session has nothing running, a change to her face, her actions or a spr
 A change to the core starts the whole app again on the same conversation.
 A change that stops her from starting is put aside in git (stashed, or her commits reverted), and she tells you which.
 She leaves her changes for you to review and commit, unless `commit_changes = true` in the config.
+
+</details>
+
+<details>
+<summary><b>⚙️ Configuration, characters and skins</b></summary>
 
 ## ⚙️ Configuration
 
@@ -471,6 +528,11 @@ CONTRIBUTING.md says where each is searched, and the docstring at the top of eac
   It is one PNG of 850x608 px per pose. `idle.png`, `idle_blink.png` and `idle_talk_open.png` are required, and a pose a skin lacks shows as `idle`.
 - **Chimes**: *Chimes* in the Voice menu, or the `sounds` key, picks what she rings as she starts listening (`wake`) and as a reply or a task ends (`done`), as notes in Hz or WAV files (`sounds.toml`, `face/sounds.py`).
 
+</details>
+
+<details>
+<summary><b>🧑‍💻 Development</b></summary>
+
 ## 🧑‍💻 Development
 
 [CONTRIBUTING.md](CONTRIBUTING.md) tells where a change goes, how a package or a data folder extends her, and the checks a pull request passes.
@@ -478,15 +540,20 @@ CONTRIBUTING.md says where each is searched, and the docstring at the top of eac
 
 ```powershell
 $env:CLAIRECHAN_UI_TESTS = 1; uv run pytest tests/test_desktop.py   # opens a Notepad, which takes the focus
-uv run prototypes/overlay_demo.py              # plays every expression in a loop
-uv run scripts/demo_video/main.py              # renders dist/demo.mp4, a scripted run through her features (needs ffmpeg)
-uv run prototypes/voice_demo.py --wav clip.wav # prints what the listener hears, from the microphone without --wav
+uv run prototypes/overlay_demo.py                # plays every expression in a loop
+uv run prototypes/voice_demo.py --wav clip.wav   # prints what the listener hears, from the microphone without --wav
+uv run python scripts/demo_film/film.py          # renders scripts/demo_film/out/clairechan-demo.mp4 (needs Chrome and ffmpeg)
+uv run python scripts/demo_film/render.py 3 night b   # the still frames of shot 3, in frames/
 ```
 
-The demo video at the top of this file is the `_small` copy of that script's video, uploaded with the [gh-image](https://github.com/drogers0/gh-image) extension:
-`gh image dist/demo_small.mp4 --repo Stoupy51/ClaireChan` prints the link to paste in place of the old one.
+The demo video at the top of this file comes out of `scripts/demo_film/`: each shot is an HTML scene (`shots.js`), sought frame by frame in a headless Chrome.
+The terminal it shows replays a real Claude Code session, `scripts/demo_film/terminal/session.cast`, recorded by `terminal/record.py`.
+It is uploaded with the [gh-image](https://github.com/drogers0/gh-image) extension, as GitHub plays only an attachment under 10 MB:
+`gh image scripts/demo_film/out/clairechan-demo.mp4 --repo Stoupy51/ClaireChan` prints the link to paste in place of the old one.
 
 The sprites in `src/clairechan/content/skins/claire/` come out of `tools/sprites/`, a separate uv project described at the top of its `build.py`.
+
+</details>
 
 ## License
 
