@@ -3,6 +3,7 @@
 import math
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
@@ -44,8 +45,10 @@ TOKENS: re.Pattern[str] = re.compile(
 	r'(?P<comment>#.*)|(?P<string>[rf]*"[^"]*"?)|(?P<keyword>\b(?:def|return|class|import|from|lambda|if|else|for|in|not|and|or|None|True|False)\b)'
 	r"|(?P<number>\b\d+\b)|(?P<call>\w+(?=\())",
 )
+SHOWN_FILE: Path = ROOT / "src" / "clairechan" / "face" / "actions" / "everyday" / "__init__.py"
+""" The file the editor shows. """
 SHOWN_CODE: str = "ACTIONS: list[Action] = ["
-""" The editor scrolls to this line of `actions.py`, a few lines above it. """
+""" The editor scrolls to this line of `SHOWN_FILE`, a few lines above it. """
 TERMINAL: tuple[tuple[str, QColor], ...] = (
 	("PS D:\\dev\\ClaireChan> uv run clairechan", CODE),
 	("[PROGRESS 14:31:12] Starting ClaireChan, which takes about 15 s...", QColor(214, 112, 214)),
@@ -64,9 +67,11 @@ TERMINAL_ICON: QPointF = QPointF(WIDTH / 2 + 48, HEIGHT - TASKBAR / 2)
 """ Where the terminal's window goes when it is minimized, its button in the taskbar. """
 TRAY_ICON: QRectF = QRectF(WIDTH - 162, HEIGHT - TASKBAR / 2 - 11, 22, 22)
 """ Her face by the clock, which opens her menu. """
-FILES: tuple[str, ...] = (
-	"actions.py", "app.py", "config.py", "i18n.py", "mcp.py", "report.py", "session.py", "overlay", "services", "voice",
+FILES: tuple[tuple[int, str], ...] = (
+	(1, "app"), (1, "face"), (2, "actions"), (3, "everyday"), (4, "__init__.py"), (1, "hub"), (1, "voice"), (1, "config.py"),
+	(1, "i18n.py"),
 )
+""" The editor's file tree below `src/clairechan`, each name with its depth. """
 
 
 # Classes
@@ -153,7 +158,7 @@ def window(painter: QPainter, frame: QRectF, title: str, body: QColor) -> QRectF
 
 
 def editor(painter: QPainter) -> None:
-	area = window(painter, EDITOR_FRAME, "actions.py - ClaireChan - Visual Studio Code", QColor(30, 31, 38))
+	area = window(painter, EDITOR_FRAME, f"{SHOWN_FILE.name} - ClaireChan - Visual Studio Code", QColor(30, 31, 38))
 	status = QRectF(area.left(), area.bottom() - 24, area.width(), 24)
 	painter.fillRect(QRectF(area.left(), area.top(), 48, area.height() - 24), QColor(36, 37, 46))
 	for row in range(4):
@@ -168,19 +173,19 @@ def editor(painter: QPainter) -> None:
 	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 26), "EXPLORER")
 	painter.drawText(QPointF(sidebar.left() + 18, sidebar.top() + 56), "CLAIRECHAN")
 	painter.setFont(font(14))
-	for row, name in enumerate(("src/clairechan", *FILES, "tests", "README.md", "CONTRIBUTING.md")):
+	for row, (depth, name) in enumerate(((0, "src/clairechan"), *FILES, (0, "tests"), (0, "README.md"), (0, "CONTRIBUTING.md"))):
 		y = sidebar.top() + 70 + 26 * row
-		nested = 0 < row <= len(FILES)
-		if name == "actions.py":
+		x = sidebar.left() + 24 + 20 * depth
+		if name == SHOWN_FILE.name:
 			painter.fillRect(QRectF(sidebar.left(), y, sidebar.width(), 26), QColor(55, 58, 75))
 		painter.setPen(QColor(220, 220, 230) if "." in name else QColor(170, 170, 185))
-		painter.drawText(QPointF(sidebar.left() + (44 if nested else 24), y + 18), name)
+		painter.drawText(QPointF(x, y + 18), name)
 		if name.endswith(".py"):
-			painter.fillRect(QRectF(sidebar.left() + (30 if nested else 10), y + 9, 8, 8), QColor(80, 140, 220))
+			painter.fillRect(QRectF(x - 14, y + 9, 8, 8), QColor(80, 140, 220))
 
 	tabs = QRectF(sidebar.right(), area.top(), area.right() - sidebar.right(), 36)
 	painter.fillRect(tabs, QColor(24, 25, 31))
-	for column, name in enumerate(("actions.py", "app.py")):
+	for column, name in enumerate((SHOWN_FILE.name, "weather.py")):
 		tab = QRectF(tabs.left() + 150 * column, tabs.top(), 150, 36)
 		if not column:
 			painter.fillRect(tab, QColor(30, 31, 38))
@@ -190,7 +195,7 @@ def editor(painter: QPainter) -> None:
 		painter.drawText(tab, Qt.AlignmentFlag.AlignCenter, name)
 	painter.setFont(font(13))
 	painter.setPen(QColor(150, 150, 165))
-	painter.drawText(QPointF(tabs.left() + 16, tabs.bottom() + 20), "src  >  clairechan  >  actions.py")
+	painter.drawText(QPointF(tabs.left() + 16, tabs.bottom() + 20), "  >  ".join(SHOWN_FILE.relative_to(ROOT).parts))
 	code(painter, QRectF(tabs.left(), tabs.bottom() + 30, tabs.width(), status.top() - tabs.bottom() - 30))
 
 	painter.fillRect(status, QColor(0, 122, 204))
@@ -201,8 +206,8 @@ def editor(painter: QPainter) -> None:
 
 
 def code(painter: QPainter, area: QRectF) -> None:
-	""" The lines of `actions.py` around `SHOWN_CODE`, numbered and colored as VS Code shows them. """
-	lines = (ROOT / "src" / "clairechan" / "actions.py").read_text(encoding="utf-8").splitlines()
+	""" The lines of `SHOWN_FILE` around `SHOWN_CODE`, numbered and colored as VS Code shows them. """
+	lines = SHOWN_FILE.read_text(encoding="utf-8").splitlines()
 	first = next(i for i, line in enumerate(lines) if line.startswith(SHOWN_CODE)) - 4
 	mono = font(15, family=MONO)
 	advance = QFontMetricsF(mono).horizontalAdvance

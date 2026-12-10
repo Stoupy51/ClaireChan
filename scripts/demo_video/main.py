@@ -261,7 +261,7 @@ class Studio:
 			widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 		self.avatar.blink.stop()
 		self.assistant = Assistant(self.avatar, self.pill, config)
-		self.assistant.turn.send.connect(self.sent.append)
+		self.assistant.turn.send.connect(self.keep_command)
 		self.assistant.speak.connect(self.say)
 		self.tray = tray_module.Tray(config)
 		self.tray.menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -280,6 +280,9 @@ class Studio:
 		self.camera = Camera()
 		self.wallpaper = wallpaper(scale=HER_SHOT)
 		self.desktop = desktop()
+
+	def keep_command(self, command: str, _origin: str) -> None:
+		self.sent.append(command)
 
 	def render(self, output: Path) -> None:
 		""" Writes the video with its soundtrack, encoded for any player at 1080p and `FPS` frames per second. """
