@@ -19,9 +19,8 @@ MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
 window.addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
-// Each step counts from when the page opens its socket, once its modules are loaded, which takes a slow machine longer
-let opened;
-const ready = new Promise((resolve) => (opened = resolve));
+// Each step counts from when the test starts the page's virtual clock, once its modules are loaded and its socket open
+const ready = new Promise((resolve) => (window.__go = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
@@ -40,7 +39,6 @@ window.WebSocket = class {
 	readyState = 1;
 	constructor() {
 		window.__socket = this;
-		opened();
 		setTimeout(() => (closing ? this.onclose({ code: closing }) : this.onmessage({ data: JSON.stringify(hello) })), 100);
 	}
 	send(line) { (window.__sent ??= []).push(JSON.parse(line)); }

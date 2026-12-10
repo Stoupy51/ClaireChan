@@ -40,12 +40,16 @@ ROOT_FILES: dict[str, str] = {
 	"/manifest.webmanifest": "manifest.webmanifest", "/face.png": "icon-192.png", "/favicon.ico": "icon-192.png",
 }
 """ The files of the shell the hub serves at the root, which its service worker keeps, as a file of `STATIC`. """
+LOAD: str = """JSON.stringify({
+	address: location.href, state: document.readyState, errors: window.__errors,
+	files: performance.getEntriesByType("resource").map((entry) => `${entry.responseStatus} ${entry.name}`),
+})"""
+""" What a page tells of its load: its address and state, its errors, and each file it fetched with its status, 0 when refused. """
 QUESTIONS_MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
-// Each step counts from when the page opens its socket, once its modules are loaded, which takes a slow machine longer
-let opened;
-const ready = new Promise((resolve) => (opened = resolve));
+// Each step counts from when the test starts the page's virtual clock, once its modules are loaded and its socket open
+const ready = new Promise((resolve) => (window.__go = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 const sent = [];
 // The page counts its loads, the first one being told by a hub of another version when asked
@@ -62,7 +66,6 @@ window.WebSocket = class {
 	readyState = 1;
 	constructor() {
 		window.__socket = this;
-		opened();
 		// A page with a draft is given time to get it before the hub tells it its version
 		const wait = location.search === "?outdated-typing" ? 1500 : 100;
 		setTimeout(() => {
@@ -229,12 +232,19 @@ def opened[D: Devtools](chrome: Devtools, server: PageServer, driver: Callable[[
 
 def shown(chrome: Devtools, server: PageServer, query: str) -> JsonDict:
 	""" The report the mock script of `server` writes into the page, which a page of `chrome` loads from it.
-	The page runs on the real clock while it loads its modules, whatever the load of the machine, then on a virtual one that
-	runs ahead of it while nothing is fetched, so that the delays of the mock cost nothing. """
+
+	The page runs on the real clock while it loads its modules, whatever the load of the machine.
+	It then runs on a virtual clock that runs ahead while nothing is fetched, so that the delays of the mock cost nothing.
+	The mock's steps count from there, so that a page slowed down before cannot see them early. """
 	with opened(chrome, server, Devtools) as page:
-		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/{query}"})
-		eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
+		navigated = page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/{query}"})
+		assert "errorText" not in navigated, navigated
+		try:
+			eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
+		except AssertionError as error:
+			raise AssertionError(f"{error}: {page.run(LOAD)}") from None
 		page.call("Emulation.setVirtualTimePolicy", {"policy": "pauseIfNetworkFetchesPending"})
+		page.run("window.__go()")
 		report = eventually(lambda: page.run('document.getElementById("report")?.textContent'), "the page to write its report")
 	return json.loads(str(report))
 
