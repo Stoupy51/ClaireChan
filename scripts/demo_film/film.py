@@ -65,7 +65,7 @@ def join(clips: list[Path], durations: list[float], transition: float) -> None:
 	inputs: list[str] = [argument for clip in clips for argument in ("-i", str(clip))]
 	subprocess.run(
 		["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(links), "-map", previous, "-c:v", "libx264",
-			"-crf", "18", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(OUT / "clairechan-demo.mp4")],
+			"-crf", "24", "-preset", "slow", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(OUT / "clairechan-demo.mp4")],
 		check=True, creationflags=IDLE_PRIORITY_CLASS,
 	)
 	print("clairechan-demo.mp4", flush=True)

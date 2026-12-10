@@ -3,8 +3,8 @@ import { animate, centre, enter, pop, travel, words } from "./motion.js";
 import { H, W, canvas, city, floor, halftone, led, random, sparks, stars } from "./space.js";
 import { terminalWindow } from "./terminal.js";
 
-// Seconds each shot lasts, 46.5 in all; the video overlaps each with the next one for TRANSITION
-export const DURATIONS = [2.5, 2.5, 3, 4, 4, 4, 4, 4, 4.5, 5, 3, 6];
+// Seconds each shot lasts, 47.5 in all; the video overlaps each with the next one for TRANSITION
+export const DURATIONS = [2.5, 2.5, 3, 4, 4, 4, 4, 4, 4.5, 5, 4, 6];
 export const TRANSITION = 0.4;
 // The seconds of terminal/session.cast where the work starts showing and where the permission dialog of the push is drawn
 const WORK_AT = 14;
@@ -381,11 +381,13 @@ async function shot11(stage) {
 			{ opacity: 0, translate: "0 -40px", scale: "0.8", easing: "cubic-bezier(0.05, 0.7, 0.1, 1)" },
 			{ opacity: 1, translate: "0 0", scale: "1", offset: 0.25 },
 			{ opacity: 1, translate: "0 0", scale: "1", offset: 0.45, easing: "cubic-bezier(0.3, 0, 0.8, 0.15)" },
-			{ opacity: 0, translate: `${headX - x}px ${headY - y}px`, scale: "0.2" },
+			{ opacity: 1, translate: `${headX - x}px ${headY - y}px`, scale: "0.25", offset: 0.88 },
+			{ opacity: 0, translate: `${headX - x}px ${headY - y}px`, scale: "0.1" },
 		], 1.45 + index * 0.12, 1.4, "linear");
 	});
-	const glow = add(stage, `<div class="halo" style="left:${headX - 110}px;top:${headY - 110}px;width:220px;height:220px;background:radial-gradient(closest-side, rgba(255,226,140,0.85), rgba(255,226,140,0))"></div>`);
-	animate(glow, [{ opacity: 0, scale: "0.5" }, { opacity: 1, scale: "1.1", offset: 0.4 }, { opacity: 0, scale: "1.3" }], 2.55, 0.6);
+	// Lights up as the second rule reaches her head, at 1.57 + 0.88 x 1.4 seconds
+	const glow = add(stage, `<div class="halo" style="left:${headX - 160}px;top:${headY - 160}px;width:320px;height:320px;mix-blend-mode:screen;background:radial-gradient(closest-side, rgba(255,244,200,1), rgba(255,214,120,0.5) 45%, rgba(255,214,120,0))"></div>`);
+	animate(glow, [{ opacity: 0, scale: "0.4", easing: "ease-out" }, { opacity: 1, scale: "1", offset: 0.35, easing: "ease-in" }, { opacity: 0, scale: "1.25" }], 2.8, 0.8, "linear");
 	title(stage, `She <span class="key">remembers.</span><br><span class="soft" style="font-size:0.6em">everywhere</span>`, "left:110px;top:80px;--size:118px", 0.1);
 	caption(stage, "Your rules, in every session.", 1.5);
 	stage.seek = (second) => bubble.querySelector(".yes").classList.toggle("pressed", second >= 1.35);
