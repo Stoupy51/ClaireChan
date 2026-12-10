@@ -2,19 +2,15 @@
 pseudo-terminal, which Claude's own apps follow and drive. Its permission dialogs are answered by voice through the
 `PermissionRequest` hook. """
 # Imports
-import contextlib
 import re
-import secrets
 import subprocess
 import threading
 import time
 from collections.abc import Sequence
-from concurrent.futures import Future, InvalidStateError
 from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
 
-import msgspec
 import pyte
 import stouputils as stp
 from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
@@ -24,12 +20,13 @@ from winpty import PtyProcess
 from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
 from clairechan.app.sessions.remote import turns
-from clairechan.app.sessions.session import REFUSED, Session
+from clairechan.app.sessions.remote.answers import settle, wait_for_answer
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROBE_FLAGS, effort, environment, hooks, stream, terminal, usage
-from clairechan.conversations.permission import answered, refusal
+from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import context_of
+from clairechan.hub_protocol.events import asked_of, context_of
 
 # Constants
 NAME: str = "ClaireChan"
@@ -43,6 +40,8 @@ START_WAIT_MS: int = 60_000
 ENDLESS_S: float = 24 * 3600.0
 """ How long a permission request waits when the config sets no limit. The hook needs a timeout: a day outlasts any request,
 and stays far below what a timer holds (24 days). Then Claude Code's own dialog asks it. """
+LONGEST_MS: int = 2**31 - 1
+""" The longest a QTimer waits, some 24 days: a longer limit is cut to it. """
 MARGIN_S: float = 10.0
 """ How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
 ESCAPE: str = "\x1b"
@@ -50,8 +49,6 @@ CONTEXT_WAIT_S: float = 60.0
 """ How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
-WAITING: dict[str, Future[bytes]] = {}
-""" The permission requests whose hook waits for the user's answer, by the id `settle` takes. """
 INTRO: str = CLAIRE + (
 	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
 	"as one of the user's conversations, which they start, name and switch between by voice. It resumes it each time it starts, "
@@ -67,7 +64,6 @@ class RemoteSession(Session):
 	""" Claude Code as the user would run it in a terminal, typed into: Remote Control shows it on their other devices. """
 	intro = INTRO
 	events = (*hooks.EVENTS, hooks.PERMISSION_REQUEST)
-	endless_s = ENDLESS_S
 	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
 	""" Remote Control notifies the user's phone when Claude Code waits for them. """
 	terminal = True
@@ -84,6 +80,8 @@ class RemoteSession(Session):
 		""" How many prompts started a turn. """
 		self.requests: set[str] = set()
 		""" The permission requests of this session whose hook waits for the user's answer. """
+		self.waits: dict[str, QTimer] = {}
+		""" What ends the wait of each of them, on the Qt thread. """
 		self.screen_lock = threading.Lock()
 		self.saying: dict[str, str] = {}
 		""" What the messages still being written said so far, by their id. """
@@ -166,7 +164,13 @@ class RemoteSession(Session):
 				threading.Thread(target=self.read_turn, args=(Path(folder), Path(transcript), due), daemon=True, name="turn").start()
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
-				self.ask(stream.Asked(request, tool, tool_input))
+				wait_ms = min(round((self.permission_wait_s or ENDLESS_S) * 1000), LONGEST_MS)
+				self.waits[request] = timer = QTimer(self, singleShot=True, interval=wait_ms)
+				timer.setObjectName(request)
+				timer.timeout.connect(self.on_wait_ended)
+				timer.start()
+				self.happened.emit(self, stream.Asked(request, tool, tool_input))
+				self.happened.emit(self, asked_of(request, tool, tool_input))
 			case _:
 				# The terminal follows the prompts it typed and the dialogs it answers
 				pass
@@ -238,9 +242,21 @@ class RemoteSession(Session):
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
-		self.stop_waiting(request)
+		if timer := self.waits.pop(request, None):
+			timer.stop()
+			timer.deleteLater()
 		self.requests.discard(request)
-		settle(request, answered(tool_input, answers) if answers else tool_input, allowed)
+		settle(request, answered(tool_input, answers) if answers else tool_input, allowed=allowed)
+
+	def on_wait_ended(self) -> None:
+		""" Ends the wait of the request the timer is named after. A `partial` of the session kept by its own timer would make
+		a cycle, which the garbage collector may free on any thread, where Qt crashes. """
+		self.expire(self.sender().objectName())
+
+	def expire(self, request: str) -> None:
+		""" Gives up on a request nobody answered, which Claude Code's own dialog then asks. """
+		self.answer(request, {}, None)
+		self.happened.emit(self, to_hub.Expired(request=request))
 
 	@override
 	def close(self) -> None:
@@ -274,25 +290,4 @@ def session_name(title: str) -> str:
 	"""
 	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
 	return f"{NAME} - {cleaned}" if cleaned else NAME
-
-
-def wait_for_answer(relay: SignalInstance, conversation_id: str, event: hooks.PermissionRequest) -> bytes:
-	""" Relays a permission request with the id `settle` takes, and waits for what the session gives it to Claude Code:
-	the user's answer, or the leave to Claude Code's own dialog. """
-	request = secrets.token_hex(8)
-	answer: Future[bytes] = Future()
-	WAITING[request] = answer
-	relay.emit(conversation_id, msgspec.structs.replace(event, request=request))
-	try:
-		return answer.result()
-	finally:
-		WAITING.pop(request, None)
-
-
-def settle(request: str, tool_input: JsonDict, allowed: bool | None) -> None:
-	""" Gives a permission request's hook the user's answer: allowed with `tool_input`, refused, or None to leave
-	Claude Code's dialog as it is. """
-	if answer := WAITING.pop(request, None):
-		with contextlib.suppress(InvalidStateError):
-			answer.set_result(hooks.permission_decision(allowed, refusal(tool_input, REFUSED), tool_input))
 

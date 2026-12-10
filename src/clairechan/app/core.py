@@ -17,7 +17,7 @@ import stouputils as stp
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
-from clairechan import i18n, matrix, modules, parts, updater
+from clairechan import matrix, modules, parts, updater
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
@@ -155,7 +155,7 @@ class Core(QObject):
 			case to_core.Verdict(request=request, allowed=allowed, answers=answers):
 				self.permissions.answer(request, allowed=allowed, answers=answers)
 			case to_core.Meeting(ask=ask, on=on):
-				PEER.send(Reply(to=ask, text=start_meeting() if on else MEETING.stop()))
+				PEER.send(Reply(to=ask, text=MEETING.start_as_configured() if on else MEETING.stop()))
 			case to_core.Child():
 				if self.hub:
 					self.hub.on_child(message)
@@ -366,6 +366,9 @@ class Core(QObject):
 				self.on_session_died(session)
 			case to_hub.Expired(request=request):
 				self.permissions.expire(session, request)
+				# An expiry is a step of the turn, which goes on: the prompts held for it are sent
+				if self.hub:
+					self.hub.release(session.conversation)
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(session.account.name, used, allowed=allowed)
 			case (
@@ -451,7 +454,14 @@ class Core(QObject):
 		""" Closes a session, whose conversation starts again on its next prompt. """
 		session.close()
 		del self.sessions[session.conversation.id]
-		self.permissions.forget(session)
+		self.let_go(session)
+
+	def let_go(self, session: Session) -> None:
+		""" Drops, on her face and on the hub, the requests of a session that a restart, an account switch or a close replaces:
+		its turn goes on in another Claude Code, which does not ask them. """
+		for request in self.permissions.forget(session):
+			if self.hub:
+				self.hub.link.tell(session.conversation.id, to_hub.Expired(request=request))
 
 	def restart_sessions(self) -> None:
 		""" Starts again the session her voice talks to, and closes the others that run nothing. """
@@ -459,7 +469,7 @@ class Core(QObject):
 			if conversation_id == self.registry.focused:
 				self.lost(session)
 				session.busy = session.taking = False
-				self.permissions.forget(session)
+				self.let_go(session)
 				session.restart(self.listener.config)
 			elif not session.occupied:
 				self.drop(session)
@@ -506,19 +516,4 @@ class Core(QObject):
 def tell_settled(number: int) -> None:
 	""" Tells her face that the permission request it asks was answered on another device. """
 	PEER.send(to_face.Settled(request=number))
-
-
-def start_meeting() -> str:
-	""" Starts transcribing the devices the config names, read again so that an edit applies without a restart. """
-	try:
-		config = Config.load()
-	# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a list goes
-	except Exception as error:
-		return i18n.tr(
-			f"I can't read the config to know what to record: {type(error).__name__}: {error}",
-			f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",
-		)
-	return MEETING.start(
-		microphones=config.meeting_microphones, speakers=config.meeting_speakers, diarization=config.meeting_diarization,
-	)
 

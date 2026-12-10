@@ -107,6 +107,7 @@
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {file_path: str}, kind: str, request: str, tool: str}, kind: str}",
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/died: {conversation: str, event: {kind: str}, kind: str}",
+		"hub runner>hub event/expired: {conversation: str, event: {kind: str, request: str}, kind: str}",
 		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number}}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/prompt: {conversation: str, event: {kind: str, text: str}, kind: str}",

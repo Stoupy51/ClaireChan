@@ -11,12 +11,11 @@ import threading
 import time
 from collections.abc import Sequence
 from concurrent.futures import Future
-from functools import partial
 from pathlib import Path
 from typing import ClassVar
 
 import stouputils as stp
-from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
+from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
@@ -24,8 +23,6 @@ from clairechan.claude_code import CONFIG, HOME, environment, hooks, instruction
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
-from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import asked_of
 from clairechan.paths import APP_DATA, CAPTURES, ROOT
 
 # Constants
@@ -34,8 +31,6 @@ COMMAND: tuple[str, ...] = ("claude",)
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
-LONGEST_MS: int = 2**31 - 1
-""" The longest a QTimer waits, some 24 days: a longer limit is cut to it. """
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
@@ -65,8 +60,6 @@ class Session(QObject):
 	""" What the session is told about itself, before the rule on commits and the user's additions. """
 	events: tuple[str, ...] = hooks.EVENTS
 	""" The hook events the session posts. """
-	endless_s: ClassVar[float] = 0.0
-	""" How long a permission request waits when the config sets no limit, 0 when the engine can wait for ever. """
 	engine_settings: ClassVar[JsonDict] = {}
 	""" What the engine adds to the session's `--settings`. """
 	terminal: bool = False
@@ -97,8 +90,6 @@ class Session(QObject):
 		""" When the session last started, or started or ended a turn, in `time.monotonic` seconds. """
 		self.started = threading.Event()
 		""" Set once Claude Code runs, ready for prompts. """
-		self.waits: dict[str, QTimer] = {}
-		""" What ends the wait of each permission request that has a limit, by its id. """
 		self.start(config)
 
 	def hook_timeouts(self) -> dict[str, float]:
@@ -232,30 +223,6 @@ class Session(QObject):
 		mode and leaves it to Claude Code's own dialog in the remote control mode. `answers` are those picked for a question. """
 		raise NotImplementedError
 
-	def ask(self, asked: stream.Asked) -> None:
-		""" Tells a tool call that waits for the user's permission, which expires once it waited `permission_wait_s`,
-		or `endless_s` when the config sets none. Called on the Qt thread, which keeps the waits. """
-		if limit := self.permission_wait_s or self.endless_s:
-			timer = QTimer(self, singleShot=True, interval=min(round(limit * 1000), LONGEST_MS))
-			timer.timeout.connect(partial(self.expire, asked.request))
-			self.waits[asked.request] = timer
-			timer.start()
-		self.happened.emit(self, asked)
-		self.happened.emit(self, asked_of(asked.request, asked.tool, asked.input))
-
-	def expire(self, request: str) -> None:
-		""" Gives up on a request nobody answered. """
-		if request in self.waits:
-			self.stop_waiting(request)
-			self.answer(request, {}, None)
-			self.happened.emit(self, to_hub.Expired(request=request))
-
-	def stop_waiting(self, request: str) -> None:
-		""" Ends the limit of a request that was answered, or that expired. """
-		if timer := self.waits.pop(request, None):
-			timer.stop()
-			timer.deleteLater()
-
 	def stop(self) -> None:
 		""" Stops the running turn at once, keeping the session and its conversation. """
 		raise NotImplementedError
@@ -270,8 +237,6 @@ class Session(QObject):
 	def close(self) -> Future[None] | None:
 		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with.
 		An engine that ends it on the loop of `engine_loop` returns the future of its end. """
-		for request in list(self.waits):
-			self.stop_waiting(request)
 		stp.kill_process_tree(self.pid())
 		for file in (self.settings, self.prompt):
 			file.unlink(missing_ok=True)

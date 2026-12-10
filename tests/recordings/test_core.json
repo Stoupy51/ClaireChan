@@ -32,6 +32,9 @@
 	"test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither_her_face_nor_the_hub": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_prompt_said_while_a_request_waits_is_sent_once_the_request_expired": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_to_the_hub[left-to-the-dialog]": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],

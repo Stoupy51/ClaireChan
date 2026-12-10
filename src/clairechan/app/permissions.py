@@ -75,12 +75,16 @@ class Permissions(QObject):
 				del self.open[number]
 				PEER.send(to_face.PermissionExpired(request=number, open=session.terminal))
 
-	def forget(self, session: Session) -> None:
-		""" Has her face stop asking the requests of a session that ended its turn or stopped, whose answer reaches nobody. """
+	def forget(self, session: Session) -> list[str]:
+		""" Has her face stop asking the requests of a session that ended its turn or stopped, whose answer reaches nobody,
+		and gives their ids. """
+		forgotten: list[str] = []
 		for number, asked in list(self.open.items()):
 			if asked.session is session:
 				del self.open[number]
 				PEER.send(to_face.PermissionExpired(request=number))
+				forgotten.append(asked.id)
+		return forgotten
 
 	def replay(self) -> None:
 		""" Gives a face that started again the requests still open, which it shows without asking them aloud again. """

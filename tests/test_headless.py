@@ -221,7 +221,9 @@ def test_a_verdict_for_a_request_of_a_process_a_restart_replaced_reaches_nothing
 	phone(headless, to_runner.Verdict(conversation=headless.conversation.id, request="r1", allowed=True))
 	settle(headless, "hello")
 	assert answers(headless) == []
-	assert "died" in headless.told()
+	told = headless.told()
+	assert "died" in told
+	assert told.count("expired r1") == 1
 
 
 def test_stopping_a_turn_ends_it_on_the_hub_and_on_her_face_and_keeps_the_session(headless: Headless) -> None:

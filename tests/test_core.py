@@ -15,6 +15,8 @@ from stouputils.typing import JsonDict
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
 from clairechan import matrix
+from clairechan.app.hub_link.bridge import HubBridge
+from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session
 from clairechan.claude_code import hooks, mcp_servers, stream
 from clairechan.config import Config
@@ -204,7 +206,7 @@ def told_to_the_hub(core_: app_module.Core) -> list[str]:
 	def tell(_conversation: str, told_event: to_hub.Asked | to_hub.Expired) -> None:
 		told.append(f"{type(told_event).__name__.lower()} {told_event.request}")
 
-	core_.hub = SimpleNamespace(link=SimpleNamespace(tell=tell))  # type: ignore[assignment]
+	core_.hub = SimpleNamespace(link=SimpleNamespace(tell=tell), release=lambda _conversation: None)  # type: ignore[assignment]
 	core_.permissions.hub = core_.hub  # type: ignore[assignment]
 	return told
 
@@ -300,6 +302,25 @@ def test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_
 	assert not core_.permissions.open
 	core_.permissions.answer(1, allowed=True)
 	assert fake(asking).answers == []
+
+
+def test_a_prompt_said_while_a_request_waits_is_sent_once_the_request_expired(
+	core: tuple[app_module.Core, Peer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	core_, _peer = core
+
+	def send(_message: to_hub.Frame) -> None:
+		""" Stands in for the hub, which this test does not reach. """
+
+	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
+	monkeypatch.setattr(link, "send", send)
+	core_.hub = core_.permissions.hub = HubBridge(link, core_)
+	asking = core_.focused()
+	fake(asking).busy = True
+	core_.type("Et la couverture ?")
+	assert fake(asking).sent == []
+	core_.on_happened(asking, to_hub.Expired(request="r1"))
+	assert fake(asking).sent == ["Et la couverture ?"]
 
 
 def test_a_face_that_starts_again_is_given_the_requests_still_open_under_their_numbers(core: tuple[app_module.Core, Peer]) -> None:

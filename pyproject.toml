@@ -189,6 +189,7 @@ ignore = [
 "src/clairechan/engines/process.py" = ["FBT001"]
 "src/clairechan/setup/app.py" = ["FBT001"]
 "src/clairechan/voice/listener.py" = ["BLE001"]
+"src/clairechan/voice/meeting.py" = ["BLE001"]
 "src/clairechan/voice/mixer.py" = ["TID251"]
 "tests/fake_codex.py" = ["TID251"]
 "tests/test_characters.py" = ["TID251"]

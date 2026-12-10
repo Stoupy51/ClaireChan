@@ -15,6 +15,7 @@ import numpy as np
 import soundcard as sc
 from PySide6.QtCore import QStandardPaths
 
+from clairechan.config import Config
 from clairechan.i18n import tr
 from clairechan.voice.audio import RATE, Audio, load_whisper, recorded, sound_device, utterances
 from clairechan.voice.devices import device_names
@@ -48,6 +49,20 @@ class Meeting:
 		""" What each of the PC's speakers played, kept until its voices are told apart. """
 		self.threads: list[threading.Thread] = []
 		self.naming = threading.Thread()
+
+	def start_as_configured(self) -> str:
+		""" Starts transcribing the devices the config names, read again so that an edit applies without a restart. """
+		try:
+			config = Config.load()
+		# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a list goes
+		except Exception as error:
+			return tr(
+				f"I can't read the config to know what to record: {type(error).__name__}: {error}",
+				f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",
+			)
+		return self.start(
+			microphones=config.meeting_microphones, speakers=config.meeting_speakers, diarization=config.meeting_diarization,
+		)
 
 	def start(self, *, microphones: tuple[str, ...], speakers: tuple[str, ...], diarization: bool = False) -> str:
 		""" Starts transcribing the devices named by part of their name, Windows' default microphone and speakers when none is.
