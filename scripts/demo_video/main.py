@@ -68,8 +68,8 @@ from spoken import Clip, clips
 from words import ENGLISH
 
 import clairechan.config
-import clairechan.face.assistant
 import clairechan.face.presence
+import clairechan.face.turn
 import clairechan.voice.listener
 from clairechan import i18n
 from clairechan.claude_code import hooks
@@ -236,9 +236,9 @@ class Studio:
 		self.blinks = [2.0 + sum(blink.uniform(2.5, 6.0) for _ in range(i)) for i in range(60)]
 
 		stack.enter_context(patch.object(clairechan.config, "USER_CONFIG", DEFAULTS))
-		stack.enter_context(patch.object(clairechan.face.assistant, "QTimer", ClockTimer))
 		stack.enter_context(patch.object(clairechan.face.presence, "QTimer", ClockTimer))
-		stack.enter_context(patch.object(clairechan.face.assistant, "log_usage", skip_usage_log))
+		stack.enter_context(patch.object(clairechan.face.turn, "QTimer", ClockTimer))
+		stack.enter_context(patch.object(clairechan.face.turn, "log_usage", skip_usage_log))
 		stack.enter_context(patch.object(avatar_module, "chime", self.chime))
 		stack.enter_context(patch.object(clairechan.voice.listener, "time", SimpleNamespace(monotonic=lambda: Clock.seconds)))
 		stack.enter_context(patch.object(Avatar, "now", video_time))
@@ -260,7 +260,7 @@ class Studio:
 			widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 		self.avatar.blink.stop()
 		self.assistant = Assistant(self.avatar, self.pill, config)
-		self.assistant.send.connect(self.sent.append)
+		self.assistant.turn.send.connect(self.sent.append)
 		self.assistant.speak.connect(self.say)
 		self.tray = tray_module.Tray(config)
 		self.tray.menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -367,12 +367,12 @@ class Studio:
 		""" Hands the event to her as the hook server does, a prompt being the command she last typed unless the event names one. """
 		match event:
 			case hooks.UserPromptSubmit(prompt=""):
-				self.assistant.on_hook(msgspec.structs.replace(event, prompt=self.sent[-1]))
+				self.assistant.turn.on_hook(msgspec.structs.replace(event, prompt=self.sent[-1]))
 			case hooks.PermissionRequest(tool_name=tool, tool_input=tool_input):
 				self.requests += 1
 				self.assistant.permissions.on_request(to_face.Permission(request=self.requests, tool=tool, input=tool_input, title=""))
 			case _:
-				self.assistant.on_hook(event)
+				self.assistant.turn.on_hook(event)
 
 	def later(self, seconds: float, callback: object) -> None:
 		timer = ClockTimer()

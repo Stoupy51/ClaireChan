@@ -51,15 +51,15 @@ def tell_account_switched(assistant: Assistant, account: str) -> None:
 
 def tell_stopped(assistant: Assistant) -> None:
 	""" The turn was stopped from another device: she shows it ended, and sends what waited. """
-	assistant.end_turn()
+	assistant.turn.end()
 	assistant.appear("present", bubble=tr("Stopped.", "Arrêtée."))
 	assistant.presence.stay(HEARD_MS)
-	assistant.flush()
+	assistant.turn.flush()
 
 
 def tell_session_lost(assistant: Assistant) -> None:
 	""" Claude Code stopped by itself and was started again: what it was running is gone. """
-	assistant.agents.clear()
+	assistant.turn.agents.clear()
 	assistant.on_failure(tr("my Claude session stopped, I started it again", "ma session Claude s'est arrêtée, je l'ai relancée"))
 
 
@@ -86,7 +86,7 @@ def tell_claude_code_broke(assistant: Assistant, version: str, broken: dict[str,
 	assistant.appear("sad", bubble=said)
 	assistant.presence.stay(reading_ms(said))
 	assistant.say_aloud(said)
-	assistant.flush()
+	assistant.turn.flush()
 
 
 def tell_set_aside(assistant: Assistant, reason: str) -> None:
@@ -121,8 +121,7 @@ def tell_hub_outdated(assistant: Assistant) -> None:
 
 def say_goodbye(assistant: Assistant, compacting_s: int) -> None:
 	""" The app quits once the conversation is compacted, within `compacting_s`, at once when it is 0: she shows it until then. """
-	assistant.quitting = True
-	assistant.presence.dismiss.stop()
+	assistant.turn.quit()
 	said = tr(
 		f"Closing... I compact our conversation first, {compacting_s // 60} min at most.",
 		f"Je me ferme... Je compacte d'abord notre conversation, {compacting_s // 60} min au plus.",

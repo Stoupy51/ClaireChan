@@ -1,58 +1,41 @@
-""" Claire reacting to what she hears and to her Claude Code conversations, through their hook events. """
+""" Claire reacting to what she hears and to what the turn of her Claude Code conversation tells, through its hook events. """
 # Imports
 import logging
 import random
 import threading
-from collections import deque
 from collections.abc import Mapping
 
 import stouputils as stp
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QGuiApplication
 
-from clairechan.claude_code import REPORTS, hooks
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
 from clairechan.face import actions, avatar as avatar_module
 from clairechan.face.actions import screen as screen_actions, session as session_actions
-from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.actions.report import Answer, Report
 from clairechan.face.avatar.pill import Pill
 from clairechan.face.permission.asker import Asker
 from clairechan.face.presence import HEARD_MS, Presence, reading_ms
+from clairechan.face.turn import Phase, Turn
 from clairechan.i18n import tr
 from clairechan.voice.engines.base import Vowels
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
-LONG_TASK_MS: int = 20_000
-""" How long a turn runs before she shrinks to the pill. """
-COMPACT_IDLE_MS: int = 55 * 60_000
-""" Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
 FILLERS: tuple[tuple[str, str], ...] = (
 	("I'm on it, I'll tell you when it's done.", "Je m'en occupe, je te préviens."),
 	("Here we go, I'm looking into it.", "C'est parti, je regarde ça."),
 	("Okay, I'm running it in the background.", "Ok, je lance ça en arrière-plan."),
 )
 """ What she says when she hands work to an agent: always these lines, so that their translation and sound are kept. """
-DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
-""" Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
 
 
 # Classes
 @stp.inheritable
 class Assistant(QObject):
-	""" What Claire shows at each step of a request, and when the next command may be typed into the session. """
-	send = Signal(str, str)
-	""" A command to send, which Claude Code takes at the next step of a running turn, held while a permission is asked,
-	and who wrote it when the app did, empty for the user. """
-	idle = Signal()
-	""" No hook for `COMPACT_IDLE_MS` and no turn running. """
+	""" What Claire shows at each step of a request, as her ears and the turn of her session tell it. """
 	announced = Signal(object)
 	""" Something to tell the user, from a thread that had to wait for it. """
-	restart = Signal()
-	""" The session starts again: `SESSION_KEYS` settings changed while she was free, or she was told to stop everything. """
-	interrupt = Signal()
-	""" She was told to stop everything while only the running turn of a headless session works: that turn alone stops. """
 	restart_app = Signal()
 	""" She was told to start the whole app again. """
 	free = Signal()
@@ -68,49 +51,26 @@ class Assistant(QObject):
 		self.avatar = avatar
 		self.avatar.bubble.typing_speed = config.typing_speed
 		self.pill = pill
-		self.presence = Presence(avatar, pill)
-		self.presence.dismiss.timeout.connect(self.leave)
-		self.commands: deque[tuple[str, str]] = deque()
-		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
 		self.heard = ("", "", "")
 		""" The request she last showed as heard: as sent, what Whisper wrote of it when Haiku corrected it, and the line after. """
 		self.showing_whisper = False
-		self.busy = False
-		self.agents: set[str] = set()
-		self.compacting = False
-		""" Whether a compaction the user asked for runs, which a command waits for. """
-		self.terminal = False
-		""" Whether the session types commands into a terminal, as the remote control mode does. """
-		self.dialog: str | None = None
-		""" The tool showing a question on that terminal until it completes (`DIALOG_TOOLS`), None when none does. """
-		self.permissions = Asker(config)
-		self.permissions.asked.connect(self.on_asked)
-		self.permissions.closed.connect(self.on_closed)
-		self.permissions.settled.connect(self.on_settled)
-		self.permissions.opened.connect(self.presence.on_open_requests)
-		self.worked = False
-		""" Whether the turn used a tool, which makes her present the result rather than smile. """
-		self.own_turn = False
-		""" Whether the running turn started from what the app typed: tool calls of the others stay off the bubble. """
-		self.typed: list[str] = []
-		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
-		self.restart_pending = False
-		self.quitting = False
-		""" Whether the app is quitting: she keeps her goodbye up, whatever the session still does. """
 		self.quiet: set[str] = set()
 		""" Settings changed from her menu and not reread yet, whose change she does not tell, the menu showing it already. """
-		self.activity = ""
-		self.message_id = ""
-		self.message = ""
+		self.permissions = Asker(config)
+		self.presence = Presence(avatar, pill)
+		self.turn = Turn(self.permissions, self.presence)
 
-		self.long_task = QTimer(self)
-		self.long_task.setSingleShot(True)
-		self.long_task.setInterval(LONG_TASK_MS)
-		self.long_task.timeout.connect(self.presence.shrink_unless_showing)
-		self.idle_timer = QTimer(self)
-		self.idle_timer.setSingleShot(True)
-		self.idle_timer.setInterval(COMPACT_IDLE_MS)
-		self.idle_timer.timeout.connect(self.on_idle)
+		self.permissions.asked.connect(self.on_asked)
+		self.permissions.closed.connect(self.on_closed)
+		self.permissions.opened.connect(self.presence.on_open_requests)
+		self.presence.dismiss.timeout.connect(self.leave)
+		self.turn.prompted.connect(self.on_prompted)
+		self.turn.acting.connect(self.on_acting)
+		self.turn.streamed.connect(self.on_streamed)
+		self.turn.delegated.connect(self.on_delegated)
+		self.turn.replied.connect(self.on_stop)
+		self.turn.failed.connect(self.on_failure)
+		self.turn.compacted.connect(self.leave)
 		self.announced.connect(self.on_announce)
 
 	def on_wake(self) -> None:
@@ -168,11 +128,10 @@ class Assistant(QObject):
 		if self.on_unknown_command(text):
 			return
 
-		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.held else ""
+		later = tr(" I'll pass it on right after.", " Je le transmets juste après.") if self.turn.held else ""
 		self.heard = (text, misheard, later)
 		self.show_heard(whisper=False)
-		self.commands.append((text, ""))
-		self.flush()
+		self.turn.queue(text)
 
 	def show_heard(self, *, whisper: bool) -> None:
 		""" Shows the request she last heard as it is sent and, when Haiku corrected it, a mark that a click on turns into what
@@ -195,7 +154,7 @@ class Assistant(QObject):
 		text = action.run(arguments)
 		match action.name:
 			case "stop_all":
-				self.stop_all()
+				self.turn.stop_all()
 			case "restart_app":
 				self.restart_app.emit()
 			case "model" if model := session_actions.chosen_model(arguments):
@@ -203,15 +162,13 @@ class Assistant(QObject):
 			case "move_to_screen" if (screen := screen_actions.SCREENS[(arguments.get("screen") or "1").lower()]) <= screen_count():
 				self.avatar.move_to_screen(screen)
 			case "compact":
-				self.commands.append(("/compact", ""))
-				self.flush()
+				self.turn.queue("/compact")
 			case _:
 				pass
 		return text
 
 	def switch_model(self, model: str) -> None:
-		self.commands.append((f"/model {model}", ""))
-		self.flush()
+		self.turn.queue(f"/model {model}")
 
 	def announce(self, action: actions.Action, arguments: Mapping[str, str | None]) -> None:
 		""" Has her tell what the action says, carried out on a thread since the Qt one would freeze while it waits. """
@@ -221,103 +178,9 @@ class Assistant(QObject):
 		self.appear("present", bubble=text)
 		self.presence.stay(reading_ms(str(text)))
 
-	def on_child_finished(self, name: str, child_id: str) -> None:
-		LOG.info("Child session finished: %s", name)
-		self.commands.append((tr(
-			f"The sister session {name} ({child_id}) has finished its turn: "
-			f"read its rapport.md and sum it up for me as {REPORTS} says.",
-			f"La session sœur {name} ({child_id}) a fini son tour : "
-			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
-		), "child"))
-		self.flush()
-
-	def stop_all(self) -> None:
-		""" Drops the queued commands and what the session runs: a headless session without agents stops its turn and goes on,
-		another starts again, which ends its agents too. """
-		self.commands.clear()
-		interrupt = not self.terminal and not self.agents
-		self.agents.clear()
-		self.end_turn()
-		if interrupt:
-			self.interrupt.emit()
-			return
-		self.restart_pending = False
-		self.restart.emit()
-
-	def on_hook(self, event: hooks.Event) -> None:
-		if self.quitting:
-			return
-		self.idle_timer.start()
-		match event:
-			case hooks.UserPromptSubmit(prompt=prompt):
-				self.on_prompt(prompt)
-			case hooks.PreToolUse(tool_name=tool, tool_input=tool_input):
-				if self.terminal and tool in DIALOG_TOOLS:
-					self.dialog = tool
-				self.on_tool(describe_tool(tool, tool_input))
-			case hooks.PostToolUse(tool_name=tool) if tool == self.dialog:
-				self.dialog = None
-				self.flush()
-			case hooks.PostToolUse(tool_name=tool, tool_input=tool_input):
-				self.permissions.on_tool_done(tool, tool_input)
-			case hooks.MessageDisplay(message_id=message_id, delta=delta, final=final):
-				self.on_text(message_id, delta, streaming=not final)
-			case hooks.SubagentStart(agent_id=agent):
-				if not self.agents:
-					self.say_aloud(tr(*random.choice(FILLERS)))
-				self.agents.add(agent)
-				self.presence.shrink_unless_showing()
-			case hooks.SubagentStop(agent_id=agent, transcript_path=transcript):
-				self.agents.discard(agent)
-				threading.Thread(target=log_usage, args=(transcript, agent), daemon=True).start()
-			case hooks.Stop(last_assistant_message=text):
-				self.on_stop(text or "")
-			case hooks.StopFailure(error=error):
-				self.on_failure(error)
-			# Claude Code compacts on its own during a turn, which stays busy
-			case hooks.PreCompact(trigger=trigger) if trigger != "auto":
-				self.busy = True
-				self.compacting = True
-			case hooks.PostCompact(trigger=trigger) if trigger != "auto":
-				self.end_turn()
-				self.flush()
-				self.leave()
-			case hooks.ToolEvent() | hooks.PostToolUseFailure() | hooks.PreCompact() | hooks.PostCompact():
-				pass
-
-	def on_prompt(self, prompt: str) -> None:
-		""" A turn starts, sent by the app, or started by Claude Code itself. """
-		LOG.info("Prompt: %s", prompt)
-		self.busy = True
-		self.worked = False
-		self.activity = ""
-		self.presence.dismiss.stop()
-		self.long_task.start()
-		self.own_turn = prompt in self.typed
-		if self.own_turn:
-			self.typed.remove(prompt)
-			if not self.pill.isVisible():
-				self.appear("thinking", bubble=prompt)
-
-	def on_tool(self, activity: str) -> None:
-		LOG.info("Action: %s", activity)
-		self.worked = True
-		if not self.own_turn:
-			return
-		if activity != self.activity and not self.asking and not self.pill.isVisible() and not self.presence.covered(self.agents):
-			self.activity = activity
-			self.appear("working", bubble=activity)
-
-	def on_permission_expired(self, number: int, *, left_open: bool) -> None:
-		""" A permission request stops being asked: refused, or left open in Claude Code's dialog, which takes the keys until it is
-		answered on another device. """
-		if (request := self.permissions.on_expired(number, left_open=left_open)) and left_open:
-			self.dialog = request.tool
-
 	def on_asked(self, bubble: str, said: str) -> None:
 		""" She asks a permission request, or the next of Claude's questions: the commands wait for the answer. """
 		self.presence.dismiss.stop()
-		self.long_task.stop()
 		self.appear("please", bubble)
 		self.say_aloud(said)
 
@@ -325,45 +188,42 @@ class Assistant(QObject):
 		self.appear(expression, bubble)
 		self.presence.stay(HEARD_MS)
 
-	def on_settled(self) -> None:
-		""" She asks nothing, or the next request: the commands that waited may go. """
-		if not self.asking:
-			self.long_task.start()
-		self.flush()
+	def on_prompted(self, prompt: str) -> None:
+		if not self.pill.isVisible():
+			self.appear("thinking", bubble=prompt)
 
-	def on_focus(self, *, busy: bool) -> None:
-		""" Her voice talks to another conversation, which runs a turn or not: what was waiting for the last one is dropped. """
-		self.commands.clear()
-		self.typed.clear()
-		self.agents.clear()
-		self.busy = busy
-		if busy:
-			self.long_task.start()
+	def on_acting(self, activity: str) -> None:
+		if self.pill.isVisible() or self.presence.covered(self.turn.agents):
+			return
+		# Recorded only once shown, so that the same activity shows when the pill gives way
+		self.turn.activity = activity
+		self.appear("working", bubble=activity)
 
-	def on_text(self, message_id: str, delta: str, *, streaming: bool) -> None:
-		self.message = self.message + delta if message_id == self.message_id else delta
-		self.message_id = message_id
-		if not self.pill.isVisible() and not self.presence.covered(self.agents):
-			self.appear("idle", bubble=self.message, talking=streaming)
+	def on_streamed(self, message: str, streaming: bool) -> None:
+		if not self.pill.isVisible() and not self.presence.covered(self.turn.agents):
+			self.appear("idle", bubble=message, talking=streaming)
+
+	def on_delegated(self) -> None:
+		self.say_aloud(tr(*random.choice(FILLERS)))
 
 	@stp.overridable
 	def on_stop(self, reply: str) -> None:
 		LOG.info("Reply: %s", reply)
-		self.end_turn()
-		if not self.agents:
+		self.turn.end()
+		if not self.turn.agents:
 			avatar_module.chime("done")
-		self.appear("present" if self.worked else "happy", bubble=reply)
+		self.appear("present" if self.turn.worked else "happy", bubble=reply)
 		self.presence.stay(reading_ms(reply))
 		self.say_aloud(reply)
-		self.flush()
+		self.turn.flush()
 		self.after_reply(reply)
 
 	def on_failure(self, error: str) -> None:
 		LOG.warning("Request failed: %s", error)
-		self.end_turn()
+		self.turn.end()
 		self.appear("sad", bubble=tr(f"Oops, the request failed ({error}).", f"Oups, la requête a échoué ({error})."))
 		self.presence.stay(reading_ms(error))
-		self.flush()
+		self.turn.flush()
 		if error == "rate_limit":
 			self.announce(actions.find("plan_usage"), {})
 
@@ -380,30 +240,10 @@ class Assistant(QObject):
 		if self.presence.showing:
 			self.leave()
 
-	def end_turn(self) -> None:
-		self.busy = False
-		self.dialog = None
-		self.compacting = False
-		self.long_task.stop()
-
 	@property
 	def asking(self) -> bool:
 		""" Whether she asks a permission request aloud. """
 		return self.permissions.pending is not None
-
-	@property
-	def held(self) -> bool:
-		""" Whether a command waits: a permission is asked, a dialog takes the keys, or a compaction the user asked for runs. """
-		return self.asking or self.dialog is not None or self.compacting
-
-	def flush(self) -> None:
-		""" Sends the waiting commands, even during a turn: Claude Code takes each at its next step, within the turn. """
-		while self.commands and not self.held:
-			command, origin = self.commands.popleft()
-			self.typed.append(command)
-			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
-			self.own_turn = self.own_turn or self.busy
-			self.send.emit(command, origin)
 
 	@stp.overridable
 	def appear(self, expression: str, bubble: Answer, *, talking: bool = False) -> None:
@@ -428,23 +268,17 @@ class Assistant(QObject):
 
 	def leave(self) -> None:
 		""" Out of the way once nothing needs her: the pill while work goes on or requests stay open, hidden otherwise, never while she
-		listens. A turn that only waits for answers to open requests lets the changed code be applied. """
-		if self.presence.listening:
+		listens or the app quits. A turn that only waits for answers to open requests lets the changed code be applied. """
+		if self.presence.listening or self.turn.phase is Phase.QUITTING:
 			return
-		if self.busy or self.agents or self.permissions.open:
+		if self.turn.busy or self.turn.agents or self.permissions.open:
 			self.presence.shrink()
-			if self.permissions.open and not (self.asking or self.agents):
+			if self.permissions.open and not (self.asking or self.turn.agents):
 				self.free.emit()
 			return
 		self.presence.away()
-		if self.restart_pending:
-			self.restart_pending = False
-			self.restart.emit()
+		self.turn.restart_if_wanted()
 		self.free.emit()
-
-	def on_idle(self) -> None:
-		if not self.busy:
-			self.idle.emit()
 
 
 # Functions

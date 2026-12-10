@@ -14,9 +14,9 @@ def end_the_turn(assistant: Assistant, how: str) -> None:
 	""" Ends the turn the way the session, her face or the user does. """
 	match how:
 		case "stop":
-			assistant.on_hook(event("Stop", last_assistant_message="Fini."))
+			assistant.turn.on_hook(event("Stop", last_assistant_message="Fini."))
 		case "failure":
-			assistant.on_hook(event("StopFailure", error="server_error"))
+			assistant.turn.on_hook(event("StopFailure", error="server_error"))
 		case "stopped":
 			notices.tell_stopped(assistant)
 		case _:
@@ -25,20 +25,20 @@ def end_the_turn(assistant: Assistant, how: str) -> None:
 
 def test_she_asks_for_a_compaction_of_the_session_only_while_she_is_free(assistant: Assistant) -> None:
 	idled: list[bool] = []
-	assistant.idle.connect(lambda: idled.append(True))
-	assistant.on_hook(event("UserPromptSubmit", prompt="range le projet"))
-	assistant.idle_timer.timeout.emit()
+	assistant.turn.idle.connect(lambda: idled.append(True))
+	assistant.turn.on_hook(event("UserPromptSubmit", prompt="range le projet"))
+	assistant.turn.idle_timer.timeout.emit()
 	assert idled == []
 
-	assistant.on_hook(event("Stop", last_assistant_message="C'est rangé."))
-	assistant.idle_timer.timeout.emit()
+	assistant.turn.on_hook(event("Stop", last_assistant_message="C'est rangé."))
+	assistant.turn.idle_timer.timeout.emit()
 	assert idled == [True]
 
 
 @pytest.mark.parametrize("how", ["stop", "failure", "stopped", "lost"])
 def test_every_end_of_a_turn_sends_the_commands_that_waited_for_it(assistant: Assistant, how: str) -> None:
 	sent = sent_by(assistant)
-	assistant.on_hook(event("PreCompact", trigger="manual", custom_instructions=None))
+	assistant.turn.on_hook(event("PreCompact", trigger="manual", custom_instructions=None))
 	assistant.on_command("ouvre Spotify")
 	assert sent == []
 
@@ -47,30 +47,53 @@ def test_every_end_of_a_turn_sends_the_commands_that_waited_for_it(assistant: As
 
 
 def test_the_long_turn_timer_runs_again_once_her_requests_are_settled(assistant: Assistant, core: list[to_core.ToCore]) -> None:
-	assistant.on_hook(event("UserPromptSubmit", prompt="supprime le dossier build"))
-	assert assistant.long_task.isActive()
+	assistant.turn.on_hook(event("UserPromptSubmit", prompt="supprime le dossier build"))
+	assert assistant.turn.long_task.isActive()
 	ask(assistant, "Bash", {"command": "rm -r build"})
 	ask(assistant, "Bash", {"command": "rm -r dist"})
-	assert not assistant.long_task.isActive()
+	assert not assistant.turn.long_task.isActive()
 
 	say_it(assistant)
 	assistant.permissions.on_verdict(verdict=True)
-	assert not assistant.long_task.isActive()
+	assert not assistant.turn.long_task.isActive()
 
 	say_it(assistant)
 	assistant.permissions.on_verdict(verdict=True)
-	assert assistant.long_task.isActive()
+	assert assistant.turn.long_task.isActive()
 	assert len(verdicts(core)) == 2
 
 
+def test_closing_her_goodbye_leaves_her_up_and_frees_nothing_while_the_app_quits(assistant: Assistant) -> None:
+	freed: list[bool] = []
+	restarts: list[bool] = []
+	idled: list[bool] = []
+	assistant.free.connect(lambda: freed.append(True))
+	assistant.turn.restart.connect(lambda: restarts.append(True))
+	assistant.turn.idle.connect(lambda: idled.append(True))
+	assistant.turn.restart_pending = True
+	notices.say_goodbye(assistant, 0)
+	assistant.leave()
+	assistant.turn.idle_timer.timeout.emit()
+	assert not assistant.avatar.vanishing
+	assert (freed, restarts, idled) == ([], [], [])
+
+
+def test_switching_conversation_during_a_compaction_no_longer_holds_the_commands_back(assistant: Assistant) -> None:
+	sent = sent_by(assistant)
+	assistant.turn.on_hook(event("PreCompact", trigger="manual", custom_instructions=None))
+	assistant.turn.on_focus(busy=False)
+	assistant.on_command("ouvre Spotify")
+	assert sent == ["ouvre Spotify"]
+
+
 def test_what_the_agents_write_stays_off_a_bubble_that_holds_her_reply_until_it_is_dismissed(assistant: Assistant) -> None:
-	assistant.on_hook(event("UserPromptSubmit", prompt="range le projet"))
-	assistant.on_hook(event("SubagentStart", agent_id="a1"))
-	assistant.on_hook(event("Stop", last_assistant_message="Je confie ça à l'expert."))
-	assistant.on_hook(event("MessageDisplay", message_id="m1", delta="L'expert range.", final=True))
+	assistant.turn.on_hook(event("UserPromptSubmit", prompt="range le projet"))
+	assistant.turn.on_hook(event("SubagentStart", agent_id="a1"))
+	assistant.turn.on_hook(event("Stop", last_assistant_message="Je confie ça à l'expert."))
+	assistant.turn.on_hook(event("MessageDisplay", message_id="m1", delta="L'expert range.", final=True))
 	assert assistant.avatar.bubble.text == "Je confie ça à l'expert."
 
 	assistant.presence.dismiss.stop()
-	assistant.on_hook(event("MessageDisplay", message_id="m2", delta="L'expert a fini.", final=True))
+	assistant.turn.on_hook(event("MessageDisplay", message_id="m2", delta="L'expert a fini.", final=True))
 	assert assistant.avatar.bubble.text == "L'expert a fini."
 

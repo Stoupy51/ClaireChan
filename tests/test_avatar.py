@@ -93,7 +93,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	config = Config.load()
 	windows = windows_module.Windows(config)
 	windows.wire(Assistant(windows.avatar, windows.pill, config))
-	windows.assistant.terminal = True
+	windows.assistant.turn.terminal = True
 	shown: list[str] = []
 
 	def show(text: object) -> None:

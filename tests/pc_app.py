@@ -92,7 +92,7 @@ def sent_by(assistant: Assistant) -> list[str]:
 	def keep(text: str, _origin: str) -> None:
 		sent.append(text)
 
-	assistant.send.connect(keep)
+	assistant.turn.send.connect(keep)
 	return sent
 
 

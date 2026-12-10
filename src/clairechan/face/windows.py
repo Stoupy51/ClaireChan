@@ -103,7 +103,7 @@ class Windows:
 
 	def open_session(self) -> None:
 		""" Opens the Remote Control session her voice talks to, or lists the conversations of the headless mode, which has none. """
-		if self.assistant.terminal:
+		if self.assistant.turn.terminal:
 			PEER.send(to_core.OpenSession())
 		else:
 			self.announce("conversations")

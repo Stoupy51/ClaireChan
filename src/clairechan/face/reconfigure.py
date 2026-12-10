@@ -63,13 +63,13 @@ def apply(assistant: Assistant, config: Config, changed: list[str]) -> None:
 	if "model" in changed:
 		assistant.switch_model(config.model)
 	restarting = not SESSION_KEYS.isdisjoint(changed)
-	assistant.restart_pending = assistant.restart_pending or restarting
+	assistant.turn.restart_pending = assistant.turn.restart_pending or restarting
 	told = [name for name in changed if name not in assistant.quiet]
 	assistant.quiet.difference_update(changed)
 	later = tr(
 		" I'll restart the Claude session to apply it once I have nothing running.",
 		" Je relance la session Claude pour l'appliquer dès que je n'ai plus rien en cours.",
-	) if assistant.restart_pending else ""
+	) if assistant.turn.restart_pending else ""
 	if told:
 		names = ", ".join(told)
 		assistant.appear("happy", bubble=tr(f"I reread your config: {names}.", f"J'ai relu ta config : {names}.") + later)

@@ -74,17 +74,18 @@ def run(core: str) -> None:
 	if problems := modules.told():
 		notices.tell_module_problems(assistant, problems)
 
-	assistant.send.connect(type_prompt)
+	assistant.turn.send.connect(type_prompt)
 	assistant.speak.connect(say)
 	for signal, message in (
-		(assistant.hush, to_core.Hush()), (assistant.idle, to_core.Compact()), (assistant.restart, to_core.RestartSession()),
-		(assistant.interrupt, to_core.Interrupt()), (assistant.restart_app, to_core.RestartApp()), (assistant.free, to_core.Free()),
+		(assistant.hush, to_core.Hush()), (assistant.turn.idle, to_core.Compact()),
+		(assistant.turn.restart, to_core.RestartSession()), (assistant.turn.interrupt, to_core.Interrupt()),
+		(assistant.restart_app, to_core.RestartApp()), (assistant.free, to_core.Free()),
 	):
 		signal.connect(partial(PEER.send, message))
 	PEER.received.connect(partial(on_message, assistant, windows))
 	ALARMS.rang.connect(partial(notices.tell_alarm, assistant))
 	ALARMS.resume()
-	CHILDREN.finished.connect(assistant.on_child_finished)
+	CHILDREN.finished.connect(assistant.turn.on_child_finished)
 	CHILDREN.changed.connect(PEER.send)
 	CHILDREN.refused.connect(tell_refused)
 	CHILDREN.resume()
@@ -162,21 +163,21 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 	match message:
 		case to_face.Welcome(tools_url=tools_url, terminal=terminal):
 			CHILDREN.tools_url = tools_url
-			assistant.terminal = terminal
+			assistant.turn.terminal = terminal
 		case to_face.TellChild(id=child_id, text=text):
 			CHILDREN.tell(child_id, text)
 		case to_face.Hook(event=event):
-			assistant.on_hook(event)
+			assistant.turn.on_hook(event)
 		case to_face.Permission():
 			assistant.permissions.on_request(message)
 		case to_face.Settled(request=request):
 			assistant.permissions.on_settled(request)
 		case to_face.PermissionExpired(request=request, open=left_open):
-			assistant.on_permission_expired(request, left_open=left_open)
+			assistant.turn.on_permission_expired(request, left_open=left_open)
 		case to_face.Background(title=title, reply=reply, failed=failed):
 			notices.tell_background(assistant, title, reply, failed=failed)
 		case to_face.Focus(busy=busy):
-			assistant.on_focus(busy=busy)
+			assistant.turn.on_focus(busy=busy)
 		case to_face.AccountSwitched(account=account):
 			notices.tell_account_switched(assistant, account)
 		case to_face.Woke():
@@ -221,7 +222,7 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.EarsBroken(value=problems) | to_face.ModuleProblems(value=problems):
 			notices.tell_module_problems(assistant, problems)
 		case to_face.RestartWanted():
-			assistant.restart_pending = True
+			assistant.turn.restart_pending = True
 		case to_face.Servers(servers=servers, denied=denied):
 			actions.SERVERS.clear()
 			actions.SERVERS.update(servers)
