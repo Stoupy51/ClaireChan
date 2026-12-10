@@ -30,7 +30,8 @@ class CodexProcess(Engine[protocol.Message]):
 		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[protocol.Message],
 		cwd: str = "",
 	) -> None:
-		super().__init__(conversation, session, account, model, machine, listener, cwd)
+		super().__init__(conversation, session, account, listener, cwd)
+		self.model, self.machine = model, machine
 		self.pending: dict[int, asyncio.Future[protocol.Answered]] = {}
 		self.counter = 0
 		self.turn = ""

@@ -14,7 +14,7 @@ from typing import Any, assert_never
 
 from websockets.exceptions import WebSocketException
 
-from clairechan.claude_code import Choice, transcripts
+from clairechan.claude_code import Choice, environment, instructions, transcripts
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
@@ -26,7 +26,7 @@ from clairechan.hub_protocol.handoff import handoff
 from clairechan.hub_protocol.settings import SETTINGS, HubSettings
 from clairechan.paths import APP_DATA
 from clairechan.runner.codex_process import CodexProcess
-from clairechan.runner.engine import Engine
+from clairechan.runner.engine import PROMPT, Engine
 from clairechan.runner.process import Process
 
 # Constants
@@ -36,10 +36,7 @@ CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 UNSENT: int = 1000
 """ The most events kept while the hub is out of reach, sent once it is back: the oldest go first beyond. """
-CARRIED: Path = APP_DATA / "carried"
-""" Where the copy of a conversation that moves to this machine is put together before its session takes it. """
 SEND_WAIT_S: float = 60.0
-
 type Agent = Engine[Any]
 
 
@@ -48,10 +45,10 @@ class Runner:
 	""" The conversations this machine runs, and the accounts they run on, of either engine. """
 
 	def __init__(
-		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = CARRIED, permission_wait_s: float = 0,
+		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = APP_DATA / "carried",
+		permission_wait_s: float = 0,
 	) -> None:
-		self.machine, self.model, self.pool = machine, model, pool
-		self.permission_wait_s = permission_wait_s
+		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
 		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
 		self.turns: dict[str, list[tuple[str, str]]] = {}
@@ -162,12 +159,15 @@ class Runner:
 			session = ""
 		elif chosen != previous and session and chosen.engine == "claude":
 			transcripts.carry(session, previous.projects, chosen.projects)
-		engine = CodexProcess if chosen.engine == "codex" else Process
-		process = engine(conversation, session, chosen, self.model, self.machine, self.tell, cwd)
-		process.choice = choice
-		process.permission_wait_s = self.permission_wait_s
-		self.processes[conversation] = process
-		return process
+
+		if chosen.engine == "codex":
+			process: Agent = CodexProcess(conversation, session, chosen, self.model, self.machine, self.tell, cwd)
+		else:
+			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
+			options = ["--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", prompt]
+			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token), cwd)
+		process.choice, process.permission_wait_s = choice, self.permission_wait_s
+		return self.processes.setdefault(conversation, process)
 
 	async def tell(self, engine: Agent, message: to_hub.Event) -> None:
 		""" Passes an agent's event to the hub, and moves its conversation to another account when its own hit its limits. """

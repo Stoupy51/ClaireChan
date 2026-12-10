@@ -554,7 +554,7 @@ def test_an_agent_that_ignores_sigterm_is_killed_after_the_time_given_instead_of
 		return None
 
 	async def scenario() -> None:
-		agent = Stubborn("c1", "", Account("perso"), "sonnet", "pc", told)
+		agent = Stubborn("c1", "", Account("perso"), told)
 		agent.ready = asyncio.Event()
 		await agent.launch((sys.executable, "-c", program), dict(os.environ), errors=False)
 		process = agent.process

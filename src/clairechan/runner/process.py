@@ -4,11 +4,11 @@ import asyncio
 import uuid
 from collections.abc import Sequence
 
-from clairechan.claude_code import effort, environment, instructions, stream, transcripts, usage
+from clairechan.claude_code import effort, stream, transcripts, usage
 from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, context_of, outcome_of, place_of, shortened, usage_of
-from clairechan.runner.engine import PROMPT, Engine, Listener
+from clairechan.runner.engine import Engine, Listener
 
 # Constants
 COMMAND: tuple[str, ...] = ("claude",)
@@ -21,10 +21,13 @@ class Process(Engine[stream.Event]):
 	name = "Claude Code"
 
 	def __init__(
-		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[stream.Event],
-		cwd: str = "",
+		self, conversation: str, session: str, account: Account, listener: Listener[stream.Event], options: Sequence[str],
+		variables: dict[str, str], cwd: str = "",
 	) -> None:
-		super().__init__(conversation, session, account, model, machine, listener, cwd)
+		super().__init__(conversation, session, account, listener, cwd)
+		self.options, self.variables = options, variables
+		""" What the host starts Claude Code with, besides what makes it a stream-json session and the conversation it resumes:
+		its options, and its environment. """
 		self.answering = ""
 		""" The full id of the model Claude Code answers with, known once it started. """
 		self.context = 0
@@ -38,11 +41,7 @@ class Process(Engine[stream.Event]):
 			# A conversation that comes back to this machine after another one held it starts a session of a new id
 			fresh = not transcripts.sessions(self.conversation, self.account.projects)
 			pick = ["--session-id", self.conversation if fresh else str(uuid.uuid4())]
-		argv = [
-			*COMMAND, *stream.OPTIONS, "--permission-mode", "auto", *self.choice.options(self.model),
-			"--append-system-prompt", f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip(), *pick,
-		]
-		await self.launch(argv, environment(self.account.config, self.account.token), errors=True)
+		await self.launch([*COMMAND, *stream.OPTIONS, *self.options, *pick], self.variables, errors=True)
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		await self.ensure_started()

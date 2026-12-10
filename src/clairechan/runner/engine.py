@@ -46,10 +46,9 @@ class Engine[Message]:
 	""" How the logs call the agent. """
 
 	def __init__(
-		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[Message], cwd: str = "",
+		self, conversation: str, session: str, account: Account, listener: Listener[Message], cwd: str = "",
 	) -> None:
-		self.conversation, self.session, self.account = conversation, session, account
-		self.model, self.machine, self.listener = model, machine, listener
+		self.conversation, self.session, self.account, self.listener = conversation, session, account, listener
 		self.choice = Choice()
 		""" The model and effort picked on the hub, set by the runner before the agent starts. Codex takes none. """
 		self.cwd: Path = folder_of(cwd)

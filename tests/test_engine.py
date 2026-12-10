@@ -40,13 +40,39 @@ def test_an_agent_names_itself_to_its_listener(tmp_path: Path, monkeypatch: pyte
 		told.append((engine, event.event))
 
 	async def scenario() -> None:
-		agent = process_module.Process("c1", "", Account("perso", tmp_path / "config"), "sonnet", "pc", listener)
+		agent = process_module.Process("c1", "", Account("perso", tmp_path / "config"), listener, [], dict(os.environ))
 		await agent.send("bonjour")
 		await eventually_async(lambda: any(isinstance(event, to_hub.Reply) for _engine, event in told), "the reply", WAIT_S)
 		assert all(engine is agent for engine, _event in told)
 		await agent.close()
 
 	asyncio.run(scenario())
+
+
+def test_a_process_starts_claude_code_with_the_options_and_environment_its_host_gives(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	program = (
+		"import json, os, sys; sys.stdin.readline(); result = os.environ['MARK'] + ' ' + ' '.join(sys.argv[1:]); "
+		"print(json.dumps({'type': 'result', 'is_error': False, 'result': result}), flush=True); sys.stdin.read()"
+	)
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, "-c", program))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+	replies: list[str] = []
+
+	async def listener(_engine: engine_module.Engine[stream.Event], event: to_hub.Event) -> None:
+		if isinstance(event.event, to_hub.Reply):
+			replies.append(event.event.text)
+
+	async def scenario() -> None:
+		account = Account("perso", tmp_path / "config")
+		agent = process_module.Process("c1", "", account, listener, ["--mine", "value"], {**os.environ, "MARK": "given"})
+		await agent.send("bonjour")
+		await eventually_async(lambda: replies, "the reply", WAIT_S)
+		await agent.close()
+
+	asyncio.run(scenario())
+	assert replies == ["given " + " ".join([*stream.OPTIONS, "--mine", "value", "--session-id", "c1"])]
 
 
 def test_a_closed_agent_tells_its_listener_nothing_of_the_lines_it_already_wrote(
@@ -62,7 +88,7 @@ def test_a_closed_agent_tells_its_listener_nothing_of_the_lines_it_already_wrote
 		await engine.close()
 
 	async def scenario() -> None:
-		agent = Echo("c1", "", Account("perso"), "sonnet", "pc", listener)
+		agent = Echo("c1", "", Account("perso"), listener)
 		await agent.launch((sys.executable, "-c", program), dict(os.environ), errors=False)
 		async with asyncio.timeout(WAIT_S):
 			await asyncio.gather(*agent.readers)
