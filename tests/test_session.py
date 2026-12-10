@@ -86,7 +86,8 @@ def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	account = Account("test", tmp_path / "config")
-	session = StreamSession(Conversation("c1"), account, "http://127.0.0.1:1", "http://127.0.0.1:2", Config.load())
+	server = HookServer(ask_before_reading_windows, StreamSession)
+	session = StreamSession(Conversation("c1"), account, server.url, "http://127.0.0.1:2", Config.load())
 	yield session
 	session.close()
 
