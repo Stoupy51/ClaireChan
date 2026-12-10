@@ -1,44 +1,32 @@
 """ The cards of questions and the marks of corrected prompts, driven in a headless Chrome with the mouse, a finger and the keys. """
 # Imports
 import json
-import subprocess
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
-from http.server import ThreadingHTTPServer
-from pathlib import Path
 from typing import Any
 
 import pytest
-from pwa_pages import CHECKS, CHROME, COLOR, EVENTS, QUESTIONS_MOCK, asked, browser, serve
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, launched, opened as page_of, serve
 from stouputils.typing import JsonDict
 from waiting import eventually
-from websockets.sync.client import ClientConnection, connect
+from websockets.sync.client import ClientConnection
 
 # Constants
 pytestmark: pytest.MarkDecorator = pytest.mark.browser
 
 
 # Functions
-class Gestures:
+class Gestures(Devtools):
 	""" A card of questions in a headless Chrome, driven over its DevTools protocol as a user drives it: a tap of a finger on
 	a phone (`touch`) or a click of the mouse, and keys pressed one by one, so that what cancels a touch or a key fails here. """
 
 	def __init__(self, socket: ClientConnection, touch: bool) -> None:
-		self.socket, self.touch, self.sent = socket, touch, 0
-
-	def call(self, method: str, params: JsonDict | None = None) -> JsonDict:
-		self.sent += 1
-		self.socket.send(json.dumps({"id": self.sent, "method": method, "params": params or {}}))
-		while (message := json.loads(self.socket.recv(timeout=30))).get("id") != self.sent:
-			pass  # An event of the page, not the answer
-		assert "error" not in message, message
-		return message["result"]
+		super().__init__(socket)
+		self.touch = touch
 
 	def run(self, script: str) -> Any:
-		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True, "awaitPromise": True})
-		assert "exceptionDetails" not in result, result
-		return result["result"].get("value")
+		return super().run(script)
 
 	def frames(self) -> None:
 		""" Waits for the page to draw twice, which settles what an input or a message of the hub moved. """
@@ -111,14 +99,14 @@ class Gestures:
 
 
 @contextmanager
-def gestures_on_the_card(chrome: Gestures, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
+def gestures_on_the_card(chrome: Devtools, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
 	""" The card of a call asking `questions`, in a page that emulates a phone and its touch screen when `touch`. """
 	with driven(chrome, [asked(questions)], ".ask .option", touch) as driver:
 		yield driver
 
 
 @contextmanager
-def driven(chrome: Gestures, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
+def driven(chrome: Devtools, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
 	""" The thread of the conversation c1 whose history is `events`, once it shows `ready`, in a page driven over the
 	DevTools protocol, which emulates a phone and its touch screen when `touch`. """
 	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
@@ -132,52 +120,24 @@ def driven(chrome: Gestures, events: list[JsonDict], ready: str, touch: bool) ->
 
 
 @contextmanager
-def opened(chrome: Gestures, server: ThreadingHTTPServer, touch: bool = False) -> Generator[Gestures]:
-	""" A blank page in a browsing context of its own in the `chrome` of the module, driven over its DevTools protocol.
-	No cookie, storage or service worker of another test reaches it. Stops `server` and drops the context at the end. """
-	context = chrome.call("Target.createBrowserContext")["browserContextId"]
-	try:
-		target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context})["targetId"]
-		port = chrome.socket.remote_address[1]
-		with connect(f"ws://127.0.0.1:{port}/devtools/page/{target}", max_size=None) as socket:
-			driver = Gestures(socket, touch)
-			if touch:
-				phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
-				driver.call("Emulation.setDeviceMetricsOverride", phone)
-				driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
-			yield driver
-	finally:
-		chrome.call("Target.disposeBrowserContext", {"browserContextId": context})
-		server.shutdown()
-		server.server_close()
+def opened(chrome: Devtools, server: PageServer, touch: bool = False) -> Generator[Gestures]:
+	""" A blank page of the `chrome` of the module, driven as a phone and its touch screen when `touch`, else a PC. """
+	with page_of(chrome, server, lambda socket: Gestures(socket, touch)) as driver:
+		if touch:
+			phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+			driver.call("Emulation.setDeviceMetricsOverride", phone)
+			driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+		yield driver
 
 
 @pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Gestures]:
+def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
 	""" The one headless Chrome of the module, driven over the DevTools socket of the browser itself. """
-	profile = tmp_path_factory.mktemp("chrome")
-	process = subprocess.Popen([browser(), *CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"])
-	try:
-		port, path = eventually(lambda: devtools_address(profile), "Chrome to write the address of its DevTools")
-		with connect(f"ws://127.0.0.1:{port}{path}", max_size=None) as socket:
-			yield Gestures(socket, touch=False)
-	finally:
-		process.kill()
-		process.wait(timeout=30)
-
-
-def devtools_address(profile: Path) -> tuple[str, ...]:
-	""" The port Chrome's DevTools listen on and the path of its browser socket, or nothing until Chrome has written them into
-	`profile`, which Windows refuses to read while Chrome writes it. """
-	try:
-		lines = (profile / "DevToolsActivePort").read_text().splitlines()
-	except OSError:
-		return ()
-	return tuple(lines[:2]) if len(lines) > 1 else ()
+	yield from launched(tmp_path_factory)
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Gestures, touch: bool) -> None:
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Devtools, touch: bool) -> None:
 	with gestures_on_the_card(chrome, [COLOR], touch) as card:
 		card.tap("Blue")
 		assert card.state()["picked"] == ["Blue"]
@@ -200,7 +160,7 @@ def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Gest
 	}]
 
 
-def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Gestures) -> None:
+def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Devtools) -> None:
 	with gestures_on_the_card(chrome, [COLOR], touch=False) as card:
 		card.tap("Red")
 		card.tap("...")
@@ -211,7 +171,7 @@ def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Gestures) -> N
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Gestures, touch: bool) -> None:
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Devtools, touch: bool) -> None:
 	with gestures_on_the_card(chrome, [CHECKS], touch) as card:
 		card.tap("Tests")
 		card.tap("Lint")
@@ -228,7 +188,7 @@ def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: 
 	assert state["verdicts"][0]["answers"] == {"Which checks?": "Tests, Docs"}
 
 
-def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(chrome: Gestures) -> None:
+def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_several(chrome: Devtools) -> None:
 	""" The mark opens the row in a column of its own, in the middle of the row, description included.
 	Chat about this hides its mark, so that its label lines up with the labels of the answers. """
 	with gestures_on_the_card(chrome, [COLOR, CHECKS], touch=True) as card:
@@ -263,7 +223,7 @@ def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_seve
 	]
 
 
-def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(chrome: Gestures) -> None:
+def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(chrome: Devtools) -> None:
 	with gestures_on_the_card(chrome, [COLOR], touch=True) as card:
 		card.tap("...")
 		card.type("Dar")
@@ -289,7 +249,7 @@ def heard(thread: Gestures, mark: int = 0) -> JsonDict:
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mouse_and_a_press_shows_both_versions(
-	chrome: Gestures, touch: bool,
+	chrome: Devtools, touch: bool,
 ) -> None:
 	""" The mouse over the mark puts what Whisper heard in place of the text, until it leaves, and a finger never does.
 	A click or a tap shows both versions, labelled, until the next one, and the mouse then changes nothing.
@@ -324,7 +284,7 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 		assert heard(thread) == {"marks": 1, "said": [corrected], "versions": [], "errors": []}
 
 
-def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_shorter(chrome: Gestures) -> None:
+def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_shorter(chrome: Devtools) -> None:
 	short = "Fix it."
 	long = "Open the report of the night, read what failed in the tests of the hub, and tell me which broke again since Monday."
 	events: list[JsonDict] = [
@@ -342,7 +302,7 @@ def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_sho
 			thread.hover(None)
 
 
-def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Gestures) -> None:
+def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Devtools) -> None:
 	""" 127.0.0.1 is a secure origin for a browser, so the service worker registers on this plain HTTP server. """
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK, worker=True)
 	with opened(chrome, server) as page:
@@ -363,7 +323,7 @@ def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_script
 		assert page.run("window.__errors") == []
 
 
-def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is_empty(chrome: Gestures) -> None:
+def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is_empty(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
 	with opened(chrome, server) as page:
 		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated"})
@@ -371,7 +331,7 @@ def test_a_page_whose_hub_speaks_another_version_reloads_once_the_message_box_is
 		assert page.run("window.__errors") == []
 
 
-def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sent(chrome: Gestures) -> None:
+def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sent(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
 	with opened(chrome, server) as page:
 		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/?outdated-typing"})

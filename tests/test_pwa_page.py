@@ -1,12 +1,13 @@
 """ The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
 # Imports
 import time
+from collections.abc import Generator
 from contextlib import closing
 from pathlib import Path
 
 import msgspec
 import pytest
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, asked, serve, shown
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, serve, shown
 from stouputils.typing import JsonDict
 
 from clairechan.hub.store import Conversation, Store
@@ -142,7 +143,13 @@ after(3000, () => {
 
 
 # Functions
-def report_of(tmp_path: Path, query: str = "") -> JsonDict:
+@pytest.fixture(scope="module")
+def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
+	""" The one headless Chrome of the module, each test opening a page of its own in it. """
+	yield from launched(tmp_path_factory)
+
+
+def report_of(chrome: Devtools, tmp_path: Path, query: str = "") -> JsonDict:
 	""" What the page showed, in a browser that loaded it from a hub that holds a conversation and an agent's usage. """
 	store = Store(tmp_path / "hub.db")
 	with closing(store.db):
@@ -153,14 +160,14 @@ def report_of(tmp_path: Path, query: str = "") -> JsonDict:
 		}
 		store.set_agents(msgspec.convert([used], list[to_hub.Agent]))
 		usage = store.usage(0)
-	return shown(tmp_path, serve({
+	return shown(chrome, serve({
 		"/api/usage": usage | {"days_shown": 7, "heavy_context": 100_000},
 		**EVENTS,
 	}, MOCK), query)
 
 
-def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(tmp_path: Path) -> None:
-	report = report_of(tmp_path)
+def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path)
 	assert report["errors"] == []
 	assert "Missions" in report["list"]
 	assert "SISTER SESSIONS" in report["children"]
@@ -168,34 +175,36 @@ def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(t
 	assert report["banner"] == ""
 
 
-def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while_its_steps_arrive(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?child#conversation=child-1")
+def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while_its_steps_arrive(
+	chrome: Devtools, tmp_path: Path,
+) -> None:
+	report = report_of(chrome, tmp_path, "?child#conversation=child-1")
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
 	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
 
 
-def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_prompt(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?new")
+def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_prompt(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?new")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
 		"model": "haiku", "effort": "high"}]
 
 
-def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?pictured#conversation=child-1")
+def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?pictured#conversation=child-1")
 	assert report["errors"] == []
 	assert report["pictured"] == [1, "Regarde."]
 
 
-def test_a_permission_request_that_expired_closes_its_card_and_tells_why(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?expired#conversation=c1")
+def test_a_permission_request_that_expired_closes_its_card_and_tells_why(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?expired#conversation=c1")
 	assert report["errors"] == []
 	assert report["expiry"] == [["open"], ["done This request expired: nobody answered it in time."]]
 
 
-def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?dictated")
+def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?dictated")
 	said = f"Stoupy{', then merge it into dev once every check passes' * 6}"
 	assert report["dictated"] == {"value": f"Ask {said} to review the PR.", "focused": True, "grew": True}
 	assert (report["errors"], report["sent"]) == ([], [])
@@ -204,47 +213,47 @@ def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be
 @pytest.mark.parametrize(
 	("query", "face"), [("?face", " data:image/png;base64,iVBORw0KGgo="), ("", "/static/icon-192.png")], ids=["sent", "none"],
 )
-def test_every_image_of_her_takes_the_face_the_pc_sent_else_her_icon(tmp_path: Path, query: str, face: str) -> None:
-	empty, written = report_of(tmp_path, query), report_of(tmp_path, f"{query}#conversation=c2")
+def test_every_image_of_her_takes_the_face_the_pc_sent_else_her_icon(chrome: Devtools, tmp_path: Path, query: str, face: str) -> None:
+	empty, written = report_of(chrome, tmp_path, query), report_of(chrome, tmp_path, f"{query}#conversation=c2")
 	assert empty["errors"] == written["errors"] == []
 	assert {image.rsplit(" ", 1)[0] for image in empty["faces"]} >= {"drawer", "empty", ""}
 	assert {image.rsplit(" ", 1)[0] for image in written["faces"]} >= {"from"}
 	assert all(image.endswith(face) for image in empty["faces"] + written["faces"])
 
 
-def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?unreachable")
+def test_a_hub_that_stays_out_of_reach_is_told_on_the_page(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?unreachable")
 	assert report["errors"] == []
 	assert "unreachable" in report["banner"]
 
 
-def test_a_refused_token_is_told_in_the_pairing_dialog(tmp_path: Path) -> None:
-	report = report_of(tmp_path, "?refused")
+def test_a_refused_token_is_told_in_the_pairing_dialog(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?refused")
 	assert report["errors"] == []
 	assert "refused this device's token" in report["pairing"]
 
 
-def answered_on_the_card(tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
+def answered_on_the_card(chrome: Devtools, tmp_path: Path, questions: list[JsonDict], steps: str) -> JsonDict:
 	""" The labels of the choices the card of a call asking `questions` shows, and the verdicts sent once `steps` are done.
 	A step touches a choice by its label, or `type:<question>:<text>` types into the field of a question from 0 and presses Enter. """
-	return shown(tmp_path, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
+	return shown(chrome, serve({"/api/conversations/c1/events": [asked(questions)]}, QUESTIONS_MOCK), "?" + steps)
 
 
-def test_a_touch_picks_an_option_and_send_sends_it(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Send,Red,Blue,Send")
+def test_a_touch_picks_an_option_and_send_sends_it(chrome: Devtools, tmp_path: Path) -> None:
+	report = answered_on_the_card(chrome, tmp_path, [COLOR], "Send,Red,Blue,Send")
 	assert report["errors"] == []
 	assert report["shown"] == ["Red", "Blue", "...", "Chat about this", "Send"]
 	verdict = {"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True, "answers": {"Which color?": "Blue"}}
 	assert report["verdicts"] == [verdict]
 
 
-def test_chat_about_this_refuses_the_questions(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [COLOR], "Chat about this,Send")
+def test_chat_about_this_refuses_the_questions(chrome: Devtools, tmp_path: Path) -> None:
+	report = answered_on_the_card(chrome, tmp_path, [COLOR], "Chat about this,Send")
 	assert report["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
 
 
-def test_several_questions_go_once_each_has_an_answer(tmp_path: Path) -> None:
-	report = answered_on_the_card(tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
+def test_several_questions_go_once_each_has_an_answer(chrome: Devtools, tmp_path: Path) -> None:
+	report = answered_on_the_card(chrome, tmp_path, [CHECKS, COLOR], "Tests,type:0:Docs,Send,Red,Send")
 	assert report["shown"] == ["Tests", "Lint", "...", "Red", "Blue", "...", "Chat about this", "Send"]
 	assert report["verdicts"] == [{
 		"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True,

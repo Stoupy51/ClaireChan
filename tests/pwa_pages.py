@@ -1,18 +1,20 @@
 """ What the tests of the phone page in a browser share: Chrome, the hub serving the page with a mock of its socket, its histories. """
 # Imports
-import html
 import json
 import mimetypes
-import re
 import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 from stouputils.typing import JsonDict
+from waiting import eventually
+from websockets.sync.client import ClientConnection, connect
 
 from clairechan.hub.appearance import service_worker
 
@@ -166,21 +168,76 @@ def serve(api: dict[str, object], mock: str, *, worker: bool = False) -> PageSer
 	return server
 
 
-def shown(tmp_path: Path, server: PageServer, query: str) -> JsonDict:
-	""" The report the mock script of `server` writes into the page, which a headless browser loads from it. """
+class Devtools:
+	""" A headless Chrome or one of its pages, driven over the DevTools protocol of its socket. """
+
+	def __init__(self, socket: ClientConnection) -> None:
+		self.socket, self.sent = socket, 0
+
+	def call(self, method: str, params: JsonDict | None = None) -> JsonDict:
+		self.sent += 1
+		self.socket.send(json.dumps({"id": self.sent, "method": method, "params": params or {}}))
+		while (message := json.loads(self.socket.recv(timeout=30))).get("id") != self.sent:
+			pass  # An event of the page, not the answer
+		assert "error" not in message, message
+		return message["result"]
+
+	def run(self, script: str) -> object:
+		result = self.call("Runtime.evaluate", {"expression": script, "returnByValue": True, "awaitPromise": True})
+		assert "exceptionDetails" not in result, result
+		return result["result"].get("value")
+
+
+def devtools_address(profile: Path) -> tuple[str, ...]:
+	""" The port Chrome's DevTools listen on and the path of its browser socket, or nothing until Chrome has written them into
+	`profile`, which Windows refuses to read while Chrome writes it. """
 	try:
-		dumped = subprocess.run(
-			[
-				browser(), *CHROME, f"--user-data-dir={tmp_path / 'profile'}", "--virtual-time-budget=8000", "--dump-dom", f"http://127.0.0.1:{server.server_port}/{query}",
-			],
-			capture_output=True, text=True, check=True, timeout=120,
-		).stdout
+		lines = (profile / "DevToolsActivePort").read_text().splitlines()
+	except OSError:
+		return ()
+	return tuple(lines[:2]) if len(lines) > 1 else ()
+
+
+def launched(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
+	""" The one headless Chrome of a module, driven over the DevTools socket of the browser itself: the body of its fixture. """
+	profile = tmp_path_factory.mktemp("chrome")
+	process = subprocess.Popen([browser(), *CHROME, f"--user-data-dir={profile}", "--remote-debugging-port=0", "about:blank"])
+	try:
+		port, path = eventually(lambda: devtools_address(profile), "Chrome to write the address of its DevTools")
+		with connect(f"ws://127.0.0.1:{port}{path}", max_size=None) as socket:
+			yield Devtools(socket)
 	finally:
+		process.kill()
+		process.wait(timeout=30)
+
+
+@contextmanager
+def opened[D: Devtools](chrome: Devtools, server: PageServer, driver: Callable[[ClientConnection], D]) -> Generator[D]:
+	""" A blank page in a browsing context of its own in the `chrome` of the module, driven by the `driver` over its DevTools protocol.
+	No cookie, storage or service worker of another test reaches it. Stops `server` and drops the context at the end. """
+	context = chrome.call("Target.createBrowserContext")["browserContextId"]
+	try:
+		target = chrome.call("Target.createTarget", {"url": "about:blank", "browserContextId": context})["targetId"]
+		port = chrome.socket.remote_address[1]
+		with connect(f"ws://127.0.0.1:{port}/devtools/page/{target}", max_size=None) as socket:
+			yield driver(socket)
+	finally:
+		chrome.call("Target.disposeBrowserContext", {"browserContextId": context})
 		server.shutdown()
 		server.server_close()
-	match = re.search(r'<pre id="report">(.*?)</pre>', dumped, re.DOTALL)
-	assert match, "the page never ran its scripts"
-	return json.loads(html.unescape(match.group(1)))
+
+
+def shown(chrome: Devtools, server: PageServer, query: str) -> JsonDict:
+	""" The report the mock script of `server` writes into the page, which a page of `chrome` loads from it.
+	The page runs on the real clock while it loads its modules, whatever the load of the machine, then on a virtual one that
+	runs ahead of it while nothing is fetched, so that the delays of the mock cost nothing. """
+	with opened(chrome, server, Devtools) as page:
+		page.call("Page.navigate", {"url": f"http://127.0.0.1:{server.server_port}/{query}"})
+		eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
+		page.call("Emulation.setVirtualTimePolicy", {"policy": "pauseIfNetworkFetchesPending"})
+		report = eventually(lambda: page.run('document.getElementById("report")?.textContent'), "the page to write its report")
+	return json.loads(str(report))
+
 
 
 def asked(questions: list[JsonDict]) -> JsonDict:
