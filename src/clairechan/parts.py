@@ -33,25 +33,25 @@ GROUP: str = "clairechan.parts"
 ABSTRACT: str = "stouputils.decorators.abstract@"
 """ The start of the name stouputils gives the code of a method marked `@stp.abstract`. """
 ROLES: dict[str, str] = {
-	"windows": "clairechan.face.windows:Windows",
-	"assistant": "clairechan.face.assistant:Assistant",
-	"avatar": "clairechan.face.avatar:Avatar",
-	"pill": "clairechan.face.avatar.pill:Pill",
-	"bubble": "clairechan.face.bubble:Bubble",
-	"tray": "clairechan.face.tray:Tray",
-	"menu": "clairechan.face.menu:Menu",
-	"core": "clairechan.app.core:Core",
-	"hook_server": "clairechan.app.sessions.hook_server:HookServer",
-	"stream_session": "clairechan.app.sessions.stream:StreamSession",
-	"remote_session": "clairechan.app.sessions.remote.session:RemoteSession",
-	"action_server": "clairechan.app.sessions.mcp_server:ActionServer",
-	"listener": "clairechan.voice.listener:Listener",
-	"voice": "clairechan.voice.speech:Voice",
-	"translator": "clairechan.voice.japanese:Translator",
-	"hub_link": "clairechan.app.hub_link.link:HubLink",
-	"hub_bridge": "clairechan.app.hub_link.bridge:HubBridge",
+	"windows": "clairechan.api.face:Windows",
+	"assistant": "clairechan.api.face:Assistant",
+	"avatar": "clairechan.api.face:Avatar",
+	"pill": "clairechan.api.face:Pill",
+	"bubble": "clairechan.api.face:Bubble",
+	"tray": "clairechan.api.face:Tray",
+	"menu": "clairechan.api.face:Menu",
+	"core": "clairechan.api.core:Core",
+	"hook_server": "clairechan.api.core:HookServer",
+	"stream_session": "clairechan.api.core:StreamSession",
+	"remote_session": "clairechan.api.core:RemoteSession",
+	"action_server": "clairechan.api.core:ActionServer",
+	"listener": "clairechan.api.core:Listener",
+	"voice": "clairechan.api.core:Voice",
+	"translator": "clairechan.api.core:Translator",
+	"hub_link": "clairechan.api.core:HubLink",
+	"hub_bridge": "clairechan.api.core:HubBridge",
 }
-""" Each role, with the class that plays it by default: her face's from `windows` to `menu`, the core's after. """
+""" Each role, with the class that plays it by default, in `clairechan.api.face` (her face) or `clairechan.api.core`. """
 ORDER: list[str] = []
 """ The `modules` setting: the names of the packages, in the order their parts apply, the last one winning. """
 

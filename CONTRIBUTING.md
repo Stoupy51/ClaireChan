@@ -127,7 +127,7 @@ ACTIONS: list[Action] = [
 
 ### Replaceable parts
 
-Each class `parts.ROLES` lists (her windows, `Assistant`, the avatar, the bubble, the tray, the core, the sessions, the listener, her voice, the hub link...) is built through `parts.part(role, default)`, so a package replaces it with a subclass. Several packages replacing one role are combined through Python's method resolution order, in the order of the config's `modules` key, the last one winning: each override calls `super()`.
+Each class `parts.ROLES` lists (her windows, `Assistant`, the avatar, the bubble, the tray, the core, the sessions, the listener, her voice, the hub link...) is built through `parts.part(role, default)`, so a package replaces it with a subclass. It imports the class to derive from in `clairechan.api.face` (her windows, `Assistant`, the avatar, the pill, the bubble, the tray, the menu) or in `clairechan.api.core` (the rest), with the types their marked members name. Importing `clairechan.api` or `clairechan.api.face` loads nothing of the PC app. Several packages replacing one role are combined through Python's method resolution order, in the order of the config's `modules` key, the last one winning: each override calls `super()`.
 
 What a subclass may count on is marked with the decorators of [stouputils](https://github.com/Stoupy51/stouputils):
 

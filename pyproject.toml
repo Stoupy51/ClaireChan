@@ -288,6 +288,24 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "clairechan.api alone loads nothing of the PC app, so that a package imports it in the face"
+type = "forbidden"
+source_modules = ["clairechan.api"]
+forbidden_modules = [
+	"clairechan.app",
+	"clairechan.app.**",
+	"clairechan.api.core",
+	"clairechan.api.face",
+]
+as_packages = false
+
+[[tool.importlinter.contracts]]
+name = "clairechan.api.face loads nothing of the PC app"
+type = "forbidden"
+source_modules = ["clairechan.api.face"]
+forbidden_modules = ["clairechan.app"]
+
+[[tool.importlinter.contracts]]
 name = "Processes over the bridges, the hub and the runners, the engines, the protocol, the conversations and the formats"
 type = "layers"
 layers = [

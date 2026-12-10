@@ -4,6 +4,8 @@ and the members marked for them kept in a snapshot, their public API. """
 import importlib
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -139,6 +141,15 @@ def test_every_part_built_is_a_known_role_and_its_marked_members_match_the_snaps
 		SNAPSHOT.write_text(api, encoding="utf-8", newline="\n")
 	assert SNAPSHOT.read_text(encoding="utf-8") == api, "The public API of the parts changed: run with CLAIRECHAN_SNAPSHOT=1"
 
+
+
+def test_importing_the_api_of_the_face_loads_nothing_of_the_core() -> None:
+	code = (
+		"import sys, clairechan.api, clairechan.api.face\n"
+		"print(sorted(name for name in sys.modules if name.startswith('clairechan.app')))"
+	)
+	result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
+	assert result.stdout.strip() == "[]"
 
 
 def test_a_listener_hook_drops_or_changes_what_whisper_heard() -> None:
