@@ -33,11 +33,21 @@ from clairechan.link import Reply, to_face
 
 # Constants
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
+KEPT: list[HookServer] = []
+""" The hook servers a fake Claude Code posts to, kept for the life of the worker as the app keeps its own for its life.
+The fake may post a hook after its test ended, which a deleted server would relay from its own thread into freed memory. """
 
 
 # Functions
 def ask_before_reading_windows(tool: str, _tool_input: JsonDict) -> str | None:
 	return "It reads your mail." if tool == "mcp__clairechan__read_window" else None
+
+
+def kept_hook_server() -> HookServer:
+	""" A hook server for the sessions of a test on the fake Claude Code, which outlives the test. """
+	server = HookServer(ask_before_reading_windows, StreamSession)
+	KEPT.append(server)
+	return server
 
 
 @pytest.mark.parametrize("failure", [None, ConnectionError()])
@@ -86,8 +96,7 @@ def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	account = Account("test", tmp_path / "config")
-	server = HookServer(ask_before_reading_windows, StreamSession)
-	session = StreamSession(Conversation("c1"), account, server.url, "http://127.0.0.1:2", Config.load())
+	session = StreamSession(Conversation("c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
 	yield session
 	session.close()
 

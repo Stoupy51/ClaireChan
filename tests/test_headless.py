@@ -15,13 +15,13 @@ import recording
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from test_core import Peer, Stub
+from test_session import kept_hook_server
 from waiting import eventually
 
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session as session_module
-from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.stream import UNANSWERED, StreamSession
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
@@ -106,10 +106,12 @@ def headless(
 	monkeypatch.setattr(link, "send", send)
 	monkeypatch.setattr(link, "copy_later", copy_later)
 	listener = SimpleNamespace(config=Config.load(), corrector=Corrector())
-	hooks = HookServer(lambda _tool, _input: None, StreamSession)
+	hooks = kept_hook_server()
 	core = app_module.Core(Stub(), hooks, Stub(), listener, Stub(), link, StreamSession)  # type: ignore[arg-type]
 	yield Headless(core, peer, link, frames, seen)
 	core.close()
+	# The server outlives the test: a hook Claude Code posts late reaches no core of an ended test
+	hooks.posted.disconnect(core.on_hook)
 	for thread in threading.enumerate():
 		if thread.name == "turn":
 			thread.join(timeout=10)
