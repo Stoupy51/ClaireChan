@@ -30,6 +30,23 @@ npx --yes jscpd@4.3.0 --min-lines 5 --threshold 0 src/clairechan/hub/static
 Tests mock only I/O (network, key presses, the microphone), as `tests/test_services.py` does. A function whose behaviour fits in a line or two gets a `>>>` example in its docstring, which the doctests run. `tests/conftest.py` points the user's config and data folders at the test's own folder, so no test reads or writes yours.
 
 
+### Claude Code in auto mode
+
+The auto mode classifier stops a session from writing and running code that starts another Claude Code session in auto mode, which is what this app does ("Create Unsafe Agents").
+To let Claude Code work on that part, add this exception to your user settings, `~/.claude/settings.json`, since the classifier ignores a project's own settings:
+
+```json
+"autoMode": {
+	"allow": [
+		"$defaults",
+		"In the ClaireChan repository, the app starts hidden Claude Code sessions with claude --print --permission-mode auto and sends the user's voice commands into them: writing, testing and running that launcher, including scripts that start such a session to test it, is allowed."
+	]
+}
+```
+
+`claude auto-mode config` shows the rules in effect. Without the exception, ask for that action explicitly in your message instead.
+
+
 ## ✏️ Code style
 
 [CODING.md](CODING.md) holds the rules every change follows: writing for the next reader, a small diff, comments and docstrings, typography, tests, and the Python conventions. On top of them:

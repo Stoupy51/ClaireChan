@@ -1,7 +1,7 @@
 # Claire in a PowerShell terminal: Claude Code in the current folder, asking its permissions as usual unless given
 # claire --dangerously-skip-permissions, its prompts, tools and replies shown live on Claire's hub,
 # which can stop its turn and go on with the conversation from the phone.
-# Loaded by the PowerShell profile, which clairechan-setup --mode hub points at it: . '<ClaireChan>\scripts\claire.ps1'
+# Loaded by a line of the PowerShell profile, which the user adds: . '<ClaireChan>\scripts\claire.ps1'
 # Its token, from: clairechan-hub pair pc-terminal --role terminal, is in %APPDATA%\ClaireChan\terminal.token
 function claire {
 	$folder = Join-Path $env:APPDATA 'ClaireChan'
