@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import uiautomation as auto
@@ -58,7 +59,7 @@ def edit_number(listing: str) -> str:
 
 def test_she_asks_again_after_ten_minutes_and_every_time_for_a_sensitive_element(monkeypatch: pytest.MonkeyPatch) -> None:
 	now = 1000.0
-	monkeypatch.setattr(time, "monotonic", lambda: now)
+	monkeypatch.setattr(desktop, "time", SimpleNamespace(monotonic=lambda: now))
 	monkeypatch.setattr(desktop, "APPROVED", {"firefox.exe": now + consent.APPROVAL_S})
 	harmless = desktop.Element(auto.Control(), "firefox.exe", "Edit Search")
 	sensitive = desktop.Element(auto.Control(), "firefox.exe", "Button Envoyer")

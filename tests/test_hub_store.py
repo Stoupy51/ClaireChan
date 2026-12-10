@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 from hub_clients import ears
 from stouputils.typing import JsonDict
 
+from clairechan.hub import clients, security
 from clairechan.hub.server import create_app
-from clairechan.hub.store import Conversation, Device, Store, digest
+from clairechan.hub.store import Conversation, Device, Store, devices, digest
 from clairechan.hub_protocol import to_hub
 
 # Constants
@@ -30,6 +31,17 @@ STEPS_DONE: list[tuple[str, ...]] = [
 """ What a database holds at each version of the schema, from the oldest: its tables, then what each step added to them. """
 
 
+# Classes
+class Clock:
+	""" The time the hub's modules read, which a test moves without freezing the clock of the threads around it. """
+
+	def __init__(self, now: float) -> None:
+		self.now = now
+
+	def time(self) -> float:
+		return self.now
+
+
 # Functions
 def test_pairing_a_device_again_revokes_its_former_token(store: Store) -> None:
 	former, terminal, runner_token = store.pair("phone", "client"), store.pair("pc", "terminal"), store.pair("pc", "runner")
@@ -45,7 +57,9 @@ def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client
 	store.lifetime = 10 * 86400
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	now = time.time()
-	monkeypatch.setattr(time, "time", lambda: now + 2 * 86400)
+	clock = Clock(now + 2 * 86400)
+	for module in (devices, clients, security):
+		monkeypatch.setattr(module, "time", clock)
 	with TestClient(create_app(store, ["127.0.0.0/8"], ears), client=("127.0.0.1", 50000)) as client:
 		with client.websocket_connect(f"/ws/client?token={phone}") as socket:
 			assert socket.receive_json()["renew"] is True
@@ -55,10 +69,10 @@ def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client
 		with client.websocket_connect(f"/ws/client?token={renewed['token']}") as socket:
 			assert socket.receive_json()["renew"] is False
 
-		monkeypatch.setattr(time, "time", lambda: now + 11 * 86400)
+		clock.now = now + 11 * 86400
 		assert store.device(renewed["token"]) is not None
 		assert store.device(pc) is not None, "a runner's token does not expire"
-		monkeypatch.setattr(time, "time", lambda: now + 30 * 86400)
+		clock.now = now + 30 * 86400
 		assert store.device(renewed["token"]) is None
 		assert client.post("/api/token", headers={"Authorization": f"Bearer {renewed['token']}"}).status_code == 401
 
