@@ -70,7 +70,7 @@
 "src/clairechan/modules/__init__.py" = 2
 "src/clairechan/modules/skins.py" = 3
 "src/clairechan/face/tray/devices.py" = 2
-"src/clairechan/runner/codex_process.py" = 3
+"src/clairechan/engines/codex_process.py" = 3
 "src/clairechan/face/actions/agents/service.py" = 7
 "src/clairechan/face/actions/dream/memory.py" = 2
 "src/clairechan/face/actions/dream/proposals.py" = 2

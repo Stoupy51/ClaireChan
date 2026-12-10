@@ -184,9 +184,9 @@ ignore = [
 "src/clairechan/modules/__init__.py" = ["BLE001"]
 "src/clairechan/parts.py" = ["TID251"]
 "src/clairechan/runner/client.py" = ["TID251"]
-"src/clairechan/runner/codex_process.py" = ["FBT001"]
-"src/clairechan/runner/engine.py" = ["BLE001", "FBT001"]
-"src/clairechan/runner/process.py" = ["FBT001"]
+"src/clairechan/engines/codex_process.py" = ["FBT001"]
+"src/clairechan/engines/engine.py" = ["BLE001", "FBT001"]
+"src/clairechan/engines/process.py" = ["FBT001"]
 "src/clairechan/setup/app.py" = ["FBT001"]
 "src/clairechan/voice/listener.py" = ["BLE001"]
 "src/clairechan/voice/mixer.py" = ["TID251"]
@@ -232,9 +232,10 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "The hub and the runners run on a server without PySide6"
+name = "The hub, the runners and their engines run on a server without PySide6"
 type = "forbidden"
 source_modules = [
+	"clairechan.engines",
 	"clairechan.hub",
 	"clairechan.hub_protocol",
 	"clairechan.runner",
@@ -257,9 +258,9 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "A runner loads nothing of the PC app, of the voice nor of the hub's server"
+name = "A runner and its engines load nothing of the PC app, of the voice nor of the hub's server"
 type = "forbidden"
-source_modules = ["clairechan.runner"]
+source_modules = ["clairechan.engines", "clairechan.runner"]
 forbidden_modules = [
 	"clairechan.app",
 	"clairechan.face",
@@ -276,6 +277,7 @@ source_modules = [
 ]
 forbidden_modules = [
 	"clairechan.app",
+	"clairechan.engines",
 	"clairechan.hub.server",
 	"clairechan.runner",
 	"clairechan.voice.audio",
@@ -285,11 +287,12 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Processes over the bridges, the hub and the runners, the sessions, the protocol, the conversations and the formats"
+name = "Processes over the bridges, the hub and the runners, the engines, the protocol, the conversations and the formats"
 type = "layers"
 layers = [
 	"clairechan.app | clairechan.face | clairechan.setup | clairechan.importer",
 	"clairechan.hub | clairechan.runner",
+	"clairechan.engines",
 	"clairechan.hub_protocol",
 	"clairechan.conversations",
 	"clairechan.claude_code",

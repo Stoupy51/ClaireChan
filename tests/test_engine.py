@@ -10,8 +10,8 @@ from hub_clients import decoded
 from test_runner import FAKE_CLAUDE, WAIT_S, Hub
 from waiting import eventually_async
 
-import clairechan.runner.engine as engine_module
-import clairechan.runner.process as process_module
+import clairechan.engines.engine as engine_module
+import clairechan.engines.process as process_module
 from clairechan.claude_code import stream
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.hub_protocol import to_hub

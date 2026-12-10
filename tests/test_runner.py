@@ -15,10 +15,10 @@ from waiting import eventually_async
 from websockets.asyncio import server as websocket_server
 from websockets.exceptions import ConnectionClosedError
 
+import clairechan.engines.codex_process as codex_module
+import clairechan.engines.engine as engine_module
+import clairechan.engines.process as process_module
 import clairechan.hub_protocol.connection as connection_module
-import clairechan.runner.codex_process as codex_module
-import clairechan.runner.engine as engine_module
-import clairechan.runner.process as process_module
 from clairechan.claude_code import Choice
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import CHAT_ABOUT_IT
