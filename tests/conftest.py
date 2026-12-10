@@ -1,4 +1,5 @@
 # Imports
+import gc
 import json
 import os
 import sys
@@ -50,6 +51,15 @@ def english(monkeypatch: pytest.MonkeyPatch) -> None:
 def pytest_runtest_setup(item: pytest.Item) -> None:
 	""" Tells the recording which test runs, as a fixture's request does not type its test. """
 	recording.RECORDER.module, recording.RECORDER.test = item.path.stem, item.name
+
+
+@pytest.fixture(autouse=True)
+def cycles_freed_on_the_main_thread() -> Iterator[None]:
+	""" The cyclic GC runs after each test, on the main thread, as in her processes.
+	A cycle holding a Qt object, which Python otherwise frees on whichever thread allocates, crashes or hangs Qt in the next test. """
+	gc.disable()
+	yield
+	gc.collect()
 
 
 @pytest.fixture(autouse=True)
