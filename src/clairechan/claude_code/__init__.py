@@ -1,14 +1,16 @@
-""" Claude Code as the app reaches it: the only package that knows the formats it writes and reads. """
+""" Claude Code as the app reaches it: the only package that knows the formats it writes and reads.
+
+A Claude subscription works only in Claude Code and on claude.ai, so the app drives the real `claude` command and never the API.
+"""
 # Imports
 import json
 import logging
 import os
 import subprocess
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 CONFIG: Path = Path.home() / ".claude"
@@ -55,14 +57,13 @@ class Choice:
 	effort: str = ""
 
 	@classmethod
-	def of(cls, message: Mapping[str, object]) -> Choice:
-		""" The `model` and `effort` of a message. A value that is not offered is left out, as they reach a line cmd.exe reads.
+	def offered(cls, model: str, effort: str) -> Choice:
+		""" A model and effort, each left out when it is not offered, as they reach a line cmd.exe reads.
 
-		>>> Choice.of({"model": "sonnet", "effort": "high & del *"})
-		Choice(model='sonnet', effort='')
+		>>> Choice.offered("opus", "turbo"), Choice.offered("sonnet", "high & del *")
+		(Choice(model='opus', effort=''), Choice(model='sonnet', effort=''))
 		"""
-		model, level = str(message.get("model")), str(message.get("effort"))
-		return cls(model if model in MODELS else "", level if level in EFFORTS else "")
+		return cls(model if model in MODELS else "", effort if effort in EFFORTS else "")
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """
@@ -103,6 +104,6 @@ def run(
 	""" Runs `claude` to its end with the arguments, never waiting for input. """
 	return subprocess.run(
 		["claude", *arguments], cwd=cwd, env=environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-		encoding="utf-8", timeout=timeout, creationflags=creationflags,
+		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
 

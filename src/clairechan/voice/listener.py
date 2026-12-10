@@ -5,19 +5,20 @@ import re
 import threading
 import time
 from collections.abc import Iterator
-from concurrent.futures import Future, wait
+from concurrent.futures import Future
+from functools import partial
 
 import numpy as np
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
 from clairechan import i18n
-from clairechan.characters import spelling
 from clairechan.config import FOLLOW_UP_S, TRANSCRIBING_S, Config
+from clairechan.modules.characters import spelling
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
 from clairechan.voice.correction import Corrector, whisper_prompt
-from clairechan.voice.dictation import Dictation
+from clairechan.voice.dictation import DICTATION_PROMPT, Dictation
 from clairechan.voice.push_to_talk import POLL_S
 from clairechan.voice.wake import spot_wake
 
@@ -35,10 +36,6 @@ WORDS: re.Pattern[str] = re.compile(r"\w+")
 HANDLING_S: float = 30.0
 """ How long after the push to talk keys are released her voice waits at most for what they held to be handled,
 so that ears that stopped, or that still load Whisper, never keep her quiet. """
-LIVE_FRAMES: int = 16
-""" New sound (0.5 s) past which a dictation still held is transcribed again. """
-DICTATION_PROMPT: str = "Claude, Claude Code, Opus, Sonnet, Haiku, Claire."
-""" Given to Whisper as the sentence before a dictated phrase, so that it spells these names this way. """
 
 
 # Classes
@@ -157,7 +154,7 @@ class Listener(QObject):
 					self.dictation = self.new_dictation()
 				kept.append(frame)
 				if self.ctrl_held.is_set():
-					self.type_along(kept, whisper)
+					self.dictation.follow(kept, partial(self.transcribing, whisper))
 				continue
 			if kept:
 				self.say_held(kept, whisper)
@@ -165,26 +162,6 @@ class Listener(QObject):
 			self.handled.set()
 			if self.config.wake_phrase or not self.config.push_to_talk:
 				yield frame
-
-	def type_along(self, spoken: list[Audio], whisper: Whisper) -> None:
-		""" Types as a dictation goes, transcribing it again and again without ever keeping the microphone waiting. """
-		live = self.dictation
-		if live.pending:
-			if not live.pending.done():
-				return
-			live.take(live.pending.result()[0])
-		if len(spoken) - live.sent < LIVE_FRAMES:
-			return
-
-		live.sent = len(spoken)
-		# Searched in the recent sound only, as the keys may be held long in silence before a word
-		talking = has_voice(spoken[-2 * LIVE_FRAMES:])
-		live.voiced = live.voiced or talking
-		if not live.voiced:
-			return
-		# Whisper hears a phrase faster and drops less of it than the whole dictation, so a pause of a second ends one
-		live.closes_at = None if talking else len(spoken)
-		live.pending = self.transcribing(whisper, np.concatenate(spoken[live.start:]), DICTATION_PROMPT)
 
 	def say_held(self, spoken: list[Audio], whisper: Whisper) -> None:
 		""" Sends what was said while the keys were held or answers her permission request, cancelling when no voice was held.
@@ -198,13 +175,9 @@ class Listener(QObject):
 		if not dictating:
 			self.released.emit()
 
-		live = self.dictation
-		if dictating and live.pending and live.closes_at is not None:
-			# The phrase a pause ended is typed before the one the release ends
-			wait([live.pending], TRANSCRIBING_S)
-			if live.pending.done():
-				live.take(live.pending.result()[0])
-		heard = spoken[live.start:] if dictating else spoken
+		if dictating:
+			self.dictation.close()
+		heard = spoken[self.dictation.start:] if dictating else spoken
 		spelled = DICTATION_PROMPT if dictating else ""
 		said = self.transcribed(whisper, np.concatenate(heard), spelled) if has_voice(heard) else ("", "", 0.0)
 		if said is None:

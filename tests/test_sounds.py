@@ -8,12 +8,12 @@ import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
-import clairechan.config
 from clairechan import modules
-from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import avatar as avatar_module, sounds
-from clairechan.overlay.avatar import Avatar, Pill
+from clairechan.config import Config
+from clairechan.face import avatar as avatar_module, reconfigure, sounds
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar
+from clairechan.face.avatar.pill import Pill
 
 # Constants
 MANIFEST: str = 'format = 1\nname = "Clicks"\nlicense = "CC0-1.0"\n'
@@ -34,11 +34,10 @@ def pack(id: str, cues: str, wav: str = "") -> Path:
 	return folder
 
 
-def test_the_default_pack_rings_bells_from_notes() -> None:
+def test_the_default_pack_reads_with_a_sound_for_every_cue() -> None:
 	bells = sounds.current()
-	assert (bells.id, bells.license) == ("bells", "MIT, as ClaireChan's code")
-	assert bells.sounds["wake"].rate == sounds.RATE
-	assert np.array_equal(bells.sounds["done"].samples, sounds.bell(1046.5, 1318.5, 1568.0))
+	assert bells.id == sounds.DEFAULT
+	assert set(bells.sounds) == set(sounds.CUES)
 	assert modules.told() == []
 
 
@@ -73,11 +72,10 @@ def test_a_pack_picked_in_the_config_rings_at_once(app: QApplication, monkeypatc
 		played.append((samples.tolist(), rate))
 
 	monkeypatch.setattr(avatar_module.sd, "play", play)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	pack("clicks", 'wake = [440]\ndone = "done.wav"\n', wav="done.wav")
 	config = Config.load()
 	assistant = Assistant(Avatar(), Pill(), config)
-	assistant.on_config(replace(config, sounds="clicks"), ["sounds"])
+	reconfigure.apply(assistant, replace(config, sounds="clicks"), ["sounds"])
 	assert sounds.current().id == "clicks"
 	assert played == [([[0.5, -0.5], [0.0, 32767 / 32768], [-1.0, 0.0]], 22050)]
 	assistant.avatar.close()

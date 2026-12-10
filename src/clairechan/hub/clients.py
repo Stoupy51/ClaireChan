@@ -1,0 +1,208 @@
+""" What a client tells the hub, the history and pictures it reads and the usage it shows. """
+# Imports
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, assert_never
+
+import msgspec
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from starlette.requests import HTTPConnection
+
+from clairechan.claude_code import Choice
+from clairechan.hub import appearance, from_client, placement, queues, runners, security, to_client, voice
+from clairechan.hub.store import FILE_BYTES, Conversation, Device, Store
+from clairechan.hub_protocol import to_hub, to_runner
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
+
+# Constants
+LOG: logging.Logger = logging.getLogger("clairechan.hub")
+SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError, OSError)
+""" What sending on a socket whose device went away raises. """
+LOCATED: int = 20
+""" The most dropped items the PC looks for at once. """
+RENEW_S: float = 86400.0
+""" How old a client's token is when the hub asks the PWA to renew it, so that a phone used now and then keeps it. """
+MESSAGE_BYTES: int = placement.IMAGES * placement.IMAGE_CHARS + 1_000_000
+""" The largest WebSocket message the hub reads: a prompt with its most pictures, each of the largest, and its text. """
+USAGE_DAYS: int = 30
+""" How many days of usage the PWA shows unless it asks for another span. """
+
+
+# Functions
+async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> None:
+	""" Talks with a client until it goes away, telling it in its `hello` to renew a token that is a day old. """
+	await socket.accept()
+	hub.clients.add(socket)
+	try:
+		renew = bool(device and hub.store.lifetime and time.time() - device.issued > RENEW_S)
+		await socket.send_text(to_client.encode(msgspec.structs.replace(hub.hello(), renew=renew)))
+		while True:
+			text = await socket.receive_text()
+			try:
+				message = from_client.DECODER.decode(text)
+			except msgspec.DecodeError as error:
+				LOG.warning("Dropped a message of a client: %s", error)
+				continue
+			await on_message(hub, socket, message)
+	except SOCKET_ERRORS:
+		pass
+	finally:
+		hub.clients.discard(socket)
+		hub.listening.pop(socket, None)
+
+
+async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) -> None:
+	match message:
+		case from_client.Prompt(conversation=conversation_id, text=text, images=images, runner=runner, model=model, effort=effort):
+			if conversation_id in hub.busy or conversation_id in hub.waits:
+				await queues.enqueue(hub, conversation_id, text, images)
+			else:
+				await placement.prompt(hub, conversation_id, text, images, runner, Choice.offered(model, effort))
+		case from_client.Speak(conversation=conversation_id):
+			voice.listen(hub, socket, conversation_id)
+		case from_client.Unqueue(conversation=conversation_id, id=number):
+			await queues.unqueue(hub, conversation_id, number)
+		case from_client.Verdict():
+			await verdict(hub, message)
+		case from_client.Voice(conversation=conversation_id):
+			if "pc" in hub.runners and (not conversation_id or speakable(hub, conversation_id)):
+				await hub.send_runner("pc", to_runner.Focus(conversation=conversation_id))
+		case from_client.Locate():
+			await locate(hub, message)
+		case from_client.MatrixSet():
+			await appearance.set_switch(hub, message)
+		case (
+			from_client.Stop() | from_client.Delete() | from_client.Rename() | from_client.Move() | from_client.Context()
+			| from_client.Model()
+		):
+			if conversation := hub.store.conversation(message.conversation):
+				await on_conversation(hub, conversation, message)
+		case _:
+			assert_never(message)
+
+
+async def on_conversation(hub: Hub, conversation: Conversation, message: from_client.Known) -> None:
+	""" Does what the user asked of a conversation the hub has. """
+	match message:
+		case from_client.Stop():
+			hub.queues.pop(conversation.id, None)
+			hub.held.pop(conversation.id, None)
+			await queues.tell_queue(hub, conversation.id)
+			await hub.tell_runner(conversation, to_runner.Stop(conversation=conversation.id))
+			# A terminal session, which no runner holds even on a machine that has one, is stopped by its next hook
+			hub.stopping.add(conversation.id)
+		case from_client.Model():
+			await placement.choose_model(hub, conversation, message)
+		case from_client.Rename(title=title):
+			conversation.title = title.strip()
+			hub.store.save(conversation)
+			await hub.tell_runner(conversation, to_runner.Rename(conversation=conversation.id, title=conversation.title))
+			await hub.broadcast(to_client.changed(conversation))
+		case from_client.Delete():
+			await hub.tell_runner(conversation, to_runner.Forget(conversation=conversation.id))
+			drop(hub, conversation.id)
+			hub.store.delete(conversation.id)
+			await hub.copying.delete(conversation.id)
+			await hub.broadcast(to_runner.Deleted(conversation=conversation.id))
+		case from_client.Move(runner=runner):
+			await placement.move(hub, conversation, runner)
+		case from_client.Context():
+			if known := hub.contexts.get(conversation.id):
+				await hub.broadcast(known)
+			await hub.tell_runner(conversation, to_runner.Context(conversation=conversation.id))
+		case _:
+			assert_never(message)
+
+
+async def locate(hub: Hub, message: from_client.Locate) -> None:
+	""" Asks the PC where files dropped into a client's page lie, which the browser does not tell: none while it is away. """
+	items = message.items[:LOCATED]
+	if "pc" not in hub.runners or not await hub.send_runner("pc", to_runner.Locate(request=message.request, items=items)):
+		await hub.broadcast(to_hub.Located(request=message.request, paths=[]))
+
+
+def drop(hub: Hub, conversation_id: str) -> None:
+	""" Forgets the turn, queues and held prompts of a deleted conversation, so that no waiting queue brings it back. """
+	hub.busy.pop(conversation_id, None)
+	hub.queues.pop(conversation_id, None)
+	hub.held.pop(conversation_id, None)
+	hub.sent_pictures.pop(conversation_id, None)
+	hub.stopping.discard(conversation_id)
+	hub.contexts.pop(conversation_id, None)
+	hub.late.discard(conversation_id)
+	if wait := hub.waits.pop(conversation_id, None):
+		wait.cancel()
+
+
+def speakable(hub: Hub, conversation_id: str) -> bool:
+	""" Whether the PC's voice may talk to a conversation: one the hub has, a child session taking typed messages only. """
+	conversation = hub.store.conversation(conversation_id)
+	return conversation is not None and not conversation.child
+
+
+async def verdict(hub: Hub, message: from_client.Verdict) -> None:
+	conversation = hub.store.conversation(message.conversation)
+	if conversation:
+		answer = to_runner.Verdict(
+			conversation=message.conversation, request=message.request, allowed=message.allowed, answers=message.answers,
+		)
+		await hub.send_runner(conversation.runner, answer)
+
+
+def add_clients(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
+	""" Where a client connects, and what it reads of the conversations: the history of each and its pictures. """
+	@app.get("/api/images/{name}")
+	async def image(name: str, connection: HTTPConnection) -> Response:
+		if not authorize(connection, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		path = hub.store.image(name)
+		return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000"}) if path else Response(status_code=404)
+
+	@app.get("/api/conversations/{conversation_id}/events")
+	async def events(conversation_id: str, connection: HTTPConnection, after: int = 0) -> Any:
+		if not authorize(connection, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		return hub.store.events(conversation_id, after)
+
+	@app.websocket("/ws/client")
+	async def client(socket: WebSocket) -> None:
+		if device := authorize(socket, "client"):
+			await serve(hub, socket, device)
+		else:
+			# Closed before the handshake, a browser would only see a failed connection and never learn that its token is refused
+			await socket.accept()
+			await socket.close(security.UNAUTHORIZED)
+
+
+def add_files(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], store: Store) -> None:
+	""" Keeps a file dropped for a conversation of the server, and answers its path there, which the client puts in its prompt.
+	The hub never serves these files back. """
+
+	@app.post("/api/files")
+	async def upload(request: Request, name: str = "") -> JSONResponse:
+		if not authorize(request, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		data = await security.body_of(request, FILE_BYTES)
+		if data is None:
+			return JSONResponse({"error": f"larger than {FILE_BYTES // 1_000_000} MB"}, status_code=413)
+		try:
+			path = await asyncio.to_thread(store.keep_file, name, data)
+		except ValueError as error:
+			return JSONResponse({"error": str(error)}, status_code=415)
+		return JSONResponse({"path": str(path)})
+
+
+def add_usage(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, str], Device | None]) -> None:
+	""" Serves what the turns used over the last days, which the PWA's consumption page shows. """
+	@app.get("/api/usage")
+	async def usage(connection: HTTPConnection, days: int = USAGE_DAYS) -> Any:
+		if not authorize(connection, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		days = min(max(days, 1), 366)
+		return store.usage(time.time() - days * 86400) | {"days_shown": days, "heavy_context": runners.HEAVY_CONTEXT}
+

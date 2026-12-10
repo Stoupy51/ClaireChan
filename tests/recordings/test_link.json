@@ -1,0 +1,15 @@
+{
+	"test_a_hook_event_crosses_the_line_as_the_event_it_is": [
+		"link hook: {event: {cwd: str, hook_event_name: str, last_assistant_message: str, session_id: str, transcript_path: str}, kind: str}"
+	],
+	"test_a_line_that_does_not_decode_is_logged_and_dropped_and_the_next_message_still_arrives": [
+		"link stopped: {kind: str}"
+	],
+	"test_a_question_fails_at_once_when_the_other_end_goes_away": [
+		"link reason: {ask: number, input: {}, kind: str, tool: str}"
+	],
+	"test_a_reply_to_a_number_from_before_a_restart_resolves_nothing": [
+		"link conversation: {ask: number, kind: str, op: str, value: str}",
+		"link reply: {kind: str, text: str, to: number}"
+	]
+}

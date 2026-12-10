@@ -8,16 +8,17 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import closing
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 from clairechan import updater
-from clairechan.config import APP_DATA, ROOT
-from clairechan.hub.settings import SETTINGS, HubSettings
 from clairechan.hub.store import EXPIRING, ROLES, Device, Store
+from clairechan.hub_protocol.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA, ROOT
 
 if TYPE_CHECKING:
-	from clairechan.hub.server import Speaker
+	from clairechan.hub.voice import Speaker
 
 # Constants
 DATABASE: Path = APP_DATA / "hub.db"
@@ -60,23 +61,24 @@ def main() -> None:
 	arguments.db.parent.mkdir(parents=True, exist_ok=True)
 	settings = HubSettings.load()
 	store = Store(arguments.db, settings.client_token_days * DAY_S)
-	match arguments.command:
-		case "serve":
-			hosts = arguments.host or list(settings.listen)
-			if not hosts or not settings.networks:
-				raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
-			if arguments.while_running:
-				threading.Thread(target=exit_after, args=(arguments.while_running,), daemon=True).start()
-			serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
-		case "pair" if arguments.qr:
-			show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
-		case "pair":
-			print(store.pair(arguments.name, arguments.role))
-		case "devices":
-			for device, revoked in store.devices():
-				print(f"{device.id}\t{device.role}\t{device.name}\t{state_of(store, device, revoked=revoked)}")
-		case _:
-			print("Revoked." if store.revoke(arguments.id) else "No such device.")
+	with closing(store.db):
+		match arguments.command:
+			case "serve":
+				hosts = arguments.host or list(settings.listen)
+				if not hosts or not settings.networks:
+					raise SystemExit(f"No address to listen on or no network to answer in {SETTINGS}: run clairechan-setup --mode hub")
+				if arguments.while_running:
+					threading.Thread(target=exit_after, args=(arguments.while_running,), daemon=True).start()
+				serve_hub(store, settings, hosts, arguments.port or settings.port, arguments.tls or settings.tls)
+			case "pair" if arguments.qr:
+				show_qr(f"{settings.url}/#token={store.pair(arguments.name, arguments.role)}")
+			case "pair":
+				print(store.pair(arguments.name, arguments.role))
+			case "devices":
+				for device, revoked in store.devices():
+					print(f"{device.id}\t{device.role}\t{device.name}\t{state_of(store, device, revoked=revoked)}")
+			case _:
+				print("Revoked." if store.revoke(arguments.id) else "No such device.")
 
 
 def state_of(store: Store, device: Device, *, revoked: bool) -> str:
@@ -102,25 +104,34 @@ def show_qr(link: str) -> None:
 
 def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, tls: Path) -> None:
 	""" Runs the hub until it is stopped, on each address that exists now, without an access log,
-	which would write the tokens of browsers' WebSockets. """
+	which would write the tokens of browsers' WebSockets. While a change keeps its code from loading,
+	it only follows its branch, so that the fix still reaches it. """
 	import uvicorn
 
-	from clairechan.hub.ears import Ears
-	from clairechan.hub.push import Pusher
-	from clairechan.hub.server import MESSAGE_BYTES, create_app
-	from clairechan.voice.correction import Corrector
+	follow = (settings.update_branch, settings.update_verify_signatures)
+	try:
+		from clairechan.hub.clients import MESSAGE_BYTES
+		from clairechan.hub.ears import Ears
+		from clairechan.hub.push import Pusher
+		from clairechan.hub.server import create_app
+		from clairechan.voice.correction import Corrector
+
+		ears = Ears(Corrector(env) if (env := claude_environment()) else None)
+		notifier = Pusher(settings.contact or settings.url)
+		app = create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings))
+	except Exception:
+		if not settings.update_branch:
+			raise
+		logging.getLogger("clairechan.hub").exception("The hub does not start: following %s for a fix", settings.update_branch)
+		follow_branch(*follow)
 
 	if settings.update_branch:
-		follow = (settings.update_branch, settings.update_verify_signatures)
 		threading.Thread(target=follow_branch, args=follow, daemon=True).start()
 	sockets = [listening for host in hosts if (listening := bound(host, port))]
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
-	ears = Ears(Corrector(env) if (env := claude_environment()) else None)
-	notifier = Pusher(settings.contact or settings.url)
 	config = uvicorn.Config(
-		create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings)),
-		ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
+		app, ssl_certfile=tls / "fullchain.pem", ssl_keyfile=tls / "privkey.pem",
 		access_log=False, log_level="warning", ws_ping_interval=20, ws_max_size=MESSAGE_BYTES,
 	)
 	uvicorn.Server(config).run(sockets=sockets)
@@ -134,9 +145,9 @@ def exit_after(pid: int) -> None:
 	os._exit(0)
 
 
-def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> None:
+def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> NoReturn:
 	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
-	and restarts the hub's service when it brought new commits. """
+	and restarts the hub's service when it brought new commits, which ends this process. """
 	while True:
 		time.sleep(interval_s)
 		if updater.update(ROOT, branch, HUB_SYNC, verify=verify):
@@ -160,8 +171,8 @@ def speaker_of(settings: HubSettings) -> Speaker | None:
 
 def claude_environment() -> dict[str, str] | None:
 	""" The environment of `claude` on the first Claude account of `accounts.toml`, None without one. """
-	from clairechan.agents.accounts import Pool
 	from clairechan.claude_code import environment
+	from clairechan.conversations.accounts import Pool
 
 	account = next((account for account in Pool.load().accounts if account.engine == "claude"), None)
 	return environment(account.config, account.token) if account else None

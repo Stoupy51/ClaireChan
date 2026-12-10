@@ -1,4 +1,7 @@
-""" The wake phrase spotted in the sound by a small model, so that a computer without an NVIDIA GPU runs Whisper only after it. """
+""" The wake phrase spotted in the sound by a small model, so that a computer without an NVIDIA GPU runs Whisper only after it.
+
+Picovoice has no free offer, and the openWakeWord "hey claude" model exists in English only, hence sherpa-onnx's spotter.
+"""
 # Imports
 import io
 import logging
@@ -11,7 +14,7 @@ from pathlib import Path
 
 import sherpa_onnx
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 from clairechan.voice.audio import RATE, Audio
 
 # Constants
@@ -195,7 +198,7 @@ def fields(message: bytes) -> Iterator[tuple[int, int | bytes]]:
 	""" The fields of a protocol buffer message, by number: an integer, or the bytes of anything else.
 
 	Raises:
-		ValueError: A field of a wire type protocol buffers no longer use.
+		ValueError: A field of a wire type it does not read.
 	"""
 	at = 0
 	while at < len(message):

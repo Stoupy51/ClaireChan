@@ -32,20 +32,18 @@ def heard(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Listener, list[str]
 	listener.corrector.close()
 
 
-def test_a_misheard_word_is_corrected_before_the_request_is_sent(heard: tuple[Listener, list[str]]) -> None:
+@pytest.mark.parametrize(("said", "corrected", "misheard"), [
+	("Demande à Cubernetis de relire la PR.", "Demande à Kubernetes de relire la PR.", "Demande à Cubernetis de relire la PR."),
+	("Quelle heure est-il ?", "Quelle heure est-il ?", ""),
+], ids=["misheard", "nothing-misheard"])
+def test_a_misheard_word_is_corrected_before_the_request_is_sent(
+	heard: tuple[Listener, list[str]], said: str, corrected: str, misheard: str,
+) -> None:
 	listener, sent = heard
-	listener.add("Demande à Cubernetis de relire la PR.")
+	listener.add(said)
 	listener.send()
-	assert sent == ["Demande à Kubernetes de relire la PR."]
-	assert listener.corrector.heard_as("Demande à Kubernetes de relire la PR.") == "Demande à Cubernetis de relire la PR."
-
-
-def test_a_request_with_nothing_misheard_is_sent_as_it_is(heard: tuple[Listener, list[str]]) -> None:
-	listener, sent = heard
-	listener.add("Quelle heure est-il ?")
-	listener.send()
-	assert sent == ["Quelle heure est-il ?"]
-	assert listener.corrector.heard_as("Quelle heure est-il ?") == ""
+	assert sent == [corrected]
+	assert listener.corrector.heard_as(corrected) == misheard
 
 
 @pytest.mark.parametrize("request_text", ["Cubernetis crash maintenant.", "Cubernetis slow maintenant."])
@@ -56,6 +54,19 @@ def test_a_failed_or_late_correction_sends_what_whisper_heard(heard: tuple[Liste
 	listener.add("Cubernetis encore.")
 	listener.send()
 	assert sent == [request_text, "Kubernetes encore."]
+
+
+def test_a_closed_corrector_leaves_its_process_waited_for_and_its_pipes_closed(heard: tuple[Listener, list[str]]) -> None:
+	corrector = heard[0].corrector
+	corrector.start()
+	process = corrector.process
+	corrector.close()
+	assert process
+	assert process.returncode is not None
+	assert process.stdin
+	assert process.stdout
+	assert process.stdin.closed
+	assert process.stdout.closed
 
 
 def test_the_requests_are_sent_as_heard_without_their_switch_even_with_the_dictation_one(

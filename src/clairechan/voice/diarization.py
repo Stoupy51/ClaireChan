@@ -18,7 +18,7 @@ from pathlib import Path
 
 import soundfile as sf
 
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 from clairechan.voice.audio import RATE, Audio
 
 # Constants

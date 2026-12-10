@@ -1,17 +1,40 @@
 # Imports
+import gc
+import json
 import os
-from collections.abc import Iterator
+import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
+import msgspec
 import pytest
-from PySide6.QtCore import QSettings
+import recording
+from fastapi.testclient import TestClient
+from hub_clients import ears
 from PySide6.QtWidgets import QApplication
+from starlette.testclient import WebSocketTestSession
+from starlette.types import Message
+from waiting import WAIT_S
 
 import clairechan.config
-from clairechan import i18n, matrix, modules, session
-from clairechan.agents import conversations
-from clairechan.claude_code import mcp_servers, trust
-from clairechan.overlay import avatar, skin, sounds
+from clairechan import i18n, matrix, modules
+from clairechan.app.sessions import prompt, session
+from clairechan.app.sessions.stream import StreamSession
+from clairechan.claude_code import hooks, mcp_servers, trust
+from clairechan.config import DEFAULTS, Config
+from clairechan.conversations import registry, usage_log
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation
+from clairechan.engines import engine
+from clairechan.hub.server import create_app
+from clairechan.hub.store import Store
+from clairechan.link import Link
+
+# Constants
+pytest_plugins: list[str] = ["pc_app"] if sys.platform == "win32" else []
+""" The fixtures of the PC app, which runs on Windows only: the server runs the other tests with this file. """
+collect_ignore_glob: list[str] = ["fake_*.py"]
+""" The fakes of the tests, which hold no doctest: those started as programs read their arguments as they load. """
 
 
 # Functions
@@ -27,13 +50,61 @@ def english(monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(i18n, "heard", "en")
 
 
-@pytest.fixture(autouse=True)
-def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-	""" Her place on screen kept in a file of the test: in the user's registry, a test resizing her would move her real place. """
-	def settings(_organization: str, application: str) -> QSettings:
-		return QSettings(str(tmp_path / f"{application}.ini"), QSettings.Format.IniFormat)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+	""" Tells the recording which test runs, as a fixture's request does not type its test. """
+	recording.RECORDER.module, recording.RECORDER.test = item.path.stem, item.name
 
-	monkeypatch.setattr(avatar, "QSettings", settings)
+
+@pytest.fixture(autouse=True)
+def cycles_freed_on_the_main_thread() -> Iterator[None]:
+	""" The cyclic GC runs after each test, on the main thread, as in her processes.
+	A cycle holding a Qt object, which Python otherwise frees on whichever thread allocates, crashes or hangs Qt in the next test. """
+	gc.disable()
+	yield
+	gc.collect()
+
+
+@pytest.fixture(autouse=True)
+def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
+	""" The shapes of what the test sends over the hub's WebSockets and the line between the core and the face, and of its files.
+	They are compared at its end with `tests/recordings/`, and a change of format must be written there again on purpose. """
+	recorder = recording.RECORDER
+	recorder.seen.clear()
+	send, receive, send_link = WebSocketTestSession.send, WebSocketTestSession.receive, Link.send
+
+	def sent(socket: WebSocketTestSession, message: Message) -> None:
+		recorder.wire(f"hub {socket.scope['path'].removeprefix('/ws/')}>hub", message.get("text", message.get("bytes")))
+		send(socket, message)
+
+	def received(socket: WebSocketTestSession) -> Message:
+		message = receive(socket)
+		recorder.wire(f"hub hub>{socket.scope['path'].removeprefix('/ws/')}", message.get("text", message.get("bytes")))
+		return message
+
+	def sent_link(link: Link, message: msgspec.Struct) -> None:
+		recorder.note("link", json.loads(msgspec.json.encode(message)))
+		send_link(link, message)
+
+	monkeypatch.setattr(WebSocketTestSession, "send", sent)
+	monkeypatch.setattr(WebSocketTestSession, "receive", received)
+	monkeypatch.setattr(Link, "send", sent_link)
+	yield
+	recorder.files(tmp_path)
+	recording.check(recorder.module, recorder.test, recorder.lines())
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Iterator[Store]:
+	store = Store(tmp_path / "hub.db")
+	yield store
+	store.db.close()
+
+
+@pytest.fixture
+def client(store: Store, tmp_path: Path) -> Iterator[TestClient]:
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
+		yield test_client
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +112,7 @@ def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" Her own folder, where a conversation started nowhere works, in the test's `home`, the one the tests' sessions create:
 	the user's `%APPDATA%\\ClaireChan\\home` does not exist on a fresh machine, and a test's agents have no business there.
 	"""
-	monkeypatch.setattr(conversations, "HOME", tmp_path / "home")
+	monkeypatch.setattr(registry, "HOME", tmp_path / "home")
 
 
 
@@ -54,6 +125,40 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	session.DENIED.clear()
 
 
+@pytest.fixture
+def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	""" What a session writes, in the test's folder, with the default config and no folder trusted in the user's Claude Code. """
+	def trust_nothing(_folder: Path) -> None:
+		""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
+
+	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
+	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
+		monkeypatch.setattr(session, name, tmp_path / name.lower())
+	monkeypatch.setattr(engine, "HOME", tmp_path / "home")
+	monkeypatch.setattr(prompt, "CAPTURES", tmp_path / "captures")
+	(tmp_path / "app_data").mkdir()
+	monkeypatch.setattr(trust, "trust", trust_nothing)
+	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
+
+
+@pytest.fixture
+def started_session(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None,
+) -> Iterator[Callable[[Config], StreamSession]]:
+	""" Starts a session on a Claude Code that reads and says nothing, in the test's folders, and closes the ones it started. """
+	monkeypatch.setattr(session, "COMMAND", (sys.executable, "-c", "import sys; sys.stdin.read()"))
+	started: list[StreamSession] = []
+
+	def start(config: Config) -> StreamSession:
+		account = Account("perso", tmp_path / "config")
+		started.append(StreamSession(Conversation("c1"), account, "http://127.0.0.1:1", "http://127.0.0.1:2", config))
+		return started[-1]
+
+	yield start
+	for opened in started:
+		opened.close().result(WAIT_S)
+
+
 @pytest.fixture(autouse=True)
 def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" The user's config in a file of the test, so that no test reads or migrates the real one. """
@@ -62,13 +167,13 @@ def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
-def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-	""" The user's data folders in the test's, empty, so that no skin or chime of the user's reaches a test. """
+def own_usage_log(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The log of what background agents used in a file of the test, so that no test sends the hub the user's own agents. """
+	monkeypatch.setattr(usage_log, "USAGE_LOG", tmp_path / "user" / "usage.jsonl")
+
+
+@pytest.fixture(autouse=True)
+def own_modules(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The user's data folders in the test's, empty, so that no skin, chime or character of the user's reaches a test. """
 	monkeypatch.setattr(modules, "USER_MODULES", tmp_path / "modules")
-	monkeypatch.setattr(skin, "ICONS", tmp_path / "icons")
-	skin.CURRENT.clear()
-	sounds.CURRENT.clear()
-	yield
-	skin.CURRENT.clear()
-	sounds.CURRENT.clear()
 

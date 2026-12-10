@@ -1,0 +1,5 @@
+{
+	"test_her_bubble_asks_with_the_detail_of_the_call": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	]
+}

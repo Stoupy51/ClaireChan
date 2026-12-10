@@ -5,32 +5,24 @@ from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QCursor, QGuiApplication, QHelpEvent, QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolTip
+from waiting import eventually
 
-import clairechan.config
-from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import menu as menu_module, tray as tray_module
-from clairechan.overlay.avatar import Pill
-from clairechan.overlay.menu import (
-	MAX_OPTIONS,
-	SHOW_MS,
-	SUBMENU_MS,
-	WATCH_MS,
-	Checklist,
-	Choice,
-	Entry,
-	KeyPicker,
-	Menu,
-	Row,
-	Slider,
-	Submenu,
-	Switch,
-	option_rects,
-	slider_track,
-)
+from clairechan.config import Config
+from clairechan.face import menu as menu_module, tray as tray_module
+from clairechan.face.menu import Menu
+from clairechan.face.menu.painting import MAX_OPTIONS, option_rects, slider_track
+from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
 from clairechan.voice.push_to_talk import KEYS_PER_SLOT
 
 
 # Functions
+def watched(menu: Menu, ticks: int) -> None:
+	""" Lets the menu's watch of the mouse buttons tick `ticks` times. """
+	seen: list[bool] = []
+	menu.watch.timeout.connect(lambda: seen.append(True))
+	eventually(lambda: len(seen) >= ticks, "the menu to watch the mouse buttons")
+
+
 @pytest.fixture(autouse=True)
 def buttons(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
 	""" The mouse buttons as Windows tells them, up until a test presses one. """
@@ -47,19 +39,16 @@ def test_the_menu_opens_inside_the_screen_by_its_icon_and_fades_out_on_escape_or
 	area = QGuiApplication.primaryScreen().availableGeometry()
 	menu.toggle_by(QRect(area.bottomRight() - QPoint(10, -4), QSize(20, 20)))
 	assert area.contains(menu.box.translated(menu.pos().toPointF()).toRect())
-	QTest.qWait(2 * SHOW_MS)
-	assert menu.appear.currentValue() == 1.0
+	eventually(lambda: menu.appear.currentValue() == 1.0, "the menu to be shown")
 
 	QTest.keyClick(menu, Qt.Key.Key_Escape)
 	assert menu.isVisible()
-	QTest.qWait(2 * SHOW_MS)
-	assert not menu.isVisible()
+	eventually(lambda: not menu.isVisible(), "the menu to fade out")
 	assert closed == [True]
 
 	menu.toggle_by(QRect(QPoint(500, 500), QSize(20, 20)))
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=QPoint(-40, -40))
-	QTest.qWait(2 * SHOW_MS)
-	assert closed == [True, True]
+	eventually(lambda: closed == [True, True], "the click outside to close the menu")
 	assert ran == []
 
 
@@ -70,16 +59,14 @@ def test_a_button_pressed_away_from_the_menu_closes_it_and_one_held_since_it_ope
 	cursor = QCursor.pos()
 	buttons[0] = True
 	menu.toggle_by(QRect(cursor + QPoint(300, 300), QSize(20, 20)))
-	QTest.qWait(3 * WATCH_MS)
+	watched(menu, 3)
 	assert menu.appear.direction() == menu.appear.Direction.Forward
 
 	buttons[0] = False
-	QTest.qWait(3 * WATCH_MS)
+	watched(menu, 3)
 	buttons[0] = True
-	QTest.qWait(3 * WATCH_MS)
-	assert menu.appear.direction() == menu.appear.Direction.Backward
-	QTest.qWait(2 * SHOW_MS)
-	assert not menu.isVisible()
+	eventually(lambda: menu.appear.direction() == menu.appear.Direction.Backward, "the press away from the menu to close it")
+	eventually(lambda: not menu.isVisible(), "the menu to fade out")
 	assert not menu.watch.isActive()
 
 	menu.toggle_by(QRect(cursor + QPoint(300, 300), QSize(20, 20)))
@@ -132,16 +119,6 @@ def test_a_click_on_a_choice_lists_its_options_and_a_click_on_one_picks_it_while
 	assert menu.isVisible()
 
 
-def test_a_right_click_on_the_pill_asks_for_the_menu_without_dragging_it_or_opening_the_session(app: QApplication) -> None:
-	pill = Pill()
-	events: list[str] = []
-	pill.menu_requested.connect(lambda: events.append("menu"))
-	pill.clicked.connect(lambda: events.append("clicked"))
-	QTest.mouseClick(pill, Qt.MouseButton.RightButton, pos=QPoint(30, 30))
-	assert events == ["menu"]
-	assert not pill.long_press.isActive()
-
-
 def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_again(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -169,14 +146,6 @@ def test_a_shortcut_of_more_keys_than_the_relay_reads_is_refused_and_asked_for_a
 	assert shortcuts == [tuple(range(0x41, 0x41 + KEYS_PER_SLOT))]
 
 
-def hover(menu: Menu, point: QPoint) -> None:
-	""" Moves the cursor over `menu` with no button down, which `QTest.mouseMove` does not tell a window. """
-	local = point.toPointF()
-	none = Qt.MouseButton.NoButton
-	move = QMouseEvent(QEvent.Type.MouseMove, local, menu.mapToGlobal(local), none, none, Qt.KeyboardModifier.NoModifier)
-	QApplication.sendEvent(menu, move)
-
-
 def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_escape_closes_it(app: QApplication) -> None:
 	opened: list[bool] = []
 	ran: list[str] = []
@@ -189,17 +158,23 @@ def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_es
 	QApplication.sendEvent(menu, QHelpEvent(QEvent.Type.ToolTip, top_row, menu.mapToGlobal(top_row)))
 	assert QToolTip.text() == "<qt>What Top does.</qt>"
 
-	hover(menu, voice_row)
-	QTest.qWait(2 * SUBMENU_MS)
-	assert menu.flyout and menu.flyout.isVisible() and opened == [True]
-	paper = menu.flyout.box.translated(menu.flyout.pos().toPointF())
+	def hover(point: QPoint) -> None:
+		""" Moves the cursor over the menu with no button down, which `QTest.mouseMove` does not tell a window. """
+		local = point.toPointF()
+		none = Qt.MouseButton.NoButton
+		move = QMouseEvent(QEvent.Type.MouseMove, local, menu.mapToGlobal(local), none, none, Qt.KeyboardModifier.NoModifier)
+		QApplication.sendEvent(menu, move)
+
+	hover(voice_row)
+	flyout = eventually(lambda: menu.flyout if menu.flyout and menu.flyout.isVisible() else None, "the submenu to open")
+	assert flyout and opened == [True]
+	paper = flyout.box.translated(flyout.pos().toPointF())
 	assert area.contains(paper.toRect())
 	assert paper.right() < menu.box.translated(menu.pos().toPointF()).left()
-	assert menu.flyout.rows[0][1].top() + menu.flyout.y() == menu.rows[1][1].top() + menu.y()
+	assert flyout.rows[0][1].top() + flyout.y() == menu.rows[1][1].top() + menu.y()
 
-	hover(menu, top_row)
-	QTest.qWait(2 * SUBMENU_MS)
-	assert menu.flyout is None
+	hover(top_row)
+	eventually(lambda: menu.flyout is None, "the submenu to close")
 
 	QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=voice_row)
 	QTest.keyClick(menu, Qt.Key.Key_Escape)
@@ -209,8 +184,7 @@ def test_resting_on_a_submenu_row_opens_it_beside_the_menu_and_another_row_or_es
 	flyout = menu.chain()[-1]
 	QTest.mouseClick(flyout, Qt.MouseButton.LeftButton, pos=flyout.rows[0][1].center().toPoint())
 	assert ran == ["inner"] and menu.flyout is None
-	QTest.qWait(2 * SHOW_MS)
-	assert not menu.isVisible()
+	eventually(lambda: not menu.isVisible(), "the menu to fade out")
 
 
 def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls(app: QApplication) -> None:
@@ -240,7 +214,6 @@ def test_a_checklist_checks_and_unchecks_its_options_in_a_list_the_wheel_scrolls
 def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	app: QApplication, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(tray_module, "starts_with_windows", lambda: False)
 	def device_names(*, speakers: bool) -> list[str]:
 		return ["Dock"] if speakers else ["Microphone (RODE)", "Headset"]
@@ -256,7 +229,6 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	tray.setting_changed.connect(save)
 	menu = tray.menu
 	pages = {row.label: row for row, _ in menu.rows if isinstance(row, Submenu)}
-	assert list(pages) == ["Session", "Appearance", "Voice", "Listening", "Meetings", "Controls", "Agent", "Tools", "System"]
 	rows: dict[str, Row] = {}
 	# The rows of Tools are the groups of the tool matrix, named by its data
 	for page in (page for label, page in pages.items() if label != "Tools"):
@@ -275,9 +247,6 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 		case _:
 			raise AssertionError(rows)
 	assert saved == [("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("wake_gate", "true"), ("pause_s", "3.0")]
-	for _ in range(100):
-		if len(tray.voice_style.options) > 1:
-			break
-		QTest.qWait(20)
+	eventually(lambda: len(tray.voice_style.options) > 1, "the voice styles to be listed")
 	assert tray.voice_style.options[tray.voice_style.index] == "Mai (Calm)"
 

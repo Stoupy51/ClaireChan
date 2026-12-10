@@ -21,16 +21,15 @@ Without the file, everything is on, as before the matrix. Nothing here needs Qt,
 """
 # Imports
 import json
-import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import cast
 
+import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import mcp_servers
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 FILE: Path = APP_DATA / "tools.toml"
@@ -54,7 +53,7 @@ class Group:
 	servers: tuple[str, ...] = ()
 	""" The names of the MCP servers of the user that go with it, which join its themed group. """
 	vital: bool = False
-	""" Whether it can never be switched off, as she would no longer be able to stop or change her session. """
+	""" Whether it can never be switched off, as she would be unable to stop or change her session. """
 
 
 @dataclass(frozen=True)
@@ -64,6 +63,28 @@ class Theme:
 	title: str
 	actions: tuple[str, ...] = ()
 	servers: tuple[str, ...] = ()
+
+
+class Table(msgspec.Struct, frozen=True):
+	""" A `[groups.<id>]` table of the file. """
+	title: str | None = None
+	""" Its name in the hub, the id of the table when it gives none. """
+	actions: tuple[str, ...] = ()
+	servers: tuple[str, ...] = ()
+
+
+class Switches(msgspec.Struct, frozen=True):
+	""" What `tools.toml` holds, and the JSON the hub keeps of it. """
+	revision: int = 0
+	off: frozenset[str] = frozenset()
+	groups: dict[str, Table] = {}
+
+	def matrix(self) -> Matrix:
+		""" The matrix these switches make. """
+		declared = (
+			Theme(id, id if table.title is None else table.title, table.actions, table.servers) for id, table in self.groups.items()
+		)
+		return Matrix(self.revision, self.off, tuple(declared))
 
 
 @dataclass(frozen=True)
@@ -170,46 +191,26 @@ def load(path: Path | None = None) -> Matrix:
 	""" The matrix the file holds, `FILE` by default, everything on without it.
 
 	Raises:
-		ValueError: The file is no TOML, or holds a value of the wrong type.
+		ValueError: The file is no TOML, or a key holds a value of the wrong type. The message names the file and the key.
 	"""
 	path = path or FILE
 	try:
-		text = path.read_text(encoding="utf-8")
+		text = path.read_bytes()
 	except FileNotFoundError:
 		return Matrix()
 	try:
-		return from_json(tomllib.loads(text))
-	except (tomllib.TOMLDecodeError, TypeError, AttributeError) as error:
+		return msgspec.toml.decode(text, type=Switches).matrix()
+	except msgspec.DecodeError as error:
 		raise ValueError(f"{path.name}: {error}") from error
 
 
 def from_json(values: JsonDict) -> Matrix:
-	""" The matrix of a parsed `tools.toml`, or of the JSON the hub keeps of it.
+	""" The matrix of the JSON the hub keeps of it.
 
 	>>> from_json({"revision": 2, "off": ["unity"], "groups": {"unity": {"title": "Unity", "servers": ["unityMCP"]}}}).declared
 	(Theme(id='unity', title='Unity', actions=(), servers=('unityMCP',)),)
 	"""
-	revision, off, groups = values.get("revision", 0), values.get("off", []), values.get("groups", {})
-	if not isinstance(revision, int) or not isinstance(groups, dict):
-		raise TypeError("revision is a number and groups a table")
-	declared: list[Theme] = []
-	for id, table in cast(dict[str, object], groups).items():
-		if not isinstance(table, dict):
-			raise TypeError(f"groups.{id} is not a table")
-		fields = cast(JsonDict, table)
-		title = fields.get("title", id)
-		declared.append(Theme(id, str(title), strings(fields.get("actions", [])), strings(fields.get("servers", []))))
-	return Matrix(revision, frozenset(strings(off)), tuple(declared))
-
-
-def strings(values: object) -> tuple[str, ...]:
-	""" The strings of a list of a parsed file, which holds nothing else. """
-	if not isinstance(values, list):
-		raise TypeError(f"{values!r} is not a list")
-	items = cast(list[object], values)
-	if not all(isinstance(item, str) for item in items):
-		raise TypeError(f"{values!r} is not a list of strings")
-	return tuple(str(item) for item in items)
+	return msgspec.convert(values, Switches).matrix()
 
 
 def save(matrix: Matrix, path: Path | None = None) -> None:
@@ -257,19 +258,6 @@ def tree(matrix: Matrix, layout: Layout, tools: Mapping[str, list[str]]) -> Json
 			items = [{"id": item, "title": title, "tools": list(tools.get(item, []))} for item, title in held]
 			themes.append({"id": theme.id, "title": theme.title, "items": items})
 	return {"revision": matrix.revision, "off": sorted(matrix.off), "themes": themes}
-
-
-def group_json(group: Group) -> JsonDict:
-	return {"id": group.id, "title": group.title, "theme": group.theme, "servers": list(group.servers), "vital": group.vital}
-
-
-def group_from_json(values: JsonDict) -> Group:
-	""" A group of actions as `group_json` wrote it, for the core, which loads no actions.
-
-	>>> group_from_json(group_json(Group("minecraft", "Minecraft", servers=("mc",))))
-	Group(id='minecraft', title='Minecraft', theme='', servers=('mc',), vital=False)
-	"""
-	return Group(values["id"], values["title"], values["theme"], tuple(values["servers"]), bool(values["vital"]))
 
 
 def theme_json(theme: Theme) -> JsonDict:

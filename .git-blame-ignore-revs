@@ -1,0 +1,35 @@
+# Commits that only rewrite imports or split a module, which git blame skips to show who wrote each line.
+# GitHub reads this file; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Lot 5 (#85), hub_protocol/: the imports
+2c7e28a63e7af9c96c29a9114ae12f89d0de30fe
+# Lot 5 (#85), conversations/ and modules/: the imports
+c5ca91a4cdcd02c4cf731379ce23ee8a563a82af
+# Lot 5 (#85), app/sessions/: the split of session.py
+4119bd4822756c3a174c6ab9fc5b7149a0a8a1d9
+# Lot 5 (#85), app/hub_link/: the split of hub_link.py
+92b20357efcf3f650d2b87eb78eddaa9e9749b24
+# Lot 5 (#85), app/: the split of the core's process from Core
+579fb098fa8f4836fcebce1c1e56d427237d4f8e
+# Lot 5 (#85), face/: the imports
+1d3ce63d33244e407f5566bf9180c9acaba5acc7
+# Lot 5 (#85), face/actions/: the imports
+1d43dc5ff7a69dc911db5e11c977b380429cb0fb
+# Lot 5 (#85), hub/: the split of server.py by feature
+ac5bba44801bcf19006abcec4b2efd1bccc2c07d
+# Lot 5 (#85), setup/: the split of setup.py
+d958be83fee85dea2e0edc2309b32d6606290e72
+# Lot 5 (#85), claude_code/usage.py: out of stream.py
+6aa4bce98089730000c360849cdd4a39938d2129
+# Lot 5 (#85), voice/dictation.py: out of listener.py
+02cbb9d6e342a0dbce3acb7be3e3f420b7cbc38b
+# Lot 5 (#85), face/: the split of the avatar, the menu, the bubble and the tray
+2b8a17ee4b233d2f17283c001656eaaaa55d4734
+# Lot 5 (#85), face/actions/: the split of the dream and desktop services
+8a6c94bbfc73da9d51c2002613dfafe47a206d50
+# Lot 8 (#88), hub/static/js/: the split of app.js
+6d78e1b409735cf0d122b83b7a59a26f13c7efae
+# Lot 9 (#89), engines/: the move of the runner's engine and agents
+e1d036c22f34c4ad3c3996c052f5481127a7b32c
+# Lot 9 (#89), app/sessions/remote/: the move of the Remote Control session and its turns
+307c40763aec416adbc18d79079f89bebe6180d5

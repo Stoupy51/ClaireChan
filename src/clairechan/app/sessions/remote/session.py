@@ -1,0 +1,293 @@
+""" The engine of the remote control mode: one interactive `claude --remote-control` per live conversation, each in a hidden
+pseudo-terminal, which Claude's own apps follow and drive. Its permission dialogs are answered by voice through the
+`PermissionRequest` hook. """
+# Imports
+import re
+import subprocess
+import threading
+import time
+from collections.abc import Sequence
+from functools import partial
+from pathlib import Path
+from typing import ClassVar, override
+
+import pyte
+import stouputils as stp
+from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
+from stouputils.typing import JsonDict
+from winpty import PtyProcess
+
+from clairechan.app.sessions import session
+from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
+from clairechan.app.sessions.remote import turns
+from clairechan.app.sessions.remote.answers import settle, wait_for_answer
+from clairechan.app.sessions.session import Session
+from clairechan.claude_code import PROBE_FLAGS, effort, environment, hooks, stream, terminal, usage
+from clairechan.conversations.permission import answered
+from clairechan.conversations.registry import folder_of
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import asked_of, context_of
+
+# Constants
+NAME: str = "ClaireChan"
+""" Her sessions' name in the Code list of Claude's apps, followed by the conversation's title when it has one. """
+COLUMNS, ROWS = 200, 50
+""" The size of the hidden terminal, wide enough that the dialogs Claude Code draws keep their lines whole. """
+SUBMIT_WAIT_MS: int = 15_000
+""" How long a typed prompt may take to start a turn before the session counts as stuck on something on its screen. """
+START_WAIT_MS: int = 60_000
+""" How long Claude Code may take to print the session's link before what its hidden screen shows counts as what holds it. """
+ENDLESS_S: float = 24 * 3600.0
+""" How long a permission request waits when the config sets no limit. The hook needs a timeout: a day outlasts any request,
+and stays far below what a timer holds (24 days). Then Claude Code's own dialog asks it. """
+LONGEST_MS: int = 2**31 - 1
+""" The longest a QTimer waits, some 24 days: a longer limit is cut to it. """
+MARGIN_S: float = 10.0
+""" How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
+ESCAPE: str = "\x1b"
+CONTEXT_WAIT_S: float = 60.0
+""" How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
+READY_POLL_MS: int = 500
+""" How often a prompt sent before Claude Code is ready checks again whether it is. """
+INTRO: str = CLAIRE + (
+	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
+	"as one of the user's conversations, which they start, name and switch between by voice. It resumes it each time it starts, "
+	"and follows it through hooks to animate your avatar on the screen. "
+	"Prompts also come from the Remote Control, on claude.ai or in the Claude app on the user's phone.\n"
+) + SESSION_RULES
+""" What the app tells the session about itself, before the user's additions from the config. """
+
+
+# Classes
+@stp.inheritable
+class RemoteSession(Session):
+	""" Claude Code as the user would run it in a terminal, typed into: Remote Control shows it on their other devices. """
+	intro = INTRO
+	events = (*hooks.EVENTS, hooks.PERMISSION_REQUEST)
+	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
+	""" Remote Control notifies the user's phone when Claude Code waits for them. """
+	terminal = True
+	linked = Signal(object, str)
+	""" Remote Control's address, shown on the hidden screen of a pseudo-terminal, read on the thread that reads it. """
+	ended = Signal(object)
+	""" A pseudo-terminal ended, seen by the thread that reads it. """
+	turn_read = Signal(object)
+	""" What a thread read of a turn that ended (`turns.Read`), applied on the Qt thread. """
+
+	@override
+	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
+		self.submitted = 0
+		""" How many prompts started a turn. """
+		self.requests: set[str] = set()
+		""" The permission requests of this session whose hook waits for the user's answer. """
+		self.waits: dict[str, QTimer] = {}
+		""" What ends the wait of each of them, on the Qt thread. """
+		self.screen_lock = threading.Lock()
+		self.saying: dict[str, str] = {}
+		""" What the messages still being written said so far, by their id. """
+		# The reader thread only posts to these, which run on the Qt thread: connected before it starts, and once
+		self.linked.connect(self.on_linked, Qt.ConnectionType.UniqueConnection)
+		self.ended.connect(self.on_ended, Qt.ConnectionType.UniqueConnection)
+		self.turn_read.connect(self.on_turn_read, Qt.ConnectionType.UniqueConnection)
+		self.started.clear()
+		name = session_name(self.conversation.title)
+		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
+		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
+		self.screen = pyte.Screen(COLUMNS, ROWS)
+		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
+		threading.Thread(target=self.read_output, args=(self.pty, self.screen), daemon=True).start()
+		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
+
+	@override
+	def hook_timeouts(self) -> dict[str, float]:
+		return {hooks.PERMISSION_REQUEST: (self.permission_wait_s or ENDLESS_S) + MARGIN_S}
+
+	def read_output(self, pty: PtyProcess, screen: pyte.Screen) -> None:
+		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe, and posts what it shows
+		to the Qt thread, which owns the session. It closes the terminal's two sockets once Claude Code ended. """
+		output_stream = pyte.Stream(screen)
+		resume_answered = linked = False
+		try:
+			while pty.isalive():
+				try:
+					output = pty.read(4096)
+				except EOFError:
+					break
+				with self.screen_lock:
+					output_stream.feed(output)
+				shown = self.text()
+				# Enter picks its first option, "Resume from summary", which Claude Code recommends
+				if not resume_answered and terminal.asks_to_resume(shown):
+					resume_answered = True
+					pty.write("\r")
+				if not linked and (url := terminal.session_url(shown)):
+					linked = True
+					self.linked.emit(pty, url)
+
+			self.ended.emit(pty)
+		finally:
+			# pywinpty's close() does nothing once isalive() saw the end, which leaves its sockets to the garbage collector
+			pty.closed = False
+			pty.close(force=True)
+
+	def on_linked(self, pty: PtyProcess, url: str) -> None:
+		""" Claude Code started, unless that one was replaced by the one a restart started since. """
+		if pty is self.pty:
+			self.link = url
+			self.started.set()
+
+	def on_ended(self, pty: PtyProcess) -> None:
+		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
+		if pty is self.pty and pty is not self.closed:
+			self.happened.emit(self, to_hub.Died())
+
+	def check_started(self, pty: PtyProcess) -> None:
+		if pty is self.pty and pty is not self.closed and not self.started.is_set():
+			self.stuck.emit(self, terminal.bottom(self.text()))
+
+	def text(self) -> str:
+		with self.screen_lock:
+			return "\n".join(self.screen.display)
+
+	@override
+	def on_hook(self, event: hooks.Event) -> None:
+		super().on_hook(event)
+		if told := turns.told_by(event, self.saying):
+			self.happened.emit(self, told)
+		match event:
+			case hooks.UserPromptSubmit():
+				self.submitted += 1
+			# What a turn used and where it ended is for the hub only, and measuring the context starts a `claude`
+			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
+				self.measure()
+				due = turns.limits_due(self.account)
+				threading.Thread(target=self.read_turn, args=(Path(folder), Path(transcript), due), daemon=True, name="turn").start()
+			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
+				self.requests.add(request)
+				wait_ms = min(round((self.permission_wait_s or ENDLESS_S) * 1000), LONGEST_MS)
+				self.waits[request] = timer = QTimer(self, singleShot=True, interval=wait_ms)
+				timer.setObjectName(request)
+				timer.timeout.connect(self.on_wait_ended)
+				timer.start()
+				self.happened.emit(self, stream.Asked(request, tool, tool_input))
+				self.happened.emit(self, asked_of(request, tool, tool_input))
+			case _:
+				# The terminal follows the prompts it typed and the dialogs it answers
+				pass
+
+	@override
+	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
+		""" Types the prompt, the pictures pasted along saved as files that it names, since a terminal takes text only. """
+		prompt = with_pictures(self.before_prompt(prompt), images)
+		self.taking = True
+		# Typed before Claude Code draws its prompt, the keys would be lost
+		if not self.started.is_set():
+			QTimer.singleShot(READY_POLL_MS, partial(self.send, prompt))
+			return
+		self.pty.write(prompt)
+		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
+		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
+		if not prompt.startswith("/") and not self.busy:
+			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
+
+	def read_turn(self, folder: Path, transcript: Path, limits_due: bool) -> None:
+		""" Reads what a turn left, on a thread of its own, and posts it: it writes nothing of the session. """
+		self.turn_read.emit(turns.read(folder, transcript, limits_due=limits_due))
+
+	def on_turn_read(self, read: turns.Read) -> None:
+		""" Tells what a turn used, where it ended and the plan's limits, which a thread read. """
+		self.context, self.model = read.context, read.model or self.model
+		level = self.choice.effort or effort(self.account.config)
+		for told in turns.told_after(read, self.context, self.model, level, self.account.name):
+			self.happened.emit(self, told)
+
+	def check_submitted(self, submitted_before: int) -> None:
+		if self.submitted == submitted_before:
+			self.stuck.emit(self, terminal.bottom(self.text()))
+
+	@override
+	def stop(self) -> None:
+		""" Presses Escape, which interrupts the running turn without its Stop hook. """
+		if not self.busy:
+			return
+		self.busy = self.taking = False
+		self.pty.write(ESCAPE)
+		self.active_at = time.monotonic()
+		self.stopped.emit(self)
+
+	@override
+	def measure(self) -> None:
+		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. Claude Code answers it
+		from the transcript without a model call, keeps the copy nowhere and leaves the conversation as it was. """
+		if self.transcript:
+			threading.Thread(target=self.read_context, args=(Path(self.transcript).stem,), daemon=True, name="context").start()
+
+	def read_context(self, session_id: str) -> None:
+		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *self.options]
+		try:
+			done = subprocess.run(
+				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"),
+				cwd=folder_of(self.conversation.cwd), env=environment(self.account.config, self.account.token),
+				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
+				check=False,
+			)
+		except subprocess.TimeoutExpired:
+			return
+		breakdowns = [
+			event.breakdown for line in done.stdout.splitlines() if "control_response" in line
+			for event in stream.read(line) if isinstance(event, usage.Measured)
+		]
+		for breakdown in breakdowns:
+			self.happened.emit(self, context_of(breakdown))
+
+	@override
+	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
+		if timer := self.waits.pop(request, None):
+			timer.stop()
+			timer.deleteLater()
+		self.requests.discard(request)
+		settle(request, answered(tool_input, answers) if answers else tool_input, allowed=allowed)
+
+	def on_wait_ended(self) -> None:
+		""" Ends the wait of the request the timer is named after. A `partial` of the session kept by its own timer would make
+		a cycle, which the garbage collector may free on any thread, where Qt crashes. """
+		self.expire(self.sender().objectName())
+
+	def expire(self, request: str) -> None:
+		""" Gives up on a request nobody answered, which Claude Code's own dialog then asks. """
+		self.answer(request, {}, None)
+		self.happened.emit(self, to_hub.Expired(request=request))
+
+	@override
+	def close(self) -> None:
+		for request in list(self.requests):
+			self.answer(request, {}, None)
+		self.closed = self.pty
+		super().close()
+
+	@override
+	@staticmethod
+	def wait(relay: SignalInstance, conversation_id: str, event: hooks.Event) -> bytes | None:
+		match event:
+			case hooks.PermissionRequest():
+				return wait_for_answer(relay, conversation_id, event)
+			case _:
+				# The other hooks do not wait for the user
+				return None
+
+	@override
+	def pid(self) -> int:
+		# Killed outright: on a clean exit, Remote Control archives the session, which drops it from claude.ai's list
+		return self.pty.pid
+
+
+# Functions
+def session_name(title: str) -> str:
+	""" The session's name in Claude's apps: `NAME`, then the title, without the characters cmd.exe would read as its own syntax.
+
+	>>> session_name(""), session_name("Météo & 100% (demain)")
+	('ClaireChan', 'ClaireChan - Météo 100 demain')
+	"""
+	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
+	return f"{NAME} - {cleaned}" if cleaned else NAME
+

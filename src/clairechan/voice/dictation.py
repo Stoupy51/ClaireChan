@@ -3,10 +3,14 @@
 import ctypes
 import itertools
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from ctypes import wintypes
 from dataclasses import dataclass, field
 
+import numpy as np
+
+from clairechan.config import TRANSCRIBING_S
+from clairechan.voice.audio import Audio, has_voice
 from clairechan.voice.push_to_talk import CTRL, CTRL_KEYS, DOWN
 
 # Constants
@@ -19,6 +23,10 @@ KEYEVENTF_UNICODE: int = 0x4
 RIGHT_CTRL: int = 0xA3
 SENTENCE_ENDS: tuple[str, ...] = (".", "!", "?")
 """ How a word Whisper ends a sentence with ends, up to which a corrected dictation types what it heard. """
+LIVE_FRAMES: int = 16
+""" New sound (0.5 s) past which a dictation still held is transcribed again. """
+DICTATION_PROMPT: str = "Claude, Claude Code, Opus, Sonnet, Haiku, Claire."
+""" Given to Whisper as the sentence before a dictated phrase, so that it spells these names this way. """
 
 
 # Classes
@@ -34,6 +42,7 @@ class Input(ctypes.Structure):
 	_fields_ = [("type", wintypes.DWORD), ("ki", KeyboardInput), ("padding", ctypes.c_ubyte * 8)]
 
 
+# Changes as the microphone thread feeds it transcriptions
 @dataclass
 class Dictation:
 	""" What a dictation typed so far, out of the transcriptions of the phrase being said, whose sound grows until a pause.
@@ -60,6 +69,33 @@ class Dictation:
 	""" How many words are typed, or handed to be corrected and typed, which are never taken back. """
 	typist: ThreadPoolExecutor | None = None
 	""" The thread that corrects and types the sentences one after the other, started with the first one. """
+
+	def follow(self, spoken: list[Audio], transcribing: Callable[[Audio, str], Future[tuple[str, str, float]]]) -> None:
+		""" Types as a dictation goes, transcribing it again and again without ever keeping the microphone waiting.
+		`transcribing` starts Whisper on a sound, told what to spell, and gives its transcription. """
+		if self.pending:
+			if not self.pending.done():
+				return
+			self.take(self.pending.result()[0])
+		if len(spoken) - self.sent < LIVE_FRAMES:
+			return
+
+		self.sent = len(spoken)
+		# Searched in the recent sound only, as the keys may be held long in silence before a word
+		talking = has_voice(spoken[-2 * LIVE_FRAMES:])
+		self.voiced = self.voiced or talking
+		if not self.voiced:
+			return
+		# Whisper hears a phrase faster and drops less of it than the whole dictation, so a pause of a second ends one
+		self.closes_at = None if talking else len(spoken)
+		self.pending = transcribing(np.concatenate(spoken[self.start:]), DICTATION_PROMPT)
+
+	def close(self) -> None:
+		""" Types the phrase a pause ended, once its transcription is there, before the one the release ends. """
+		if self.pending and self.closes_at is not None:
+			wait([self.pending], TRANSCRIBING_S)
+			if self.pending.done():
+				self.take(self.pending.result()[0])
 
 	def take(self, text: str) -> None:
 		""" Types what the pending transcription heard, moving on to the next phrase when it heard a whole one. """

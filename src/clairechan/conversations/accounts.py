@@ -1,0 +1,139 @@
+""" The accounts her conversations run on, and the one a turn goes to: another one once an account nears its plan's limits. """
+# Imports
+import logging
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import msgspec
+
+from clairechan.claude_code import CONFIG
+from clairechan.paths import APP_DATA
+
+# Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
+FILE: Path = APP_DATA / "accounts.toml"
+""" One `[[account]]` table per account, with its `name`, its `engine` (`claude` by default or `codex`), the `config` folder
+it is logged in from and its `token_file`. Absent, the default account alone. """
+DEFAULT: str = "default"
+""" The account Claude Code uses without `CLAUDE_CONFIG_DIR`. """
+SWITCH_AT: float = 0.9
+""" How much of a window of its limits an account may use before the next conversation goes to another. """
+REST_S: float = 3600.0
+""" How long an account that hit its limits is left aside, since the limit's reset time is not always known. """
+ENGINES: tuple[str, ...] = ("claude", "codex")
+""" What can run a conversation. Her PC's own sessions run Claude Code only, a runner either. """
+
+
+# Functions
+def path_of(value: str) -> Path | None:
+	""" The path a key of the file names, `~` being the user's folder, None when it names none. """
+	return Path(value).expanduser() if value else None
+
+
+# Classes
+class Entry(msgspec.Struct, frozen=True):
+	""" An `[[account]]` table of the file. """
+	name: str = ""
+	config: str = ""
+	token_file: str = ""
+	engine: str = "claude"
+
+
+class AccountsFile(msgspec.Struct, frozen=True):
+	""" What `accounts.toml` holds. """
+	account: list[Entry] = []
+
+
+
+@dataclass(frozen=True)
+class Account:
+	name: str
+	config: Path | None = None
+	""" The folder Claude Code keeps this account's login and transcripts in, None for `CONFIG`. """
+	token: Path | None = None
+	""" The file of its `claude setup-token` login, which outlasts the one of `config`: needed on a server nobody signs in to. """
+	engine: str = "claude"
+	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
+
+	@property
+	def projects(self) -> Path:
+		return (self.config or CONFIG) / "projects"
+
+
+@dataclass(frozen=True)
+class Pool:
+	""" The accounts, what each used of its limits as its sessions last told, and those left aside until a time. """
+	accounts: list[Account]
+	used: dict[str, float] = field(default_factory=dict[str, float])
+	""" The fullest window of each account's limits, from 0 to 1, by its name. """
+	resting: dict[str, float] = field(default_factory=dict[str, float])
+	""" Until when, in `time.monotonic` seconds, each account that hit its limits is left aside. """
+
+	@classmethod
+	def load(cls, file: Path = FILE) -> Pool:
+		""" The accounts of the file, or the default one alone. A file that cannot be read, or an account without a name,
+		is logged and left out. """
+		if not file.exists():
+			return cls([Account(DEFAULT)])
+		try:
+			entries = msgspec.toml.decode(file.read_bytes(), type=AccountsFile).account
+		except (OSError, msgspec.DecodeError) as error:
+			LOG.error("Cannot read %s, the default account alone is used: %s", file, error)
+			return cls([Account(DEFAULT)])
+		for entry in entries:
+			if not entry.name:
+				LOG.warning("An account of %s has no name, left out: %s", file, entry)
+
+		named = [entry for entry in entries if entry.name]
+		accounts = [Account(entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine) for entry in named]
+		return cls(accounts or [Account(DEFAULT)])
+
+	def find(self, name: str) -> Account:
+		""" The account called `name`, or the first one when there is none of that name any more. """
+		return next((account for account in self.accounts if account.name == name), self.accounts[0])
+
+	def update(self, name: str, used: dict[str, float], *, allowed: bool, now: float | None = None) -> None:
+		""" Records what a session of the account told of its limits. """
+		self.used[name] = max(used.values(), default=0.0)
+		if not allowed:
+			self.exhaust(name, now)
+
+	def exhaust(self, name: str, now: float | None = None) -> None:
+		""" Leaves the account aside for `REST_S`: a turn of it failed on its limits. """
+		self.resting[name] = (time.monotonic() if now is None else now) + REST_S
+
+	def room(self, name: str, now: float | None = None) -> float:
+		""" What is left of the account's fullest window, 0 while it rests. """
+		if self.resting.get(name, 0.0) > (time.monotonic() if now is None else now):
+			return 0.0
+		return 1.0 - self.used.get(name, 0.0)
+
+	def choose(self, current: str, now: float | None = None, engines: tuple[str, ...] = ENGINES) -> Account:
+		""" Where the next turn on `current` goes, of `engines`: there with room left, else its engine's roomiest, else the roomiest.
+
+		>>> pool = Pool([Account("perso"), Account("codex", engine="codex"), Account("pro")])
+		>>> pool.update("perso", {"five_hour": 0.5, "seven_day": 0.2}, allowed=True)
+		>>> pool.choose("perso").name
+		'perso'
+		>>> pool.update("perso", {"five_hour": 0.95}, allowed=True)
+		>>> pool.choose("perso").name, pool.choose("perso", engines=("codex",)).name
+		('pro', 'codex')
+		>>> pool.exhaust("pro", now=0.0)
+		>>> pool.choose("perso", now=10.0).name, pool.choose("perso", now=10.0, engines=("claude",)).name
+		('codex', 'perso')
+		>>> Pool([Account("codex", engine="codex")]).choose("codex", engines=("claude",)).name
+		'default'
+		"""
+		# Without an account of these engines, Claude Code's own login, never another engine's folder
+		candidates = [account for account in self.accounts if account.engine in engines] or [Account(DEFAULT)]
+		own = next((account for account in candidates if account.name == current), None)
+		if own and self.room(own.name, now) > 1.0 - SWITCH_AT:
+			return own
+		engine = own.engine if own else self.find(current).engine
+		roomy = [account for account in candidates if self.room(account.name, now) > 1.0 - SWITCH_AT]
+		if same := [account for account in roomy if account.engine == engine]:
+			return max(same, key=lambda account: self.room(account.name, now))
+		best = max(candidates, key=lambda account: self.room(account.name, now))
+		return best if not own or self.room(best.name, now) > self.room(own.name, now) else own
+

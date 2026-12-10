@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 # Constants
@@ -21,7 +22,8 @@ MAX_CRASHES: int = 3
 """ Crashes in a row, of an app that had got ready, after which the launcher gives up instead of looping. """
 CHANGED: str = "changed: "
 """ Start of the line an app quitting with `RESTART` writes, then the JSON `{"files": [...], "since": commit}` of the change. """
-LAUNCHER_LOG: Path = Path(os.environ["APPDATA"]) / "ClaireChan" / "launcher.log"
+# The folder of paths.APP_DATA, written again as the launcher imports nothing of the app: the server, where APPDATA is unset, tests it
+LAUNCHER_LOG: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan" / "launcher.log"
 """ What became of each run of the app, beside the app's own log: a crash that kills the app leaves nothing in that one. """
 SET_ASIDE: str = "CLAIRECHAN_SET_ASIDE"
 """ Variable giving an app the names of the files whose change broke the app before it, and was put aside. """
@@ -86,7 +88,7 @@ def set_aside(files: list[str], since: str) -> None:
 	repository = Path(files[0]).parent
 	try:
 		git(repository, "rev-parse", "--is-inside-work-tree")
-	except (subprocess.CalledProcessError, OSError):
+	except (RuntimeError, OSError):
 		logging.info("Not put aside, as no git clone holds it: %s", ", ".join(files))
 		return
 	if git(repository, "status", "--porcelain", "--", *files):
@@ -97,10 +99,7 @@ def set_aside(files: list[str], since: str) -> None:
 
 def git(repository: Path, *arguments: str) -> str:
 	""" The output of a git command run in the repository holding the `repository` folder. """
-	run = subprocess.run(
-		["git", *arguments], cwd=repository, capture_output=True, text=True, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
-	)
-	return run.stdout.strip()
+	return stp.run_git_command(list(arguments), repository)
 
 
 if __name__ == "__main__":

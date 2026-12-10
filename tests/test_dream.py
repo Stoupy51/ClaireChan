@@ -2,15 +2,16 @@
 # Imports
 import json
 import os
+import shutil
 import time
 from pathlib import Path
 
 import pytest
 from stouputils.typing import JsonDict
 
-from clairechan.actions import find, route
-from clairechan.report import Answer
-from clairechan.services import dream
+from clairechan.face.actions import find, route
+from clairechan.face.actions.dream import memory as dream_memory, proposals, service as dream, transcripts
+from clairechan.face.actions.report import Answer
 
 # Constants
 INDEX: str = "- [Cache](cache.md) - where the cache lives\n"
@@ -22,32 +23,41 @@ TESTS_MEMORY: list[JsonDict] = [
 
 
 # Functions
+@pytest.fixture(scope="session")
+def committed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+	""" A repository made like the one of the shared memory, with one memory committed on `main`, copied by each test. """
+	repository = tmp_path_factory.mktemp("committed") / "claude"
+	(repository / "memory").mkdir(parents=True)
+	(repository / ".gitattributes").write_text("* text=auto eol=lf\nmemory/MEMORY.md merge=union\n", encoding="utf-8", newline="\n")
+	dream_memory.git(repository, "init", "-b", "main")
+	dream_memory.git(repository, "config", "user.name", "Claire")
+	dream_memory.git(repository, "config", "user.email", "claire@example.com")
+	dream_memory.git(repository, "add", ".gitattributes")
+	write_memory(repository / "memory", {"MEMORY.md": INDEX, "cache.md": "The cache lives on D:.\n"})
+	return repository
+
+
 @pytest.fixture
-def memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-	""" The `memory` folder of a repository the dream's tools take for the shared one, with one memory committed on `main`. """
+def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+	""" The `memory` folder of a copy of that repository, which the dream's tools take for the shared one. """
 	folders = {
 		"REPO": tmp_path / "claude", "HOME": tmp_path / "dream", "DIGESTS": tmp_path / "dream" / "digests",
 		"PROPOSALS": tmp_path / "dream_memory", "STATE": tmp_path / "dream.json", "PROJECTS": tmp_path / "projects",
 	}
-	for name, folder in folders.items():
-		monkeypatch.setattr(dream, name, folder)
-
-	(dream.REPO / "memory").mkdir(parents=True)
-	(dream.REPO / ".gitattributes").write_text("* text=auto eol=lf\nmemory/MEMORY.md merge=union\n", encoding="utf-8", newline="\n")
-	dream.git(dream.REPO, "init", "-b", "main")
-	dream.git(dream.REPO, "config", "user.name", "Claire")
-	dream.git(dream.REPO, "config", "user.email", "claire@example.com")
-	dream.git(dream.REPO, "add", ".gitattributes")
-	write_memory(dream.REPO / "memory", {"MEMORY.md": INDEX, "cache.md": "The cache lives on D:.\n"})
-	return dream.REPO / "memory"
+	for module in (dream_memory, dream, proposals, transcripts):
+		for name, folder in folders.items():
+			if hasattr(module, name):
+				monkeypatch.setattr(module, name, folder)
+	shutil.copytree(committed, dream_memory.REPO)
+	return dream_memory.REPO / "memory"
 
 
 def write_memory(memory: Path, files: dict[str, str]) -> None:
 	""" Writes memories and commits them on `main`, as a session and its Stop hook do. """
 	for name, text in files.items():
 		(memory / name).write_text(text, encoding="utf-8", newline="\n")
-	dream.git(memory, "add", "--all", ".")
-	dream.git(memory, "commit", "-m", "Update memory")
+	dream_memory.git(memory, "add", "--all", ".")
+	dream_memory.git(memory, "commit", "-m", "Update memory")
 
 
 def propose(summary: str, files: list[JsonDict]) -> Answer:
@@ -80,7 +90,10 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 		file.write("".join(json.dumps(row) + "\n" for row in rows) + '{"type": "user", "mess')
 	agent.write_text(json.dumps({"type": "user", "message": {"content": "Run pytest"}, **said}) + "\n", encoding="utf-8", newline="\n")
 	agent.with_suffix(".meta.json").write_text(json.dumps({"description": "Run the tests"}), encoding="utf-8")
-	asked = {"type": "user", "message": {"content": "Call dream_digest"}, "cwd": str(dream.HOME), "timestamp": "2026-11-12T11:00:00Z"}
+	asked = {
+		"type": "user", "message": {"content": "Call dream_digest"}, "cwd": str(dream_memory.HOME),
+		"timestamp": "2026-11-12T11:00:00Z",
+	}
 	own.write_text(json.dumps(asked) + "\n", encoding="utf-8", newline="\n")
 
 	assert f"Digest file: {dream.DIGESTS / '1.md'}" in str(find("dream_digest").run({}))
@@ -122,18 +135,11 @@ def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_nex
 	assert str(find("dream_done").run({})).startswith("Refused")
 
 
-def test_a_proposal_writes_the_index_when_the_memory_has_none_yet(memory: Path) -> None:
-	dream.git(memory, "rm", "-q", "MEMORY.md")
-	dream.git(memory, "commit", "-m", "No index")
-	find("dream_digest").run({})
-	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
-
-
 def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder(memory: Path) -> None:
 	find("dream_digest").run({})
 
 	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
-	message = dream.git(dream.REPO, "log", "-1", "--format=%B", "dream").stdout.strip()
+	message = dream_memory.git(dream_memory.REPO, "log", "-1", "--format=%B", "dream").stdout.strip()
 	assert message == "Say how to run the tests\n\nAsked in 2 sessions\n\nSessions: abc, def"
 	assert not (memory / "tests.md").exists()
 
@@ -142,26 +148,26 @@ def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_
 		"Refused: a proposal only changes files of memory, skills, rules, CLAUDE.md, not hooks/commit_memory.py."
 	)
 	assert str(propose("Speed up the hook", [hook | {"path": "memory/../hooks/commit_memory.py"}])).startswith("Refused")
-	assert len(dream.proposals()) == 1
+	assert len(proposals.proposals()) == 1
 
 
 def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory: Path) -> None:
 	find("dream_digest").run({})
 	skill: JsonDict = {"path": "skills/video/SKILL.md", "content": "---\nname: video\n---\nUpload with gh image.\n"}
 	assert propose("Add the video skill", [skill]) == "Proposal 1 recorded."
-	in_place = dream.REPO / "skills" / "video" / "SKILL.md"
+	in_place = dream_memory.REPO / "skills" / "video" / "SKILL.md"
 	assert in_place.read_text(encoding="utf-8") == skill["content"]
 	assert "+Upload with gh image." in str(find("dream_review").run({}))
 
 	assert str(find("dream_apply").run({"number": "1"})) == "Proposal 1 is in the memory."
 	assert in_place.read_text(encoding="utf-8") == skill["content"]
-	assert dream.git(dream.REPO, "status", "--porcelain").stdout == ""
+	assert dream_memory.git(dream_memory.REPO, "status", "--porcelain").stdout == ""
 
 	find("dream_digest").run({})
 	propose("Add the audio skill", [skill | {"path": "skills/audio/SKILL.md"}])
-	assert (dream.REPO / "skills" / "audio" / "SKILL.md").is_file()
+	assert (dream_memory.REPO / "skills" / "audio" / "SKILL.md").is_file()
 	find("dream_reject").run({"number": "1", "reason": "no"})
-	assert not (dream.REPO / "skills" / "audio" / "SKILL.md").exists()
+	assert not (dream_memory.REPO / "skills" / "audio" / "SKILL.md").exists()
 	assert in_place.is_file()
 
 
@@ -199,11 +205,11 @@ def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_me
 		"- [Cache](cache.md) - where the cache lives", "- [Ward](ward.md) - what 26.3 lacks", "- [Tests](tests.md) - how to run them",
 	}
 
-	applied = dream.git(dream.REPO, "rev-parse", "HEAD").stdout
+	applied = dream_memory.git(dream_memory.REPO, "rev-parse", "HEAD").stdout
 	(memory / "notes.md").write_text("Written by a session, not committed yet.\n", encoding="utf-8", newline="\n")
 	assert str(find("dream_apply").run({"number": "2"})).startswith("The memory changed since proposal 2 was made")
-	assert dream.git(dream.REPO, "rev-parse", "HEAD").stdout == applied
-	assert dream.git(dream.REPO, "status", "--porcelain").stdout == "?? memory/notes.md\n"
+	assert dream_memory.git(dream_memory.REPO, "rev-parse", "HEAD").stdout == applied
+	assert dream_memory.git(dream_memory.REPO, "status", "--porcelain").stdout == "?? memory/notes.md\n"
 	assert (memory / "cache.md").read_text(encoding="utf-8") == junction
 	assert find("dream_review").run({}) == "No proposal is waiting."
 
@@ -213,10 +219,10 @@ def test_a_proposal_waits_while_a_session_has_staged_a_memory(memory: Path) -> N
 	propose("Move the cache", [{"path": "memory/cache.md", "content": "The cache lives on E:.\n"}])
 	write_memory(memory, {"cache.md": "The cache lives on D:, behind a junction.\n"})
 	(memory / "staged.md").write_text("Staged by a session.\n", encoding="utf-8", newline="\n")
-	dream.git(memory, "add", "staged.md")
+	dream_memory.git(memory, "add", "staged.md")
 
 	assert str(find("dream_apply").run({"number": "1"})).startswith("A session is saving the memory right now")
-	assert dream.git(dream.REPO, "status", "--porcelain").stdout == "A  memory/staged.md\n"
+	assert dream_memory.git(dream_memory.REPO, "status", "--porcelain").stdout == "A  memory/staged.md\n"
 	assert "Proposal 1" in str(find("dream_review").run({}))
 
 
@@ -235,17 +241,20 @@ def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dr
 
 	assert find("dream_review").run({}) == "No proposal is waiting."
 	assert "- Say how to run the tests: c'est déjà dans le README" in str(find("dream_digest").run({}))
-	assert not dream.proposals()
+	assert not proposals.proposals()
 
 
-def test_a_dream_without_an_index_still_digests_and_one_without_a_memory_repository_says_so(
+def test_a_dream_without_an_index_still_digests_and_proposes_one_and_without_a_memory_repository_says_so(
 	memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	(memory / "MEMORY.md").unlink()
+	dream_memory.git(memory, "rm", "-q", "MEMORY.md")
+	dream_memory.git(memory, "commit", "-m", "No index")
 	assert "MEMORY.md: none" in str(find("dream_digest").run({}))
+	assert propose("Say how to run the tests", TESTS_MEMORY) == "Proposal 1 recorded."
 
 	(tmp_path / "nowhere").mkdir()
 	monkeypatch.setattr(dream, "REPO", tmp_path / "nowhere")
+	monkeypatch.setattr(proposals, "REPO", tmp_path / "nowhere")
 	assert str(find("dream_digest").run({})).startswith("Refused: the shared memory")
 	assert "no shared memory" in str(dream.launch()).lower()
 

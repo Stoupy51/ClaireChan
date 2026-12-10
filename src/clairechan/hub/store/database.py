@@ -1,0 +1,92 @@
+""" The hub's SQLite file, its schema and the steps that bring a database of an earlier version to it. """
+# Imports
+import sqlite3
+from pathlib import Path
+
+# Constants
+SCHEMA: str = """
+CREATE TABLE IF NOT EXISTS devices (
+	id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
+	created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS conversations (
+	id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL,
+	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
+	child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS events (
+	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_by_conversation ON events (conversation, id);
+CREATE TABLE IF NOT EXISTS pushes (endpoint TEXT PRIMARY KEY, device INTEGER NOT NULL, subscription TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS usage (
+	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL,
+	input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+	cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS usage_by_time ON usage (at);
+CREATE TABLE IF NOT EXISTS agents (
+	agent TEXT PRIMARY KEY, session TEXT NOT NULL, description TEXT NOT NULL, model TEXT NOT NULL, turns INTEGER NOT NULL,
+	peak_context INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL,
+	cache_write INTEGER NOT NULL, at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agents_by_time ON agents (at);
+"""
+STEPS: list[tuple[str, ...]] = [
+	("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0", "UPDATE devices SET issued = created"),
+	("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",),
+	("ALTER TABLE conversations ADD COLUMN child TEXT NOT NULL DEFAULT ''",),
+	(
+		"ALTER TABLE conversations ADD COLUMN model TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE conversations ADD COLUMN effort TEXT NOT NULL DEFAULT ''",
+	),
+]
+""" The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
+of those a database went through. A fresh database is made from `SCHEMA`, which is what all of them lead to, at `len(STEPS)`. """
+STEP_COLUMNS: tuple[tuple[str, str], ...] = (
+	("devices", "issued"), ("conversations", "pinned"), ("conversations", "child"), ("conversations", "model"),
+)
+""" The table and the column each step adds, which tell whether a database made before the numbering went through it. """
+BUSY_TIMEOUT_MS: int = 5000
+""" How long a connection waits for another's write, such as an import's, before it fails. """
+
+
+# Classes
+class Database:
+	""" The hub's database, one file. """
+
+	path: Path
+	db: sqlite3.Connection
+
+	def __init__(self, path: Path | str) -> None:
+		self.path = Path(path)
+		self.db = sqlite3.connect(path, check_same_thread=False, timeout=BUSY_TIMEOUT_MS / 1000)
+		self.db.row_factory = sqlite3.Row
+		self.db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+		self.db.execute("PRAGMA journal_mode = WAL")
+		self.migrate()
+
+	def migrate(self) -> None:
+		""" Brings the database to the last version: makes it when it is new, gives one made before the numbering the columns
+		it lacks, whatever the order it gained the others in, then applies the steps a numbered one lacks. """
+		version: int = self.db.execute("PRAGMA user_version").fetchone()["user_version"]
+		if version == 0:
+			self.db.executescript(SCHEMA)
+			for number, (table, column) in enumerate(STEP_COLUMNS):
+				if column not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
+					self.step(number, 0)
+			version = len(STEPS)
+			self.db.execute(f"PRAGMA user_version = {version}")
+
+		for number in range(version, len(STEPS)):
+			self.step(number, number + 1)
+
+	def step(self, number: int, version: int) -> None:
+		""" Runs a step, then stores `version` as `PRAGMA user_version`, in one transaction. A database made before the numbering
+		stays at 0 until it has all its columns, so that one stopped halfway goes on the same way. """
+		with self.db:
+			self.db.execute("BEGIN")
+			for statement in STEPS[number]:
+				self.db.execute(statement)
+			self.db.execute(f"PRAGMA user_version = {version}")
+

@@ -1,0 +1,33 @@
+{
+	"test_a_child_session_is_reported_finished_once_idle_after_working_and_its_usage_logged": [
+		"file children: {}",
+		"link agents_logged: {kind: str}"
+	],
+	"test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_last_poll": [
+		"file children: {}",
+		"link agents_logged: {kind: str}"
+	],
+	"test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends": [
+		"file children: {}"
+	],
+	"test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_without_telling_her_its_end": [
+		"file children: {}"
+	],
+	"test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_its_reply": [
+		"file children: {}",
+		"link agents_logged: {kind: str}"
+	],
+	"test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_started_again": [
+		"file alarms: []"
+	],
+	"test_after_a_restart_every_background_session_still_working_is_followed_again_quietly": [
+		"file children: {*: {name: str, quiet: bool}}"
+	],
+	"test_an_agent_that_stops_is_logged_and_summed_by_model": [
+		"link agents_logged: {kind: str}"
+	],
+	"test_the_agents_usage_by_conversation_names_each_by_its_conversation_its_child_session_or_its_id": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}",
+		"link agents_logged: {kind: str}"
+	]
+}

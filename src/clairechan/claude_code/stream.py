@@ -1,17 +1,18 @@
 """ The lines of a `claude --print` session in stream-json: the prompts and permission answers it reads, what it writes back. """
 # Imports
 import json
-import threading
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
-from stouputils.typing import JsonDict
+import msgspec
+import stouputils as stp
+from stouputils.typing import JsonDict, is_generic_instance
 
 from clairechan.claude_code import mcp_servers
-from clairechan.claude_code.transcripts import context_size, is_prompt, replies
-from clairechan.config import APP_DATA
+from clairechan.claude_code.transcripts import context_size
+from clairechan.claude_code.usage import Measured, Spent, breakdown, spent
+from clairechan.paths import APP_DATA
 
 # Constants
 FLAGS: tuple[str, ...] = (
@@ -41,17 +42,6 @@ ERROR_CHARS: int = 600
 """ The most of a failed tool call's error told to the hub. """
 RECORDED: dict[Path, dict[str, list[str]]] = {}
 """ What each `SEEN` file holds, kept in memory so that a line reads it once, by the file. """
-RECORDING: threading.Lock = threading.Lock()
-""" Held while a line is recorded: each session records from its own thread. """
-USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-PRICES: dict[str, tuple[float, float, float, float]] = {
-	"claude-fable-5-2": (8.0, 40.0, 0.20, 16.0),
-	"claude-opus-5-5": (4.0, 20.0, 0.20, 8.0),
-	"claude-sonnet-5-5": (2.0, 10.0, 0.10, 4.0),
-	"claude-haiku-5-5": (0.10, 0.50, 0.01, 0.20),
-}
-""" Dollars per million tokens through the API, in the order of `USAGE_KINDS`.
-A cache write costs twice the input, as Claude Code keeps its cache for an hour. A model missing here costs 0. """
 
 
 # Classes
@@ -111,29 +101,10 @@ class Context:
 
 
 @dataclass(frozen=True)
-class Spent:
-	""" What a turn used, told just before it ends: its tokens, by kind, what they would cost through the API, how long it took,
-	and the model's steps. """
-	input: int
-	output: int
-	cache_read: int
-	cache_write: int
-	cost: float
-	duration_ms: int
-	steps: int
-
-
-@dataclass(frozen=True)
 class Finished:
 	""" A turn ended, with its reply, or the error that ended it. """
 	failed: bool
 	text: str
-
-
-@dataclass(frozen=True)
-class Measured:
-	""" What fills the context, as `measure` asked it, in the shape `breakdown` gives. """
-	breakdown: JsonDict
 
 
 type Event = Started | Asked | Limits | Said | Used | Result | Context | Spent | Finished | Measured
@@ -193,50 +164,6 @@ def interrupt(request: str) -> str:
 	return json.dumps({"type": "control_request", "request_id": request, "request": {"subtype": "interrupt"}}) + "\n"
 
 
-def measure(request: str) -> str:
-	""" The line that asks what fills the context, answered without a model call.
-	The total comes from the last step's usage and each category is counted by the token counting endpoint,
-	as the local estimates of `summary` put most of the system prompt in Messages.
-
-	>>> json.loads(measure("context-1"))["request"]
-	{'subtype': 'get_context_usage', 'detail': 'full'}
-	>>> measured = {"categories": [], "totalTokens": 0, "maxTokens": 1000}
-	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}))[0]
-	Measured(breakdown={'model': '', 'used': 0, 'window': 1000, 'categories': [], 'mcp_tools': [], 'mcp_deferred': [], 'agents': []})
-	>>> read(json.dumps({"type": "control_response", "response": {"subtype": "error", "error": "busy"}}))
-	[]
-	"""
-	asked = {"subtype": "get_context_usage", "detail": "full"}
-	return json.dumps({"type": "control_request", "request_id": request, "request": asked}) + "\n"
-
-
-def breakdown(usage: JsonDict) -> JsonDict:
-	""" What the hub shows of the answer to `measure`: the model, the tokens used of the window, each category of the context,
-	its `kind` being used, free, buffer (kept for compaction) or deferred (tools out of the window),
-	and the names of the MCP tools loaded, of those deferred, and of the custom agents.
-
-	>>> row = {"id": "messages", "name": "Messages", "tokens": 900, "color": "x", "kind": "used"}
-	>>> tools = [{"name": "a", "isLoaded": True}, {"name": "b", "isLoaded": False}, {"name": "c"}]
-	>>> usage = {"categories": [row], "totalTokens": 900, "maxTokens": 9000, "mcpTools": tools, "agents": [{"agentType": "w"}]}
-	>>> shown = breakdown(usage)
-	>>> shown["categories"], shown["mcp_tools"], shown["mcp_deferred"], shown["agents"]
-	([{'id': 'messages', 'name': 'Messages', 'tokens': 900, 'kind': 'used'}], ['a'], ['b', 'c'], ['w'])
-	"""
-	tools: list[JsonDict] = usage.get("mcpTools") or []
-	agents: list[JsonDict] = usage.get("agents") or []
-	categories: list[JsonDict] = usage["categories"]
-	return {
-		"model": str(usage.get("model") or ""), "used": int(usage["totalTokens"]), "window": int(usage["maxTokens"]),
-		"categories": [
-			{"id": str(row.get("id") or row["name"]), "name": str(row["name"]), "tokens": int(row["tokens"]), "kind": str(row["kind"])}
-			for row in categories
-		],
-		"mcp_tools": [str(tool["name"]) for tool in tools if tool.get("isLoaded")],
-		"mcp_deferred": [str(tool["name"]) for tool in tools if not tool.get("isLoaded")],
-		"agents": [str(agent.get("agentType") or "") for agent in agents],
-	}
-
-
 def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "") -> str:
 	""" The line that answers a permission request: the tool runs with its input, or is refused for `reason`.
 
@@ -252,6 +179,7 @@ def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "
 
 def read(line: str) -> list[Event]:
 	""" What a line the session wrote tells the app, nothing for the many it does not read.
+	Of the messages of an agent the model started, only its tool calls and their results: its texts and its context are its own.
 
 	>>> asked = {"subtype": "can_use_tool", "tool_name": "Write", "input": {}}
 	>>> read(json.dumps({"type": "control_request", "request_id": "r1", "request": asked}))
@@ -281,7 +209,9 @@ def read(line: str) -> list[Event]:
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
 			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
-		case "user" if row.get("parent_tool_use_id") is None and isinstance(row["message"].get("content"), list):
+		case "assistant":
+			return [found for found in blocks(row["message"].get("content", [])) if isinstance(found, Used)]
+		case "user" if isinstance(row["message"].get("content"), list):
 			return [found for block in row["message"]["content"] if (found := result(block))]
 		case "control_response":
 			answered: JsonDict = row["response"].get("response") or {}
@@ -291,52 +221,6 @@ def read(line: str) -> list[Event]:
 			return [spent(row), ended] if "usage" in row else [ended]
 		case _:
 			return []
-
-
-def spent(row: JsonDict) -> Spent:
-	""" What the `result` line of a turn tells it used, read along with the size of each step's context.
-
-	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
-	>>> read(json.dumps({"type": "assistant", "message": {"content": [], "usage": usage}}))
-	[Context(tokens=9503)]
-	>>> line = {"type": "result", "is_error": False, "result": "Ok", "usage": usage, "total_cost_usd": 0.02, "duration_ms": 1500}
-	>>> read(json.dumps(line | {"num_turns": 2}))[0]
-	Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.02, duration_ms=1500, steps=2)
-	"""
-	usage: JsonDict = row.get("usage") or {}
-	return Spent(
-		int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0),
-		int(usage.get("cache_read_input_tokens") or 0), int(usage.get("cache_creation_input_tokens") or 0),
-		float(row.get("total_cost_usd") or 0), int(row.get("duration_ms") or 0), int(row.get("num_turns") or 0),
-	)
-
-
-def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
-	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on
-	and the full id of its model. A transcript keeps no price, so the cost is what its tokens would cost through the API.
-
-	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
-	>>> reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": usage, "content": []}}
-	>>> again = reply | {"message": reply["message"] | {"id": "m2"}}
-	>>> ended = {"type": "system", "subtype": "turn_duration", "durationMs": 1500}
-	>>> before, prompt = ({"type": "user", "message": {"content": text}} for text in ("Avant", "Et là ?"))
-	>>> spent_in_transcript([before, reply, prompt, again, again, ended])
-	(Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.006612, duration_ms=1500, steps=1), 9503, 'claude-opus-5-5')
-	"""
-	start = max((index for index, row in enumerate(rows) if is_prompt(row)), default=0)
-	turn = [row for row in rows[start:] if not row.get("isSidechain")]
-	# An interrupted turn ends on a reply Claude Code writes itself, which no model gave
-	messages = [message for message in replies(turn) if message.get("model") != "<synthetic>"]
-	usages: list[JsonDict] = [message["usage"] for message in messages]
-	totals = {kind: sum(int(usage.get(kind) or 0) for usage in usages) for kind in USAGE_KINDS}
-	duration = next((int(row["durationMs"]) for row in reversed(turn) if row.get("subtype") == "turn_duration"), 0)
-	model = str(messages[-1].get("model") or "") if messages else ""
-	prices = PRICES.get(model, (0.0,) * len(USAGE_KINDS))
-	spent = Spent(
-		totals["input_tokens"], totals["output_tokens"], totals["cache_read_input_tokens"], totals["cache_creation_input_tokens"],
-		sum(totals[kind] * price for kind, price in zip(USAGE_KINDS, prices, strict=True)) / 1_000_000, duration, len(messages),
-	)
-	return spent, context_size(usages[-1]) if usages else 0, model
 
 
 def blocks(content: list[JsonDict]) -> list[Event]:
@@ -362,8 +246,8 @@ def result(block: JsonDict) -> Result | None:
 	images = pictures(content)
 	if not failed and not images:
 		return None
-	parts = cast(list[object], content) if isinstance(content, list) else [content]
-	text = "\n".join(str(cast(JsonDict, part).get("text", "")) if isinstance(part, dict) else str(part or "") for part in parts)
+	parts = msgspec.convert(content, list[object]) if isinstance(content, list) else [content]
+	text = "\n".join(str(part.get("text", "")) if is_generic_instance(part, dict[str, object]) else str(part or "") for part in parts)
 	return Result(str(block.get("tool_use_id") or ""), failed, text.strip()[:ERROR_CHARS] if failed else "", images)
 
 
@@ -373,21 +257,21 @@ def pictures(value: object) -> list[Image]:
 
 	>>> pictures([{"type": "image", "data": "iVBO", "mimeType": "image/png"}, {"type": "text", "text": "ok"}])
 	[('image/png', 'iVBO')]
-	>>> pictures({"type": "image", "file": {"base64": "/9j/", "type": "image/jpeg"}}), pictures("text")
+	>>> pictures({"content": [{"type": "image", "file": {"base64": "/9j/", "type": "image/jpeg"}}]}), pictures("text")
 	([('image/jpeg', '/9j/')], [])
 	"""
 	if isinstance(value, list):
-		return [found for item in cast(list[object], value) for found in pictures(item)]
+		return [found for item in msgspec.convert(value, list[object]) for found in pictures(item)]
 	if not isinstance(value, dict):
 		return []
 
-	fields = cast(JsonDict, value)
+	fields = msgspec.convert(value, dict[str, object])
 	data = fields.get("data") or fields.get("base64")
 	types = (str(fields.get(key, "")) for key in ("media_type", "mimeType", "type"))
 	media_type = next((found for found in types if found.startswith("image/")), "")
 	if isinstance(data, str) and media_type:
 		return [(media_type, data)]
-	return [found for item in fields.values() if isinstance(item, (dict, list)) for found in pictures(cast(object, item))]
+	return [found for item in fields.values() for found in pictures(item)]
 
 
 def record(line: str) -> None:
@@ -399,12 +283,12 @@ def record(line: str) -> None:
 	if kind not in FIELDS:
 		return
 
-	with RECORDING:
-		if (seen := RECORDED.get(SEEN)) is None:
-			seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
-		if set(seen.get(kind, ())) != set(row):
-			seen[kind] = list(row)
-			SEEN.write_text(json.dumps(seen), encoding="utf-8")
+	if (seen := RECORDED.get(SEEN)) is None:
+		seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
+	if set(seen.get(kind, ())) != set(row):
+		seen[kind] = list(row)
+		with stp.super_open(SEEN, "w") as file:
+			file.write(json.dumps(seen))
 
 
 def broken_lines() -> str | None:

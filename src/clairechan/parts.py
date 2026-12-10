@@ -33,25 +33,25 @@ GROUP: str = "clairechan.parts"
 ABSTRACT: str = "stouputils.decorators.abstract@"
 """ The start of the name stouputils gives the code of a method marked `@stp.abstract`. """
 ROLES: dict[str, str] = {
-	"windows": "clairechan.windows:Windows",
-	"assistant": "clairechan.assistant:Assistant",
-	"avatar": "clairechan.overlay.avatar:Avatar",
-	"pill": "clairechan.overlay.avatar:Pill",
-	"bubble": "clairechan.overlay.bubble:Bubble",
-	"tray": "clairechan.overlay.tray:Tray",
-	"menu": "clairechan.overlay.menu:Menu",
-	"core": "clairechan.app:Core",
-	"hook_server": "clairechan.session:HookServer",
-	"stream_session": "clairechan.session:StreamSession",
-	"remote_session": "clairechan.remote_control:RemoteSession",
-	"action_server": "clairechan.mcp:ActionServer",
-	"listener": "clairechan.voice.listener:Listener",
-	"voice": "clairechan.voice.speech:Voice",
-	"translator": "clairechan.voice.japanese:Translator",
-	"hub_link": "clairechan.hub_link:HubLink",
-	"hub_bridge": "clairechan.hub_link:HubBridge",
+	"windows": "clairechan.api.face:Windows",
+	"assistant": "clairechan.api.face:Assistant",
+	"avatar": "clairechan.api.face:Avatar",
+	"pill": "clairechan.api.face:Pill",
+	"bubble": "clairechan.api.face:Bubble",
+	"tray": "clairechan.api.face:Tray",
+	"menu": "clairechan.api.face:Menu",
+	"core": "clairechan.api.core:Core",
+	"hook_server": "clairechan.api.core:HookServer",
+	"stream_session": "clairechan.api.core:StreamSession",
+	"remote_session": "clairechan.api.core:RemoteSession",
+	"action_server": "clairechan.api.core:ActionServer",
+	"listener": "clairechan.api.core:Listener",
+	"voice": "clairechan.api.core:Voice",
+	"translator": "clairechan.api.core:Translator",
+	"hub_link": "clairechan.api.core:HubLink",
+	"hub_bridge": "clairechan.api.core:HubBridge",
 }
-""" Each role, with the class that plays it by default: her face's from `windows` to `menu`, the core's after. """
+""" Each role, with the class that plays it by default, in `clairechan.api.face` (her face) or `clairechan.api.core`. """
 ORDER: list[str] = []
 """ The `modules` setting: the names of the packages, in the order their parts apply, the last one winning. """
 
@@ -60,9 +60,7 @@ ORDER: list[str] = []
 def part[T: type[Any]](role: str, default: T) -> T:
 	""" The class that plays `role`: `default`, or the subclasses of it the packages give, combined. """
 	found: list[tuple[str, type[Any]]] = []
-	for entry, replacement in modules.loaded(GROUP):
-		if entry.name != role:
-			continue
+	for entry, replacement in modules.loaded(GROUP, role):
 		package = entry.dist.name if entry.dist else entry.value.split(".")[0]
 		if not (isinstance(replacement, type) and issubclass(replacement, default)):
 			modules.problem(f"The {role} of {package} ({entry.value}) is no subclass of {default.__name__}, so it is left out")

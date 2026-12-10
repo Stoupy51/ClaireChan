@@ -6,33 +6,42 @@ import json
 import queue
 import subprocess
 import sys
-import time
+import threading
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar, Self
 
 import pytest
+import stouputils as stp
+from claude_hooks import body, event
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
-import clairechan.config
-import clairechan.remote_control as remote_module
-import clairechan.session as session_module
-from clairechan.agents.accounts import Account
-from clairechan.agents.conversations import Conversation
-from clairechan.claude_code import hooks, trust
-from clairechan.config import DEFAULTS, Config
-from clairechan.remote_control import RemoteSession
-from clairechan.session import HookServer, Session
+import clairechan.app.sessions.prompt as prompt_module
+import clairechan.app.sessions.remote.session as remote_module
+import clairechan.app.sessions.session as session_module
+from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.remote import turns
+from clairechan.app.sessions.remote.session import RemoteSession
+from clairechan.app.sessions.session import Session
+from clairechan.claude_code import hooks, stream, transcripts
+from clairechan.claude_code.panels import Limit, PlanUsage
+from clairechan.config import Config
+from clairechan.conversations.accounts import Account
+from clairechan.conversations.registry import Conversation
+from clairechan.engines.engine import Told
+from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.events import COMPACTED
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
 FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
 RUN: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-""" Runs a process, which the `session` fixture replaces to kill none. """
-WAIT_S: float = 20.0
+""" Runs a process, which a test replaces to record what it runs. """
 READY: str = "Remote Control active https://claude.ai/code/session_01AbC\r\n"
 
 
@@ -66,31 +75,17 @@ class FakePty:
 	def write(self, text: str) -> None:
 		self.typed.append(text)
 
+	def close(self, **_options: Any) -> None:
+		self.alive = False
+
 
 # Functions
-def wait_until(app: QApplication, done: Callable[[], bool]) -> None:
-	deadline = time.monotonic() + WAIT_S
-	while not done():
-		assert time.monotonic() < deadline, "timed out"
-		app.processEvents()
-		time.sleep(0.01)
-
-
 def never_ask(_tool: str, _tool_input: JsonDict) -> str | None:
 	return None
 
 
-def trust_nothing(_folder: Path) -> None:
-	""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
-
-
-def kill_nothing(*_arguments: Any, **_options: Any) -> subprocess.CompletedProcess[str]:
-	""" Stands in for `taskkill`, the fake terminal having no process. """
-	return subprocess.CompletedProcess([], 0)
-
-
-def hook(name: str, **fields: object) -> JsonDict:
-	return {"hook_event_name": name, "session_id": "s1", "transcript_path": "", **fields}
+def kill_nothing(_pid: int) -> None:
+	""" Stands in for `stp.kill_process_tree`, the fake terminal having no process. """
 
 
 @pytest.fixture
@@ -98,51 +93,116 @@ def server(app: QApplication) -> HookServer:
 	return HookServer(never_ask, RemoteSession)
 
 
-@pytest.fixture
-def session(server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[RemoteSession]:
-	""" The session on a `FakePty` that already shows Remote Control's address, its hooks followed as the core does. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
-	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
-	FakePty.spawned.clear()
-	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
+def post_permission_request(server: HookServer) -> JsonDict:
+	""" The hook of a permission dialog, which Claude Code posts and waits the reply of. """
+	payload = body(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})
+	with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", payload)) as response:
+		return json.loads(response.read())
 
-	def follow(_conversation: str, event: JsonDict) -> None:
+
+@pytest.fixture
+def wait_s() -> float:
+	""" The `permission_wait_s` of the session's config: none, so that a request waits without end. """
+	return 0.0
+
+
+@pytest.fixture
+def session(
+	server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None, wait_s: float,
+) -> Iterator[RemoteSession]:
+	""" The session on a `FakePty` that already shows Remote Control's address, its hooks followed as the core does. """
+	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
+	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
+	FakePty.spawned.clear()
+	config = replace(Config.load(), permission_wait_s=wait_s)
+	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", config)
+
+	def follow(_conversation: str, event: hooks.Event) -> None:
 		session.on_hook(event)
 
 	server.posted.connect(follow)
 	FakePty.spawned[-1].output.put(READY)
 	yield session
+	join_turns()
 	session.close()
 	FakePty.spawned[-1].output.put(None)
 
 
-def test_the_session_runs_remote_control_and_is_ready_once_it_shows_its_address(app: QApplication, session: RemoteSession) -> None:
-	wait_until(app, session.started.is_set)
+def join_turns() -> None:
+	""" Waits for the threads that read what a turn left. """
+	for thread in threading.enumerate():
+		if thread.name == "turn":
+			thread.join(timeout=10)
+
+
+@pytest.fixture
+def told(session: RemoteSession) -> list[Told]:
+	""" What the session tells, as the core receives it. """
+	items: list[Told] = []
+
+	def keep(_session: Session, item: Told) -> None:
+		items.append(item)
+
+	session.happened.connect(keep)
+	return items
+
+
+@pytest.fixture
+def measured(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+	""" How many times a turn that ended had the session measure its context, which would start a `claude`. """
+	counted: list[int] = []
+
+	def measure(_session: RemoteSession) -> None:
+		counted.append(1)
+
+	monkeypatch.setattr(RemoteSession, "measure", measure)
+	return counted
+
+
+@pytest.mark.parametrize(("wait_s", "timeout"), [
+	(0.0, remote_module.ENDLESS_S + remote_module.MARGIN_S),
+	(30.0, 30.0 + remote_module.MARGIN_S),
+])
+def test_the_session_is_ready_once_it_shows_its_address_and_its_dialog_hook_outlasts_the_wait_the_config_sets(
+	app: QApplication, session: RemoteSession, timeout: float,
+) -> None:
+	eventually(session.started.is_set, "the session to start")
 	assert session.link == "https://claude.ai/code/session_01AbC"
 	argv = FakePty.spawned[-1].argv
-	assert "--effort" not in argv
+	assert argv[argv.index("--session-id") + 1] == "c1"
+	settings = json.loads(session.settings.read_text(encoding="utf-8"))
+	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] == timeout
+
+
+def test_the_model_and_effort_of_the_conversation_reach_claude_code_once_it_starts_again(
+	app: QApplication, session: RemoteSession,
+) -> None:
+	eventually(session.started.is_set, "the session to start")
+	assert "--effort" not in FakePty.spawned[-1].argv
 	session.conversation.model, session.conversation.effort = "haiku", "high"
 	session.restart(Config.load())
 	picked = FakePty.spawned[-1].argv
 	assert (picked[picked.index("--model") + 1], picked[picked.index("--effort") + 1]) == ("haiku", "high")
-	assert argv[argv.index("--remote-control") + 1] == "ClaireChan"
-	assert argv[argv.index("--session-id") + 1] == "c1"
-	settings = json.loads(session.settings.read_text(encoding="utf-8"))
-	assert settings["hooks"][hooks.PERMISSION_REQUEST][0]["hooks"][0]["timeout"] > remote_module.ANSWER_WAIT_S
-	assert settings["inputNeededNotifEnabled"]
+
+
+def test_the_address_a_terminal_shows_after_a_restart_replaced_it_leaves_the_new_one_starting(
+	app: QApplication, session: RemoteSession,
+) -> None:
+	""" As when the thread reading the old terminal posted it just before the restart: a prompt typed then would be lost. """
+	eventually(session.started.is_set, "the session to start")
+	replaced = FakePty.spawned[-1]
+	session.restart(Config.load())
+	session.linked.emit(replaced, "https://claude.ai/code/session_old")
+	replaced.output.put(None)
+	assert not session.started.is_set()
+	assert session.link != "https://claude.ai/code/session_old"
 
 
 def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_screen(
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(remote_module, "SUBMIT_WAIT_MS", 600)
-	wait_until(app, session.started.is_set)
+	eventually(session.started.is_set, "the session to start")
 	stuck: list[str] = []
 
 	def on_stuck(_session: Session, screen: str) -> None:
@@ -150,7 +210,7 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 
 	session.stuck.connect(on_stuck)
 	session.send("hello")
-	wait_until(app, lambda: bool(stuck))
+	eventually(lambda: stuck, "the screen she is stuck on")
 	assert FakePty.spawned[-1].typed == ["hello", "\r"]
 	assert "Remote Control active" in stuck[0]
 
@@ -158,22 +218,39 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, server: HookServer, session: RemoteSession) -> None:
 	asked: list[str] = []
 
-	def on_asked(asking: Session, request: str, tool: str, tool_input: JsonDict) -> None:
-		asked.append(tool)
-		asking.answer(request, tool_input, allowed=False)
+	def on_happened(asking: Session, told: Told) -> None:
+		if isinstance(told, stream.Asked):
+			asked.append(told.tool)
+			asking.answer(told.request, told.input, allowed=False)
 
-	session.asked.connect(on_asked)
-
-	def post() -> JsonDict:
-		body = json.dumps(hook(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})).encode()
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", body)) as response:
-			return json.loads(response.read())
+	session.happened.connect(on_happened)
 
 	with ThreadPoolExecutor() as pool:
-		reply = pool.submit(post)
-		wait_until(app, reply.done)
+		reply = pool.submit(post_permission_request, server)
+		eventually(reply.done, "the reply")
 	assert asked == ["Write"]
 	assert reply.result()["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": session_module.REFUSED}
+
+
+def test_a_permission_request_waits_without_end_when_the_config_sets_no_limit(
+	app: QApplication, server: HookServer, session: RemoteSession,
+) -> None:
+	asked: list[str] = []
+
+	def on_happened(_asking: Session, told: Told) -> None:
+		if isinstance(told, stream.Asked):
+			asked.append(told.request)
+
+	session.happened.connect(on_happened)
+	with ThreadPoolExecutor() as pool:
+		reply = pool.submit(post_permission_request, server)
+		eventually(lambda: asked, "the request to be asked")
+		assert session.waits[asked[0]].interval() == round(remote_module.ENDLESS_S * 1000)
+		assert not reply.done()
+		session.answer(asked[0], {"file_path": "a.txt"}, allowed=True)
+		eventually(reply.done, "the reply")
+	assert reply.result()["hookSpecificOutput"]["decision"]["behavior"] == "allow"
+	assert not session.waits
 
 
 def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_kept_nowhere(
@@ -185,21 +262,22 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 
 	def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
 		ran.append(argv)
-		return RUN(argv, **options) if argv[0] == sys.executable else kill_nothing()
+		return RUN(argv, **options)
 
 	monkeypatch.setattr(subprocess, "run", run)
-	measured: list[JsonDict] = []
+	measured: list[to_hub.Context] = []
 
-	def on_measured(_session: Session, breakdown: JsonDict) -> None:
-		measured.append(breakdown)
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Context):
+			measured.append(told)
 
-	session.measured.connect(on_measured)
+	session.happened.connect(on_happened)
 	session.measure()
 	assert not ran
 	session.transcript = str(tmp_path / "s1.jsonl")
 	session.measure()
-	wait_until(app, lambda: bool(measured))
-	assert (measured[0]["used"], measured[0]["window"], measured[0]["mcp_deferred"]) == (1200, 200_000, ["mcp__a__b"])
+	eventually(lambda: measured, "the context to be measured")
+	assert (measured[0].used, measured[0].window, measured[0].mcp_deferred) == (1200, 200_000, ["mcp__a__b"])
 	argv = ran[0]
 	assert argv[argv.index("--resume"):][:4] == ["--resume", "s1", "--fork-session", "--no-session-persistence"]
 	assert "--settings" in argv and "--remote-control" not in argv
@@ -208,65 +286,63 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 
 def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: RemoteSession) -> None:
 	died: list[Session] = []
-	session.died.connect(died.append)
+
+	def on_happened(dying: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Died):
+			died.append(dying)
+
+	session.happened.connect(on_happened)
 	FakePty.spawned[-1].output.put(None)
-	wait_until(app, lambda: bool(died))
+	eventually(lambda: died, "the session to die")
 	assert died == [session]
 
 
+@pytest.mark.usefixtures("session_files")
 def test_a_real_pseudo_terminal_runs_the_session_through_cmd_and_takes_what_is_typed(
 	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	""" Through pywinpty and cmd.exe as the app runs them, with a script in place of `claude`. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_REMOTE_CLAUDE)))
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 	session = RemoteSession(Conversation("c1"), Account("test", tmp_path / "config"), server.url, "http://127.0.0.1:2", Config.load())
 	try:
-		wait_until(app, session.started.is_set)
+		eventually(session.started.is_set, "the session to start")
 		assert session.link == "https://claude.ai/code/session_01Real"
 		session.send("bonjour, ça va ?")
-		wait_until(app, lambda: "Typed: bonjour, ça va ?" in session.text())
+		eventually(lambda: "Typed: bonjour, ça va ?" in session.text(), "the message to be typed")
 	finally:
 		session.close()
+	# Its sockets closed with it, not left to the garbage collector: pywinpty forgets its descriptor once it closed them
+	eventually(lambda: session.pty.fd == -1, "the terminal's sockets to be closed")
 
 
-def test_a_permission_request_nobody_answers_by_voice_is_left_to_the_dialog_of_claude_code(
-	app: QApplication, server: HookServer, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("wait_s", [0.2])
+def test_a_permission_request_that_waited_as_long_as_the_config_permits_is_left_to_the_dialog_of_claude_code(
+	app: QApplication, server: HookServer, session: RemoteSession,
 ) -> None:
-	monkeypatch.setattr(remote_module, "ANSWER_WAIT_S", 0.2)
 	expired: list[str] = []
 
-	def on_expired(_session: Session, request: str) -> None:
-		expired.append(request)
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Expired):
+			expired.append(told.request)
 
-	session.expired.connect(on_expired)
-
-	def post() -> JsonDict:
-		body = json.dumps(hook(hooks.PERMISSION_REQUEST, tool_name="Write", tool_input={"file_path": "a.txt"})).encode()
-		with urllib.request.urlopen(urllib.request.Request(f"{server.url}/c1", body)) as response:
-			return json.loads(response.read())
-
+	session.happened.connect(on_happened)
 	with ThreadPoolExecutor() as pool:
-		reply = pool.submit(post)
-		wait_until(app, lambda: reply.done() and bool(expired))
+		reply = pool.submit(post_permission_request, server)
+		eventually(lambda: reply.done() and expired, "the request to expire and the reply")
 	assert reply.result() == {}
 	assert not session.requests
+	assert not session.waits
 
 
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(session_module, "CAPTURES", tmp_path)
-	wait_until(app, session.started.is_set)
+	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
+	eventually(session.started.is_set, "the session to start")
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
 	session.stop()
-	session.on_hook(hook("UserPromptSubmit", prompt="compte jusqu'à 100"))
+	session.on_hook(event("UserPromptSubmit", prompt="compte jusqu'à 100"))
 	session.stop()
 	assert stopped == [session]
 	assert not session.busy
@@ -277,27 +353,134 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
 
 
+@pytest.mark.usefixtures("session_files")
 def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 	app: QApplication, server: HookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	""" As a phone's prompt to a conversation whose Claude Code the hub just had start. """
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(remote_module, "PtyProcess", FakePty)
 	monkeypatch.setattr(remote_module, "READY_POLL_MS", 10)
-	monkeypatch.setattr(session_module.subprocess, "run", kill_nothing)
-	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
-		monkeypatch.setattr(session_module, name, tmp_path / name.lower())
-	(tmp_path / "app_data").mkdir()
-	monkeypatch.setattr(trust, "trust", trust_nothing)
-	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
-	session = RemoteSession(Conversation("c1"), Account("default"), server.url, "http://127.0.0.1:2", Config.load())
+	monkeypatch.setattr(stp, "kill_process_tree", kill_nothing)
+	account = Account("default", tmp_path / "config")
+	session = RemoteSession(Conversation("c1"), account, server.url, "http://127.0.0.1:2", Config.load())
 	try:
 		session.send("Bonjour")
 		assert session.occupied
 		assert FakePty.spawned[-1].typed == []
 		FakePty.spawned[-1].output.put(READY)
-		wait_until(app, lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"])
+		eventually(lambda: FakePty.spawned[-1].typed == ["Bonjour", "\r"], "the prompt to be typed")
 	finally:
 		session.close()
 		FakePty.spawned[-1].output.put(None)
+
+
+def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_error_of_those_that_failed(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	shot = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}]
+	call: dict[str, object] = {"tool_name": "mcp__clairechan__screenshot", "tool_input": {}, "tool_use_id": "t1"}
+	session.on_hook(event("PreToolUse", **call))
+	session.on_hook(event("PostToolUse", **call, tool_response=shot))
+	session.on_hook(event("PostToolUse", tool_name="Read", tool_input={}, tool_use_id="t2", tool_response={"type": "text"}))
+	session.on_hook(event("PostToolUseFailure", tool_name="Bash", tool_use_id="t3", error="Exit code 1"))
+	assert told == [
+		to_hub.Tool(tool="mcp__clairechan__screenshot", input={}, use="t1"),
+		to_hub.Result(use="t1", failed=False, text="", images=[to_runner.Picture(type="image/png", data="iVBO")]),
+		to_hub.Result(use="t3", failed=True, text="Exit code 1", images=[]),
+	]
+
+
+def test_what_she_says_between_tool_calls_reaches_the_hub_once_each_message_is_written(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="Je regarde ", final=False))
+	assert not told
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="le code.", final=True))
+	assert told == [to_hub.Said(text="Je regarde le code.")]
+
+
+def test_a_compaction_asked_for_ends_its_turn_on_the_hub_and_one_claude_code_makes_alone_tells_nothing(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	session.on_hook(event("PostCompact", trigger="auto", compact_summary="Résumé"))
+	assert not told
+	session.on_hook(event("PostCompact", trigger="manual", compact_summary="Résumé"))
+	assert told == [to_hub.Reply(text=COMPACTED)]
+
+
+def test_a_turn_that_failed_tells_the_hub_its_error(app: QApplication, session: RemoteSession, told: list[Told]) -> None:
+	session.on_hook(event("StopFailure", error="rate_limit"))
+	assert told == [to_hub.Failed(text="rate_limit")]
+
+
+def write_transcript(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+	""" A transcript whose last turn used a model other than the one before, ended by its duration. """
+	monkeypatch.setattr(transcripts, "TAIL_BYTES", 50)
+	used = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
+	rows: list[JsonDict] = [
+		{"type": "user", "message": {"content": "Avant"}},
+		{"type": "assistant", "message": {"id": "m0", "model": "claude-opus-5-5", "usage": used, "content": []}},
+		{"type": "user", "message": {"content": "Bonjour"}},
+		{"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": used, "content": []}},
+		{"type": "system", "subtype": "turn_duration", "durationMs": 1500},
+	]
+	path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	return path
+
+
+def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_ended_which_a_thread_read(
+	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	site = tmp_path / "site"
+	site.mkdir()
+	subprocess.run(["git", "init", "-q", "-b", "feat/menu", str(site)], check=True)
+	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
+	call: dict[str, object] = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_use_id": "t1"}
+	session.hub_listens = True
+	session.on_hook(event("UserPromptSubmit", prompt="Bonjour"))
+	session.on_hook(event("PreToolUse", **call))
+	session.on_hook(event("PostToolUseFailure", **call, error="Exit code 1"))
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="Voilà.", final=True))
+	session.on_hook(event("Stop", cwd=str(site), last_assistant_message="Salut", transcript_path=str(transcript)))
+	join_turns()
+	# The thread only read: the Qt thread, which owns the session, has not applied it yet
+	steps = [to_hub.Tool, to_hub.Result, to_hub.Said, to_hub.Reply]
+	assert ([type(item) for item in told], measured, session.context) == (steps, [1], 0)
+
+	eventually(lambda: len(told) == 6, "the turn to be read")
+	used, place = told[4], told[5]
+	assert isinstance(used, to_hub.Usage) and isinstance(place, to_hub.Place)
+	assert (used.cache_read, used.steps, used.context, used.model, used.account) == (9000, 1, 9503, "claude-haiku-5-5", "test")
+	assert (place.cwd, place.branch, place.model) == (site.as_posix(), "feat/menu", "claude-haiku-5-5")
+	assert (session.model, session.context) == ("claude-haiku-5-5", 9503)
+
+
+def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_for_each_account_in_a_while(
+	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	read: list[int] = []
+
+	def full_week(flags: int) -> PlanUsage:
+		read.append(flags)
+		return PlanUsage(Limit(40, ""), Limit(100, ""))
+
+	monkeypatch.setattr(turns.panels, "plan_usage", full_week)
+	monkeypatch.setattr(turns, "LIMITS_READ", {})
+	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
+	session.account = Account("default")
+
+	def end_turn() -> None:
+		session.on_hook(event("Stop", cwd=str(tmp_path), last_assistant_message="Salut", transcript_path=str(transcript)))
+		join_turns()
+
+	end_turn()
+	assert ([type(item) for item in told], measured, read) == ([to_hub.Reply], [], [])
+
+	session.hub_listens = True
+	end_turn()
+	end_turn()
+	eventually(lambda: sum(isinstance(item, to_hub.Place) for item in told) == 2, "the turns to be read")
+	limits = [item for item in told if isinstance(item, to_hub.Limits)]
+	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="default")]
+	assert (len(read), measured) == (1, [1, 1])
 

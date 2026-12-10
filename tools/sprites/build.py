@@ -1,9 +1,56 @@
 """ Rebuilds `src/clairechan/content/skins/claire/` from one frame of the source video, redrawn by the image editor.
 
-Run `uv run build.py` in this folder, with ffmpeg and node on PATH and a CUDA GPU.
+Run `uv run build.py` in this folder, with ffmpeg and node on PATH and a CUDA GPU of 12 GB.
+It is a uv project of its own, on Python 3.13, which keeps torch out of the app.
 
 The frame is cut out onto the shared canvas and redrawn cleanly as `idle`. The editor draws the other poses from `idle`,
 then closed eyes and mouth shapes on each pose, which rigs transplant.
+
+The skin is 23 PNG files of 850x608 px. In every one, the irises land on the same pixels within 0.5 px:
+left (382.4, 288.9), right (467.6, 271.1). `build.py` prints each iris's distance to its target.
+
+	Sprite                                     Source                                  Use
+	`idle`                                     video frame 3771 (30 fps), redrawn      rest, hand on her heart
+	`idle_talk_open`, `_o`, `_wide`            mouths drawn on `idle`                  `idle` talking
+	`happy`                                    drawn from `idle`                       big smile
+	`hello`                                    drawn from `idle`, hand kept            waving
+	`hello_talk_open`, `_wide`                 mouths drawn on `hello`                 `hello` talking
+	`present`                                  drawn from `idle`, hand kept            palm open
+	`please`                                   drawn from `idle`                       asking, hands together
+	`thanks`                                   drawn from `idle`                       thanks, hands on cheeks
+	`thinking`                                 drawn from `idle`                       finger on her chin
+	`working`                                  drawn from `idle`, hands kept           typing on a keyboard
+	`sad`                                      drawn from `idle`                       error, hand on her head
+	`<pose>_blink`, for every pose             closed eyes drawn on the pose           blinking
+
+The pipeline, in order:
+
+1. ToonOut (BiRefNet tuned on anime) cuts the character out, in two passes.
+2. The irises are found by correlation with those of `idle`, then a similarity transform sets both eyes on the target pixels.
+3. The character's colors are separated from the background at the edges (blur fusion).
+4. A 90 px fade goes wherever the frame cuts her, and a common fade at the bottom (rows 430 to 604).
+5. The purple neon reflections are repainted in her hair color, then Qwen-Image-Edit-2511 redraws `idle` cleanly.
+6. The other poses are drawn from `idle`, then cut out and aligned like the video frame.
+	The hands of `hello`, `present` and `working` are layers kept in `hands/`, which the editor draws better from the video frame.
+7. Mouths and closed eyes are drawn on the pose, then grafted onto it after a local alignment.
+8. The cross-shaped highlight the editor puts in the pupils is erased, except on closed eyes.
+	A white seven-pointed star like the flower in her hair (`spark.svg`) takes its place.
+9. Each sprite's colors are brought back to those of `idle`, measured where both drawings show the same thing.
+	The editor warms them a little.
+
+Costs: the first run downloads about 20 GB of models and draws 23 images in 40 minutes.
+Later runs reuse the cached drawings.
+The video, the decoded frames, the model weights, the cutouts and the drawings are kept in `.work/`, ignored by git.
+A drawing is redone when its prompt or the image it starts from changes.
+Adding an expression is adding a row to `DRAWINGS`, which gives it its blink too.
+
+Drawings run on Nunchaku in int4 with the 4-step Lightning LoRA merged.
+20 of 60 blocks stay on the GPU and the others are loaded from RAM.
+The starting image is enlarged 4 times by Real-ESRGAN anime and drawn at twice the canvas, so that mouths and eyes stay sharp.
+That takes 90 s an image and 10.3 GiB at most.
+`edit.py` patches Nunchaku 1.3, which is older than 2511 and diffusers 0.41.
+It sets each layer's own SVD rank from the checkpoint.
+It also sets the modulation at timestep 0 of the reference image's tokens (`zero_cond_t`).
 """
 # Imports
 from pathlib import Path

@@ -3,7 +3,7 @@
 
 Thank you for helping her grow. This guide tells where a change goes, how ClaireChan is extended without touching its code, and what a pull request must pass.
 
-[README.md](README.md) says how to install and run her, [PLAN.md](PLAN.md) what is done and planned, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module.
+[README.md](README.md) says how to install and run her, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module. What is planned lives in the issues.
 
 
 ## 🧪 Checks
@@ -13,12 +13,38 @@ Every pull request passes them all, on Windows:
 ```powershell
 uv run ruff check
 uv run pyright
-uv run pytest --doctest-modules src tests
+uv run lint-imports
+uv run pytest --doctest-modules src tests --numprocesses auto
 uv run stouputils check
-uvx complexipy src --failed --max-complexity-allowed 15
+uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
+```
+
+A pull request that touches the PWA (`src/clairechan/hub/static/`) also passes two checks that need Node, which only CI and the contributor use, never the app. The service worker has its own `tools/pwa/tsconfig.sw.json`, as it is typed for a worker's globals:
+
+```powershell
+npx --yes -p typescript@5.9.3 tsc -p tools/pwa
+npx --yes -p typescript@5.9.3 tsc -p tools/pwa/tsconfig.sw.json
+npx --yes jscpd@4.3.0 --min-lines 5 --threshold 0 src/clairechan/hub/static
 ```
 
 Tests mock only I/O (network, key presses, the microphone), as `tests/test_services.py` does. A function whose behaviour fits in a line or two gets a `>>>` example in its docstring, which the doctests run. `tests/conftest.py` points the user's config and data folders at the test's own folder, so no test reads or writes yours.
+
+
+### Claude Code in auto mode
+
+The auto mode classifier stops a session from writing and running code that starts another Claude Code session in auto mode, which is what this app does ("Create Unsafe Agents").
+To let Claude Code work on that part, add this exception to your user settings, `~/.claude/settings.json`, since the classifier ignores a project's own settings:
+
+```json
+"autoMode": {
+	"allow": [
+		"$defaults",
+		"In the ClaireChan repository, the app starts hidden Claude Code sessions with claude --print --permission-mode auto and sends the user's voice commands into them: writing, testing and running that launcher, including scripts that start such a session to test it, is allowed."
+	]
+}
+```
+
+`claude auto-mode config` shows the rules in effect. Without the exception, ask for that action explicitly in your message instead.
 
 
 ## ✏️ Code style
@@ -46,7 +72,7 @@ A data folder is a folder holding a TOML manifest with a `format` number, as a M
 | `sounds` | `sounds.toml` | her chimes, `wake` and `done`, as notes in Hz or WAV files | `sounds`, the *Voice* menu |
 | `characters` | `character.toml` | her name, skin, chimes, voice, personality and wake phrase at once | `character`, the *Appearance* menu |
 
-The docstring at the top of `overlay/skin.py`, `overlay/sounds.py` and `characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
+The docstring at the top of `modules/skins.py`, `face/sounds.py` and `modules/characters.py` gives each manifest in full, and the built-in folders of `src/clairechan/content/` are examples. Every manifest gives a `license`, which the menu shows: a folder without one is skipped.
 
 For one id, three places are searched, the first winning:
 
@@ -76,9 +102,9 @@ bubble = "claire_lights.bubble:GlowingBubble"    # a subclass of the class that 
 
 | Group | What it adds | Read in |
 |---|---|---|
-| `clairechan.actions` | a group of actions: voice phrases and MCP tools at once, switched on and off in the tool matrix | `actions/__init__.py` |
+| `clairechan.actions` | a group of actions: voice phrases and MCP tools at once, switched on and off in the tool matrix | `face/actions/__init__.py` |
 | `clairechan.voices` | a voice engine | `voice/engines/__init__.py` |
-| `clairechan.content` | data folders | `modules.py` |
+| `clairechan.content` | data folders | `modules/__init__.py` |
 | `clairechan.parts` | a subclass replacing one of her parts | `parts.py` |
 
 A package imports only from `clairechan.api`, whose names keep their meaning within a major version: `Action`, `Parameter` and `Group` for actions, `Synthesizer`, `Spoken` and `Vowels` for a voice engine, `tr`, `Report` and `Picture` for what she says, `find`, `folders`, `located` and `Folder` for data folders. Anything else of `clairechan` may change in any version. A package that fails to load is skipped, and her face tells it.
@@ -101,7 +127,7 @@ ACTIONS: list[Action] = [
 
 ### Replaceable parts
 
-Each class `parts.ROLES` lists (her windows, `Assistant`, the avatar, the bubble, the tray, the core, the sessions, the listener, her voice, the hub link...) is built through `parts.part(role, default)`, so a package replaces it with a subclass. Several packages replacing one role are combined through Python's method resolution order, in the order of the config's `modules` key, the last one winning: each override calls `super()`.
+Each class `parts.ROLES` lists (her windows, `Assistant`, the avatar, the bubble, the tray, the core, the sessions, the listener, her voice, the hub link...) is built through `parts.part(role, default)`, so a package replaces it with a subclass. It imports the class to derive from in `clairechan.api.face` (her windows, `Assistant`, the avatar, the pill, the bubble, the tray, the menu) or in `clairechan.api.core` (the rest), with the types their marked members name. Importing `clairechan.api` or `clairechan.api.face` loads nothing of the PC app. Several packages replacing one role are combined through Python's method resolution order, in the order of the config's `modules` key, the last one winning: each override calls `super()`.
 
 What a subclass may count on is marked with the decorators of [stouputils](https://github.com/Stoupy51/stouputils):
 
@@ -116,14 +142,14 @@ What a subclass may count on is marked with the decorators of [stouputils](https
 $env:CLAIRECHAN_SNAPSHOT = 1; uv run pytest tests/test_parts.py
 ```
 
-Never rename or remove a marked member lightly. A new role goes in `parts.ROLES` and is built with `part`.
+Never rename or remove a marked member lightly: writing the snapshot again refuses a member gone or changed unless the major version in `pyproject.toml` went up first. A new role goes in `parts.ROLES` and is built with `part`.
 
 
 ## 🗂️ Where a change goes
 
-- **A new action**: one `Action(...)` in its group's module of `actions/`, as *Adding an action* in [CLAUDE.md](CLAUDE.md) says, and a row in the README's table. Never list an action anywhere else.
+- **A new action**: one `Action(...)` in its group's module or package of `face/actions/`, as *Adding an action* in [CLAUDE.md](CLAUDE.md) says, and a row in the README's table. Never list an action anywhere else.
 - **A Claude Code format** (a panel, a stream-json line, a transcript, a hook): only in `claude_code/`, with a probe in `claude_code/probes.py`, which her face runs when `claude --version` changes. `codex/` does the same for `codex app-server`.
-- **Something the face can do**: in the face (actions, services, overlay). A change to a module the core loads restarts the whole app and cuts the session's work; a change to the face restarts only the face.
+- **Something the face can do**: in the face (`face/`, which holds the actions and their services). A change to a module the core loads restarts the whole app and cuts the session's work; a change to the face restarts only the face.
 - **A long task**: on a thread of its own, or `threaded=True` on its action, since actions run on the Qt thread.
 - **A sprite of the default skin**: through `tools/sprites/`, a separate project; a new skin is better shipped as a data folder.
 
@@ -133,6 +159,6 @@ Never rename or remove a marked member lightly. A new role goes in `parts.ROLES`
 - One subject per pull request; a large change comes as a native stack of pull requests (`gh stack`), whose branches live on this repository. Before adding one on top, check which of those below were merged and whether they conflict, and bring the stack up to date with `gh stack sync` when they do.
 - A plan of several pull requests is tracked by an issue with a sub-issue per part, linked as GitHub sub-issues and ticked and closed as its pull requests merge.
 - Its description says what changes, the decisions a reviewer should weigh, how it was tested, and the measures before and after.
-- A move of files comes in two commits and is merged with a merge commit, never squashed: a pure `git mv` that `git blame` follows, then the imports, whose hash goes in `.git-blame-ignore-revs`.
+- A move of files comes in two commits and is merged with a merge commit, never squashed: a pure `git mv` that `git blame` follows, then the imports, whose hash goes in `.git-blame-ignore-revs`, as does a commit that only splits a module. GitHub reads that file; `git config blame.ignoreRevsFile .git-blame-ignore-revs` has a local `git blame` read it too.
 - A change a user sees updates the README; a change of layout updates CLAUDE.md.
 

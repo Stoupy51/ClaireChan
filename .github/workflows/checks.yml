@@ -1,12 +1,44 @@
 
 name: Checks
 
+# Once per commit: a pull request's commits, and main's once merged, but not a branch's push besides its pull request
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+
+# A new push to a pull request stops the run of the commit it replaces
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  checks:
+  static:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run ruff check
+      - run: uv run pyright
+      - run: uv run lint-imports
+      - run: uv run stouputils check
+      - run: uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15
+
+  # Node is a tool of CI only: the PWA has no build step, and the app never needs Node
+  pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npx --yes -p typescript@5.9.3 tsc -p tools/pwa
+      # The service worker is typed for a worker's globals, which the page's own types do not have
+      - run: npx --yes -p typescript@5.9.3 tsc -p tools/pwa/tsconfig.sw.json
+      - run: npx --yes jscpd@4.3.0 --min-lines 5 --threshold 0 src/clairechan/hub/static
+
+  tests:
     runs-on: windows-latest
     env:
       QT_QPA_PLATFORM: offscreen
@@ -14,9 +46,33 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync
-      - run: uv run ruff check
-      - run: uv run pyright
-      - run: uv run pytest --doctest-modules src tests
-      - run: uv run stouputils check
-      - run: uvx complexipy src --failed --max-complexity-allowed 15
+      # The slowest tests of the run, each of which should take less than 5 s (#84)
+      - run: uv run pytest --doctest-modules src tests --numprocesses auto --durations=15
+
+  # The same tests in Python's development mode: asyncio's debug checks, and the debug memory allocator
+  # that catches a write past a buffer of a C extension
+  development-mode:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONDEVMODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run pytest --doctest-modules src tests --numprocesses auto
+
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # The hub's tests read the skin's icon with QtGui, which needs libEGL
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1
+      - run: uv sync --no-default-groups --group hub --group dev
+      # What the server runs, without the PC group, whose fixtures conftest.py loads on Windows only
+      - run: >-
+          uv run pytest tests/test_hub_access.py tests/test_hub_children.py tests/test_hub_ears.py tests/test_hub_files.py
+          tests/test_hub_phone_state.py tests/test_hub_routing.py tests/test_hub_store.py tests/test_hub_terminal.py
+          tests/test_runner.py tests/test_updater.py tests/test_push.py tests/test_pwa_i18n.py
 

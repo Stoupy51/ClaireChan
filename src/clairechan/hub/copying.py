@@ -7,21 +7,26 @@ once the machine that holds it stays away while prompts wait for it.
 import asyncio
 import base64
 import contextlib
-import json
 import logging
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Protocol, cast
+from typing import TYPE_CHECKING, Protocol
 
-from starlette.websockets import WebSocket
+import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.agents.copies import PIECE_BYTES, TIDY_EVERY_S, Copies, lower_priority
-from clairechan.agents.events import usage_of
-from clairechan.claude_code import stream, transcripts
+from clairechan.claude_code import transcripts, usage
+from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies
+from clairechan.conversations.disk import lower_priority
+from clairechan.hub import runners, to_client
 from clairechan.hub.push import notification
-from clairechan.hub.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
-from clairechan.hub.store import Conversation, Store
+from clairechan.hub.store import Conversation
+from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.events import usage_of
+from clairechan.hub_protocol.settings import COPIES_DAYS, COPIES_GB, TAKEOVER_MINUTES
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
@@ -40,27 +45,10 @@ class Notifier(Protocol):
 	async def send(self, payload: JsonDict) -> None: ...
 
 
-class HubCore(Protocol):
-	""" What `Copying` needs of the hub. """
-	store: Store
-	runners: dict[str, WebSocket]
-	contexts: dict[str, JsonDict]
-	late: set[str]
-	queues: dict[str, list[JsonDict]]
-
-	async def send_runner(self, name: str, message: JsonDict) -> bool: ...
-
-	async def broadcast(self, message: JsonDict) -> None: ...
-
-	async def on_runner_event(self, runner: str, message: JsonDict) -> None: ...
-
-	def notifier(self) -> Notifier | None: ...
-
-
 class Copying:
 	""" The copies of the conversations the runners hold, and what the hub does with them. """
 
-	def __init__(self, hub: HubCore, root: Path) -> None:
+	def __init__(self, hub: Hub, root: Path) -> None:
 		self.hub = hub
 		self.copies = Copies(root)
 		self.days, self.total_bytes = float(COPIES_DAYS), COPIES_GB * 1e9
@@ -77,7 +65,7 @@ class Copying:
 	async def connected(self, runner: str) -> None:
 		""" Tells a runner that connects the sizes held of the conversations it holds, which it goes on from. """
 		held = [conversation.id for conversation in self.hub.store.conversations() if conversation.runner == runner]
-		await self.hub.send_runner(runner, {"kind": "copies", "held": await asyncio.to_thread(self.copies.held, held)})
+		await self.hub.send_runner(runner, to_runner.Held(held=await asyncio.to_thread(self.copies.held, held)))
 		if self.tidying is None:
 			self.tidying = asyncio.create_task(self.tidy())
 
@@ -93,13 +81,13 @@ class Copying:
 		except OSError as error:
 			LOG.warning("The copies could not be tidied: %s", error)
 
-	async def on_copy(self, runner: str, message: JsonDict) -> None:
+	async def on_copy(self, runner: str, piece: to_runner.Copy) -> None:
 		""" Keeps a piece of the copy of a conversation the runner holds, and passes it on to the PC when the runner is another. """
-		conversation = self.hub.store.conversation(str(message["conversation"]))
+		conversation = self.hub.store.conversation(piece.conversation)
 		if conversation is None or conversation.runner != runner:
 			return
 		try:
-			held = await asyncio.to_thread(self.copies.write, runner, message)
+			held = await asyncio.to_thread(self.copies.write, runner, piece)
 		except ValueError as error:
 			LOG.warning("A copy's piece from %s refused: %s", runner, error)
 			return
@@ -108,42 +96,39 @@ class Copying:
 			await asyncio.to_thread(self.copies.delete, conversation.id)
 			return
 		if held is not None:
-			copied = {"kind": "copied", "conversation": conversation.id, "file": message["file"], "size": held}
-			await self.hub.send_runner(runner, copied)
+			await self.hub.send_runner(runner, to_runner.Copied(conversation=conversation.id, file=piece.file, size=held))
 			return
 		if runner != PC and PC in self.hub.runners:
-			await self.hub.send_runner(PC, {**message, "kind": "copy"})
+			await self.hub.send_runner(PC, piece)
 		if (event := self.fresh.get(conversation.id)) and self.complete(conversation):
 			event.set()
-		if conversation.id in self.turns and message["file"] == f"{message.get('session')}.jsonl":
+		if conversation.id in self.turns and piece.file == f"{piece.session}.jsonl":
 			await self.measure_turn(conversation, final=False)
 
-	async def on_uncopy(self, runner: str, message: JsonDict) -> None:
+	async def on_uncopy(self, runner: str, message: to_hub.Uncopy) -> None:
 		""" Deletes the copy of a conversation the rules of the machine that holds it keep there, and the PC's. """
-		conversation = self.hub.store.conversation(str(message["conversation"]))
+		conversation = self.hub.store.conversation(message.conversation)
 		if conversation is not None and conversation.runner == runner:
 			await self.delete(conversation.id)
 
 	async def delete(self, conversation_id: str) -> None:
 		await asyncio.to_thread(self.copies.delete, conversation_id)
-		if PC in self.hub.runners:
-			await self.hub.send_runner(PC, {"kind": "uncopy", "conversation": conversation_id})
+		await self.hub.send_runner(PC, to_runner.Uncopy(conversation=conversation_id))
 
-	async def on_mirror(self, runner: str, message: JsonDict) -> None:
+	async def on_mirror(self, runner: str, message: to_hub.Mirror) -> None:
 		""" Sends the PC, once it connects, what it lacks of the copies of the conversations other machines hold,
 		as it tells the sizes it has (`mirror`: `held`). """
 		if runner != PC:
 			return
-		mirrored: dict[str, dict[str, int]] = message.get("held") or {}
 		for conversation in self.hub.store.conversations():
 			if conversation.runner in ("", PC) or not self.copies.has(conversation.id):
 				continue
-			for piece in await asyncio.to_thread(list, self.pieces(conversation, mirrored.get(conversation.id, {}), "copy")):
+			for piece in await asyncio.to_thread(list, self.pieces(conversation, message.held.get(conversation.id, {}))):
 				if not await self.hub.send_runner(PC, piece):
 					return
 
-	def pieces(self, conversation: Conversation, held: dict[str, int], kind: str, cwd: str | None = None) -> Iterator[JsonDict]:
-		""" The messages of a `kind` that carry what a machine holding `held` of the copy of a conversation lacks of it. """
+	def pieces(self, conversation: Conversation, held: dict[str, int], cwd: str | None = None) -> Iterator[to_runner.Copy]:
+		""" The messages that carry what a machine holding `held` of the copy of a conversation lacks of it. """
 		folder = self.copies.files(conversation.id)
 		meta = self.copies.meta(conversation.id)
 		if folder is None:
@@ -152,11 +137,11 @@ class Copying:
 			offset = held.get(name, 0)
 			offset = 0 if offset > size else offset
 			for start, data in read_from(folder / name, offset, size):
-				yield {
-					"kind": kind, "conversation": conversation.id, "session": meta.get("session", ""),
-					"cwd": meta.get("cwd", "") if cwd is None else cwd, "file": name, "offset": start, "size": size,
-					"data": base64.b64encode(data).decode(), **({"restart": True} if start == 0 and held.get(name) else {}),
-				}
+				yield to_runner.Copy(
+					conversation=conversation.id, session=meta.session,
+					cwd=meta.cwd if cwd is None else cwd, file=name, offset=start, size=size,
+					data=base64.b64encode(data).decode(), restart=True if start == 0 and held.get(name) else msgspec.UNSET,
+				)
 
 	# What a terminal session's turn used
 	async def terminal_turn_ended(self, conversation_id: str) -> None:
@@ -167,7 +152,7 @@ class Copying:
 		if waiting := self.turns.pop(conversation_id, None):
 			waiting.cancel()
 		self.turns[conversation_id] = asyncio.create_task(self.measure_later(conversation_id))
-		await self.hub.send_runner(PC, {"kind": "copy_wanted", "conversation": conversation_id})
+		await self.hub.send_runner(PC, to_runner.CopyWanted(conversation=conversation_id))
 
 	async def measure_later(self, conversation_id: str) -> None:
 		await asyncio.sleep(TURN_WAIT_S)
@@ -179,7 +164,7 @@ class Copying:
 		path = await asyncio.to_thread(self.copies.transcript, conversation.id)
 		if path is None:
 			return
-		spent, context, model = await asyncio.to_thread(lambda: stream.spent_in_transcript(transcripts.last_turn(path)))
+		spent, context, model = await asyncio.to_thread(lambda: usage.spent_in_transcript(transcripts.last_turn(path)))
 		if not spent.duration_ms and not final:
 			return
 
@@ -189,32 +174,26 @@ class Copying:
 		if not spent.steps:
 			return
 
-		await self.hub.on_runner_event(conversation.runner, {
-			"conversation": conversation.id, "type": "usage", **usage_of(spent, context, model, conversation.account),
-		})
-		fixed = await asyncio.to_thread(first_context, path)
-		await self.hub.on_runner_event(conversation.runner, {
-			"conversation": conversation.id, "type": "context", **self.estimate(model, context, fixed),
-		})
+		await runners.on_event(self.hub, conversation.runner, conversation.id, usage_of(spent, context, model, conversation.account))
+		fixed = await asyncio.to_thread(usage.first_context, path)
+		await runners.on_event(self.hub, conversation.runner, conversation.id, self.estimate(model, context, fixed))
 
-	def estimate(self, model: str, used: int, fixed: int) -> JsonDict:
-		""" What fills a terminal session's context, as `stream.breakdown` shapes it: the total its last step read,
+	def estimate(self, model: str, used: int, fixed: int) -> to_hub.Context:
+		""" What fills a terminal session's context, as `usage.breakdown` shapes it: the total its last step read,
 		what its first one read as the part it always reads, its system prompt, tools and memory, and the rest as messages.
 		The window is the one measured for a conversation on the same model, `WINDOW` until one was. """
-		same = [known for known in self.hub.contexts.values() if known.get("model") == model and known.get("window")]
-		measured = [int(known["window"]) for known in same]
+		measured = [known.window for known in self.hub.contexts.values() if known.model == model and known.window]
 		window = measured[-1] if measured else WINDOW
 		window = max(window, used)
 		fixed = min(fixed, used)
 		categories = [
-			{"id": "fixed", "name": "System, tools and memory", "tokens": fixed, "kind": "used"},
-			{"id": "messages", "name": "Messages", "tokens": used - fixed, "kind": "used"},
-			{"id": "free_space", "name": "Free space", "tokens": window - used, "kind": "free"},
+			to_hub.Category(id="fixed", name="System, tools and memory", tokens=fixed, kind="used"),
+			to_hub.Category(id="messages", name="Messages", tokens=used - fixed, kind="used"),
+			to_hub.Category(id="free_space", name="Free space", tokens=window - used, kind="free"),
 		]
-		return {
-			"model": model, "used": used, "window": window, "categories": categories,
-			"mcp_tools": [], "mcp_deferred": [], "agents": [], "estimated": True,
-		}
+		return to_hub.Context(
+			model=model, used=used, window=window, categories=categories, mcp_tools=[], mcp_deferred=[], agents=[], estimated=True,
+		)
 
 	# Moving a conversation with its copy
 	async def carry(self, conversation: Conversation, runner: str, cwd: str) -> JsonDict | None:
@@ -224,7 +203,7 @@ class Copying:
 		before = conversation.runner
 		if before in self.hub.runners and before != runner and not self.complete(conversation):
 			self.fresh[conversation.id] = asyncio.Event()
-			await self.hub.send_runner(before, {"kind": "copy_wanted", "conversation": conversation.id})
+			await self.hub.send_runner(before, to_runner.CopyWanted(conversation=conversation.id))
 			with contextlib.suppress(TimeoutError):
 				await asyncio.wait_for(self.fresh[conversation.id].wait(), FRESH_WAIT_S)
 			self.fresh.pop(conversation.id, None)
@@ -232,14 +211,14 @@ class Copying:
 		if not self.complete(conversation) or not await asyncio.to_thread(self.copies.hand, conversation.id, runner):
 			return None
 
-		for piece in await asyncio.to_thread(list, self.pieces(conversation, {}, "carry", cwd)):
-			if not await self.hub.send_runner(runner, piece):
+		for piece in await asyncio.to_thread(list, self.pieces(conversation, {}, cwd)):
+			if not await self.hub.send_runner(runner, to_runner.Carry(**msgspec.structs.asdict(piece))):
 				return None
 			# The PC keeps it over any older copy, as it keeps what the other machines hold: their pieces then extend it
 			if before == PC:
-				await self.hub.send_runner(PC, {**piece, "kind": "copy", "restart": True})
-		session = str(self.copies.meta(conversation.id).get("session") or "")
-		carried = {"kind": "carried", "conversation": conversation.id, "session": session, "cwd": cwd, "account": conversation.account}
+				await self.hub.send_runner(PC, msgspec.structs.replace(piece, restart=True))
+		session = self.copies.meta(conversation.id).session
+		carried = to_runner.Carried(conversation=conversation.id, session=session, cwd=cwd, account=conversation.account)
 		if not await self.hub.send_runner(runner, carried):
 			return None
 		path = await asyncio.to_thread(self.copies.transcript, conversation.id)
@@ -250,10 +229,10 @@ class Copying:
 		""" Whether the copy holds the conversation up to its last reply, as far as the hub knows when it ended,
 		with none of its files cut short. """
 		meta = self.copies.meta(conversation.id)
-		if not meta.get("sizes") or not meta.get("session") or meta.get("cut"):
+		if not meta.sizes or not meta.session or meta.cut:
 			return False
 		replies = [event for event in self.hub.store.events(conversation.id) if event["kind"] in ("reply", "failed")]
-		return not replies or float(meta.get("updated") or 0) >= float(replies[-1]["at"]) - 1
+		return not replies or meta.updated >= float(replies[-1]["at"]) - 1
 
 	# Suggesting a move
 	def late(self, conversation_id: str) -> None:
@@ -272,7 +251,7 @@ class Copying:
 			if not others:
 				return
 
-			await self.hub.broadcast({"kind": "takeover", "conversation": conversation_id, "runner": others[0]})
+			await self.hub.broadcast(to_client.Takeover(conversation=conversation_id, runner=others[0]))
 			if notifier := self.hub.notifier():
 				minutes = round(self.takeover_s / 60)
 				text = f"{conversation.runner} is away for {minutes} min: open it to resume it on {others[0]}."
@@ -293,22 +272,6 @@ def read_from(path: Path, offset: int, size: int) -> Iterator[tuple[int, bytes]]
 		while offset < size and (data := file.read(min(PIECE_BYTES, size - offset))):
 			yield offset, data
 			offset += len(data)
-
-
-def first_context(transcript: Path) -> int:
-	""" What the first step of a conversation read: its system prompt, tools and memory, and its first prompt. """
-	with transcript.open("rb") as file:
-		for line in file:
-			if b'"usage"' not in line:
-				continue
-			try:
-				row: object = json.loads(line)
-			except ValueError:
-				continue
-			message = cast(JsonDict, row).get("message") if isinstance(row, dict) else None
-			if isinstance(message, dict) and "usage" in message and cast(JsonDict, message).get("model") != "<synthetic>":
-				return transcripts.context_size(cast(JsonDict, message)["usage"])
-	return 0
 
 
 def servers_of(transcript: Path) -> set[str]:

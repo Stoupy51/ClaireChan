@@ -1,0 +1,200 @@
+// @ts-check
+
+// Claire's PWA: her conversations on the hub, a thread per conversation, push to talk transcribed by the hub
+
+import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
+import { $, closeDrawer, grow } from "./dom.js";
+import { t, translatePage } from "./i18n.js";
+import { connect, reloadIfIdle, send, signOut } from "./hub.js";
+import { renderThread, toBottom } from "./thread.js";
+import { attach, dropped, wireViewer } from "./attachments.js";
+import { showConsumption } from "./usage.js";
+import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
+import { open, prompt, remove, rename, renderAll, showPage } from "./conversations.js";
+import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
+import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
+
+const UPDATE_CHECK_MS = 5 * 60 * 1000;
+
+function wire() {
+	translatePage();
+	const thread = $("thread");
+	thread.onscroll = () => (state.stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80);
+	thread.addEventListener("load", () => state.stick && toBottom(), true);
+	new ResizeObserver(() => state.stick && toBottom()).observe(thread);
+	$("stop").onclick = () => send({ kind: "stop", conversation: state.current });
+	wireViewer();
+	$("menu").onclick = () => {
+		$("drawer").classList.add("open");
+		$("scrim").classList.add("open");
+	};
+	$("scrim").onclick = closeDrawer;
+	$("new").onclick = () => open("");
+	$("rename").onclick = rename;
+	$("listen").onclick = () => send({ kind: "voice", conversation: state.current });
+	$("unlisten").onclick = () => send({ kind: "voice", conversation: "" });
+	$("delete").onclick = remove;
+	$("more").onclick = (event) => {
+		event.stopPropagation();
+		$("more").setAttribute("aria-expanded", String($("more-menu").classList.toggle("open")));
+	};
+	document.addEventListener("click", () => {
+		$("more-menu").classList.remove("open");
+		$("more").setAttribute("aria-expanded", "false");
+	});
+	$("forget").onclick = signOut;
+	zonePicker();
+	languagePicker();
+	// A line of text holds about 1.04 characters per ch, the width of a "0"; left empty, the stylesheet's 85 stand
+	const setMeasure = (characters) => document.documentElement.style.setProperty("--measure", characters ? `${characters / 1.04}ch` : "");
+	/** @type {HTMLInputElement} */
+	const measure = $("measure");
+	measure.value = load(MEASURE_KEY);
+	setMeasure(Number(measure.value));
+	measure.onchange = () => {
+		save(MEASURE_KEY, measure.value);
+		setMeasure(Number(measure.value));
+	};
+	/** @type {HTMLInputElement} */
+	const seconds = $("seconds");
+	seconds.checked = load(SECONDS_KEY) === "1";
+	seconds.onchange = () => {
+		save(SECONDS_KEY, seconds.checked ? "1" : "");
+		renderThread();
+	};
+	$("hub-address").textContent = location.host;
+	$("reload").onclick = () => location.reload();
+	$("open-settings").onclick = () => showSettings(true);
+	$("close-settings").onclick = () => showSettings(false);
+	$("open-consumption").onclick = showConsumption;
+	$("close-consumption").onclick = () => showPage("");
+	$("toggle-context").onclick = toggleContext;
+	$("close-context").onclick = toggleContext;
+	ROOMY.addEventListener("change", () => {
+		placeContext();
+		if (contextOpen()) refreshContext();
+	});
+	const views = { "": () => showPage(""), consumption: showConsumption, settings: () => showSettings(true) };
+	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
+	/** @type {HTMLSelectElement} */
+	const span = $("usage-span");
+	for (const option of span.options) option.textContent = t("lastDays", option.value);
+	span.onchange = showConsumption;
+	/** @type {HTMLInputElement} */
+	const speak = $("speak");
+	speak.checked = load(SPEAK_KEY) === "1";
+	speak.onchange = () => {
+		save(SPEAK_KEY, speak.checked ? "1" : "");
+		listen();
+		if (speak.checked) unlockVoice().catch(() => {});
+	};
+	document.addEventListener("pointerdown", () => speak.checked && unlockVoice().catch(() => {}), { once: true });
+	/** @type {HTMLInputElement} */
+	const notify = $("notify");
+	notify.onchange = () => (notify.checked ? subscribe() : unsubscribe());
+	/** @type {HTMLTextAreaElement} */
+	const text = $("text");
+	/** @type {HTMLFormElement} */
+	const composer = $("composer");
+	text.oninput = grow;
+	text.onkeydown = (event) => {
+		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			composer.requestSubmit();
+		}
+	};
+	composer.onsubmit = (event) => {
+		event.preventDefault();
+		if (prompt(text.value)) {
+			text.value = "";
+			grow();
+			reloadIfIdle();
+		}
+	};
+	/** @type {HTMLInputElement} */
+	const file = $("file");
+	$("attach").onclick = () => file.click();
+	file.onchange = () => {
+		attach([...file.files]);
+		file.value = "";
+	};
+	document.addEventListener("paste", (event) => {
+		const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
+		if (files.length) {
+			event.preventDefault();
+			attach(files);
+		}
+	});
+	const main = document.querySelector("main");
+	main.addEventListener("dragover", (event) => {
+		event.preventDefault();
+		main.classList.add("dropping");
+	});
+	main.addEventListener("dragleave", () => main.classList.remove("dropping"));
+	main.addEventListener("drop", (event) => {
+		event.preventDefault();
+		main.classList.remove("dropping");
+		dropped(event.dataTransfer);
+	});
+	const mic = $("mic");
+	mic.addEventListener("pointerdown", startRecording);
+	for (const end of ["pointerup", "pointercancel", "pointerleave"]) mic.addEventListener(end, stopRecording);
+	mic.addEventListener("contextmenu", (event) => event.preventDefault());
+	/** @type {HTMLInputElement} */
+	const token = $("token");
+	$("pairing-form").onsubmit = () => {
+		state.token = token.value.trim();
+		save(TOKEN_KEY, state.token);
+		connect();
+	};
+}
+
+export function start() {
+	wire();
+	// A pairing QR code opens the page with the token after the #, which never reaches the server: kept, then taken out of the address.
+	// A notification opens it with its conversation there.
+	const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
+	const fromNotification = new URLSearchParams(location.hash.slice(1)).get("conversation");
+	if (fromNotification) {
+		save(CURRENT_KEY, fromNotification);
+		window.history.replaceState(null, "", location.pathname);
+	}
+	if (fromLink) {
+		save(TOKEN_KEY, fromLink);
+		window.history.replaceState(null, "", location.pathname);
+	}
+	state.token = fromLink || load(TOKEN_KEY);
+	state.current = load(CURRENT_KEY);
+	state.places = JSON.parse(load(PLACES_KEY) || "{}");
+	renderAll();
+	if (state.token) connect();
+	else /** @type {HTMLDialogElement} */ ($("pairing")).showModal();
+	watchVersion();
+	showSubscription();
+}
+
+// A new version of the page takes over by itself: the hub serves a new service worker, which takes control at once,
+// and the page reloads then, or once the composer is empty so that nothing typed is lost
+function watchVersion() {
+	if (!("serviceWorker" in navigator)) return;
+	// The first service worker of a first visit takes control of a page that is already its version
+	let controlled = Boolean(navigator.serviceWorker.controller);
+	navigator.serviceWorker.register("/sw.js").then((registration) => {
+		const check = () => registration.update().catch(() => {});
+		setInterval(check, UPDATE_CHECK_MS);
+		document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+	}).catch(() => {});
+	navigator.serviceWorker.addEventListener("message", (event) => {
+		if (event.data?.kind === "open" && event.data.conversation) open(event.data.conversation);
+	});
+	navigator.serviceWorker.addEventListener("controllerchange", () => {
+		if (!controlled) {
+			controlled = true;
+			return;
+		}
+		state.outdated = true;
+		reloadIfIdle();
+	});
+}
+
+start();

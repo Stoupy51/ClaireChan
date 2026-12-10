@@ -1,0 +1,56 @@
+""" Her background agents and sister sessions: how far they are, starting one, and what they used. """
+# Imports
+from clairechan.claude_code import REPORTS
+from clairechan.face.actions.agents import service as agents
+from clairechan.face.actions.agents.children import CHILDREN
+from clairechan.face.actions.base import Action, Group, Parameter
+
+# Constants
+GROUP: Group = Group("agents", "Agents and sister sessions")
+ACTIONS: list[Action] = [
+	Action(
+		name="agent_progress",
+		description="Where the background agents of this session stand: task, running time, tool calls and the last one.",
+		phrases=r"(?:il |elle )?(?:en est|est en) où(?: là)?|où en (?:est|sont)(?: l'agent| les agents| le travail)?"
+		r"|(?:agent )?progress|how(?:'s| is) the agent(?: doing)?",
+		run=lambda _: agents.progress(),
+		threaded=True,
+	),
+	Action(
+		name="child_session",
+		description=(
+			"Starts a sister Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
+			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
+			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
+			"You are told when it has finished. Never run claude stop on it."
+		),
+		run=lambda arguments: CHILDREN.start(
+			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
+			arguments.get("model") or "", arguments.get("effort") or "",
+		),
+		parameters={
+			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
+			"brief": Parameter("What the session must do, with the rules and the report path.", required=True),
+			"folder": Parameter("Project folder the session works in.", required=True),
+			"model": Parameter("opus, sonnet, haiku, or a full id such as claude-fable-5-2. The user's default when left out."),
+			"effort": Parameter("The user's default when left out.", choices=("low", "medium", "high", "xhigh", "max")),
+		},
+		threaded=True,
+	),
+	Action(
+		name="agent_usage",
+		description="What the background agents and the sister sessions used over a period, in all and by model or by conversation: "
+		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
+		phrases=r"(?:(?:usage|consommation|coûts?) (?:des |de l')?agen(?:ts?|ces?)|agents? (?:usage|costs?))"
+		r"(?: (?:sur|depuis|pendant|over|in|for) (?P<period>.+))?",
+		run=lambda arguments: agents.usage(
+			agents.period_days(arguments.get("period") or arguments.get("days") or ""),
+			by_conversation=arguments.get("by") == "conversation",
+		),
+		parameters={
+			"days": Parameter("How many days back, 1 by default: 3, 7 for a week, 30 for a month.", kind="number"),
+			"by": Parameter("What the usage is split by, model by default.", choices=("model", "conversation")),
+		},
+	),
+]
+

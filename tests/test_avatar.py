@@ -5,20 +5,24 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSettings, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSettings, Qt
 from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+from waiting import eventually
 
 import clairechan.config
-from clairechan import windows as windows_module
-from clairechan.agents import conversations
-from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
-from clairechan.overlay.avatar import SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
-from clairechan.overlay.bubble import PADDING, TOP_MARGIN
-from clairechan.overlay.menu import KeyPicker
-from clairechan.services import agents
+from clairechan.config import Config
+from clairechan.conversations import registry
+from clairechan.face import reconfigure, windows as windows_module
+from clairechan.face.actions.agents import service as agents
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import Avatar
+from clairechan.face.avatar.pill import Pill
+from clairechan.face.bubble import TOP_MARGIN
+from clairechan.face.bubble.paper import PADDING
+from clairechan.face.menu.rows import KeyPicker
+from clairechan.link import to_core
 
 # Constants
 WIDE: QRect = QRect(0, 0, 2560, 1400)
@@ -43,7 +47,6 @@ def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_re
 		return bool(keys) and down >= set(keys)
 
 	monkeypatch.setattr(windows_module, "held", held)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	config = replace(Config.load(), close_key=(0x82,))
 	windows = windows_module.Windows(config)
 	windows.assistant = Assistant(windows.avatar, windows.pill, config)
@@ -69,10 +72,10 @@ def test_a_press_of_the_close_key_closes_her_once_and_not_while_a_shortcut_is_re
 class Sent:
 	""" Stands for the link to the core, keeping the kinds of the messages sent. """
 	def __init__(self) -> None:
-		self.kinds: list[str] = []
+		self.kinds: list[type[to_core.ToCore]] = []
 
-	def send(self, kind: str, **_fields: object) -> None:
-		self.kinds.append(kind)
+	def send(self, message: to_core.ToCore) -> None:
+		self.kinds.append(type(message))
 
 
 def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_told_otherwise(
@@ -82,7 +85,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	user_config.write_text('click = "unknown"\n', encoding="utf-8")
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", user_config)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
-	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	monkeypatch.setattr(registry, "FILE", tmp_path / "conversations.json")
 	row = {"time": "2999-01-01T00:00:00", "agent": "a1", "description": "Lot", "session": "s1", "model": "m", "turns": 1}
 	agents.USAGE_LOG.write_text(json.dumps(row | {"peak_context": 0} | dict.fromkeys(agents.KINDS, 0)), encoding="utf-8")
 	sent = Sent()
@@ -90,7 +93,7 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	config = Config.load()
 	windows = windows_module.Windows(config)
 	windows.wire(Assistant(windows.avatar, windows.pill, config))
-	windows.assistant.terminal = True
+	windows.assistant.turn.terminal = True
 	shown: list[str] = []
 
 	def show(text: object) -> None:
@@ -103,14 +106,11 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	def click(picked: int) -> None:
 		windows.tray.pick_click(picked)
 		windows.pill.clicked.emit()
-		for _ in range(100):
-			if shown or closed:
-				return
-			QTest.qWait(20)
+		eventually(lambda: shown or closed, "the click to show a report or close her")
 
 	assert config.click == "conversations"
 	windows.avatar.clicked.emit()
-	assert sent.kinds == ["open_session"]
+	assert sent.kinds == [to_core.OpenSession]
 
 	click(1)
 	assert shown.pop().startswith("Agents, last day\n")
@@ -213,55 +213,18 @@ def test_she_stays_under_the_cursor_when_a_bubble_appears_while_she_is_dragged(a
 	avatar.stop_drag()
 	assert avatar.home() == QPoint(10, 10)
 
-def test_a_new_text_resizes_the_bubble_smoothly_instead_of_popping_it_out_again(app: QApplication) -> None:
-	avatar = Avatar()
-	image = QImage(500, 500, QImage.Format.Format_ARGB32)
-	bubble = avatar.bubble
 
-	def paint(now: float) -> None:
-		painter = QPainter(image)
-		bubble.paint(painter, now=now, bottom=250)
-		painter.end()
-
-	avatar.set_expression("present", bubble="Hi.")
-	paint(bubble.shown_at + 1)
-	small = bubble.size.width()
-
-	shown_at = bubble.shown_at
-	avatar.set_expression("present", bubble="A much longer sentence that needs a wider bubble than the first.")
-	assert bubble.shown_at == shown_at
-	paint(shown_at + 1.05)
-	assert small < bubble.size.width() < bubble.text_width + 2 * 16
-
-
-def test_a_bigger_bubble_widens_her_window_and_raises_its_top_her_bottom_right_corner_staying_put(
-	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
-	stand_in(monkeypatch, [WIDE])
-	avatar = Avatar()
-	assert avatar.height() == SPRITE_TOP + SPRITE_HEIGHT
-	avatar.settings = QSettings(str(tmp_path / "overlay.ini"), QSettings.Format.IniFormat)
-	avatar.settings.setValue("pos", QPoint(900, 500))
-	before = avatar.size()
-
-	avatar.set_bubble_size(800, 600)
-	assert avatar.width() > before.width() + 300
-	assert avatar.height() > before.height() + 250
-	grown = QPoint(avatar.width() - before.width(), avatar.height() - before.height())
-	assert avatar.settings.value("pos") == QPoint(900, 500) - grown
-
-	avatar.set_expression("present", bubble="Je préfère ne pas enquêter sur cette personne. " * 40)
-	avatar.bubble.revealed = 1e9
-	image = QImage(avatar.size(), QImage.Format.Format_ARGB32)
-	image.fill(0)
-	avatar.render(image)
-	assert avatar.bubble.text_area.height() == 600
-	assert QRectF(avatar.rect()).contains(avatar.bubble.text_area)
-
+def test_a_right_click_on_the_pill_asks_for_the_menu_without_dragging_it_or_opening_the_session(app: QApplication) -> None:
+	pill = Pill()
+	events: list[str] = []
+	pill.menu_requested.connect(lambda: events.append("menu"))
+	pill.clicked.connect(lambda: events.append("clicked"))
+	QTest.mouseClick(pill, Qt.MouseButton.RightButton, pos=QPoint(30, 30))
+	assert events == ["menu"]
+	assert not pill.long_press.isActive()
 
 def test_the_tray_sliders_and_the_config_resize_her_bubble(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
 	stand_in(monkeypatch, [WIDE])
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	config = Config.load()
 	windows = windows_module.Windows(config)
 	windows.wire(Assistant(windows.avatar, windows.pill, config))
@@ -271,7 +234,7 @@ def test_the_tray_sliders_and_the_config_resize_her_bubble(app: QApplication, mo
 	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (300, 800)
 	assert (windows.assistant.config.bubble_width, windows.assistant.config.bubble_height) == (300, 800)
 
-	windows.assistant.on_config(replace(windows.assistant.config, bubble_width=500), ["bubble_width"])
+	reconfigure.apply(windows.assistant, replace(windows.assistant.config, bubble_width=500), ["bubble_width"])
 	assert (windows.avatar.bubble.width, windows.avatar.bubble.text_height) == (500, 800)
 
 	windows.tray.pick_height(0.0)

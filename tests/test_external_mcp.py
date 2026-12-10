@@ -2,19 +2,18 @@
 as it starts, and a session started again once the rules changed. """
 # Imports
 import json
-from dataclasses import replace
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
-import clairechan.app as app_module
-from clairechan import session
+from clairechan.app.sessions import session
+from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import mcp_servers, stream, trust
 from clairechan.config import Config
-from clairechan.services import children
-from clairechan.services.children import Children
-from clairechan.session import StreamSession
+from clairechan.face.actions.agents import children
+from clairechan.face.actions.agents.children import Children
 
 # Constants
 INIT: str = json.dumps({
@@ -48,23 +47,19 @@ def test_the_servers_of_the_user_config_are_known_before_any_session_names_them(
 	assert mcp_servers.configured() == ["bot"]
 
 
-def test_her_sessions_and_sisters_get_the_rules(
-	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_her_sessions_get_the_rules(started_session: Callable[[Config], StreamSession]) -> None:
 	session.DENIED[:] = ["mcp__bot"]
-	monkeypatch.setattr(session, "APP_DATA", tmp_path)
-	written = StreamSession.__new__(StreamSession)
-	written.settings = tmp_path / "s.json"
-	written.hooks_url = "http://127.0.0.1:1"
-	written.conversation = app_module.Conversation("c1")
-	written.account = app_module.Account("perso", tmp_path)
-	written.write_settings(replace(Config.load(), rtk=False))
-	assert json.loads(written.settings.read_text(encoding="utf-8"))["permissions"] == {"deny": ["mcp__bot"]}
+	started = started_session(Config.load())
+	assert json.loads(started.settings.read_text(encoding="utf-8"))["permissions"] == {"deny": ["mcp__bot"]}
 
+
+def test_her_sister_sessions_get_the_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	ran: list[tuple[str, ...]] = []
-	def run(*arguments: str, cwd: str) -> object:
+
+	def run(*arguments: str, cwd: str) -> SimpleNamespace:
 		ran.append(arguments)
-		return type("Result", (), {"stdout": "", "stderr": "no"})()
+		return SimpleNamespace(stdout="", stderr="no")
+
 	monkeypatch.setattr(children, "run", run)
 	sisters = Children()
 	sisters.denied = ["mcp__bot", "mcp__blender__look"]

@@ -1,23 +1,24 @@
 """ The actions offered to the sessions as MCP tools, their calls crossing the link between the app's two processes. """
 # Imports
 import json
-import time
+import queue
 import urllib.error
 import urllib.request
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import override
 
 import pytest
 from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
-from clairechan import tools
-from clairechan.actions import ACTIONS, find
-from clairechan.link import Link
-from clairechan.mcp import ActionServer
-from clairechan.report import Picture
+from clairechan.app.sessions.mcp_server import ActionServer
+from clairechan.face.actions import ACTIONS, find, tools
+from clairechan.face.actions.report import Picture
+from clairechan.link import Link, Reply, to_core, to_face
 
 
 # Functions
@@ -31,8 +32,8 @@ def links(app: QApplication) -> tuple[Link, Link]:
 	face_socket.waitForConnected()
 	server.waitForNewConnection(1000)
 	core, face = Link(), Link()
-	core.attach(server.nextPendingConnection())
-	face.attach(face_socket)
+	core.attach(server.nextPendingConnection(), to_core.DECODER.decode)
+	face.attach(face_socket, to_face.DECODER.decode)
 	return core, face
 
 
@@ -42,30 +43,31 @@ def post(url: str, method: str, params: JsonDict) -> JsonDict:
 		return json.load(response)
 
 
-def wait_for[T](app: QApplication, pending: Future[T]) -> T:
-	while not pending.done():
-		app.processEvents()
+def wait_for[T](pending: Future[T]) -> T:
+	eventually(pending.done, "the call to be answered")
 	return pending.result()
 
 
 def test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools(app: QApplication, links: tuple[Link, Link]) -> None:
 	core, face = links
-	def run(kind: str, call: JsonDict) -> None:
-		face.reply(call["ask"], content=[{"type": "text", "text": f"{kind} {call['name']} {call['arguments']}"}], isError=False)
+	def run(call: to_face.Message) -> None:
+		assert isinstance(call, to_face.Tool)
+		face.send(Reply(to=call.ask, content=[{"type": "text", "text": f"tool {call.name} {call.arguments}"}]))
 	face.received.connect(run)
 	server = ActionServer(core)
 	server.offer({"main": tools.listed(child=False), "child": tools.listed(child=True)})
 
 	with ThreadPoolExecutor() as pool:
-		listed = wait_for(app, pool.submit(post, server.urls["child"], "tools/list", {}))
-		called = wait_for(app, pool.submit(post, server.urls["main"], "tools/call", {"name": "timer", "arguments": {"amount": 2}}))
-		refused = wait_for(app, pool.submit(post, server.urls["child"], "tools/call", {"name": "timer", "arguments": {}}))
+		listed = wait_for(pool.submit(post, server.urls["child"], "tools/list", {}))
+		called = wait_for(pool.submit(post, server.urls["main"], "tools/call", {"name": "timer", "arguments": {"amount": 2}}))
+		refused = wait_for(pool.submit(post, server.urls["child"], "tools/call", {"name": "timer", "arguments": {}}))
 
 	assert [tool["name"] for tool in listed["result"]["tools"]] == [action.name for action in ACTIONS if action.child]
 	assert called["result"]["content"] == [{"type": "text", "text": "tool timer {'amount': 2}"}]
 	assert refused["error"]["message"] == "Unknown tool timer"
-	with pytest.raises(urllib.error.HTTPError):
+	with pytest.raises(urllib.error.HTTPError) as error:
 		post(server.urls["main"] + "x", "tools/list", {})
+	error.value.close()
 
 
 def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_have_to_restart(links: tuple[Link, Link]) -> None:
@@ -74,20 +76,39 @@ def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_hav
 	assert server.offer({"main": listed[:1], "child": listed[:1]}) == []
 
 	with urllib.request.urlopen(server.urls["main"]) as stream:
-		while not server.streams:
-			time.sleep(0.01)
+		eventually(lambda: server.streams, "the stream to be registered")
 		assert server.offer({"main": listed, "child": listed}) == ["child"]
 		assert stream.readline() == b"event: message\n"
 		sent = json.loads(stream.readline().removeprefix(b"data: "))
 		assert sent == {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
 
 
-def test_a_tool_tells_the_types_of_its_arguments_and_shows_the_picture_it_made(tmp_path: Path) -> None:
+def test_a_stream_closing_as_the_tools_are_offered_does_not_make_another_one_miss_them(links: tuple[Link, Link]) -> None:
+	server = ActionServer(links[0])
+	listed = tools.listed(child=False)
+	server.offer({"main": listed[:1]})
+
+	class Closing(queue.Queue[JsonDict]):
+		""" The queue of a stream whose session goes away as it is told. """
+		@override
+		def put(self, item: JsonDict, block: bool = True, timeout: float | None = None) -> None:
+			server.streams.remove(("main", self))
+			super().put(item, block, timeout)
+
+	closing, kept = Closing(), queue.Queue[JsonDict]()
+	server.streams.extend([("main", closing), ("main", kept)])
+	server.offer({"main": listed})
+	assert not kept.empty()
+
+
+def test_a_tool_tells_the_types_of_its_arguments() -> None:
 	schema = tools.tool(find("timer"))["inputSchema"]
 	assert schema["required"] == ["amount"]
 	unit = {"type": "string", "description": "minutes by default.", "enum": ("seconds", "minutes", "hours")}
 	assert schema["properties"]["unit"] == unit
 
+
+def test_a_tool_shows_the_picture_it_made_shrunk(tmp_path: Path) -> None:
 	image = QImage(4000, 1000, QImage.Format.Format_RGB32)
 	image.fill(0)
 	image.save(str(tmp_path / "screen.png"))

@@ -1,0 +1,253 @@
+// @ts-check
+
+import { state, unfolded } from "./state.js";
+import { $, element } from "./dom.js";
+import { faceImage, hubText, stamp, t } from "./i18n.js";
+import { send } from "./hub.js";
+import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
+import { steps } from "./steps.js";
+import { renderAsk } from "./asks.js";
+import { picture } from "./attachments.js";
+import { machineCards, machineName } from "./machines.js";
+import { isBusy, isChild, title } from "./conversations.js";
+
+export function renderThread() {
+	const thread = $("thread");
+	const events = state.current ? state.events.get(state.current) || [] : [];
+	if (!events.length && !isBusy(state.current)) {
+		const empty = element("div", "empty");
+		const face = faceImage("face");
+		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
+		if (state.unreachable.has(state.current)) empty.append(face, element("div", "alert", t("loadFailed", state.unreachable.get(state.current))));
+		else empty.append(face, element("div", "", state.current ? waiting : t("whatAbout")));
+		if (!state.current) empty.append(machineCards());
+		thread.replaceChildren(empty);
+		return;
+	}
+	const nodes = [];
+	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
+	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
+	let tools = [];
+	events.forEach((event, index) => {
+		if (event.kind === "tool") {
+			tools.push(event);
+			return;
+		}
+		if (event.kind === "result") return;
+		if (tools.length) nodes.push(steps(tools, results, false));
+		tools = [];
+		const node = renderEvent(event, events[index + 1], index === events.length - 1, expired);
+		if (node && event.kind !== "asked") node.append(stamp(event.at));
+		if (node) nodes.push(node);
+	});
+	if (tools.length) nodes.push(steps(tools, results, isBusy(state.current)));
+	if (state.conversations.get(state.current)?.child === "failed") nodes.push(element("div", "alert", t("childFailedNote")));
+	if (isBusy(state.current)) {
+		const typing = element("div", "typing");
+		typing.append(element("span"), element("span"), element("span"));
+		nodes.push(typing);
+	}
+	nodes.push(...(state.queues[state.current] || []).map(queued));
+	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
+	const stick = state.stick || events.length < 3;
+	const active = /** @type {HTMLElement | null} */ (document.activeElement);
+	const focused = active?.dataset?.keep && active;
+	thread.replaceChildren(...nodes);
+	if (focused) keepTyping(thread, focused);
+	if (stick) toBottom();
+}
+
+// The field of a card of questions the user was typing into, built again by a render, takes back the focus and the caret,
+// so that the phone's keyboard stays open
+function keepTyping(thread, before) {
+	const fields = /** @type {NodeListOf<HTMLInputElement>} */ (thread.querySelectorAll("input[data-keep]"));
+	const field = [...fields].find((each) => each.dataset.keep === before.dataset.keep);
+	if (!field || field.disabled || !field.closest(".picked")) return;
+	field.focus({ preventScroll: true });
+	field.setSelectionRange(before.selectionStart, before.selectionEnd);
+}
+
+function renderEvent(event, next, last, expired) {
+	switch (event.kind) {
+		case "prompt": {
+			if (event.origin) return written(event);
+			if (FOREIGN.test(event.text || "")) return foreign(event.text);
+			if (isChild(state.current)) return childPrompt(event, last);
+			const node = element("div", "msg mine");
+			if (event.images?.length) node.append(pictureRow(event.images));
+			const text = event.text || "";
+			if (event.heard) {
+				const heard = element("div", "heard");
+				heard.append(element("div", "version", t("heardAs")), element("div", "", event.heard));
+				node.append(heard, element("div", "version corrected-as", t("correctedAs")));
+			}
+			node.append(rich(element("div", "fold"), text));
+			if (text.length > 720 || text.split("\n").length > 12) node.append(foldButton(node, event));
+			if (event.heard) node.append(heardMark(node, event));
+			return node;
+		}
+		case "said":
+			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
+			return next?.kind === "reply" && next.text ? null : rich(element("div", "msg interim"), event.text);
+		case "asked":
+			return renderAsk(event, last, expired.has(event.request));
+		case "reply": {
+			const text = hubText(event.text);
+			const node = rich(element("div", "msg hers"), text);
+			node.append(copyButton(() => text));
+			return node;
+		}
+		case "failed":
+			return element("div", "alert", t("failed", hubText(event.text)));
+		case "died":
+			return element("div", "alert", t("died"));
+		case "moved":
+			return movedNote(event);
+		default:
+			return null;
+	}
+}
+
+// A long prompt shows its first lines until the user unfolds it
+function foldButton(node, event) {
+	const key = `${state.current}:prompt:${event.at}`;
+	const button = element("button", "unfold");
+	button.type = "button";
+	const show = () => {
+		node.classList.toggle("folded", !unfolded.get(key));
+		button.textContent = t(unfolded.get(key) ? "showLess" : "showMore");
+	};
+	button.onclick = () => {
+		unfolded.set(key, !unfolded.get(key));
+		show();
+	};
+	show();
+	return button;
+}
+
+// Where a conversation went, whole from its copy or with its history only, and what did not follow it
+function movedNote(event) {
+	const lines = [t(event.whole ? "moved" : "movedHistory", machineName(event.from || ""), machineName(event.runner || ""))];
+	if (event.folder) lines.push(t("movedFolder", event.folder));
+	if (event.servers?.length) lines.push(t("movedServers", event.servers.join(", ")));
+	return element("div", "moved", lines.join(" "));
+}
+
+// A spoken prompt Haiku corrected: under the mouse, its mark puts what Whisper heard in place of the text,
+// and a click or a tap shows both versions in the prompt until the next one
+function heardMark(node, event) {
+	const key = `${state.current}:heard:${event.at}`;
+	const box = element("div", "heard-box");
+	const button = element("button", "heard-mark", t("corrected"));
+	button.type = "button";
+	button.setAttribute("aria-label", `${t("corrected")}. ${t("heardAs")}: ${event.heard}`);
+	// The bubble keeps at least its height and the thread scrolls by what a longer text moved the mark, so that it stays under the pointer
+	const hear = (heard) => {
+		const before = button.getBoundingClientRect().top;
+		node.style.minHeight = heard ? `${node.offsetHeight}px` : "";
+		node.classList.toggle("hearing", heard);
+		$("thread").scrollTop += button.getBoundingClientRect().top - before;
+	};
+	const show = () => {
+		node.classList.toggle("whisper", Boolean(unfolded.get(key)));
+		button.setAttribute("aria-expanded", String(Boolean(unfolded.get(key))));
+	};
+	// A finger has no hover: only the mouse swaps the text, and not while both versions show
+	button.onpointerenter = (pointer) => hear(pointer.pointerType === "mouse" && !unfolded.get(key));
+	button.onpointerleave = () => hear(false);
+	button.onclick = () => {
+		hear(false);
+		unfolded.set(key, !unfolded.get(key));
+		show();
+	};
+	box.append(button);
+	show();
+	return box;
+}
+
+// A prompt the app wrote itself, such as the order to read a child session's report: neither the user's nor hers
+function written(event) {
+	const node = element("div", "msg written");
+	const label = element("div", "from");
+	label.append(faceImage(), element("span", "", t("fromChild")));
+	node.append(label);
+	return rich(node, event.text || "");
+}
+
+// What Claire, or the user from the PC, told a child session: a card as another session's message is, open when it is the last event
+function childPrompt(event, last) {
+	const first = state.events.get(state.current)?.find((item) => item.kind === "prompt") === event;
+	const node = element("details", "msg agent child-prompt");
+	const key = `${state.current}:told:${event.at}`;
+	node.open = unfolded.get(key) ?? last;
+	node.ontoggle = () => unfolded.set(key, node.open);
+	node.append(element("summary", "", t(first ? "childBrief" : "childPrompt")));
+	let text = event.text || "";
+	if (event.images?.length) {
+		node.append(pictureRow(event.images));
+		// Its text also names them, as the files the session read them from
+		text = text.replace(/\s*\(pictures: [^)]*\)$/, "");
+	}
+	return rich(node, text);
+}
+
+function pictureRow(names) {
+	const row = element("div", "pictures");
+	row.append(...names.map(picture));
+	return row;
+}
+
+// A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled
+function queued(item) {
+	const node = element("div", "msg mine queued");
+	const runner = state.conversations.get(state.current)?.runner;
+	const away = runner && !state.runners.includes(runner) ? t("queuedAway", machineName(runner)) : t("queuedWaiting");
+	node.append(element("div", "waiting", item.held ? t("queuedHeld") : away));
+	if (item.images) node.append(element("div", "waiting", item.images > 1 ? t("images", item.images) : t("oneImage")));
+	if (item.text) rich(node, item.text);
+	const cancel = element("button", "cancel", t("cancel"));
+	cancel.type = "button";
+	cancel.onclick = () => send({ kind: "unqueue", conversation: state.current, id: item.id });
+	node.append(cancel);
+	return node;
+}
+
+// The machine of the conversation stayed away past the hub's grace: its prompts keep waiting for it, unless the user
+// cancels them or moves the conversation by hand to a machine that resumes it from its history
+function lateCard(id) {
+	const conversation = state.conversations.get(id);
+	const card = element("div", "ask late");
+	card.append(element("div", "what", t("lateTitle", machineName(conversation.runner))));
+	const buttons = element("div", "buttons");
+	const choice = (text, className, onClick) => {
+		const button = element("button", className, text);
+		button.type = "button";
+		button.onclick = onClick;
+		buttons.append(button);
+	};
+	choice(t("keepWaiting"), "yes", () => {
+		state.keptWaiting.add(id);
+		renderThread();
+	});
+	choice(t("cancelWaiting"), "no", () => {
+		for (const item of state.queues[id] || []) if (!item.held) send({ kind: "unqueue", conversation: id, id: item.id });
+	});
+	for (const machine of state.runners.filter((machine) => machine !== conversation.runner)) {
+		choice(t("moveTo", machineName(machine)), "no", () => {
+			if (window.confirm(t("moveConfirm", title(conversation), machineName(machine)))) send({ kind: "move", conversation: id, runner: machine });
+		});
+	}
+	card.append(buttons);
+	return card;
+}
+
+export function notice(text) {
+	$("thread").append(element("div", "alert", text));
+	toBottom();
+}
+
+// The thread follows its end while the reader is there: after a render, a picture that loads, or the composer that shrinks
+export function toBottom() {
+	state.stick = true;
+	$("thread").scrollTop = $("thread").scrollHeight;
+}

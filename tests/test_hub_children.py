@@ -1,0 +1,89 @@
+""" The sister sessions of the PC as the hub shows them: their steps, their pictures and the messages typed into them. """
+# Imports
+import base64
+
+from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
+from stouputils.typing import JsonDict
+
+from clairechan.hub.store import Store
+
+
+# Functions
+def test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_again(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	brief: JsonDict = {"kind": "prompt", "text": "Lance les tests."}
+	typed: JsonDict = {"kind": "prompt", "text": "Regarde. (pictures: C:\\captures\\pasted-1.png)"}
+	picture: JsonDict = {"type": "image/png", "data": base64.b64encode(b"\x89PNG fake").decode()}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [brief]})
+		receive_until(user, "conversation")
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]})
+		receive_until(on_pc, "child_prompt")
+
+		on_pc.send_json({**child, "start": 1, "events": [dict(typed)]})
+		shown = receive_until(user, "event", "prompt")
+		[name] = shown["images"]
+		assert (store.images / name).read_bytes() == b"\x89PNG fake"
+
+		# The PC tells all its steps again each time it reconnects
+		on_pc.send_json({**child, "state": "done", "start": 0, "events": [brief, dict(typed)]})
+		assert receive_until(user, "conversation")["rewritten"] is False
+	assert [event.get("images") for event in store.events("child-ab12")] == [None, [name]]
+
+
+def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running", "session": "s1"}
+	brief = {"kind": "prompt", "text": "Range la mémoire."}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "events": [brief]})
+		shown = receive_until(user, "conversation")
+		assert (shown["id"], shown["title"], shown["child"], shown["runner"]) == ("child-ab12", "Rêve", "running", "pc")
+
+		on_pc.send_json({**child, "state": "done", "events": [brief, {"kind": "reply", "text": "Trois notes fusionnées."}]})
+		assert receive_until(user, "conversation")["child"] == "done"
+		events = client.get("/api/conversations/child-ab12/events", headers={"Authorization": f"Bearer {phone}"}).json()
+		assert [event["text"] for event in events] == ["Range la mémoire.", "Trois notes fusionnées."]
+
+		picture: JsonDict = {"type": "image/png", "data": "iVBO"}
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": [picture]})
+		typed = receive_until(on_pc, "child_prompt")
+		assert (typed["conversation"], typed["text"], typed["images"]) == ("child-ab12", "Et ensuite ?", [picture])
+		# Told again without anything new, it does not move up the list
+		on_pc.send_json({**child, "state": "done", "events": []})
+		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
+		assert receive_until(user, "conversation")["id"] == "voice-1"
+	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
+
+
+def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_once(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	brief, said = {"kind": "prompt", "text": "Lance les tests."}, {"kind": "said", "text": "Je lance."}
+	tool = {"kind": "tool", "tool": "Bash", "input": {"command": "pytest"}}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [brief, said]})
+		assert receive_until(user, "event", "said")["text"] == "Je lance."
+		on_pc.send_json({**child, "start": 2, "events": [tool]})
+		shown = receive_until(user, "event")
+		assert shown["conversation"] == "child-ab12"
+		assert shown["event"]["tool"] == "Bash" and shown["event"]["input"] == {"command": "pytest"}
+		assert receive_until(user, "conversation")["rewritten"] is False
+
+		# Told everything again, as after a reconnection, the hub keeps nothing twice
+		on_pc.send_json({**child, "start": 0, "events": [brief, said, tool]})
+		# A step that differs from the hub's replaces it and what followed, and the clients read the history again
+		on_pc.send_json({**child, "state": "done", "start": 1, "events": [{"kind": "reply", "text": "Rien à lancer."}]})
+		assert receive_until(user, "conversation")["rewritten"] is True
+		# Steps that follow some the hub never had wait until the runner tells them all
+		on_pc.send_json({**child, "state": "done", "start": 9, "events": [said]})
+		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
+		assert receive_until(user, "conversation")["id"] == "voice-1"
+	assert [(event["kind"], event.get("text")) for event in store.events("child-ab12")] == [
+		("prompt", "Lance les tests."), ("reply", "Rien à lancer."),
+	]
+

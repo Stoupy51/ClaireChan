@@ -8,6 +8,7 @@ Her voice plays the clips of `voice/`, which only a line never said before needs
 Run with `uv run scripts/demo_video/main.py`, which needs ffmpeg on the PATH and writes `dist/demo.mp4`,
 and `dist/demo_small.mp4` under the 10 MB GitHub takes for the README.
 `--stills 12 30.5` saves the frames at those seconds as PNG images instead, to check a change in a few seconds.
+Rendered off screen (`QT_QPA_PLATFORM=offscreen`), the text shows as squares unless `QT_QPA_FONTDIR=C:/Windows/Fonts` is set.
 """
 # Imports
 import argparse
@@ -16,7 +17,6 @@ import random
 import subprocess
 import tempfile
 import wave
-from concurrent.futures import Future
 from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import partial
@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from typing import ClassVar, override
 from unittest.mock import patch
 
+import msgspec
 import numpy as np
 from mouse import Gesture, Move
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer
@@ -65,20 +66,26 @@ from screenplay import (
 	speaking_s,
 )
 from spoken import Clip, clips
-from stouputils.typing import JsonDict
 from words import ENGLISH
 
-import clairechan.assistant
 import clairechan.config
+import clairechan.face.presence
+import clairechan.face.turn
 import clairechan.voice.listener
 from clairechan import i18n
-from clairechan.actions import PHRASES
-from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, ROOT, Config
-from clairechan.overlay import avatar as avatar_module, sounds, tray as tray_module
-from clairechan.overlay.avatar import LONG_PRESS_MS, PILL_SIZE, SPRITE_HEIGHT, SPRITE_TOP, Avatar, Pill
-from clairechan.overlay.menu import HOVER_MS, SHOW_MS, Slider, Submenu, slider_track
-from clairechan.overlay.sounds import RATE as CHIME_RATE
+from clairechan.claude_code import hooks
+from clairechan.config import DEFAULTS, Config
+from clairechan.face import avatar as avatar_module, sounds, tray as tray_module
+from clairechan.face.actions import PHRASES
+from clairechan.face.assistant import Assistant
+from clairechan.face.avatar import LONG_PRESS_MS, SPRITE_HEIGHT, SPRITE_TOP, Avatar
+from clairechan.face.avatar.pill import PILL_SIZE, Pill
+from clairechan.face.menu import HOVER_MS, SHOW_MS
+from clairechan.face.menu.painting import slider_track
+from clairechan.face.menu.rows import Slider, Submenu
+from clairechan.face.sounds import RATE as CHIME_RATE
+from clairechan.link import to_face
+from clairechan.paths import ROOT
 from clairechan.voice.listener import Listener
 
 # Constants
@@ -203,6 +210,7 @@ class Studio:
 		""" When the video ends, which each `Read` pushes back. """
 		self.sounds: list[tuple[float, np.ndarray[tuple[int], np.dtype[np.float32]]]] = []
 		self.sent: list[str] = []
+		self.requests = 0
 		self.said: tuple[Speak, float] | None = None
 		self.titled: tuple[Title, float] | None = None
 		self.outro_at: float | None = None
@@ -229,8 +237,9 @@ class Studio:
 		self.blinks = [2.0 + sum(blink.uniform(2.5, 6.0) for _ in range(i)) for i in range(60)]
 
 		stack.enter_context(patch.object(clairechan.config, "USER_CONFIG", DEFAULTS))
-		stack.enter_context(patch.object(clairechan.assistant, "QTimer", ClockTimer))
-		stack.enter_context(patch.object(clairechan.assistant, "log_usage", skip_usage_log))
+		stack.enter_context(patch.object(clairechan.face.presence, "QTimer", ClockTimer))
+		stack.enter_context(patch.object(clairechan.face.turn, "QTimer", ClockTimer))
+		stack.enter_context(patch.object(clairechan.face.turn, "log_usage", skip_usage_log))
 		stack.enter_context(patch.object(avatar_module, "chime", self.chime))
 		stack.enter_context(patch.object(clairechan.voice.listener, "time", SimpleNamespace(monotonic=lambda: Clock.seconds)))
 		stack.enter_context(patch.object(Avatar, "now", video_time))
@@ -252,7 +261,7 @@ class Studio:
 			widget.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
 		self.avatar.blink.stop()
 		self.assistant = Assistant(self.avatar, self.pill, config)
-		self.assistant.send.connect(self.sent.append)
+		self.assistant.turn.send.connect(self.keep_command)
 		self.assistant.speak.connect(self.say)
 		self.tray = tray_module.Tray(config)
 		self.tray.menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -262,15 +271,18 @@ class Studio:
 		# Not `woke`: each request is said in one breath with the wake phrase, so its own bubble would replace her "Yes?" at once
 		self.listener.dictated.connect(self.assistant.on_dictation)
 		self.listener.heard.connect(self.assistant.on_command)
-		self.listener.answered.connect(self.assistant.on_verdict)
-		self.assistant.listening_for_answer.connect(lambda: setattr(self.listener, "asking", True))
-		self.assistant.answer_settled.connect(lambda: setattr(self.listener, "asking", False))
+		self.listener.answered.connect(self.assistant.permissions.on_verdict)
+		self.assistant.permissions.asked.connect(lambda: setattr(self.listener, "asking", True))
+		self.assistant.permissions.settled.connect(lambda: setattr(self.listener, "asking", False))
 
 		self.size = QPointF(self.avatar.width(), self.avatar.height()) / ZOOM
 		self.spot = QPointF(WIDTH, HEIGHT - TASKBAR) - self.size
 		self.camera = Camera()
 		self.wallpaper = wallpaper(scale=HER_SHOT)
 		self.desktop = desktop()
+
+	def keep_command(self, command: str, _origin: str) -> None:
+		self.sent.append(command)
 
 	def render(self, output: Path) -> None:
 		""" Writes the video with its soundtrack, encoded for any player at 1080p and `FPS` frames per second. """
@@ -355,14 +367,16 @@ class Studio:
 			case Outro():
 				self.outro_at = Clock.seconds
 
-	def post(self, event: JsonDict) -> None:
+	def post(self, event: hooks.Event) -> None:
 		""" Hands the event to her as the hook server does, a prompt being the command she last typed unless the event names one. """
-		if event["hook_event_name"] == "UserPromptSubmit":
-			event = {"prompt": self.sent[-1], **event}
-		if event["hook_event_name"] == "PermissionRequest":
-			self.assistant.on_permission_request(event["tool_name"], event["tool_input"], "", Future())
-			return
-		self.assistant.on_hook(event)
+		match event:
+			case hooks.UserPromptSubmit(prompt=""):
+				self.assistant.turn.on_hook(msgspec.structs.replace(event, prompt=self.sent[-1]))
+			case hooks.PermissionRequest(tool_name=tool, tool_input=tool_input):
+				self.requests += 1
+				self.assistant.permissions.on_request(to_face.Permission(request=self.requests, tool=tool, input=tool_input, title=""))
+			case _:
+				self.assistant.turn.on_hook(event)
 
 	def later(self, seconds: float, callback: object) -> None:
 		timer = ClockTimer()

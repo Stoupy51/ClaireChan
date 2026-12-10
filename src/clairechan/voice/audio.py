@@ -1,4 +1,8 @@
-""" Sound coming in: the microphone and the PC's own output, cut into sentences by Silero VAD for Whisper. """
+""" Sound coming in: the microphone and the PC's own output, cut into sentences by Silero VAD for Whisper.
+
+Whisper gets numpy arrays: faster-whisper's own decoding through PyAV crashes. On the GPU, cuDNN comes with ctranslate2's wheel
+and cuBLAS from the CUDA Toolkit 12, which must be on the PATH.
+"""
 # Imports
 import contextlib
 import functools
@@ -157,11 +161,6 @@ def sound_device(name: str, *, speakers: bool) -> sc.Microphone:
 	if speakers:
 		return sc.get_microphone((sc.get_speaker(name) if name else sc.default_speaker()).id, include_loopback=True)
 	return sc.get_microphone(name) if name else sc.default_microphone()
-
-
-def device_names(*, speakers: bool) -> list[str]:
-	""" The names Windows gives its speakers, or its microphones, which `sound_device` matches. """
-	return [device.name for device in (sc.all_speakers() if speakers else sc.all_microphones())]
 
 
 def recorded(device: sc.Microphone) -> Iterator[Audio]:

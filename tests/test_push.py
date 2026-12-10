@@ -3,7 +3,6 @@
 import base64
 import json
 import os
-import time
 from pathlib import Path
 from typing import cast
 
@@ -11,8 +10,10 @@ import pytest
 import pywebpush
 import requests
 from fastapi.testclient import TestClient
+from hub_clients import receive_until, runner
 from requests.structures import CaseInsensitiveDict
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 from clairechan.hub.push import Pusher
 from clairechan.hub.server import create_app
@@ -38,56 +39,44 @@ class FakeNotifier:
 
 
 # Functions
-def hub(tmp_path: Path, notifier: FakeNotifier) -> tuple[Store, TestClient]:
-	store = Store(tmp_path / "hub.db")
+def hub(store: Store, tmp_path: Path, notifier: FakeNotifier) -> TestClient:
 	app = create_app(store, ["127.0.0.0/8"], lambda audio: ("", "fr"), tmp_path / "machines.toml", notifier)
-	return store, TestClient(app, client=("127.0.0.1", 50000))
+	return TestClient(app, client=("127.0.0.1", 50000))
 
 
 def reply(store: Store, client: TestClient, phone: str) -> None:
 	""" A conversation the PC's runner answers. """
 	pc = store.pair("pc", "runner")
-	with (
-		client.websocket_connect(f"/ws/client?token={phone}") as user,
-		client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {pc}"}) as runner,
-	):
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "prompt", "conversation": "", "text": "Quel temps fait-il ?"})
-		while (message := runner.receive_json())["kind"] != "prompt":
-			pass
-		runner.send_json({"kind": "event", "conversation": message["conversation"], "type": "reply", "text": "Il fait beau."})
-		while (seen := user.receive_json())["kind"] != "event" or seen["type"] != "reply":
-			pass
-
-
-def wait_for(condition: object, seconds: float = 2) -> None:
-	deadline = time.monotonic() + seconds
-	while not (condition() if callable(condition) else condition) and time.monotonic() < deadline:
-		time.sleep(0.02)
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "reply", "text": "Il fait beau."}})
+		receive_until(user, "event", "reply")
 
 
 # Tests
-def test_a_subscribed_phone_is_notified_of_a_reply(tmp_path: Path) -> None:
+def test_a_subscribed_phone_is_notified_of_a_reply(store: Store, tmp_path: Path) -> None:
 	notifier = FakeNotifier()
-	store, client = hub(tmp_path, notifier)
+	client = hub(store, tmp_path, notifier)
 	phone = store.pair("phone", "client")
 	with client:
 		headers = {"Authorization": f"Bearer {phone}"}
 		assert client.get("/api/push/key", headers=headers).json() == {"key": "public"}
 		assert client.post("/api/push", headers=headers, json=SUBSCRIPTION).status_code == 204
 		reply(store, client, phone)
-		wait_for(lambda: notifier.sent)
+		eventually(lambda: notifier.sent, "the phone to be notified")
 	conversation = store.conversations()[0].id
 	assert notifier.sent == [(SUBSCRIPTION, {"title": "Quel temps fait-il", "body": "Il fait beau.", "conversation": conversation})]
 
 
-def test_an_ended_subscription_is_forgotten_and_a_stranger_cannot_subscribe(tmp_path: Path) -> None:
-	store, client = hub(tmp_path, FakeNotifier(ended=True))
+def test_an_ended_subscription_is_forgotten_and_a_stranger_cannot_subscribe(store: Store, tmp_path: Path) -> None:
+	client = hub(store, tmp_path, FakeNotifier(ended=True))
 	phone = store.pair("phone", "client")
 	with client:
 		assert client.post("/api/push", json=SUBSCRIPTION).status_code == 401
 		client.post("/api/push", headers={"Authorization": f"Bearer {phone}"}, json=SUBSCRIPTION)
 		reply(store, client, phone)
-		wait_for(lambda: not store.subscriptions())
+		eventually(lambda: not store.subscriptions(), "the gone subscription to be dropped")
 	assert store.subscriptions() == []
 
 

@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, override
@@ -14,17 +13,35 @@ import pytest
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
-from clairechan import i18n
-from clairechan.actions import find, route
-from clairechan.agents import conversations
+from clairechan import hidden_desktop, i18n
 from clairechan.claude_code import background, panels, terminal, transcripts
-from clairechan.report import Picture
-from clairechan.services import agents, alarms, children, claude, hidden_apps, hidden_desktop, minecraft, programs, weather
-from clairechan.services.alarms import ALARMS
+from clairechan.conversations import registry
+from clairechan.face.actions import find, route
+from clairechan.face.actions.agents import children, service as agents
+from clairechan.face.actions.desktop import programs
+from clairechan.face.actions.everyday import alarms, weather
+from clairechan.face.actions.everyday.alarms import ALARMS
+from clairechan.face.actions.hidden import apps as hidden_apps
+from clairechan.face.actions.minecraft import service as minecraft
+from clairechan.face.actions.report import Picture
+from clairechan.face.actions.session import claude
+from clairechan.link import to_core
 
 
 # Functions
+def finished_by(sisters: children.Children) -> list[tuple[str, str]]:
+	""" What `sisters` tells finished from now on, each child's name and id. """
+	done: list[tuple[str, str]] = []
+
+	def record(name: str, child_id: str) -> None:
+		done.append((name, child_id))
+
+	sisters.finished.connect(record)
+	return done
+
+
 def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_started_again(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -33,17 +50,18 @@ def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_star
 	assert action
 	rang: list[str] = []
 	ALARMS.rang.connect(rang.append)
-	assert action.run({**arguments, "label": "les pâtes"}) == "0 s timer started."
-	while not rang:
-		app.processEvents()
-	assert rang == ["les pâtes"]
+	try:
+		assert action.run({**arguments, "label": "les pâtes"}) == "0 s timer started."
+		eventually(lambda: rang, "the timer to ring")
+		assert rang == ["les pâtes"]
 
-	alarms.PENDING.write_text(json.dumps([[0.0, "le four"]]), encoding="utf-8")
-	ALARMS.resume()
-	while len(rang) < 2:
-		app.processEvents()
-	assert rang == ["les pâtes", "le four"]
-	assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
+		alarms.PENDING.write_text(json.dumps([[0.0, "le four"]]), encoding="utf-8")
+		ALARMS.resume()
+		eventually(lambda: len(rang) == 2, "the resumed timer to ring")
+		assert rang == ["les pâtes", "le four"]
+		assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
+	finally:
+		ALARMS.rang.disconnect(rang.append)
 
 
 def test_the_weather_of_a_city_is_told_in_words(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -163,7 +181,11 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp
 	monkeypatch.setattr(hidden_desktop, "run", launch)
 	monkeypatch.setattr(minecraft, "CLIENT", tmp_path)
 	monkeypatch.setattr(minecraft, "LEASES", tmp_path / "leases")
-	monkeypatch.setattr(minecraft, "BRIDGE_PORT", 1)
+
+	def not_running(client: int, _route: str, _body: JsonDict | None = None) -> str:
+		return f"Test client {client} is not running."
+
+	monkeypatch.setattr(minecraft, "call", not_running)
 	(tmp_path / "run" / "mods").mkdir(parents=True)
 	(tmp_path / "run" / "options.txt").write_text("guiScale:2")
 	(tmp_path / "run" / "saves").mkdir()
@@ -177,38 +199,37 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp
 
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Hidden desktops are a Windows feature")
 def test_a_program_started_on_the_hidden_desktop_runs_to_the_end(tmp_path: Path) -> None:
 	done = tmp_path / "done.txt"
 	hidden_desktop.run(f'cmd /c echo ok> "{done}"', str(tmp_path))
-	for _ in range(100):
-		if done.exists():
-			break
-		time.sleep(0.1)
-	assert done.read_text().strip() == "ok"
+	# The file exists as soon as cmd opens it, before it writes in it
+	assert eventually(lambda: done.exists() and done.read_text().strip(), "the program to write its file") == "ok"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Hidden desktops are a Windows feature")
 @pytest.mark.usefixtures("app")
 def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_closed(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(hidden_apps, "CAPTURES", tmp_path)
 	note = tmp_path / "note.txt"
-	note.write_text("")
-	command = [sys.executable, "-m", "clairechan.services.hidden_desktop", "notepad.exe", str(note)]
+	editor = Path(__file__).with_name("editor.py")
+	command = [sys.executable, "-m", "clairechan.hidden_desktop", sys.executable, str(editor), str(note)]
 	with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as launcher:
 		assert launcher.stdout
 		number = int(launcher.stdout.readline().split()[-1])
 		try:
-			deadline = time.monotonic() + 10
-			while not isinstance(shown := hidden_apps.screenshot(number), Picture):
-				assert time.monotonic() < deadline, shown
-				time.sleep(0.1)
-			picture = QImage(str(shown.path))
+			path = eventually(
+				lambda: shot.path if isinstance(shot := hidden_apps.screenshot(number), Picture) else None,
+				"a screenshot of the program",
+			)
+			picture = QImage(str(path))
 
 			hidden_apps.click(number, picture.width() * 3 // 4, picture.height() * 3 // 4)
 			hidden_apps.write(number, "bonjour")
 			hidden_apps.press_keys(number, "ctrl+s")
-			assert note.read_text() == "bonjour"
+			eventually(lambda: note.exists() and note.read_text() == "bonjour", "the program to save its note")
 		finally:
 			assert hidden_apps.close(number) == "Closed."
 		launcher.wait(timeout=10)
@@ -241,7 +262,7 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 		return {"ab12": {"name": "Rêve", "status": "idle"}, "cd34": {"name": "Tri", "status": "waiting"}}
 	def spawn(*_arguments: object, **_options: object) -> Terminal:
 		return Terminal()
-	def follow(_child_id: str, name: str, **_options: object) -> None:
+	def follow(_self: object, _child_id: str, name: str, **_options: object) -> None:
 		followed.append(name)
 	def note(child_id: str, _why: str) -> None:
 		refused.append(child_id)
@@ -250,7 +271,7 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 	monkeypatch.setattr(children.PtyProcess, "spawn", spawn)
 	monkeypatch.setattr(children, "SUBMIT_S", 0)
 	watched = children.Children()
-	monkeypatch.setattr(watched, "follow", follow)
+	monkeypatch.setattr(children.Children, "follow", follow)
 	watched.refused.connect(note)
 
 	watched.deliver("ab12", "Continue.\nMerci")
@@ -311,7 +332,7 @@ def test_the_agents_usage_by_conversation_names_each_by_its_conversation_its_chi
 ) -> None:
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
-	monkeypatch.setattr(conversations, "FILE", tmp_path / "conversations.json")
+	monkeypatch.setattr(registry, "FILE", tmp_path / "conversations.json")
 	saved = {"focused": "c1", "conversations": [{"id": "c1", "title": "Refonte", "session": "s1"}]}
 	(tmp_path / "conversations.json").write_text(json.dumps(saved), encoding="utf-8")
 	usage = {"input_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 1000}
@@ -351,23 +372,19 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-fable-5-2", "usage": usage, "content": content}}
 	(tmp_path / "project").mkdir()
 	(tmp_path / "project" / "ab12-cd34.jsonl").write_text(f"{json.dumps(brief)}\n{json.dumps(reply)}", encoding="utf-8")
-	done: list[tuple[str, str]] = []
-	shown: list[JsonDict] = []
+	sisters = children.Children()
+	done = finished_by(sisters)
+	shown: list[to_core.Child] = []
+	sisters.changed.connect(shown.append)
 
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	children.CHILDREN.finished.connect(record)
-	children.CHILDREN.changed.connect(shown.append)
-
-	children.CHILDREN.watch("ab12", "Reticle")
+	sisters.watch("ab12", "Reticle")
 
 	assert done == [("Reticle", "ab12")]
 	assert str(agents.usage()).endswith("1.0M read from cache, 0 written to cache, 10 uncached, 3k output)")
 	# The hub is told what the child did each time it changes, not at every poll
-	assert [child["state"] for child in shown] == ["running", "done"]
-	assert shown[-1]["cwd"] == "D:/dev/site"
-	assert [(event["kind"], event["text"]) for child in shown for event in child["events"]] == [
+	assert [child.state for child in shown] == ["running", "done"]
+	assert shown[-1].cwd == "D:/dev/site"
+	assert [(event["kind"], event["text"]) for child in shown for event in child.events] == [
 		("prompt", "Range la mémoire."), ("said", "Trois notes fusionnées."), ("reply", "Trois notes fusionnées."),
 	]
 
@@ -398,17 +415,17 @@ def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_la
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	transcript.parent.mkdir()
 	transcript.touch()
-	shown: list[JsonDict] = []
-	children.CHILDREN.changed.connect(shown.append)
+	shown: list[to_core.Child] = []
+	sisters = children.Children()
+	sisters.changed.connect(shown.append)
 
-	children.CHILDREN.watch("ab12", "Tests")
+	sisters.watch("ab12", "Tests")
 
-	children.CHILDREN.changed.disconnect(shown.append)
-	told = [(child["start"], [event["kind"] for event in child["events"]]) for child in shown]
+	told = [(child.start, [event["kind"] for event in child.events]) for child in shown]
 	assert told == [(0, ["prompt", "said"]), (2, ["tool"]), (3, ["said"]), (4, ["reply"])]
-	tool_step = shown[1]["events"][0]
+	tool_step = shown[1].events[0]
 	assert tool_step["tool"] == "Bash" and str(tool_step["input"]["command"]).endswith("...")
-	assert [child["state"] for child in shown] == ["running", "running", "running", "done"]
+	assert [child.state for child in shown] == ["running", "running", "running", "done"]
 
 
 def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path: Path) -> None:
@@ -461,14 +478,9 @@ def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
 	monkeypatch.setattr(background, "sessions", poll)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
-	done: list[tuple[str, str]] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	children.CHILDREN.finished.connect(record)
-	children.CHILDREN.watch("ab12", "Tests")
-	children.CHILDREN.finished.disconnect(record)
+	sisters = children.Children()
+	done = finished_by(sisters)
+	sisters.watch("ab12", "Tests")
 
 	assert done == [("Tests", "ab12")]
 
@@ -489,20 +501,20 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 	def poll(*_: int) -> dict[str, JsonDict]:
 		return listed
 
-	def start_watching(child_id: str, _name: str) -> None:
+	def start_watching(_self: object, child_id: str, _name: str) -> None:
 		watched.append(child_id)
 
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
-	shown: list[JsonDict] = []
-	monkeypatch.setattr(sisters, "start_watching", start_watching)
+	shown: list[to_core.Child] = []
+	monkeypatch.setattr(children.Children, "start_watching", start_watching)
 	sisters.changed.connect(shown.append)
 
 	# The list of children waited for was lost, as the app started again without the one woken by a message
 	assert sisters.rescan() == ["915e", "a1b2"]
 
 	assert watched == ["915e", "a1b2"]
-	assert [(child["id"], child["name"], child["state"]) for child in shown] == [
+	assert [(child.id, child.name, child.state) for child in shown] == [
 		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
 	]
 	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
@@ -528,14 +540,9 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	sisters = children.Children()
-	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
-	done: list[tuple[str, str]] = []
-	shown: list[JsonDict] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	sisters.finished.connect(record)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
+	done = finished_by(sisters)
+	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
 	monkeypatch.setattr(background, "sessions", next_state)
 	sisters.follow("915e", "ComfyUI")
@@ -546,7 +553,7 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 
 	assert done == [("ComfyUI", "915e")]
 	# Each turn shows running, as the hub is told on following it and on its first poll, then done
-	assert [child["state"] for child in shown] == ["running", "running", "done"] * 2
+	assert [child.state for child in shown] == ["running", "running", "done"] * 2
 	assert not sisters.waiting and not sisters.quiet
 	assert json.loads((tmp_path / "children.json").read_text(encoding="utf-8")) == {}
 
@@ -573,22 +580,17 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 
 	monkeypatch.setattr(background, "sessions", poll)
 	sisters = children.Children()
-	monkeypatch.setattr(sisters, "start_watching", sisters.watch)
-	done: list[tuple[str, str]] = []
-	shown: list[JsonDict] = []
-
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
-
-	sisters.finished.connect(record)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
+	done = finished_by(sisters)
+	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
 
 	sisters.resume()
 
 	# The one she started is still announced to her, as an older file names it, the quiet one is not
 	assert done == [("Reticle", "ab12")]
-	told = {child["id"]: child for child in shown if child["state"] != "running"}
-	assert told["915e"]["state"] == "done" and told["ab12"]["state"] == "failed"
-	assert [event["kind"] for event in told["915e"]["events"]] == ["prompt", "said", "reply"]
+	told = {child.id: child for child in shown if child.state != "running"}
+	assert told["915e"].state == "done" and told["ab12"].state == "failed"
+	assert [event["kind"] for event in told["915e"].events] == ["prompt", "said", "reply"]
 	assert json.loads(waiting.read_text(encoding="utf-8")) == {}
 

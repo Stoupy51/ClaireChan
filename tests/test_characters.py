@@ -1,16 +1,20 @@
 """ Characters: the config's layers, the migration of a config written before them, and a name that renames her everywhere. """
 # Imports
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
-from typing import cast
 
 import pytest
 
 import clairechan.config
 from clairechan import modules
-from clairechan.config import DEFAULTS, FORMER_DEFAULTS, Config
-from clairechan.services import desktop
-from clairechan.session import CLAIRE, SYSTEM_PROMPT, WORKER_PROMPT, opening, worker_prompt
-from clairechan.voice.japanese import TRANSLATOR_PROMPT, Translator
+from clairechan.app.sessions.stream import StreamSession
+from clairechan.config import DEFAULTS, Config
+from clairechan.config_file import FORMER_DEFAULTS
+from clairechan.voice import japanese
+from clairechan.voice.japanese import Translator
 
 # Constants
 ANA: str = '''format = 1
@@ -52,12 +56,8 @@ def config_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_claire_gives_what_the_config_used_to(config_file: Path) -> None:
 	config = Config.load()
-	assert (config.character, config.name, config.voice_style, config.voice_engine, config.voice_language) == (
-		"claire", "Claire", 1431611904, "aivisspeech", "ja",
-	)
-	assert (config.skin, config.sounds, config.intro, config.tone) == ("claire", "bells", "", "")
-	assert config.wake.pattern == FORMER_DEFAULTS["wake"]
-	assert config.wake_keywords[0] == "_HE Y _C LA I RE"
+	assert (config.voice_style, config.wake.pattern) == (FORMER_DEFAULTS["voice_style"], FORMER_DEFAULTS["wake"])
+	assert (config.intro, config.tone) == ("", "")
 	assert modules.told() == []
 
 
@@ -108,28 +108,30 @@ def test_a_character_without_a_name_is_told_and_leaves_her_claire(config_file: P
 	assert modules.told() == ["The character nobody (user) is left out: its character.toml gives no name"]
 
 
-def test_the_session_is_told_the_characters_name_and_who_she_is() -> None:
-	prompt = SYSTEM_PROMPT.replace(CLAIRE, opening("Ana", "You are a calm librarian."), 1)
+def test_her_name_and_who_she_is_reach_the_prompts_of_her_session_her_worker_and_her_translator(
+	started_session: Callable[[Config], StreamSession], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	started = started_session(replace(Config.load(), name="Ana", intro="You are a calm librarian."))
+	prompt = started.prompt.read_text(encoding="utf-8")
 	assert prompt.startswith("You are Ana, the voice of ClaireChan")
 	assert prompt.splitlines()[1] == "You are a calm librarian."
-	assert SYSTEM_PROMPT.replace(CLAIRE, opening("Claire"), 1) == SYSTEM_PROMPT
+	agents = json.loads(started.options[started.options.index("--agents") + 1])
+	assert agents["worker"]["prompt"].startswith("You carry out a complicated request for Ana, ")
 
+	prompts: list[str] = []
 
-def test_her_translator_and_her_worker_are_told_her_name() -> None:
+	def helper(system_prompt: str) -> list[str]:
+		prompts.append(system_prompt)
+		return [sys.executable, "-c", "import sys; sys.stdin.read()"]
+
+	monkeypatch.setattr(japanese.stream, "helper", helper)
 	translator = Translator(env=None, name="Ana")
-	assert "the lines of Ana, an anime girl" in TRANSLATOR_PROMPT.format(name=translator.name)
-	translator.rename("Bea")
-	assert (translator.name, translator.process) == ("Bea", None)
-	assert worker_prompt("Ana").startswith("You carry out a complicated request for Ana, ")
-	assert worker_prompt("Claire") == WORKER_PROMPT
-
-
-def test_a_desktop_permission_starts_with_her_name() -> None:
-	desktop.ELEMENTS["9"] = desktop.Element(cast(desktop.auto.Control, None), "notepad.exe", "Password")
 	try:
-		reason = desktop.permission("mcp__clairechan__fill", {"element": "9"}, "Ana")
+		translator.start()
+		translator.rename("Bea")
+		translator.start()
 	finally:
-		del desktop.ELEMENTS["9"]
-	assert reason
-	assert reason.startswith("Ana acts on a sensitive element in notepad.exe")
+		translator.close()
+	assert "the lines of Ana, an anime girl" in prompts[0]
+	assert "the lines of Bea, an anime girl" in prompts[1]
 

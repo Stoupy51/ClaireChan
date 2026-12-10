@@ -20,9 +20,10 @@ from clairechan.claude_code import (
 	stream,
 	transcripts,
 	trust,
+	usage,
 )
 from clairechan.claude_code.terminal import FLAGS as TERMINAL_FLAGS
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 VERSION_FILE: Path = APP_DATA / "claude_version"
@@ -36,7 +37,7 @@ RESUME_WAIT_S: int = 120
 class Update:
 	version: str
 	broken: dict[str, str]
-	""" Why each surface that no longer works is broken, by the surface's name. """
+	""" Why each surface that fails is broken, by the surface's name. """
 
 
 # Functions
@@ -110,7 +111,7 @@ def probe_resume_elsewhere() -> str | None:
 	finally:
 		shutil.rmtree(project, ignore_errors=True)
 	lines = [line for line in told.splitlines() if line.startswith("{")]
-	measured = [event for line in lines for event in stream.read(line) if isinstance(event, stream.Measured)]
+	measured = [event for line in lines for event in stream.read(line) if isinstance(event, usage.Measured)]
 	return None if measured else "a transcript copied into another project does not resume by its id"
 
 
@@ -118,8 +119,8 @@ def measure_copy(session: str) -> str:
 	""" What a session resumed from her folder, by its id, without keeping anything, writes once asked what fills its context. """
 	done = subprocess.run(
 		["claude", *stream.OPTIONS, "--resume", session, "--fork-session", "--no-session-persistence"],
-		input=stream.measure("probe"), cwd=HOME, env=environment(), capture_output=True, text=True, encoding="utf-8",
-		errors="replace", timeout=RESUME_WAIT_S, creationflags=PROBE_FLAGS,
+		input=usage.measure("probe"), cwd=HOME, env=environment(), capture_output=True, text=True, encoding="utf-8",
+		errors="replace", timeout=RESUME_WAIT_S, creationflags=PROBE_FLAGS, check=False,
 	)
 	return done.stdout
 

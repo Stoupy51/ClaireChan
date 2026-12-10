@@ -15,8 +15,10 @@ import numpy as np
 import soundcard as sc
 from PySide6.QtCore import QStandardPaths
 
+from clairechan.config import Config
 from clairechan.i18n import tr
-from clairechan.voice.audio import RATE, Audio, device_names, load_whisper, recorded, sound_device, utterances
+from clairechan.voice.audio import RATE, Audio, load_whisper, recorded, sound_device, utterances
+from clairechan.voice.devices import device_names
 from clairechan.voice.diarization import DiarizationError, speaker_of, speaker_turns, stop_running
 
 
@@ -47,6 +49,20 @@ class Meeting:
 		""" What each of the PC's speakers played, kept until its voices are told apart. """
 		self.threads: list[threading.Thread] = []
 		self.naming = threading.Thread()
+
+	def start_as_configured(self) -> str:
+		""" Starts transcribing the devices the config names, read again so that an edit applies without a restart. """
+		try:
+			config = Config.load()
+		# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a list goes
+		except Exception as error:
+			return tr(
+				f"I can't read the config to know what to record: {type(error).__name__}: {error}",
+				f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",
+			)
+		return self.start(
+			microphones=config.meeting_microphones, speakers=config.meeting_speakers, diarization=config.meeting_diarization,
+		)
 
 	def start(self, *, microphones: tuple[str, ...], speakers: tuple[str, ...], diarization: bool = False) -> str:
 		""" Starts transcribing the devices named by part of their name, Windows' default microphone and speakers when none is.
@@ -141,10 +157,14 @@ class Meeting:
 
 # Functions
 def name_speakers(threads: list[threading.Thread], lines: list[Line], recordings: list[list[Kept]], path: Path) -> None:
-	""" Once the transcription's threads end, writes a copy of its file with a name for each voice its speakers played,
-	when they played any line. """
+	""" Once the transcription's threads end, or the ones a device sending no sound keeps blocked have been waited for `JOIN_S`,
+	writes a copy of its file with a name for each voice its speakers played, when they played any line. """
 	for thread in threads:
-		thread.join()
+		thread.join(timeout=JOIN_S)
+		if thread.is_alive():
+			LOG.warning(
+				"A thread of %s still waits for sound after %s s: its speakers are told apart from what it wrote", path.name, JOIN_S,
+			)
 	if not any(line.recording is not None for line in lines):
 		return
 	try:
@@ -242,6 +262,9 @@ def unknown_device(name: str, *, speakers: bool) -> str:
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+JOIN_S: float = 60.0
+""" How long a transcription's thread is waited for once it is stopped: it ends with the next sound its device sends,
+which a PC that plays nothing does not send. """
 type Kept = np.ndarray[tuple[int], np.dtype[np.float16]]
 """ A frame kept until the voices are told apart, in half precision: an hour of sound takes 115 MB. """
 MEETING: Meeting = Meeting()

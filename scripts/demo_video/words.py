@@ -16,7 +16,7 @@ ENGLISH: Words = Words(
 		Chapter(title="Make her yours", subtitle="Drag her anywhere, and set her voice from the tray"),
 	),
 	question="Hey Claire, what's on my screen? Done.",
-	reply=("You have VS Code open on actions.py, ", "and my icon is by the clock."),
+	reply=("You have VS Code open on __init__.py, ", "and my icon is by the clock."),
 	spoken_reply="ブイエスコードが開いてるね!",
 	cleanup="Hey Claire, delete the build folder, over.",
 	cleanup_tool="Delete the build folder",

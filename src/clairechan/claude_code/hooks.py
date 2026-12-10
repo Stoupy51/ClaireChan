@@ -1,48 +1,195 @@
-""" The events Claude Code posts to the app's `type: "http"` hooks, and the fields of their payloads that the app reads. """
+""" The events Claude Code posts to the app's `type: "http"` hooks, decoded once into one frozen `Struct` each with the fields the app
+reads, and what the app answers to them.
+
+The hooks are declared in the file given to `--settings`.
+`SessionStart` takes only `command` and `mcp_tool` hooks, so it is not followed.
+A typed `/compact` posts `PreCompact` and `PostCompact` with `trigger: manual`, but no `UserPromptSubmit`.
+It also posts a `SubagentStop` with no `SubagentStart`, for the agent that summarizes.
+Claude Code also compacts by itself during a turn, with `trigger: auto`.
+"""
 # Imports
 import json
+import threading
 from pathlib import Path
+from typing import ClassVar, dataclass_transform, get_args, override
 
+import msgspec
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
-from clairechan.config import APP_DATA
+from clairechan.paths import APP_DATA
 
 # Constants
 SEEN: Path = APP_DATA / "hook_payloads.json"
 """ The field names of the last payload of each kind of event, which no `claude` command can produce without a model call. """
-EVENTS: tuple[str, ...] = (
-	"UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "MessageDisplay",
-	"SubagentStart", "SubagentStop", "Stop", "StopFailure", "PreCompact", "PostCompact",
-)
 PERMISSION_REQUEST: str = "PermissionRequest"
 """ A tool call waits for the user's permission: posted only by the remote control mode, whose dialogs nobody sees,
 its reply being the user's spoken answer. """
-COMMON: tuple[str, ...] = ("hook_event_name", "session_id", "transcript_path")
-FIELDS: dict[str, tuple[str, ...]] = {
-	"UserPromptSubmit": ("prompt",),
-	"PreToolUse": ("tool_name", "tool_input", "tool_use_id"),
-	"PostToolUse": ("tool_name", "tool_input", "tool_use_id", "tool_response"),
-	"PostToolUseFailure": ("tool_use_id", "error"),
-	"MessageDisplay": ("message_id", "delta", "final"),
-	"SubagentStart": ("agent_id",),
-	"SubagentStop": ("agent_id",),
-	"Stop": ("last_assistant_message",),
-	"StopFailure": ("error",),
-	"PermissionRequest": ("tool_name", "tool_input"),
-	"PreCompact": ("trigger",),
-	"PostCompact": ("trigger",),
-}
-""" What each event's payload holds on top of `COMMON`, as the app reads it. """
+APP_OWN: frozenset[str] = frozenset({"request"})
+""" The fields of an event the app sets itself, which no payload of Claude Code holds. """
+RECORDING: threading.Lock = threading.Lock()
+""" Held while `SEEN` is read and written, as the hook server records from one thread per request. """
+
+
+# Classes
+# Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too
+@dataclass_transform(frozen_default=True)
+class HookEvent(msgspec.Struct, frozen=True, tag_field="hook_event_name", kw_only=True):
+	""" What every hook's payload holds. """
+	session_id: str
+	transcript_path: str
+	cwd: str = ""
+
+
+class UserPromptSubmit(HookEvent, tag="UserPromptSubmit"):
+	""" The user sent a prompt, or Claude Code started a turn of its own. """
+	prompt: str
+
+
+class ToolEvent(HookEvent):
+	""" What the hooks of a tool call hold. """
+	tool_name: str
+	tool_input: JsonDict
+	""" The tool's input, in the format of each tool. """
+
+
+class PreToolUse(ToolEvent, tag="PreToolUse"):
+	""" A tool call is about to run. """
+	tool_use_id: str = ""
+
+
+class PostToolUse(ToolEvent, tag="PostToolUse"):
+	""" A tool call ended. """
+	tool_use_id: str = ""
+	tool_response: object = None
+	""" What the tool returned, in the format of each tool. """
+
+
+class PostToolUseFailure(HookEvent, tag="PostToolUseFailure"):
+	""" A tool call failed. """
+	tool_use_id: str = ""
+	error: str = ""
+
+
+class MessageDisplay(HookEvent, tag="MessageDisplay"):
+	""" A piece of the text Claude is writing, the `final` one ending its message. """
+	message_id: str
+	delta: str
+	final: bool
+
+
+class SubagentStart(HookEvent, tag="SubagentStart"):
+	""" An agent of the session started. """
+	agent_id: str
+
+
+class SubagentStop(HookEvent, tag="SubagentStop"):
+	""" An agent of the session ended. """
+	agent_id: str
+
+
+class TurnEnd(HookEvent):
+	""" What the hooks that end a turn hold: `text` is its last message, or the error that ended it when it `failed`. """
+	failed: ClassVar[bool]
+
+	@property
+	def text(self) -> str:
+		raise NotImplementedError
+
+
+class Stop(TurnEnd, tag="Stop"):
+	""" A turn ended, with the text of its last message. """
+	last_assistant_message: str | None
+	failed: ClassVar[bool] = False
+
+	@property
+	@override
+	def text(self) -> str:
+		return self.last_assistant_message or ""
+
+
+class StopFailure(TurnEnd, tag="StopFailure"):
+	""" A turn ended on an error, such as `rate_limit`. """
+	error: str
+	failed: ClassVar[bool] = True
+
+	@property
+	@override
+	def text(self) -> str:
+		return self.error
+
+
+class PreCompact(HookEvent, tag="PreCompact"):
+	""" The conversation is about to be compacted, by hand (`manual`) or by Claude Code itself (`auto`). """
+	trigger: str
+
+
+class PostCompact(HookEvent, tag="PostCompact"):
+	""" The conversation was compacted. """
+	trigger: str
+
+
+class PermissionRequest(ToolEvent, tag=PERMISSION_REQUEST):
+	""" A tool call waits for the user's permission. """
+	request: str = ""
+	""" The id the app gives the request, which Claude Code does not send. """
+
+
+class Named(msgspec.Struct):
+	""" The name an event says it has, to say which one is dropped. """
+	hook_event_name: str = ""
+
+
+# Constants
+Event = (
+	UserPromptSubmit | PreToolUse | PostToolUse | PostToolUseFailure | MessageDisplay | SubagentStart | SubagentStop | Stop
+	| StopFailure | PreCompact | PostCompact | PermissionRequest
+)
+""" Every event the app follows. """
+KINDS: dict[str, type[HookEvent]] = {str(kind.__struct_config__.tag): kind for kind in get_args(Event)}
+""" The class of each event, by the name Claude Code gives it. """
+EVENTS: tuple[str, ...] = tuple(name for name in KINDS if name != PERMISSION_REQUEST)
+""" The events every session's hooks post, which the remote control mode adds `PermissionRequest` to. """
+DECODER: msgspec.json.Decoder[Event] = msgspec.json.Decoder(Event)
 
 
 # Functions
-def record(event: JsonDict) -> None:
+def decode(body: bytes) -> Event:
+	""" A hook's payload, which keeps the fields the app reads and ignores the others.
+
+	Raises:
+		msgspec.DecodeError: The payload is no JSON, an event the app does not follow or one that lacks a field it needs.
+
+	>>> decode(b'{"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "trigger": "auto", "new": 1}')
+	PreCompact(trigger='auto', session_id='a', transcript_path='b', cwd='')
+	"""
+	return DECODER.decode(body)
+
+
+def name_of(body: bytes) -> str | None:
+	""" The name of the event a payload says it is, empty when it says none, None when it is no JSON object.
+
+	>>> name_of(b'{"hook_event_name": "Notification"}'), name_of(b"{}"), name_of(b"[1]")
+	('Notification', '', None)
+	"""
+	try:
+		return msgspec.json.decode(body, type=Named).hook_event_name
+	except msgspec.DecodeError:
+		return None
+
+
+def record(body: bytes) -> None:
 	""" Keeps the field names of the last payload of each kind, which `broken_payloads` checks. """
-	seen: dict[str, list[str]] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
-	if seen.get(event["hook_event_name"]) != list(event):
-		seen[event["hook_event_name"]] = list(event)
-		SEEN.write_text(json.dumps(seen), encoding="utf-8")
+	if not (name := name_of(body)):
+		return
+	fields: list[str] = list(json.loads(body))
+	with RECORDING:
+		seen: dict[str, list[str]] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
+		if seen.get(name) != fields:
+			seen[name] = fields
+			with stp.super_open(SEEN, "w") as file:
+				file.write(json.dumps(seen))
 
 
 def broken_payloads() -> str | None:
@@ -55,28 +202,41 @@ def broken_payloads() -> str | None:
 
 
 def missing_fields(event: JsonDict) -> list[str]:
-	""" The fields the app reads that a payload does not have.
+	""" The fields the app reads that a payload does not have, defaults included: the app goes on without one,
+	but its absence means Claude Code's format changed.
 
-	>>> missing_fields({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b"})
+	>>> missing_fields({"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "cwd": "c"})
 	['trigger']
 	"""
-	return [field for field in COMMON + FIELDS.get(event.get("hook_event_name", ""), ()) if field not in event]
+	kind = KINDS.get(event.get("hook_event_name", ""), HookEvent)
+	return [field.encode_name for field in msgspec.structs.fields(kind) if field.encode_name not in {*event, *APP_OWN}]
 
 
-def result_of(event: JsonDict) -> Result | None:
+def result_of(event: PostToolUse | PostToolUseFailure) -> Result | None:
 	""" What a tool call's hook tells the hub of its result, as a session in stream-json does: its error when it failed,
 	the pictures it returned, None for neither.
 
-	>>> result_of({"hook_event_name": "PostToolUseFailure", "tool_use_id": "t1", "error": "Exit code 1"})
+	>>> result_of(PostToolUseFailure(session_id="s", transcript_path="", tool_use_id="t1", error="Exit code 1"))
 	Result(id='t1', failed=True, text='Exit code 1', images=[])
-	>>> result_of({"hook_event_name": "PostToolUse", "tool_use_id": "t2", "tool_response": {"stdout": "ok"}}) is None
+	>>> result_of(PostToolUse(session_id="s", transcript_path="", tool_name="Bash", tool_input={}, tool_use_id="t2")) is None
 	True
 	"""
-	use = str(event.get("tool_use_id") or "")
-	if event["hook_event_name"] == "PostToolUseFailure":
-		return Result(use, failed=True, text=str(event.get("error") or "")[:ERROR_CHARS], images=[])
-	images = pictures(event.get("tool_response")) if event["hook_event_name"] == "PostToolUse" else []
-	return Result(use, failed=False, text="", images=images) if images else None
+	match event:
+		case PostToolUseFailure(tool_use_id=use, error=error):
+			return Result(use, failed=True, text=error[:ERROR_CHARS], images=[])
+		case PostToolUse(tool_use_id=use, tool_response=response):
+			images = pictures(response)
+			return Result(use, failed=False, text="", images=images) if images else None
+
+
+def ask_decision(reason: str) -> bytes:
+	""" The reply to a `PreToolUse` hook that has Claude Code ask the user before the tool runs.
+
+	>>> ask_decision("Sends mail.")
+	b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Sends mail."}}'
+	"""
+	decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
+	return json.dumps({"hookSpecificOutput": decision}).encode()
 
 
 def permission_decision(allowed: bool | None, reason: str, tool_input: JsonDict) -> bytes:
@@ -85,13 +245,22 @@ def permission_decision(allowed: bool | None, reason: str, tool_input: JsonDict)
 
 	>>> permission_decision(None, "", {})
 	b'{}'
-	>>> json.loads(permission_decision(False, "No.", {}))["hookSpecificOutput"]["decision"]
-	{'behavior': 'deny', 'message': 'No.'}
-	>>> json.loads(permission_decision(True, "", {"command": "ls"}))["hookSpecificOutput"]["decision"]
-	{'behavior': 'allow', 'updatedInput': {'command': 'ls'}}
+	>>> permission_decision(False, "No.", {})
+	b'{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": "No."}}}'
+	>>> permission_decision(True, "", {"a": 1})
+	b'{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow", "updatedInput": {"a": 1}}}}'
 	"""
 	if allowed is None:
 		return b"{}"
 	decision = {"behavior": "allow", "updatedInput": tool_input} if allowed else {"behavior": "deny", "message": reason}
 	return json.dumps({"hookSpecificOutput": {"hookEventName": PERMISSION_REQUEST, "decision": decision}}).encode()
+
+
+def stop_order(reason: str) -> bytes:
+	""" The reply to a hook that has Claude Code stop the turn, whose reason it shows.
+
+	>>> stop_order("Stopped from the phone.")
+	b'{"continue":false,"stopReason":"Stopped from the phone."}'
+	"""
+	return json.dumps({"continue": False, "stopReason": reason}, separators=(",", ":")).encode()
 

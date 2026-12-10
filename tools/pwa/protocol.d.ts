@@ -1,0 +1,269 @@
+// Written by tests/test_protocol_schema.py from the hub's messages: `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_protocol_schema.py` writes it again.
+
+declare namespace Protocol {
+	namespace ToClient {
+		/** Her name and face. */
+		interface Appearance {
+			kind: "appearance";
+			appearance: Look;
+		}
+		/** A part of what fills a context. */
+		interface Category {
+			id: string;
+			name: string;
+			tokens: number;
+			kind: string;
+		}
+		/** A conversation created or changed, as the runners read it, and for a sister session whether the hub rewrote the steps it keeps of it, which the clients then read again. */
+		interface Changed {
+			kind: "conversation";
+			id: string;
+			title?: string;
+			runner?: string;
+			account?: string;
+			updated?: number;
+			cwd?: string;
+			session?: string;
+			child?: string;
+			model?: string;
+			effort?: string;
+			rewritten?: boolean;
+		}
+		/** What fills the conversation's context, with the tokens it gained since the measure before. */
+		interface Context {
+			kind: "context";
+			conversation: string;
+			model: string;
+			used: number;
+			window: number;
+			categories: Category[];
+			mcp_tools: string[];
+			mcp_deferred: string[];
+			agents: string[];
+			added: number;
+			estimated?: boolean;
+		}
+		/** A client deleted the conversation. */
+		interface Deleted {
+			kind: "deleted";
+			conversation: string;
+		}
+		/** Something the user asked failed, as a line for the page, about a conversation when it has one. */
+		interface Error {
+			kind: "error";
+			text: string;
+			conversation?: string;
+		}
+		/** What happened in a conversation, as a step of its history. */
+		interface Event {
+			kind: "event";
+			conversation: string;
+			event: { [key: string]: any };
+		}
+		/** Everything a client needs to show the conversations, told when it connects and when conversations were imported. `renew` asks the client for a new token, set only when it connects. */
+		interface Hello {
+			kind: "hello";
+			conversations: Listed[];
+			runners: string[];
+			limits: { [key: string]: Limit };
+			voice: string;
+			busy: string[];
+			protocol: number;
+			machines: { [key: string]: string };
+			speech: boolean;
+			queues: { [key: string]: Queued[] };
+			late: string[];
+			matrix: Switches | null;
+			appearance: Look;
+			renew?: boolean;
+		}
+		/** A group of actions or a server of the matrix, with its tools. */
+		interface Item {
+			id: string;
+			title: string;
+			tools: string[];
+		}
+		/** How much of its windows an account used, and whether its calls still pass, as its runner last told. */
+		interface Limit {
+			used: { [key: string]: number };
+			allowed: boolean;
+			account: string;
+		}
+		/** A conversation as the hub lists it, the same record its clients are told. */
+		interface Listed {
+			id: string;
+			title?: string;
+			runner?: string;
+			account?: string;
+			updated?: number;
+			cwd?: string;
+			session?: string;
+			child?: string;
+			model?: string;
+			effort?: string;
+		}
+		/** The paths of the items a client dropped into its page, which only the PC can tell. */
+		interface Located {
+			kind: "located";
+			request: string;
+			paths: string[];
+		}
+		/** Her name, skin and face as the PC last told them, none of them before it ever did. */
+		interface Look {
+			name?: string;
+			skin?: string;
+			face?: string;
+		}
+		/** The PC's tool matrix, as it last told it. */
+		interface Matrix {
+			kind: "matrix";
+			matrix: Switches;
+		}
+		/** The prompts waiting in a conversation, and whether the runner they wait for is late. */
+		interface Queue {
+			kind: "queue";
+			conversation: string;
+			items: Queued[];
+			late: boolean;
+		}
+		/** A prompt waiting for its conversation's turn or its runner, as a client shows it. */
+		interface Queued {
+			id: number;
+			text: string;
+			images: number;
+			held: boolean;
+		}
+		/** The runners that are connected. */
+		interface Runners {
+			kind: "runners";
+			runners: string[];
+		}
+		/** The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. */
+		interface Switches {
+			revision: number;
+			off: string[];
+			themes: Theme[];
+			at: number;
+		}
+		/** The machine that holds a conversation stayed away: another one may resume it. */
+		interface Takeover {
+			kind: "takeover";
+			conversation: string;
+			runner: string;
+		}
+		/** A theme of the matrix, with the groups and servers it holds. */
+		interface Theme {
+			id: string;
+			title: string;
+			items: Item[];
+		}
+		/** The size of a conversation after a turn, and whether it is large enough for the PWA to suggest a new one. */
+		interface Usage {
+			kind: "usage";
+			conversation: string;
+			context: number;
+			heavy: boolean;
+		}
+		/** The conversation the PC's voice talks to, none when it is empty. */
+		interface Voice {
+			kind: "voice";
+			conversation: string;
+		}
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Matrix | Appearance | Takeover | Event | Error;
+	}
+	namespace FromClient {
+		/** The user opened what fills the conversation's context. */
+		interface Context {
+			kind: "context";
+			conversation: string;
+		}
+		/** The user deleted the conversation. */
+		interface Delete {
+			kind: "delete";
+			conversation: string;
+		}
+		/** An item dropped into the hub's page, as a browser describes it: never with its path. */
+		interface Dropped {
+			name: string;
+			size?: number;
+			modified?: number;
+			folder?: boolean;
+		}
+		/** Items dropped into the page, whose paths only the PC can tell. */
+		interface Locate {
+			kind: "locate";
+			request: string;
+			items: Dropped[];
+		}
+		/** The user flipped a switch of the PC's tool matrix, as `revision` of it showed it. */
+		interface MatrixSet {
+			kind: "matrix_set";
+			path: string;
+			on: boolean;
+			revision?: number;
+		}
+		/** The user picked the model and effort of the conversation's next turn. */
+		interface Model {
+			kind: "model";
+			conversation: string;
+			model?: string;
+			effort?: string;
+		}
+		/** The user handed the conversation to another machine. */
+		interface Move {
+			kind: "move";
+			conversation: string;
+			runner?: string;
+		}
+		/** A picture pasted into a prompt. */
+		interface Picture {
+			type: string;
+			data: string;
+		}
+		/** A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. */
+		interface Prompt {
+			kind: "prompt";
+			conversation?: string;
+			text?: string;
+			images?: Picture[];
+			runner?: string;
+			model?: string;
+			effort?: string;
+		}
+		interface Rename {
+			kind: "rename";
+			conversation: string;
+			title: string;
+		}
+		/** The conversation whose replies the client says aloud, none when it is empty. */
+		interface Speak {
+			kind: "speak";
+			conversation?: string;
+		}
+		/** The user stopped the conversation's turn. */
+		interface Stop {
+			kind: "stop";
+			conversation: string;
+		}
+		/** The user cancelled a prompt waiting in the conversation, by the number the hub gave it. */
+		interface Unqueue {
+			kind: "unqueue";
+			conversation: string;
+			id: number;
+		}
+		/** The user's answer to the permission request `request`, with the `answers` picked for a question. */
+		interface Verdict {
+			kind: "verdict";
+			conversation: string;
+			request: string;
+			allowed: boolean;
+			answers?: { [key: string]: string } | null;
+		}
+		/** The user has the PC's voice talk to this conversation, to none when it is empty. */
+		interface Voice {
+			kind: "voice";
+			conversation: string;
+		}
+		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Stop | Delete | Rename | Move | Context | Model;
+	}
+}

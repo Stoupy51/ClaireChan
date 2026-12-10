@@ -1,0 +1,238 @@
+""" What a runner tells the hub, which keeps it in the conversation's history and passes it on to the clients. """
+# Imports
+import asyncio
+import logging
+import time
+from collections.abc import Callable
+from typing import TYPE_CHECKING, assert_never
+
+import msgspec
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from starlette.requests import HTTPConnection
+
+from clairechan.conversations.registry import title_of
+from clairechan.hub import appearance, children, placement, queues, security, to_client, voice
+from clairechan.hub.store import Conversation, Device
+from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
+
+# Constants
+LOG: logging.Logger = logging.getLogger("clairechan.hub")
+KEPT: tuple[str, ...] = ("prompt", "said", "tool", "result", "asked", "expired", "reply", "failed", "died")
+""" The events of a runner the hub keeps in a conversation's history: its prompts are those it was given another way,
+its results those of the tool calls that failed or returned pictures. """
+HEAVY_CONTEXT: int = 350_000
+""" The context, in tokens, above which the PWA suggests going on in a new conversation: each step reads it all again. """
+
+
+# Functions
+async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
+	""" Hands prompts to a runner and follows its events until it goes away. """
+	await socket.accept(subprotocol=SUBPROTOCOL)
+	hub.runners[name] = socket
+	await hub.send_runner(name, hub.listing())
+	await hub.copying.connected(name)
+	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
+	await queues.resume_queues(hub, name)
+	try:
+		while True:
+			text = await socket.receive_text()
+			try:
+				message = to_hub.DECODER.decode(text)
+			except msgspec.DecodeError as error:
+				LOG.warning("Dropped a message of the %s runner: %s", name, error)
+				continue
+			await on_message(hub, name, message)
+	except WebSocketDisconnect:
+		pass
+	finally:
+		# A handler cancelled as its connection drops still forgets the runner, and tells the clients
+		leaving = asyncio.ensure_future(left(hub, name, socket))
+		hub.leaving.add(leaving)
+		leaving.add_done_callback(hub.leaving.discard)
+		await asyncio.shield(leaving)
+
+
+async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
+	match message:
+		case to_hub.Event(conversation=conversation, event=event):
+			await on_event(hub, name, conversation, event)
+		case to_hub.Adopt():
+			await adopt(hub, name, message)
+		case to_runner.Copy():
+			await hub.copying.on_copy(name, message)
+		case to_hub.Uncopy():
+			await hub.copying.on_uncopy(name, message)
+		case to_hub.Mirror():
+			await hub.copying.on_mirror(name, message)
+		case to_hub.Child():
+			await children.on_child(hub, name, message)
+		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
+			if name == "pc":
+				await on_pc_message(hub, message)
+		case to_hub.Focus(conversation=conversation):
+			hub.voice = conversation
+			await hub.broadcast(to_client.Voice(conversation=conversation))
+		case _:
+			assert_never(message)
+
+
+async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Events) -> None:
+	""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
+	conversation = hub.store.conversation(conversation_id)
+	if conversation is None:
+		return
+	match event:
+		case to_hub.Prompt():
+			await on_prompt(hub, runner, conversation, event)
+		case _ if conversation.runner != runner and hub.busy.get(conversation.id) != runner:
+			return
+		case _:
+			pass
+
+	kind, fields = to_client.fields_of(event)
+	match event:
+		case to_hub.Session(session=session, account=account):
+			conversation.session, conversation.account = session, account
+			hub.store.save(conversation)
+			return
+		case to_hub.Usage(context=context):
+			hub.store.add_usage(conversation.id, runner, event)
+			await hub.broadcast(to_client.Usage(conversation=conversation.id, context=context, heavy=context > HEAVY_CONTEXT))
+			return
+		case to_hub.Context():
+			await on_context(hub, conversation.id, event)
+			return
+		case to_hub.Waiting(text=text, key=key):
+			await queues.hold(hub, conversation.id, text, key)
+			return
+		case to_hub.Limits(used=used, allowed=allowed, account=account):
+			hub.limits[account] = to_client.Limit(used=used, allowed=allowed, account=account)
+		case to_hub.Result(images=images):
+			fields["images"] = keep_pictures(hub, images)
+		case (
+			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Expired() | to_hub.Place() | to_hub.Reply()
+			| to_hub.Failed() | to_hub.Died()
+		):
+			pass
+		case _:
+			assert_never(event)
+
+	number = hub.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
+	await hub.broadcast(to_client.frame(conversation.id, kind, {"id": number, "at": time.time()} | fields))
+	match event:
+		case to_hub.Reply(text=text):
+			if hub.notifications:
+				hub.notifications.on_reply(conversation.id, text)
+			if number and conversation.id in hub.listening.values():
+				voice.voice_of(hub, number, text)
+		case to_hub.Asked(tool=tool, detail=detail) if hub.notifications:
+			hub.notifications.on_asked(conversation.id, tool, detail)
+		case _:
+			pass
+	await queues.follow_turn(hub, conversation.id, kind, runner)
+
+
+async def on_context(hub: Hub, conversation_id: str, event: to_hub.Context) -> None:
+	""" Tells the clients what fills a conversation's context, with the tokens it gained since the measure before. """
+	context = to_client.Context(
+		conversation=conversation_id, model=event.model, used=event.used, window=event.window, categories=event.categories,
+		mcp_tools=event.mcp_tools, mcp_deferred=event.mcp_deferred, agents=event.agents,
+		added=added_since(hub.contexts.get(conversation_id), event.used), estimated=event.estimated,
+	)
+	hub.contexts[conversation_id] = context
+	await hub.broadcast(context)
+
+
+async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to_hub.Prompt) -> None:
+	""" A prompt the runner was given by another way, such as the PC's microphone, makes it the one that holds the conversation,
+	which takes its title from it unless the app wrote it, such as a child session's report. """
+	conversation.runner, conversation.updated = runner, time.time()
+	if not event.origin:
+		conversation.title = conversation.title or title_of(event.text)
+	hub.store.save(conversation)
+	await hub.broadcast(to_client.changed(conversation))
+
+
+async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
+	""" A conversation a runner started by itself, such as one the PC app's voice talks to: the hub lists it as held there. """
+	existing = hub.store.conversation(message.conversation)
+	title = message.title.strip()
+	if existing and (not title or existing.title == title):
+		return
+	conversation = existing or Conversation(message.conversation, runner=runner, updated=time.time())
+	conversation.title = title or conversation.title
+	hub.store.save(conversation)
+	await hub.broadcast(to_client.changed(conversation))
+
+
+async def on_pc_message(hub: Hub, message: to_hub.Located | to_hub.Matrix | to_hub.Appearance | to_hub.Agents) -> None:
+	""" Handles what only the PC tells: the paths of dropped items, its tool matrix, her appearance and its agents' usage. """
+	match message:
+		case to_hub.Located():
+			await hub.broadcast(message)
+		case to_hub.Matrix():
+			await appearance.on_matrix(hub, message)
+		case to_hub.Appearance():
+			await appearance.on_appearance(hub, message)
+		case to_hub.Agents(agents=agents):
+			hub.store.set_agents(agents)
+		case _:
+			assert_never(message)
+
+
+async def left(hub: Hub, name: str, socket: WebSocket) -> None:
+	""" Forgets a runner that went away, with the turns it ran, and tells the clients. """
+	if hub.runners.get(name) is socket:
+		del hub.runners[name]
+		await queues.forget_turns(hub, name)
+		if name == "pc":
+			hub.voice = ""
+			await hub.broadcast(to_client.Voice(conversation=""))
+	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
+
+
+def keep_pictures(hub: Hub, pictures: list[to_runner.Picture]) -> list[str]:
+	""" Keeps the pictures of a tool's result apart, as the names the history holds in their place. """
+	names: list[str] = []
+	for image in placement.fit(pictures):
+		try:
+			names.append(hub.store.keep_image(image.type, image.data))
+		except ValueError:
+			LOG.warning("A tool's picture could not be read")
+	return names
+
+
+def added_since(before: to_client.Context | None, used: int) -> int:
+	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
+
+	>>> measured = to_client.Context(
+	... 	conversation="c1", model="m", used=900, window=1000, categories=[], mcp_tools=[], mcp_deferred=[], agents=[], added=0,
+	... )
+	>>> added_since(None, 900), added_since(measured, 1500)
+	(0, 600)
+	>>> added_since(msgspec.structs.replace(measured, used=1500, added=600), 1500)
+	600
+	"""
+	if before is None:
+		return 0
+	return used - before.used if used != before.used else before.added
+
+
+def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
+	""" Where a runner connects, with the token of a device of its role. """
+	@app.websocket("/ws/runner")
+	async def runner(socket: WebSocket) -> None:
+		device = authorize(socket, "runner")
+		if device is None:
+			await socket.close(security.UNAUTHORIZED)
+		elif SUBPROTOCOL in socket.scope["subprotocols"]:
+			await serve(hub, socket, device.name)
+		else:
+			# Accepted only to tell it why: a refused handshake never reaches the runner as a close code
+			offered = ", ".join(socket.scope["subprotocols"]) or "none"
+			await socket.accept()
+			await socket.close(security.UPGRADE_REQUIRED, f"The hub speaks {SUBPROTOCOL}, not {offered[:40]}")
+

@@ -1,0 +1,17 @@
+{
+	"test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_file_of_conversations_written_before_is_loaded_and_written_back_as_it_was": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_key_a_newer_version_wrote_does_not_set_the_conversations_aside": [
+		"file conversations: {conversations: [{colour: str, id: str, title: str}, {colour: str, id: str}], focused: str}"
+	],
+	"test_a_pending_timer_is_kept_as_a_pair_of_its_time_and_what_it_is_for": [
+		"file alarms: [[number, str]]"
+	],
+	"test_the_conversation_of_an_older_app_is_kept_and_new_ones_are_found_by_number_or_title": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	]
+}

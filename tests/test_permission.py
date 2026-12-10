@@ -1,27 +1,18 @@
 """ The detail of a tool call waiting for the user's permission, as her bubble and the hub's devices show it. """
 # Imports
-from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
-from PySide6.QtWidgets import QApplication
 
-import clairechan.config
-from clairechan.agents.events import asked_of
-from clairechan.agents.permission import MASK, PREVIEW_CHARS, detail_of
-from clairechan.assistant import Assistant
-from clairechan.config import DEFAULTS, Config
-from clairechan.overlay import avatar as avatar_module
-from clairechan.overlay.avatar import Avatar, Pill
-from clairechan.services import permission_view
-from clairechan.services.permission_view import bubble_markdown
+from clairechan.conversations.permission import MASK, PREVIEW_CHARS, detail_of
+from clairechan.face.assistant import Assistant
+from clairechan.face.permission import view as permission_view
+from clairechan.face.permission.view import bubble_markdown
+from clairechan.hub_protocol.events import asked_of
+from clairechan.link import to_face
 
 
 # Functions
-def mute(_cue: str) -> None:
-	""" Stands in for the chimes, which would ring on the speakers during the tests. """
-
-
 @pytest.fixture
 def whole_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 	path = tmp_path / "permission.txt"
@@ -64,7 +55,7 @@ def test_a_long_argument_is_cut_and_its_whole_text_reached_by_a_link(whole_file:
 def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(whole_file: Path) -> None:
 	token = "ghp_" + "a1B2c3D4e5" * 4
 	call = {"api_key": "hunter2", "command": f"curl https://x.io --password=hunter2 -H 'X: {token}' " + "y" * 300}
-	detail = asked_of("r1", "mcp__deploy__run", call)["detail"]
+	detail = asked_of("r1", "mcp__deploy__run", call).detail
 	shown = str(detail) + bubble_markdown("mcp__deploy__run", call) + whole_file.read_text(encoding="utf-8")
 	assert "hunter2" not in shown
 	assert token not in shown
@@ -72,11 +63,9 @@ def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(w
 	assert detail_of("mcp__deploy__run", call)["fields"][1]["preview"] == MASK
 
 
-def test_her_bubble_asks_with_the_detail_of_the_call(app: QApplication, monkeypatch: pytest.MonkeyPatch) -> None:
-	monkeypatch.setattr(avatar_module, "chime", mute)
-	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
-	assistant = Assistant(Avatar(), Pill(), Config.load())
-	assistant.on_permission_request("mcp__chat__send_message", {"recipient": "Alice", "text": "Salut"}, "Discord", Future())
+def test_her_bubble_asks_with_the_detail_of_the_call(assistant: Assistant) -> None:
+	call: dict[str, object] = {"recipient": "Alice", "text": "Salut"}
+	assistant.permissions.on_request(to_face.Permission(request=1, tool="mcp__chat__send_message", input=call, title="Discord"))
 	assert assistant.avatar.expression == "please"
 	bubble = assistant.avatar.bubble.text
 	assert "Send message (MCP chat)" in bubble

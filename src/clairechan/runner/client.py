@@ -7,65 +7,49 @@ or from the file `runner.token` of `APP_DATA`.
 import argparse
 import asyncio
 import concurrent.futures
-import json
 import logging
 import os
-from functools import partial
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, assert_never
 
-from stouputils.typing import JsonDict
 from websockets.exceptions import WebSocketException
 
-from clairechan.agents.accounts import Pool
-from clairechan.agents.conversations import folder_of
-from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
-from clairechan.agents.handoff import handoff
-from clairechan.claude_code import Choice, transcripts
-from clairechan.claude_code.stream import Image
-from clairechan.config import APP_DATA
-from clairechan.hub.settings import SETTINGS, HubSettings
-from clairechan.runner.codex_process import CodexProcess
-from clairechan.runner.engine import Engine
-from clairechan.runner.process import Process
+from clairechan.claude_code import Choice, environment, instructions, stream, transcripts
+from clairechan.conversations.accounts import Pool
+from clairechan.conversations.copies import Copies, Rules
+from clairechan.conversations.disk import lower_priority
+from clairechan.conversations.registry import folder_of
+from clairechan.engines.codex_process import CodexProcess
+from clairechan.engines.engine import PROMPT, Engine, Told
+from clairechan.engines.process import Process
+from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.connection import Socket, images_of, serve
+from clairechan.hub_protocol.copier import Copier, Sent
+from clairechan.hub_protocol.handoff import handoff
+from clairechan.hub_protocol.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
 TOKEN_FILE: Path = APP_DATA / "runner.token"
-RETRY_S: tuple[float, ...] = (1, 2, 5, 10, 30)
-""" The waits before connecting again after the hub went away, the last one repeated. """
 CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 UNSENT: int = 1000
 """ The most events kept while the hub is out of reach, sent once it is back: the oldest go first beyond. """
-CARRIED: Path = APP_DATA / "carried"
-""" Where the copy of a conversation that moves to this machine is put together before its session takes it. """
 SEND_WAIT_S: float = 60.0
+type Agent = Engine[Any]
 
 
 # Classes
-class Socket(Protocol):
-	async def send(self, message: str) -> None: ...
-
-
-class Handler(Protocol):
-	""" What stays connected to the hub as a runner: this command's `Runner`, or the PC app's core. """
-	machine: str
-	socket: Socket | None
-
-	async def handle(self, message: dict[str, object]) -> None: ...
-
-	async def connected(self) -> None:
-		""" Called each time the connection to the hub opens, with `socket` set. """
-		...
-
-
 class Runner:
 	""" The conversations this machine runs, and the accounts they run on, of either engine. """
 
-	def __init__(self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = CARRIED) -> None:
-		self.machine, self.model, self.pool = machine, model, pool
-		self.processes: dict[str, Engine[Any]] = {}
+	def __init__(
+		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = APP_DATA / "carried",
+		permission_wait_s: float = 0,
+	) -> None:
+		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
+		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		""" The prompts and replies of each conversation since this runner started, told to an engine that takes it over. """
@@ -75,7 +59,7 @@ class Runner:
 		""" The events told while the hub was out of reach, in order. """
 		self.copier = Copier(rules or Rules())
 		self.carried = Copies(carried)
-		self.known: dict[str, dict[str, object]] = {}
+		self.known: dict[str, to_runner.Listed] = {}
 		""" The hub's conversations, by their id, as it last listed them. """
 		self.copying: set[str] = set()
 		""" The conversations whose copy is being brought up to date. """
@@ -99,40 +83,43 @@ class Runner:
 				LOG.warning("Hub lost while telling it an event (%s)", error)
 		self.unsent = [*self.unsent, line][-UNSENT:]
 
-	async def handle(self, message: dict[str, object]) -> None:
+	async def handle(self, message: to_runner.Message) -> None:
 		""" Carries out what the hub asks. """
-		conversation = str(message.get("conversation", ""))
-		if self.copier.on_message(message):
-			if message.get("kind") == "copies":
+		match message:
+			case to_runner.Held():
+				self.copier.on_held(message)
 				self.copy_all()
-			return
-		match message.get("kind"):
-			case "prompt":
-				await self.prompt(conversation, message)
-			case "verdict" if process := self.processes.get(conversation):
-				answers = cast(JsonDict | None, message.get("answers"))
-				await process.answer(str(message["request"]), bool(message["allowed"]), answers=answers)
-			case "stop" if process := self.processes.get(conversation):
+			case to_runner.Copied():
+				self.copier.on_copied(message)
+			case to_runner.Prompt():
+				await self.prompt(message)
+			case to_runner.Verdict(conversation=conversation) if process := self.processes.get(conversation):
+				await process.answer(message.request, message.allowed, answers=message.answers)
+			case to_runner.Stop(conversation=conversation) if process := self.processes.get(conversation):
 				await process.stop()
-			case "context" if process := self.processes.get(conversation):
+			case to_runner.Context(conversation=conversation) if process := self.processes.get(conversation):
 				await process.measure()
-			case "close" | "forget":
+			case to_runner.Forget(conversation=conversation):
 				await self.forget(conversation)
-			case "conversations":
-				entries = cast(list[dict[str, object]], message.get("conversations") or [])
-				self.known = {str(entry["id"]): entry for entry in entries}
-			case "conversation":
-				self.known[str(message["id"])] = message
-			case "copy_wanted":
+			case to_runner.Conversations(conversations=entries):
+				self.known = {entry.id: entry for entry in entries}
+			case to_runner.Conversation():
+				self.known[message.id] = message
+			case to_runner.CopyWanted(conversation=conversation):
 				self.copy_soon(conversation)
-			case "carry":
+			case to_runner.Carry():
 				await asyncio.to_thread(self.carried.write, self.machine, message)
-			case "carried":
-				await self.take_carried(conversation, message)
-			case "rename" | "focus" | "deleted" | "stop" | "unqueue" | "context" | "model" | "uncopy":
+			case to_runner.Carried():
+				await self.take_carried(message)
+			case (
+				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
+				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
+				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate()
+			):
+				# Asked of a conversation this runner has no agent for, or of the PC's app only
 				pass
 			case _:
-				LOG.warning("Unknown message from the hub: %s", message.get("kind"))
+				assert_never(message)
 
 	async def forget(self, conversation: str) -> None:
 		""" Drops what this runner keeps of a conversation, and stops its agent. """
@@ -141,27 +128,25 @@ class Runner:
 		if process := self.processes.pop(conversation, None):
 			await process.close()
 
-	async def prompt(self, conversation: str, message: dict[str, object]) -> None:
+	async def prompt(self, message: to_runner.Prompt) -> None:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
-		text, history = str(message["text"]), str(message.get("history") or "")
-		session, account, cwd = (str(message.get(key) or "") for key in ("session", "account", "cwd"))
-		choice = Choice.of(message)
+		conversation, text = message.conversation, message.text
+		choice = Choice.offered(message.model, message.effort)
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		if (live := self.processes.get(conversation)) and live.choice != choice:
 			await live.close()
 			del self.processes[conversation]
-		process = self.process_of(conversation, session, account, choice, cwd)
-		if process.process is None:
-			await process.start()
+		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
+		await process.ensure_started()
 		self.turns.setdefault(conversation, []).append(("User", text))
-		if history and (message.get("moved") or (not process.resumed and conversation not in self.told)):
-			text = history + text
-		elif process.resumed and (notice := str(message.get("notice") or "")):
+		if message.history and (message.moved or (not process.resumed and conversation not in self.told)):
+			text = message.history + text
+		elif process.resumed and (notice := message.notice):
 			text = notice + text
 		self.told.add(conversation)
-		await process.send(text, images_of(message))
+		await process.send(text, images_of(message.images))
 
-	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Engine[Any]:
+	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Agent:
 		""" The conversation's agent, on the account the pool chooses, started on its first prompt. A session of another engine
 		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
 		if live := self.processes.get(conversation):
@@ -172,28 +157,42 @@ class Runner:
 			session = ""
 		elif chosen != previous and session and chosen.engine == "claude":
 			transcripts.carry(session, previous.projects, chosen.projects)
-		engine = CodexProcess if chosen.engine == "codex" else Process
-		process = engine(conversation, session, chosen, self.model, self.machine, partial(self.tell, conversation), cwd)
-		process.choice = choice
-		self.processes[conversation] = process
-		return process
 
-	async def tell(self, conversation: str, kind: str, fields: dict[str, object]) -> None:
-		""" Passes a conversation's event to the hub, and moves the conversation to another account when its own hit its limits. """
-		process = self.processes.get(conversation)
-		if kind == "limits" and process:
-			self.pool.update(process.account.name, dict_of_floats(fields["used"]), allowed=bool(fields["allowed"]))
-		if kind == "reply":
-			self.turns.setdefault(conversation, []).append(("Claire", str(fields.get("text", ""))))
-		await self.deliver(json.dumps({"kind": "event", "conversation": conversation, "type": kind, **fields}))
-		if kind in ("reply", "failed"):
-			self.copy_soon(conversation)
-		if kind == "died":
-			self.processes.pop(conversation, None)
-		elif kind == "failed" and process and process.limited:
-			await self.switch_account(process)
+		if chosen.engine == "codex":
+			process: Agent = CodexProcess(conversation, session, chosen, self.model, self.machine, self.tell, cwd)
+		else:
+			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
+			options = ["--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", prompt]
+			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token), cwd)
+		process.choice, process.permission_wait_s = choice, self.permission_wait_s
+		return self.processes.setdefault(conversation, process)
 
-	async def switch_account(self, process: Engine[Any]) -> None:
+	async def tell(self, engine: Agent, told: Told) -> None:
+		""" Passes an agent's event to the hub, and moves its conversation to another account when its own hit its limits. """
+		# Only the PC's core reads a start and a request's whole input, which its own agents tell
+		if isinstance(told, stream.Started | stream.Asked):
+			return
+		match told:
+			case to_hub.Died():
+				# Before the await below, in which a prompt may start the conversation's agent again
+				self.processes.pop(engine.conversation, None)
+			case to_hub.Limits(used=used, allowed=allowed):
+				self.pool.update(engine.account.name, used, allowed=allowed)
+			case to_hub.Reply(text=text):
+				self.turns.setdefault(engine.conversation, []).append(("Claire", text))
+			case _:
+				pass
+		await self.deliver(to_hub.ENCODER.encode(to_hub.Event(conversation=engine.conversation, event=told)).decode())
+		match told:
+			case to_hub.Failed() if engine.limited:
+				self.copy_soon(engine.conversation)
+				await self.switch_account(engine)
+			case to_hub.Reply() | to_hub.Failed():
+				self.copy_soon(engine.conversation)
+			case _:
+				pass
+
+	async def switch_account(self, process: Agent) -> None:
 		""" Goes on with another account that has room, of the same engine when one does, telling a new session the history. """
 		self.pool.exhaust(process.account.name)
 		account = self.pool.choose(process.account.name)
@@ -209,7 +208,7 @@ class Runner:
 	def copy_all(self) -> None:
 		""" Brings up to date the copies of every conversation this machine holds, once the hub told the sizes it has. """
 		for conversation, entry in self.known.items():
-			if entry.get("runner") == self.machine and not entry.get("child"):
+			if entry.runner == self.machine and not entry.child:
 				self.copy_soon(conversation)
 
 	def copy_soon(self, conversation: str) -> None:
@@ -232,39 +231,39 @@ class Runner:
 	def transcript_of(self, conversation: str) -> tuple[Path, str] | None:
 		""" The transcript of a conversation's session on this machine, with the folder it works in, None for one of Codex. """
 		process = self.processes.get(conversation)
-		entry = self.known.get(conversation, {})
-		session = (process.session if process else "") or str(entry.get("session") or "")
+		entry = self.known.get(conversation, to_runner.Listed(id=conversation))
+		session = (process.session if process else "") or entry.session
 		if not session or (process and process.account.engine != "claude"):
 			return None
-		cwd = str(process.cwd) if process else str(entry.get("cwd") or "")
+		cwd = str(process.cwd) if process else entry.cwd
 		claude = [account for account in self.pool.accounts if account.engine == "claude"]
 		found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
 		return (found[0], cwd) if found else None
 
-	def send_now(self, piece: dict[str, object]) -> bool:
+	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy) -> bool:
 		""" Sends the hub a message from a thread, and says whether it went. """
 		socket, loop = self.socket, self.loop
 		if socket is None or loop is None:
 			return False
 		try:
-			asyncio.run_coroutine_threadsafe(socket.send(json.dumps(piece)), loop).result(SEND_WAIT_S)
+			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(piece).decode()), loop).result(SEND_WAIT_S)
 		except (OSError, WebSocketException, TimeoutError, concurrent.futures.CancelledError):
 			return False
 		return True
 
-	async def take_carried(self, conversation: str, message: dict[str, object]) -> None:
+	async def take_carried(self, message: to_runner.Carried) -> None:
 		""" Puts the copy of a conversation that moved to this machine where its next session resumes it, on its account. """
+		conversation, session = message.conversation, message.session
 		folder = await asyncio.to_thread(self.carried.files, conversation)
-		session = str(message.get("session") or "")
 		if folder is None or not session:
 			return
 		await self.forget(conversation)
 		claude = [account for account in self.pool.accounts if account.engine == "claude"]
 		if not claude:
 			return
-		named = self.pool.find(str(message.get("account") or claude[0].name))
+		named = self.pool.find(message.account or claude[0].name)
 		account = named if named.engine == "claude" else claude[0]
-		where = folder_of(str(message.get("cwd") or ""))
+		where = folder_of(message.cwd)
 		await asyncio.to_thread(transcripts.place, session, folder, account.projects, where)
 		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 		await asyncio.to_thread(self.carried.delete, conversation)
@@ -276,80 +275,9 @@ class Runner:
 
 
 # Functions
-def dict_of_floats(value: object) -> dict[str, float]:
-	""" The used share of each window of an account's limits, as a runner event carries them.
-
-	>>> dict_of_floats({"five_hour": 0.5}), dict_of_floats(None)
-	({'five_hour': 0.5}, {})
-	"""
-	if not isinstance(value, dict):
-		return {}
-	return {str(key): float(number) for key, number in cast(dict[object, float], value).items()}
-
-
-def images_of(message: dict[str, object]) -> list[Image]:
-	""" The pictures a prompt of the hub carries, as `{"type": media type, "data": base64}`, skipping any that lacks either.
-
-	>>> images_of({"images": [{"type": "image/jpeg", "data": "/9j/"}]}), images_of({})
-	([('image/jpeg', '/9j/')], [])
-	>>> images_of({"images": [{"type": "image/png"}, "x", {"type": "image/png", "data": 4}]})
-	[]
-	"""
-	images = message.get("images")
-	if not isinstance(images, list):
-		return []
-	pictures = [cast(dict[str, object], image) for image in cast(list[object], images) if isinstance(image, dict)]
-	return [
-		(str(image["type"]), str(image["data"])) for image in pictures
-		if isinstance(image.get("type"), str) and isinstance(image.get("data"), str)
-	]
-
-
 def read_token() -> str:
 	""" This machine's runner token, empty when it was never paired. """
 	return TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.exists() else ""
-
-
-async def serve(runner: Handler, url: str, token: str) -> None:
-	""" Stays connected to the hub, connecting again whenever it goes away, and carries out what it asks. """
-	from websockets.asyncio.client import connect
-
-	failures = 0
-	while True:
-		try:
-			async with connect(url, additional_headers={"Authorization": f"Bearer {token}"}, max_size=None) as socket:
-				LOG.warning("Connected to the hub as %s", runner.machine)
-				failures = 0
-				runner.socket = socket
-				await runner.connected()
-				async for message in socket:
-					await carry_out(runner, socket, message)
-		except (OSError, WebSocketException) as error:
-			LOG.warning("Hub unreachable (%s)", error)
-		runner.socket = None
-		await asyncio.sleep(RETRY_S[min(failures, len(RETRY_S) - 1)])
-		failures += 1
-
-
-async def carry_out(runner: Handler, socket: Socket, line: str | bytes) -> None:
-	""" Carries out a message of the hub: what goes wrong ends that conversation's turn as failed, never the runner,
-	only a lost connection reaching `serve`. """
-	try:
-		message: object = json.loads(line)
-	except ValueError:
-		LOG.warning("Unreadable message from the hub: %s", line[:300])
-		return
-	if not isinstance(message, dict):
-		LOG.warning("Unreadable message from the hub: %s", line[:300])
-		return
-	message = cast(dict[str, object], message)
-	try:
-		await runner.handle(message)
-	except Exception as error:
-		LOG.exception("Could not carry out the hub's %s", message.get("kind"))
-		if conversation := str(message.get("conversation") or ""):
-			text = f"The runner failed: {str(error) or type(error).__name__}"
-			await socket.send(json.dumps({"kind": "event", "conversation": conversation, "type": "failed", "text": text}))
 
 
 def main() -> None:
@@ -367,6 +295,6 @@ def main() -> None:
 	if not settings.url:
 		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules)
+	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules, permission_wait_s=settings.permission_wait_s)
 	asyncio.run(serve(runner, settings.runners, token))
 

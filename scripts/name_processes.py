@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from clairechan.config import Config
-from clairechan.overlay import skin
+from clairechan.modules import skins
 from clairechan.voice.engines.aivisspeech import RUN
 
 # Constants
@@ -25,7 +25,7 @@ DLLS: tuple[str, ...] = ("python314.dll", "python3.dll", "vcruntime140.dll", "vc
 def main(rcedit: str) -> None:
 	base = Path(sys.base_prefix)
 	scripts = Path(sys.prefix) / "Scripts"
-	icon = skin.icon_file(skin.load(Config.load().skin))
+	icon = skins.icon_file(skins.load(Config.load().skin))
 	for dll in DLLS:
 		shutil.copy(base / dll, scripts / dll)
 

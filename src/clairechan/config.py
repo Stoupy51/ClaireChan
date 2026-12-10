@@ -1,7 +1,6 @@
 """ User settings: the defaults shipped next to this module, overridden by the keys set in the user's copy. """
 # Imports
 import contextlib
-import datetime
 import os
 import re
 import shutil
@@ -11,7 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
 
+import msgspec
 from PySide6.QtCore import QStandardPaths
+
+from clairechan.config_file import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, Settings, bounded, migrate
+from clairechan.modules import characters
+from clairechan.paths import APP_DATA
 
 
 def user_config() -> Path:
@@ -29,19 +33,8 @@ def user_config() -> Path:
 
 
 # Constants
-ROOT: Path = Path(__file__).resolve().parents[2]
-""" The ClaireChan repository, which the app runs from, or the folder above the package when it is installed as a dependency. """
-CLONE: bool = (ROOT / ".git").exists()
-""" Whether the app runs from a git clone, which it then updates and where it puts aside a change that broke it. """
-APP_DATA: Path = Path(os.environ.get("APPDATA") or Path.home() / ".local" / "share") / "ClaireChan"
-""" Her files: `%APPDATA%\\ClaireChan` on Windows, `~/.local/share/ClaireChan` on the server. """
 DEFAULTS: Path = Path(__file__).with_name("config.toml")
 USER_CONFIG: Path = user_config()
-FORMER_DEFAULTS: dict[str, object] = {
-	"voice_style": 1431611904,
-	"wake": r"^\W*(?:hey|hé|he|eh|et|dis|ok|okay)\W+(?:claire|clair|clare|clerc|clère|clear)\b[\s,.!?]*(.*)",
-}
-""" Keys whose default a character now gives, with the value they had in the config before characters. """
 FPS_CHOICES: tuple[str, ...] = ("VSync", "10", "20", "24", "30", "48", "60", "75", "90", "120", "180", "240", "360", "1000")
 """ Frame rates of her windows, from the screen's own refresh rate to 1000 per second, as the tray's slider lists them. """
 ZOOM_CHOICES: tuple[float, ...] = (0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
@@ -52,13 +45,6 @@ BUBBLE_HEIGHT_CHOICES: tuple[int, ...] = (120, 210, 300, 450, 600, 800)
 """ Heights of her bubble's text, in pixels, the tray's slider lists. """
 CLICK_CHOICES: tuple[str, ...] = ("conversations", "agent_usage", "conversation_usage", "close")
 """ What a click on her or on her pill does, as the tray lists it: the first when the config holds another. """
-BUBBLE_WIDTHS: tuple[int, int] = (200, 4000)
-""" Bounds of `bubble_width`: narrower, a line would hold a word or two. """
-BUBBLE_HEIGHTS: tuple[int, int] = (60, 3000)
-""" Bounds of `bubble_height`: lower, it would show a line or two. """
-LOG_FILE: Path = APP_DATA / "clairechan.log"
-CRASH_FILE: Path = APP_DATA / "crash.log"
-""" Where a crash in native code writes the stack of each thread, which `LOG_FILE` cannot catch. """
 SCREENSHOTS: Path = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)) / "Screenshots"
 """ Where her screenshots go, a folder the session reads without asking. """
 FOLLOW_UP_S: float = 8.0
@@ -66,8 +52,6 @@ FOLLOW_UP_S: float = 8.0
 TRANSCRIBING_S: float = 20.0
 """ How long she waits at most for Whisper to transcribe a sentence, which a GPU another program saturates keeps for minutes:
 past it she drops the sentence, and tells it when the push to talk keys held it. """
-CAPTURES: Path = APP_DATA / "captures"
-""" Where she draws the windows she looks at, a folder the session reads without asking. """
 
 
 # Classes
@@ -114,6 +98,10 @@ class Config:
 	""" Whole sentences that allow a permission request she asks about. """
 	deny: re.Pattern[str]
 	""" Whole sentences that refuse it. """
+	permission_voice_s: float
+	""" Seconds a spoken yes or no answers a permission request once her voice has said it, which then stays open. """
+	permission_wait_s: float
+	""" Seconds a permission request waits for an answer from when it came, 0 to wait without end. """
 	apps: dict[str, str]
 	""" What she may do in each application's windows, "read" or "act", by the file name of its program in lower case. """
 	prompt: str
@@ -183,99 +171,91 @@ class Config:
 		return self.voice and self.volume > 0
 
 	@classmethod
-	def load(cls) -> Self:
-		""" The settings, after copying the defaults to `USER_CONFIG` on the first run so the user has a file to edit. """
-		if not USER_CONFIG.exists():
-			USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
-			shutil.copyfile(DEFAULTS, USER_CONFIG)
-		# Characters are data folders found by `modules`, which reads `APP_DATA` from here
-		from clairechan import characters
+	def start(cls) -> tuple[Self, str]:
+		""" The settings at start, and the error of the user's file when it does not load: they are then the defaults'. """
+		try:
+			return cls.load(), ""
+		except (ValueError, re.error) as error:
+			return cls.load(user=False), f"{type(error).__name__}: {error}"
 
-		migrate(USER_CONFIG)
-		values = tomllib.loads(DEFAULTS.read_text(encoding="utf-8")) | tomllib.loads(USER_CONFIG.read_text(encoding="utf-8"))
-		values = characters.load(str(values["character"]).strip()).layered(values)
+	@classmethod
+	def load(cls, *, user: bool = True) -> Self:
+		""" The settings, after copying the defaults to `USER_CONFIG` on the first run so the user has a file to edit.
+
+		Args:
+			user: Whether the user's file overrides the defaults.
+
+		Raises:
+			ValueError: A key holds a value of the wrong type. The message names the file and the key.
+		"""
+		values = tomllib.loads(DEFAULTS.read_text(encoding="utf-8"))
+		if user:
+			if not USER_CONFIG.exists():
+				USER_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+				shutil.copyfile(DEFAULTS, USER_CONFIG)
+			migrate(USER_CONFIG)
+			values |= tomllib.loads(USER_CONFIG.read_text(encoding="utf-8"))
+		try:
+			chosen = msgspec.convert(values, Settings).character.strip()
+			file = msgspec.convert(characters.load(chosen).layered(values), Settings)
+		except msgspec.ValidationError as error:
+			raise ValueError(f"{USER_CONFIG.name}: {error}") from error
 		return cls(
-			language=None if values["language"] == "auto" else values["language"],
-			wake_gate=bool(values["wake_gate"]),
-			character=str(values["character"]).strip(),
-			name=str(values["name"]).strip(),
-			intro=str(values["intro"]),
-			tone=str(values["tone"]),
-			wake=re.compile(values["wake"], re.IGNORECASE),
-			wake_keywords=tuple(str(keyword).strip() for keyword in values["wake_keywords"] if str(keyword).strip()),
-			wake_variants=str(values.get("wake_variants") or ""),
-			glossary=parse_glossary(values["glossary"]),
-			correct_messages=bool(values["correct_messages"]),
-			correct_dictation=bool(values["correct_dictation"]),
-			whisper_model=str(values["whisper_model"]).strip() or "auto",
-			pause_s=float(values["pause_s"]),
-			done=re.compile(rf"\W*(?:\b(?:{values['done']})|[,.!?;:]\s*(?:{values['done_alone']}))\W*$", re.IGNORECASE),
-			done_alone=re.compile(rf"\W*(?:{values['done_alone']})\W*", re.IGNORECASE),
-			done_hints=(values["done_alone"].split("|")[0], values["done_alone"].split("|")[-1]),
-			cancel_alone=re.compile(rf"\W*(?:{values['cancel_alone']})\W*", re.IGNORECASE),
-			cancel=re.compile(rf"\W*\b(?:{values['cancel']})\W*$", re.IGNORECASE),
-			allow=re.compile(rf"\W*(?:{values['allow']})\W*", re.IGNORECASE),
-			deny=re.compile(rf"\W*(?:{values['deny']})\W*", re.IGNORECASE),
-			apps={program.lower(): level for program, level in values["apps"].items()},
-			prompt=values["prompt"],
-			model=values["model"],
-			agent_model=values["agent_model"],
-			commit_changes=values["commit_changes"],
-			update_branch=str(values["update_branch"]).strip(),
-			update_verify_signatures=bool(values["update_verify_signatures"]),
-			avatar_zoom=float(values["avatar_zoom"]),
-			text_zoom=float(values["text_zoom"]),
-			bubble_width=bounded(values["bubble_width"], *BUBBLE_WIDTHS),
-			bubble_height=bounded(values["bubble_height"], *BUBBLE_HEIGHTS),
-			typing_speed=float(values["typing_speed"]),
-			voice=values["voice"],
-			voice_style=int(values["voice_style"]),
-			voice_engine=str(values["voice_engine"]).strip(),
-			voice_language=str(values["voice_language"]).strip(),
-			volume=float(values["volume"]),
-			fps=str(values["fps"]),
-			trusted_folders=tuple(Path(folder) for folder in values["trusted_folders"]),
-			push_to_talk=tuple(int(key) for key in values["push_to_talk"]),
-			wake_phrase=bool(values["wake_phrase"]),
-			remote_control=bool(values["remote_control"]),
-			rtk=bool(values["rtk"]),
-			meeting_microphones=tuple(str(name) for name in values["meeting_microphones"]),
-			meeting_speakers=tuple(str(name) for name in values["meeting_speakers"]),
-			meeting_diarization=bool(values["meeting_diarization"]),
-			close_key=tuple(int(key) for key in values["close_key"]),
-			click=values["click"] if values["click"] in CLICK_CHOICES else CLICK_CHOICES[0],
-			skin=str(values["skin"]).strip(),
-			sounds=str(values["sounds"]).strip(),
-			modules=tuple(str(name) for name in values["modules"]),
+			language=None if file.language == "auto" else file.language,
+			wake_gate=file.wake_gate,
+			character=chosen,
+			name=file.name.strip(),
+			intro=file.intro,
+			tone=file.tone,
+			wake=re.compile(file.wake, re.IGNORECASE),
+			wake_keywords=tuple(keyword.strip() for keyword in file.wake_keywords if keyword.strip()),
+			wake_variants=file.wake_variants,
+			glossary=parse_glossary(file.glossary),
+			correct_messages=file.correct_messages,
+			correct_dictation=file.correct_dictation,
+			whisper_model=file.whisper_model.strip() or "auto",
+			pause_s=file.pause_s,
+			done=re.compile(rf"\W*(?:\b(?:{file.done})|[,.!?;:]\s*(?:{file.done_alone}))\W*$", re.IGNORECASE),
+			done_alone=re.compile(rf"\W*(?:{file.done_alone})\W*", re.IGNORECASE),
+			done_hints=(file.done_alone.split("|")[0], file.done_alone.split("|")[-1]),
+			cancel_alone=re.compile(rf"\W*(?:{file.cancel_alone})\W*", re.IGNORECASE),
+			cancel=re.compile(rf"\W*\b(?:{file.cancel})\W*$", re.IGNORECASE),
+			allow=re.compile(rf"\W*(?:{file.allow})\W*", re.IGNORECASE),
+			deny=re.compile(rf"\W*(?:{file.deny})\W*", re.IGNORECASE),
+			permission_voice_s=file.permission_voice_s,
+			permission_wait_s=file.permission_wait_s,
+			apps={program.lower(): level for program, level in file.apps.items()},
+			prompt=file.prompt,
+			model=file.model,
+			agent_model=file.agent_model,
+			commit_changes=file.commit_changes,
+			update_branch=file.update_branch.strip(),
+			update_verify_signatures=file.update_verify_signatures,
+			avatar_zoom=file.avatar_zoom,
+			text_zoom=file.text_zoom,
+			bubble_width=bounded(file.bubble_width, *BUBBLE_WIDTHS),
+			bubble_height=bounded(file.bubble_height, *BUBBLE_HEIGHTS),
+			typing_speed=file.typing_speed,
+			voice=file.voice,
+			voice_style=file.voice_style,
+			voice_engine=file.voice_engine.strip(),
+			voice_language=file.voice_language.strip(),
+			volume=file.volume,
+			fps=file.fps,
+			trusted_folders=tuple(Path(folder) for folder in file.trusted_folders),
+			push_to_talk=file.push_to_talk,
+			wake_phrase=file.wake_phrase,
+			remote_control=file.remote_control,
+			rtk=file.rtk,
+			meeting_microphones=file.meeting_microphones,
+			meeting_speakers=file.meeting_speakers,
+			meeting_diarization=file.meeting_diarization,
+			close_key=file.close_key,
+			click=file.click if file.click in CLICK_CHOICES else CLICK_CHOICES[0],
+			skin=file.skin.strip(),
+			sounds=file.sounds.strip(),
+			modules=file.modules,
 		)
-
-
-def migrate(path: Path) -> None:
-	""" Comments out the keys of a config written before characters whose values were the defaults then, such as Claire's voice,
-	so that the character gives them, after keeping a copy of the file beside it.
-	"""
-	text = path.read_text(encoding="utf-8")
-	lines = text.splitlines(keepends=True)
-	stale = [index for index, line in enumerate(lines) if former_default(line)]
-	if not stale:
-		return
-	shutil.copyfile(path, path.with_name(f"{path.name}.bak-{datetime.date.today().isoformat()}"))
-	for index in stale:
-		lines[index] = f"# {lines[index].rstrip()}  (the character's now)\n"
-	path.write_text("".join(lines), encoding="utf-8")
-
-
-def former_default(line: str) -> bool:
-	""" Whether a line of the config sets a key to the default it had before characters, which the character now gives.
-
-	>>> former_default("voice_style = 1431611904"), former_default("voice_style = 7"), former_default("# voice_style = 1431611904")
-	(True, False, False)
-	"""
-	try:
-		values = tomllib.loads(line)
-	except tomllib.TOMLDecodeError:
-		return False
-	return len(values) == 1 and any(values.get(key) == value for key, value in FORMER_DEFAULTS.items())
 
 
 def parse_glossary(lines: list[str]) -> dict[str, tuple[str, ...]]:
@@ -284,17 +264,8 @@ def parse_glossary(lines: list[str]) -> dict[str, tuple[str, ...]]:
 	>>> parse_glossary(["Kubernetes: Cubernetis, Kubernetis", "WireGuard", " "])
 	{'Kubernetes': ('Cubernetis', 'Kubernetis'), 'WireGuard': ()}
 	"""
-	terms = (str(line).partition(":") for line in lines if str(line).strip())
+	terms = (line.partition(":") for line in lines if line.strip())
 	return {term.strip(): tuple(heard for heard in map(str.strip, mistakes.split(",")) if heard) for term, _, mistakes in terms}
-
-
-def bounded(value: float, low: int, high: int) -> int:
-	""" `value` rounded to a whole number between `low` and `high`, for a config key the user may set out of its range.
-
-	>>> bounded(0, 200, 4000), bounded(450.6, 200, 4000), bounded(100000, 200, 4000)
-	(200, 451, 4000)
-	"""
-	return max(low, min(high, round(value)))
 
 
 def save_setting(key: str, value: str, path: Path = USER_CONFIG) -> None:

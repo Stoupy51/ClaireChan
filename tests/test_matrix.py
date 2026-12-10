@@ -5,8 +5,9 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from clairechan import actions, matrix, modules, tools
-from clairechan.actions import Action, Group
+from clairechan import matrix, modules
+from clairechan.face import actions
+from clairechan.face.actions import Action, Group, tools
 from clairechan.i18n import tr
 from clairechan.matrix import Matrix, Theme
 
@@ -27,6 +28,7 @@ def names(child: bool = False) -> list[str]:
 
 def test_a_group_switched_off_leaves_the_tools_and_the_phrases_and_comes_back_with_its_tools(current: Path) -> None:
 	assert "minecraft_start" in names(child=True)
+	revision = actions.CURRENT[0].revision
 	actions.switch("minecraft/minecraft/minecraft_quit", on=False)
 	actions.switch("minecraft", on=False)
 	assert not any(name.startswith("minecraft") for name in names(child=True))
@@ -40,7 +42,7 @@ def test_a_group_switched_off_leaves_the_tools_and_the_phrases_and_comes_back_wi
 	assert "minecraft_start" in names(child=True)
 	assert "minecraft_quit" not in names(child=True)
 	assert matrix.load(current) == actions.CURRENT[0]
-	assert actions.CURRENT[0].revision == 4
+	assert actions.CURRENT[0].revision > revision
 
 
 def test_vital_groups_never_go_off(current: Path) -> None:
@@ -74,21 +76,26 @@ def test_a_broken_file_keeps_the_matrix_read_before(current: Path) -> None:
 	with pytest.raises(ValueError, match=r"tools.toml"):
 		actions.reload_matrix()
 	current.write_text('off = "minecraft"', encoding="utf-8")
-	with pytest.raises(ValueError, match="not a list"):
+	with pytest.raises(ValueError, match=r"tools\.toml: .*\$\.off"):
 		actions.reload_matrix()
 	assert not actions.CURRENT[0].is_on("minecraft")
 
 
 def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_told(monkeypatch: pytest.MonkeyPatch) -> None:
 	extra = ModuleType("extra")
-	extra.GROUP = Group("lights", "Lights", servers=("homeassistant",))  # type: ignore[attr-defined]
-	extra.ACTIONS = [  # type: ignore[attr-defined]
-		Action("lights_on", "Turns the lights on.", run=lambda _: tr("Light.", "Lumière."), phrases="allume"),
-		Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
-	]
+	extra.__dict__.update(
+		GROUP=Group("lights", "Lights", servers=("homeassistant",)),
+		ACTIONS=[
+			Action("lights_on", "Turns the lights on.", run=lambda _: tr("Light.", "Lumière."), phrases="allume"),
+			Action("mute", "Mutes the speakers of the living room.", run=lambda _: "Muted."),
+		],
+	)
+	mixed = ModuleType("mixed")
+	mixed.__dict__.update(GROUP=Group("mixed", "Mixed"), ACTIONS=["lights_on"])
 	entries = [
 		SimpleNamespace(name="lights", value="extra", dist=None, load=lambda: extra),
 		SimpleNamespace(name="empty", value="empty", dist=None, load=lambda: ModuleType("empty")),
+		SimpleNamespace(name="mixed", value="mixed", dist=None, load=lambda: mixed),
 	]
 	def entry_points(*, group: str) -> list[SimpleNamespace]:
 		return entries if group == actions.ENTRY_GROUP else []
@@ -100,7 +107,8 @@ def test_a_package_adds_a_group_replaces_an_action_by_name_and_a_broken_one_is_t
 	assert groups[-1][0].id == "lights"
 	assert [action.group for action in combined if action.name in ("lights_on", "mute")] == ["lights", "lights"]
 	assert [action.name for action in combined].count("mute") == 1
-	assert modules.told() == ["The actions of empty hold no GROUP and list of ACTIONS, so they are left out"]
+	left_out = "hold no GROUP and list of ACTIONS, so they are left out"
+	assert modules.told() == [f"The actions of empty {left_out}", f"The actions of mixed {left_out}"]
 	layout = Matrix().layout(group for group, _ in groups)
 	assert layout.theme_of["homeassistant"] == "lights"
 

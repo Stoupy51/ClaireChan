@@ -12,12 +12,13 @@ import os
 import urllib.request
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.agents.conversations import title_of
 from clairechan.claude_code import HOME, PROJECTS, transcripts
-from clairechan.config import APP_DATA
-from clairechan.hub.settings import SETTINGS, HubSettings
+from clairechan.conversations.registry import title_of
+from clairechan.hub_protocol.settings import SETTINGS, HubSettings
+from clairechan.paths import APP_DATA
 
 # Constants
 TOKEN_FILE: Path = APP_DATA / "terminal.token"
@@ -95,10 +96,10 @@ def main() -> None:
 	arguments = parser.parse_args()
 
 	conversations = entries(PROJECTS, "pc", resumable=True)
-	print(f"PC: {len(conversations)} sessions")
+	stp.info(f"PC: {len(conversations)} sessions")
 	for projects in wsl_projects():
 		found = entries(projects, "wsl", resumable=False)
-		print(f"WSL ({projects.parent.parent.name}): {len(found)} sessions")
+		stp.info(f"WSL ({projects.parent.parent.name}): {len(found)} sessions")
 		conversations += found
 	if arguments.dry_run:
 		return
@@ -109,7 +110,7 @@ def main() -> None:
 	if not token:
 		raise SystemExit(f"No token: set CLAIRECHAN_TERMINAL_TOKEN or write it in {TOKEN_FILE}")
 	changed = send(arguments.hub, token, conversations, refresh=arguments.refresh)
-	print(f"{'New or completed' if arguments.refresh else 'New'} conversations: {changed}")
+	stp.info(f"{'New or completed' if arguments.refresh else 'New'} conversations: {changed}")
 
 
 if __name__ == "__main__":

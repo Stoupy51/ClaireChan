@@ -1,12 +1,18 @@
 """ The hub's ears: what a phone recorded while its push to talk was held, transcribed by Whisper on the server's CPU. """
 # Imports
+import asyncio
 import io
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from starlette.requests import HTTPConnection
 
+from clairechan.hub import security
+from clairechan.hub.store import Device
 from clairechan.voice.correction import Corrector, whisper_prompt
 
 # Constants
@@ -19,6 +25,10 @@ RATE: int = 16_000
 MAX_TERMS: int = 200
 """ Glossary terms the hub keeps, and mistakes of each, cut to `MAX_TERM` letters. """
 MAX_TERM: int = 80
+type Transcriber = Callable[[bytes], tuple[str, str]]
+""" The text and the language of a recording. """
+RECORDING_BYTES: int = 10_000_000
+""" The largest recording transcribed, about ten minutes of Opus. """
 
 
 # Classes
@@ -38,7 +48,7 @@ class Ears:
 		""" Has Whisper spell her name `name`, as the PC told the hub. """
 		self.spelling = f"{name}, question."
 
-	def learn(self, glossary: Mapping[str, list[str]], *, correct: bool) -> None:
+	def learn(self, glossary: Mapping[str, Sequence[str]], *, correct: bool) -> None:
 		""" Takes the glossary the PC sent, its terms each with the ways Whisper misheard it, and whether Haiku corrects with it. """
 		self.glossary = {
 			str(term)[:MAX_TERM]: tuple(str(heard)[:MAX_TERM] for heard in mistakes[:MAX_TERMS])
@@ -74,7 +84,7 @@ class Ears:
 # Functions
 def decode(audio: bytes) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
 	""" A recording as Whisper hears it: mono, at `RATE`, in floats from -1 to 1. Decoded here, as faster-whisper's own decoding
-	passes PyAV an option its version 19 no longer takes. """
+	passes PyAV an option its version 19 rejects. """
 	import av
 
 	resampler = av.AudioResampler(format="s16", layout="mono", rate=RATE)
@@ -84,4 +94,18 @@ def decode(audio: bytes) -> np.ndarray[tuple[int], np.dtype[np.float32]]:
 			chunks.extend(resampled.to_ndarray().reshape(-1) for resampled in resampler.resample(frame))
 		chunks.extend(resampled.to_ndarray().reshape(-1) for resampled in resampler.resample(None))
 	return (np.concatenate(chunks) if chunks else np.zeros(0, np.int16)).astype(np.float32) / 32768.0
+
+
+def add_ears(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], ears: Transcriber) -> None:
+	""" Transcribes what a client recorded, on a thread, so that the hub goes on relaying the conversations meanwhile. """
+
+	@app.post("/api/transcribe")
+	async def transcribe(request: Request) -> JSONResponse:
+		if not authorize(request, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		audio = await security.body_of(request, RECORDING_BYTES)
+		if not audio:
+			return JSONResponse({"error": "empty or too long"}, status_code=413)
+		text, language = await asyncio.to_thread(ears, audio)
+		return JSONResponse({"text": text, "language": language})
 

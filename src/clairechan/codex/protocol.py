@@ -10,7 +10,8 @@ from dataclasses import dataclass
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Measured, Said, Used
+from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said, Used
+from clairechan.claude_code.usage import Measured
 
 # Constants
 CLIENT: JsonDict = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
