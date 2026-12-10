@@ -21,7 +21,7 @@ from waiting import WAIT_S, eventually
 import clairechan.app.process as process_module
 import clairechan.app.sessions.prompt as prompt_module
 import clairechan.app.sessions.session as session_module
-from clairechan.app.sessions import engine_loop
+from clairechan.app import loop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
@@ -43,7 +43,7 @@ The fake may post a hook after its test ended, which a deleted server would rela
 
 # Classes
 class Follower(QObject):
-	""" Hands a session what its Claude Code tells on the engines' loop, as the core does. """
+	""" Hands a session what its Claude Code tells on the core's loop, as the core does. """
 
 	def __init__(self, session: StreamSession) -> None:
 		super().__init__()
@@ -132,9 +132,9 @@ def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 	account = Account("test", tmp_path / "config")
 	session = StreamSession(Conversation("c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
 	follower = Follower(session)
-	engine_loop.RELAY.told.connect(follower.on_told)
+	loop.RELAY.told.connect(follower.on_told)
 	yield session
-	engine_loop.RELAY.told.disconnect(follower.on_told)
+	loop.RELAY.told.disconnect(follower.on_told)
 	session.close().result(WAIT_S)
 
 
@@ -235,7 +235,7 @@ def test_a_turn_told_to_stop_ends_on_the_qt_thread_though_its_engine_tells_it_on
 	session.stopped.connect(stopped.append)
 	session.on_hook(event("UserPromptSubmit", prompt="work"))
 	session.stopping = True
-	engine_loop.submit(engine_loop.tell(session.process, to_hub.Failed(text=STOPPED))).result(WAIT_S)
+	loop.submit(loop.tell(session.process, to_hub.Failed(text=STOPPED))).result(WAIT_S)
 	assert session.busy
 	assert not stopped
 

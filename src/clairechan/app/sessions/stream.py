@@ -1,4 +1,4 @@
-""" The engine of `remote_control = false`, a headless `claude --print` in stream-json, run on the loop of `engine_loop` by the
+""" The engine of `remote_control = false`, a headless `claude --print` in stream-json, run on the core's loop by the
 `Process` the runners run.
 
 A prompt is one `{"type": "user", ...}` line, `/compact` included. Claude Code queues it behind the turn that runs.
@@ -16,7 +16,8 @@ from typing import override
 import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.app.sessions import engine_loop, session
+from clairechan.app import loop
+from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import SYSTEM_PROMPT
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
@@ -81,17 +82,17 @@ class StreamSession(session.Session):
 		self.compacting = False
 		""" Whether a compaction asked for ended, which Claude Code then tells as an empty reply. """
 		self.process = HeadlessProcess(
-			self.conversation.id, self.conversation.session, self.account, engine_loop.tell, options, variables, str(folder),
+			self.conversation.id, self.conversation.session, self.account, loop.tell, options, variables, str(folder),
 		)
 		self.process.choice, self.process.permission_wait_s = self.choice, self.permission_wait_s
 		# Running once this returns, so that a stop or a measure asked next reaches it
-		engine_loop.submit(self.process.ensure_started()).result(START_WAIT_S)
+		loop.submit(self.process.ensure_started()).result(START_WAIT_S)
 		self.started.set()
 
 	@override
 	def restart(self, config: Config) -> None:
 		# The old Claude Code ends before the new one resumes the same conversation, as it did when it was killed here
-		wait([self.close()], engine_loop.CLOSE_WAIT_S)
+		wait([self.close()], loop.CLOSE_WAIT_S)
 		self.start(config)
 
 	def on_told(self, told: Told) -> None:
@@ -119,27 +120,27 @@ class StreamSession(session.Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		self.taking = True
-		engine_loop.submit(self.process.send(self.before_prompt(prompt), images))
+		loop.submit(self.process.send(self.before_prompt(prompt), images))
 
 	@override
 	def stop(self) -> None:
 		if not self.busy:
 			return
 		self.stopping = True
-		engine_loop.submit(self.process.stop())
+		loop.submit(self.process.stop())
 
 	@override
 	def measure(self) -> None:
-		engine_loop.submit(self.process.measure())
+		loop.submit(self.process.measure())
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		reason = UNANSWERED if allowed is None else refusal(tool_input, session.REFUSED)
-		engine_loop.submit(self.process.answer(request, bool(allowed), reason, answers))
+		loop.submit(self.process.answer(request, bool(allowed), reason, answers))
 
 	@override
 	def close(self) -> Future[None]:
 		for file in (self.settings, self.prompt):
 			file.unlink(missing_ok=True)
-		return engine_loop.submit(self.process.close())
+		return loop.submit(self.process.close())
 

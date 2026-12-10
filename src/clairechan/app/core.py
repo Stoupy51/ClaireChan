@@ -18,11 +18,11 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
 from clairechan import matrix, modules, parts, updater
+from clairechan.app import loop
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
 from clairechan.app.quitting import shut_down
-from clairechan.app.sessions import engine_loop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
@@ -92,7 +92,7 @@ class Core(QObject):
 		self.permissions = Permissions(self.registry, self.hub)
 		PEER.received.connect(self.on_message)
 		hooks.posted.connect(self.on_hook)
-		engine_loop.RELAY.told.connect(self.on_told)
+		loop.RELAY.told.connect(self.on_told)
 		self.tidy = QTimer(self, interval=TIDY_MS)
 		self.tidy.timeout.connect(self.close_idle)
 		self.tidy.start()
@@ -483,9 +483,9 @@ class Core(QObject):
 
 	def close(self) -> None:
 		""" Closes her sessions as the app quits, and waits a while for the engines that end theirs on the loop. """
-		engine_loop.RELAY.told.disconnect(self.on_told)
+		loop.RELAY.told.disconnect(self.on_told)
 		closing = [future for session in self.sessions.values() if (future := session.close())]
-		concurrent.futures.wait(closing, engine_loop.CLOSE_WAIT_S)
+		concurrent.futures.wait(closing, loop.CLOSE_WAIT_S)
 
 	def reload_config(self, watcher: QFileSystemWatcher) -> None:
 		""" Gives her ears and her voice the saved config. Her face tells the user about it, or that it cannot be read. """

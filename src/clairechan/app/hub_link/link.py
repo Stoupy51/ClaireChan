@@ -1,4 +1,4 @@
-""" The PC's WebSocket to the hub, on a thread of its own, its messages relayed to the Qt thread. """
+""" The PC's WebSocket to the hub, on the core's loop, its messages relayed to the Qt thread. """
 # Imports
 import asyncio
 import concurrent.futures
@@ -13,6 +13,7 @@ from typing import assert_never
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
+from clairechan.app import loop
 from clairechan.app.hub_link.explorer import locate_shown
 from clairechan.claude_code import PROJECTS, transcripts
 from clairechan.conversations.copies import Copies, Rules
@@ -39,7 +40,7 @@ MISSED_MAX: int = 200
 # Classes
 @stp.inheritable
 class HubLink(QObject):
-	""" The connection to the hub, kept on a thread of its own, its messages relayed to the Qt thread. """
+	""" The connection to the hub, kept on the core's loop, its messages relayed to the Qt thread. """
 	received = Signal(object)
 	""" A message of the hub the Qt thread carries out: one of the `to_runner.Message` that is not kept or answered here. """
 	opened = Signal()
@@ -50,7 +51,7 @@ class HubLink(QObject):
 		self.token, self.url = token, url
 		self.machine = MACHINE
 		self.socket: Socket | None = None
-		self.loop: asyncio.AbstractEventLoop | None = None
+		self.loop = loop.loop()
 		self.copier = Copier(rules or Rules())
 		self.mirror = Copies(local / "mirror")
 		""" The copies of the conversations the other machines hold, which the PC resumes when one of them fails. """
@@ -64,11 +65,9 @@ class HubLink(QObject):
 		self.opened.connect(self.resend)
 
 	def start(self) -> None:
-		serving = serve(self, self.url, self.token, lambda: PEER.send(to_face.HubOutdated()))
-		threading.Thread(target=asyncio.run, args=(serving,), daemon=True, name="hub").start()
+		loop.submit(serve(self, self.url, self.token, lambda: PEER.send(to_face.HubOutdated())))
 
 	async def connected(self) -> None:
-		self.loop = asyncio.get_running_loop()
 		self.copier.lost()
 		if self.socket:
 			held = await asyncio.to_thread(lambda: self.mirror.held(self.mirror.conversations()))
@@ -132,11 +131,10 @@ class HubLink(QObject):
 
 	def send_now(self, message: to_runner.Copy | to_hub.Uncopy) -> bool:
 		""" Sends the hub a message from a thread other than the connection's, and says whether it went. """
-		socket, loop = self.socket, self.loop
-		if socket is None or loop is None:
+		if (socket := self.socket) is None:
 			return False
 		try:
-			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), loop).result(SEND_WAIT_S)
+			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), self.loop).result(SEND_WAIT_S)
 		except (OSError, TimeoutError, concurrent.futures.CancelledError) as error:
 			LOG.warning("A copy's piece could not reach the hub: %s", error)
 			return False
@@ -145,8 +143,8 @@ class HubLink(QObject):
 	def send(self, message: to_hub.Frame) -> None:
 		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history,
 		but for what ends a turn or a request, which the hub would otherwise show as running. """
-		if self.socket and self.loop:
-			asyncio.run_coroutine_threadsafe(self.socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
+		if socket := self.socket:
+			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
 		elif isinstance(message, to_hub.Event) and isinstance(message.event, ENDINGS):
 			self.missed.append(message)
 

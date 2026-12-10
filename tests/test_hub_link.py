@@ -14,7 +14,7 @@ from hub_clients import copied, decoded
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
-from waiting import eventually_async
+from waiting import WAIT_S, eventually_async
 
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
@@ -483,11 +483,9 @@ def test_spoken_to_in_a_conversation_the_server_holds_the_pc_resumes_the_hubs_co
 	hub.link.mirror.write("hub", piece)
 	hub.on_message(decoded({"kind": "conversation", "id": "c1", "title": "Le site", "runner": "server"}))
 
-	# The test plays the link's thread, which runs what the bridge posts it
-	hub.link.loop = loop = asyncio.new_event_loop()
 	hub.take_back(conversation)
-	loop.run_until_complete(asyncio.sleep(0))
-	loop.close()
+	# The loop runs what the bridge posted it before what comes after
+	asyncio.run_coroutine_threadsafe(asyncio.sleep(0), hub.link.loop).result(WAIT_S)
 	assert own.read_bytes() == ahead
 	assert "c1" not in core.sessions
 	assert [sent.offset for sent in copied(hub.link.copier.pieces("c1", own))] == [0]

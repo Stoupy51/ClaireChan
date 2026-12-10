@@ -18,12 +18,11 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from stouputils.typing import JsonDict
 
 from clairechan import garbage, i18n, parts
-from clairechan.app import INSTANCE_NAME, hub_service
+from clairechan.app import INSTANCE_NAME, hub_service, loop
 from clairechan.app.core import Core
 from clairechan.app.face_process import Face
 from clairechan.app.hub_link import link
 from clairechan.app.quitting import COMPACT_TIMEOUT_MS, shut_down
-from clairechan.app.sessions import engine_loop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import Session, forget_files
@@ -181,8 +180,8 @@ def run() -> None:
 
 	app = QCoreApplication(sys.argv)
 	garbage.collect_on_qt_thread()
-	# Her headless sessions' engines run on it, from their first start to their end at quit
-	engine_loop.loop()
+	# Her headless sessions' engines and the hub link run on it, to the end at quit
+	loop.loop()
 	replace_running_app()
 	instance = QLocalServer()
 	instance.listen(INSTANCE_NAME)

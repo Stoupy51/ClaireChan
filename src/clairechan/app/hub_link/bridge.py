@@ -222,9 +222,8 @@ class HubBridge(QObject):
 		live = self.core.sessions.get(conversation.id)
 		if (entry.runner if (entry := self.known.get(conversation.id)) else "") in ("", MACHINE) or (live and live.occupied):
 			return
-		# What was sent belongs to the link's thread, where `lost` walks it
-		if loop := self.link.loop:
-			loop.call_soon_threadsafe(self.link.copier.sent.pop, conversation.id, None)
+		# What was sent belongs to the loop, where `lost` walks it
+		self.link.loop.call_soon_threadsafe(self.link.copier.sent.pop, conversation.id, None)
 
 		folder, copy = self.link.mirror.files(conversation.id), self.link.mirror.transcript(conversation.id)
 		if not folder or not copy or self.link.mirror.meta(conversation.id).cut:

@@ -236,7 +236,7 @@ class Session(QObject):
 
 	def close(self) -> Future[None] | None:
 		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with.
-		An engine that ends it on the loop of `engine_loop` returns the future of its end. """
+		An engine that ends it on the core's loop returns the future of its end. """
 		stp.kill_process_tree(self.pid())
 		for file in (self.settings, self.prompt):
 			file.unlink(missing_ok=True)

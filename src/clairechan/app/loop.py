@@ -1,5 +1,5 @@
-""" The thread the engines of her headless sessions run on, one asyncio loop for them all, and the relay that brings what they
-tell to the Qt thread, which owns the sessions. """
+""" The core's asyncio loop, on a thread of its own: the engines of her headless sessions and the connection to the hub run on it.
+Nothing that runs there may block it. `RELAY` brings what the engines tell to the Qt thread, which owns the sessions. """
 # Imports
 import asyncio
 import functools
@@ -28,14 +28,14 @@ class Relay(QObject):
 # Functions
 @functools.cache
 def loop() -> asyncio.AbstractEventLoop:
-	""" The loop the engines run on, started on a thread of its own the first time it is asked for. """
+	""" The core's loop, started on a thread of its own the first time it is asked for. """
 	running = asyncio.new_event_loop()
-	threading.Thread(target=running.run_forever, daemon=True, name="engines").start()
+	threading.Thread(target=running.run_forever, daemon=True, name="loop").start()
 	return running
 
 
 def submit[T](work: Coroutine[object, object, T]) -> Future[T]:
-	""" Has the loop run `work`, which the Qt thread asks of an engine: what fails there is logged. """
+	""" Has the loop run `work`, which the Qt thread asks of an engine or of the hub link: what fails there is logged. """
 	future = asyncio.run_coroutine_threadsafe(work, loop())
 	future.add_done_callback(log_failure)
 	return future
@@ -43,7 +43,7 @@ def submit[T](work: Coroutine[object, object, T]) -> Future[T]:
 
 def log_failure[T](future: Future[T]) -> None:
 	if not future.cancelled() and (error := future.exception()):
-		LOG.warning("A Claude Code of hers failed to do what it was asked: %r", error)
+		LOG.warning("The core's loop failed to do what it was asked: %r", error)
 
 
 async def tell(engine: Engine[stream.Event], told: Told) -> None:
