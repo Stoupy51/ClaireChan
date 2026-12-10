@@ -15,6 +15,10 @@ SETTINGS: Path = APP_DATA / "hub.toml"
 TLS: Path = Path.home() / ".local" / "share" / "clairechan" / "tls"
 TOKEN_DAYS: int = 30
 """ How many days a phone's token lasts unless the PWA renews it, which it does each day it is opened. """
+COPIES_DAYS: int = 30
+""" How many days the copy of an idle conversation is kept, as long as Claude Code keeps its own transcripts by default. """
+COPIES_GB: float = 10.0
+TAKEOVER_MINUTES: float = 10.0
 
 
 # Classes
@@ -44,6 +48,20 @@ class HubSettings:
 	""" The engine's style her voice speaks in, as its `/speakers` lists them, 0 for the first one it offers. """
 	contact: str = ""
 	""" A mailto: address push services may write to about the hub's notifications, the hub's URL without its port when empty. """
+	own_remotes: tuple[str, ...] = ()
+	""" Patterns of the remotes of the user's own repositories: a conversation working in a git repository is copied
+	to the other machine only when one of its remotes matches one, whatever its remotes when there are none. """
+	never_copied: tuple[str, ...] = ()
+	""" Folders whose conversations never leave the machine that holds them, with the folders within. """
+	private_tools: tuple[str, ...] = ()
+	""" Patterns that keep a conversation off the other machine once its transcript holds one, its copy there being deleted:
+	the tools of a client's tracker, for instance. """
+	copies_days: int = COPIES_DAYS
+	""" Days the copy of a conversation that does nothing more is kept. """
+	copies_gb: float = COPIES_GB
+	""" The most the copies take together, those of the conversations idle the longest deleted beyond. """
+	takeover_minutes: float = TAKEOVER_MINUTES
+	""" Minutes a machine stays away while prompts wait for it before the hub suggests resuming its conversation on another one. """
 
 	@classmethod
 	def load(cls, path: Path = SETTINGS) -> Self:
@@ -74,6 +92,12 @@ class HubSettings:
 			voice_engine=str(values.get("voice_engine", cls.voice_engine)),
 			voice_style=int(values.get("voice_style", 0)),
 			contact=str(values.get("contact", "")).strip(),
+			own_remotes=tuple(cast(list[str], values.get("own_remotes", []))),
+			never_copied=tuple(cast(list[str], values.get("never_copied", []))),
+			private_tools=tuple(cast(list[str], values.get("private_tools", []))),
+			copies_days=max(int(values.get("copies_days", COPIES_DAYS)), 1),
+			copies_gb=max(float(values.get("copies_gb", COPIES_GB)), 0.1),
+			takeover_minutes=max(float(values.get("takeover_minutes", TAKEOVER_MINUTES)), 1.0),
 		)
 
 	@property
@@ -134,6 +158,7 @@ class HubSettings:
 				]
 		if self.wsl:
 			lines += ["# The PC app starts a runner in WSL beside itself.", "wsl = true"]
+		lines += self.copy_lines()
 		if self.voice:
 			lines += [
 				"# Her Japanese voice for the phones, by the AivisSpeech Engine at voice_engine (its style 0 being its first one).",
@@ -142,6 +167,25 @@ class HubSettings:
 				f"voice_style = {self.voice_style}",
 			]
 		return "\n".join(lines) + "\n"
+
+	def copy_lines(self) -> list[str]:
+		r""" The lines of the settings of the conversations' copies that differ from their defaults.
+
+		>>> HubSettings(own_remotes=("github\\.com[:/]me/",), copies_days=7).copy_lines()[2:]
+		['own_remotes = ["github\\\\.com[:/]me/"]', 'copies_days = 7']
+		"""
+		lines: list[str] = []
+		lists = (("own_remotes", self.own_remotes), ("never_copied", self.never_copied), ("private_tools", self.private_tools))
+		if any(items for _key, items in lists):
+			lines += [
+				"# The conversations copied to the other machine: only those in your own repositories, never in these folders,",
+				"# nor those whose transcript holds one of these patterns, such as a client's tools.",
+				*(f"{key} = [{', '.join(quoted(item) for item in items)}]" for key, items in lists if items),
+			]
+		lines += [f"copies_days = {self.copies_days}"] if self.copies_days != COPIES_DAYS else []
+		lines += [f"copies_gb = {self.copies_gb}"] if self.copies_gb != COPIES_GB else []
+		lines += [f"takeover_minutes = {self.takeover_minutes}"] if self.takeover_minutes != TAKEOVER_MINUTES else []
+		return lines
 
 
 # Functions

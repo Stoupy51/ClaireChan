@@ -773,3 +773,6 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	*, *::before { animation: none !important; transition-duration: 0.01ms !important; }
 }
 
+
+/* Where a conversation went, between the messages of the thread */
+.moved { margin: 10px auto; max-width: 90%; font-size: 0.8rem; line-height: 1.5; color: var(--muted); text-align: center; }

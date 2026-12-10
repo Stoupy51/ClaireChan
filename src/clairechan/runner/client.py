@@ -6,6 +6,7 @@ or from the file `runner.token` of `APP_DATA`.
 # Imports
 import argparse
 import asyncio
+import concurrent.futures
 import json
 import logging
 import os
@@ -17,6 +18,8 @@ from stouputils.typing import JsonDict
 from websockets.exceptions import WebSocketException
 
 from clairechan.agents.accounts import Pool
+from clairechan.agents.conversations import folder_of
+from clairechan.agents.copies import Copier, Copies, Rules, Sent, lower_priority
 from clairechan.agents.handoff import handoff
 from clairechan.claude_code import Choice, transcripts
 from clairechan.claude_code.stream import Image
@@ -35,6 +38,9 @@ CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 UNSENT: int = 1000
 """ The most events kept while the hub is out of reach, sent once it is back: the oldest go first beyond. """
+CARRIED: Path = APP_DATA / "carried"
+""" Where the copy of a conversation that moves to this machine is put together before its session takes it. """
+SEND_WAIT_S: float = 60.0
 
 
 # Classes
@@ -57,7 +63,7 @@ class Handler(Protocol):
 class Runner:
 	""" The conversations this machine runs, and the accounts they run on, of either engine. """
 
-	def __init__(self, machine: str, model: str, pool: Pool) -> None:
+	def __init__(self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = CARRIED) -> None:
 		self.machine, self.model, self.pool = machine, model, pool
 		self.processes: dict[str, Engine[Any]] = {}
 		self.socket: Socket | None = None
@@ -67,9 +73,18 @@ class Runner:
 		""" The conversations whose session here already knows their history. """
 		self.unsent: list[str] = []
 		""" The events told while the hub was out of reach, in order. """
+		self.copier = Copier(rules or Rules())
+		self.carried = Copies(carried)
+		self.known: dict[str, dict[str, object]] = {}
+		""" The hub's conversations, by their id, as it last listed them. """
+		self.copying: set[str] = set()
+		""" The conversations whose copy is being brought up to date. """
+		self.loop: asyncio.AbstractEventLoop | None = None
 
 	async def connected(self) -> None:
 		""" Sends the hub what it missed while it was out of reach. """
+		self.loop = asyncio.get_running_loop()
+		self.copier.lost()
 		unsent, self.unsent = self.unsent, []
 		for line in unsent:
 			await self.deliver(line)
@@ -87,6 +102,10 @@ class Runner:
 	async def handle(self, message: dict[str, object]) -> None:
 		""" Carries out what the hub asks. """
 		conversation = str(message.get("conversation", ""))
+		if self.copier.on_message(message):
+			if message.get("kind") == "copies":
+				self.copy_all()
+			return
 		match message.get("kind"):
 			case "prompt":
 				await self.prompt(conversation, message)
@@ -99,7 +118,18 @@ class Runner:
 				await process.measure()
 			case "close" | "forget":
 				await self.forget(conversation)
-			case "rename" | "focus" | "conversations" | "conversation" | "deleted" | "stop" | "unqueue" | "context" | "model":
+			case "conversations":
+				entries = cast(list[dict[str, object]], message.get("conversations") or [])
+				self.known = {str(entry["id"]): entry for entry in entries}
+			case "conversation":
+				self.known[str(message["id"])] = message
+			case "copy_wanted":
+				self.copy_soon(conversation)
+			case "carry":
+				await asyncio.to_thread(self.carried.write, self.machine, message)
+			case "carried":
+				await self.take_carried(conversation, message)
+			case "rename" | "focus" | "deleted" | "stop" | "unqueue" | "context" | "model" | "uncopy":
 				pass
 			case _:
 				LOG.warning("Unknown message from the hub: %s", message.get("kind"))
@@ -126,6 +156,8 @@ class Runner:
 		self.turns.setdefault(conversation, []).append(("User", text))
 		if history and (message.get("moved") or (not process.resumed and conversation not in self.told)):
 			text = history + text
+		elif process.resumed and (notice := str(message.get("notice") or "")):
+			text = notice + text
 		self.told.add(conversation)
 		await process.send(text, images_of(message))
 
@@ -154,6 +186,8 @@ class Runner:
 		if kind == "reply":
 			self.turns.setdefault(conversation, []).append(("Claire", str(fields.get("text", ""))))
 		await self.deliver(json.dumps({"kind": "event", "conversation": conversation, "type": kind, **fields}))
+		if kind in ("reply", "failed"):
+			self.copy_soon(conversation)
 		if kind == "died":
 			self.processes.pop(conversation, None)
 		elif kind == "failed" and process and process.limited:
@@ -171,6 +205,69 @@ class Runner:
 		fresh = self.process_of(process.conversation, process.session, process.account.name, process.choice, str(process.cwd))
 		await fresh.start()
 		await fresh.send(CONTINUE if fresh.resumed else handoff(self.turns.get(process.conversation, [])) + CONTINUE)
+
+	def copy_all(self) -> None:
+		""" Brings up to date the copies of every conversation this machine holds, once the hub told the sizes it has. """
+		for conversation, entry in self.known.items():
+			if entry.get("runner") == self.machine and not entry.get("child"):
+				self.copy_soon(conversation)
+
+	def copy_soon(self, conversation: str) -> None:
+		""" Brings the hub's copy of a conversation up to date on a thread of its own, at a low priority. """
+		if conversation in self.copying or self.loop is None:
+			return
+		self.copying.add(conversation)
+		task = asyncio.ensure_future(asyncio.to_thread(self.copy_now, conversation))
+		task.add_done_callback(lambda _task: self.copying.discard(conversation))
+
+	def copy_now(self, conversation: str) -> None:
+		lower_priority()
+		if not self.copier.known.wait(SEND_WAIT_S) or not (found := self.transcript_of(conversation)):
+			return
+		for piece in self.copier.pieces(conversation, *found):
+			if not self.send_now(piece):
+				self.copier.lost()
+				return
+
+	def transcript_of(self, conversation: str) -> tuple[Path, str] | None:
+		""" The transcript of a conversation's session on this machine, with the folder it works in, None for one of Codex. """
+		process = self.processes.get(conversation)
+		entry = self.known.get(conversation, {})
+		session = (process.session if process else "") or str(entry.get("session") or "")
+		if not session or (process and process.account.engine != "claude"):
+			return None
+		cwd = str(process.cwd) if process else str(entry.get("cwd") or "")
+		claude = [account for account in self.pool.accounts if account.engine == "claude"]
+		found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
+		return (found[0], cwd) if found else None
+
+	def send_now(self, piece: dict[str, object]) -> bool:
+		""" Sends the hub a message from a thread, and says whether it went. """
+		socket, loop = self.socket, self.loop
+		if socket is None or loop is None:
+			return False
+		try:
+			asyncio.run_coroutine_threadsafe(socket.send(json.dumps(piece)), loop).result(SEND_WAIT_S)
+		except (OSError, WebSocketException, TimeoutError, concurrent.futures.CancelledError):
+			return False
+		return True
+
+	async def take_carried(self, conversation: str, message: dict[str, object]) -> None:
+		""" Puts the copy of a conversation that moved to this machine where its next session resumes it, on its account. """
+		folder = await asyncio.to_thread(self.carried.files, conversation)
+		session = str(message.get("session") or "")
+		if folder is None or not session:
+			return
+		await self.forget(conversation)
+		claude = [account for account in self.pool.accounts if account.engine == "claude"]
+		if not claude:
+			return
+		named = self.pool.find(str(message.get("account") or claude[0].name))
+		account = named if named.engine == "claude" else claude[0]
+		where = folder_of(str(message.get("cwd") or ""))
+		await asyncio.to_thread(transcripts.place, session, folder, account.projects, where)
+		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
+		await asyncio.to_thread(self.carried.delete, conversation)
 
 	async def close(self) -> None:
 		for process in list(self.processes.values()):
@@ -269,6 +366,7 @@ def main() -> None:
 	settings = HubSettings(arguments.hub) if arguments.hub else HubSettings.load()
 	if not settings.url:
 		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
-	runner = Runner(arguments.machine, arguments.model, Pool.load())
+	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
+	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules)
 	asyncio.run(serve(runner, settings.runners, token))
 
