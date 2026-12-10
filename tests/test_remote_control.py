@@ -6,6 +6,7 @@ import json
 import queue
 import subprocess
 import sys
+import threading
 import urllib.request
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -24,14 +25,17 @@ import clairechan.app.sessions.prompt as prompt_module
 import clairechan.app.sessions.remote.session as remote_module
 import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
+from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.session import RemoteSession
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks, stream
+from clairechan.claude_code import hooks, stream, transcripts
+from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.engine import Told
-from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.events import COMPACTED
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
@@ -119,8 +123,40 @@ def session(
 	server.posted.connect(follow)
 	FakePty.spawned[-1].output.put(READY)
 	yield session
+	join_turns()
 	session.close()
 	FakePty.spawned[-1].output.put(None)
+
+
+def join_turns() -> None:
+	""" Waits for the threads that read what a turn left. """
+	for thread in threading.enumerate():
+		if thread.name == "turn":
+			thread.join(timeout=10)
+
+
+@pytest.fixture
+def told(session: RemoteSession) -> list[Told]:
+	""" What the session tells, as the core receives it. """
+	items: list[Told] = []
+
+	def keep(_session: Session, item: Told) -> None:
+		items.append(item)
+
+	session.happened.connect(keep)
+	return items
+
+
+@pytest.fixture
+def measured(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+	""" How many times a turn that ended had the session measure its context, which would start a `claude`. """
+	counted: list[int] = []
+
+	def measure(_session: RemoteSession) -> None:
+		counted.append(1)
+
+	monkeypatch.setattr(RemoteSession, "measure", measure)
+	return counted
 
 
 @pytest.mark.parametrize(("wait_s", "timeout"), [
@@ -336,4 +372,115 @@ def test_a_prompt_sent_while_the_session_starts_is_typed_once_it_is_ready(
 	finally:
 		session.close()
 		FakePty.spawned[-1].output.put(None)
+
+
+def test_her_tool_calls_reach_the_hub_with_the_pictures_they_returned_and_the_error_of_those_that_failed(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	shot = [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBO"}}]
+	call: dict[str, object] = {"tool_name": "mcp__clairechan__screenshot", "tool_input": {}, "tool_use_id": "t1"}
+	session.on_hook(event("PreToolUse", **call))
+	session.on_hook(event("PostToolUse", **call, tool_response=shot))
+	session.on_hook(event("PostToolUse", tool_name="Read", tool_input={}, tool_use_id="t2", tool_response={"type": "text"}))
+	session.on_hook(event("PostToolUseFailure", tool_name="Bash", tool_use_id="t3", error="Exit code 1"))
+	assert told == [
+		to_hub.Tool(tool="mcp__clairechan__screenshot", input={}, use="t1"),
+		to_hub.Result(use="t1", failed=False, text="", images=[to_runner.Picture(type="image/png", data="iVBO")]),
+		to_hub.Result(use="t3", failed=True, text="Exit code 1", images=[]),
+	]
+
+
+def test_what_she_says_between_tool_calls_reaches_the_hub_once_each_message_is_written(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="Je regarde ", final=False))
+	assert not told
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="le code.", final=True))
+	assert told == [to_hub.Said(text="Je regarde le code.")]
+
+
+def test_a_compaction_asked_for_ends_its_turn_on_the_hub_and_one_claude_code_makes_alone_tells_nothing(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	session.on_hook(event("PostCompact", trigger="auto", compact_summary="Résumé"))
+	assert not told
+	session.on_hook(event("PostCompact", trigger="manual", compact_summary="Résumé"))
+	assert told == [to_hub.Reply(text=COMPACTED)]
+
+
+def test_a_turn_that_failed_tells_the_hub_its_error(app: QApplication, session: RemoteSession, told: list[Told]) -> None:
+	session.on_hook(event("StopFailure", error="rate_limit"))
+	assert told == [to_hub.Failed(text="rate_limit")]
+
+
+def write_transcript(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+	""" A transcript whose last turn used a model other than the one before, ended by its duration. """
+	monkeypatch.setattr(transcripts, "TAIL_BYTES", 50)
+	used = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
+	rows: list[JsonDict] = [
+		{"type": "user", "message": {"content": "Avant"}},
+		{"type": "assistant", "message": {"id": "m0", "model": "claude-opus-5-5", "usage": used, "content": []}},
+		{"type": "user", "message": {"content": "Bonjour"}},
+		{"type": "assistant", "message": {"id": "m1", "model": "claude-haiku-5-5", "usage": used, "content": []}},
+		{"type": "system", "subtype": "turn_duration", "durationMs": 1500},
+	]
+	path.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	return path
+
+
+def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_ended_which_a_thread_read(
+	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	site = tmp_path / "site"
+	site.mkdir()
+	subprocess.run(["git", "init", "-q", "-b", "feat/menu", str(site)], check=True)
+	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
+	call: dict[str, object] = {"tool_name": "Bash", "tool_input": {"command": "ls"}, "tool_use_id": "t1"}
+	session.hub_listens = True
+	session.on_hook(event("UserPromptSubmit", prompt="Bonjour"))
+	session.on_hook(event("PreToolUse", **call))
+	session.on_hook(event("PostToolUseFailure", **call, error="Exit code 1"))
+	session.on_hook(event("MessageDisplay", message_id="m1", delta="Voilà.", final=True))
+	session.on_hook(event("Stop", cwd=str(site), last_assistant_message="Salut", transcript_path=str(transcript)))
+	join_turns()
+	# The thread only read: the Qt thread, which owns the session, has not applied it yet
+	steps = [to_hub.Tool, to_hub.Result, to_hub.Said, to_hub.Reply]
+	assert ([type(item) for item in told], measured, session.context) == (steps, [1], 0)
+
+	eventually(lambda: len(told) == 6, "the turn to be read")
+	used, place = told[4], told[5]
+	assert isinstance(used, to_hub.Usage) and isinstance(place, to_hub.Place)
+	assert (used.cache_read, used.steps, used.context, used.model, used.account) == (9000, 1, 9503, "claude-haiku-5-5", "test")
+	assert (place.cwd, place.branch, place.model) == (site.as_posix(), "feat/menu", "claude-haiku-5-5")
+	assert (session.model, session.context) == ("claude-haiku-5-5", 9503)
+
+
+def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_for_each_account_in_a_while(
+	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	read: list[int] = []
+
+	def full_week(flags: int) -> PlanUsage:
+		read.append(flags)
+		return PlanUsage(Limit(40, ""), Limit(100, ""))
+
+	monkeypatch.setattr(turns.panels, "plan_usage", full_week)
+	monkeypatch.setattr(turns, "LIMITS_READ", {})
+	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
+	session.account = Account("default")
+
+	def end_turn() -> None:
+		session.on_hook(event("Stop", cwd=str(tmp_path), last_assistant_message="Salut", transcript_path=str(transcript)))
+		join_turns()
+
+	end_turn()
+	assert ([type(item) for item in told], measured, read) == ([to_hub.Reply], [], [])
+
+	session.hub_listens = True
+	end_turn()
+	end_turn()
+	eventually(lambda: sum(isinstance(item, to_hub.Place) for item in told) == 2, "the turns to be read")
+	limits = [item for item in told if isinstance(item, to_hub.Limits)]
+	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="default")]
+	assert (len(read), measured) == (1, [1, 1])
 

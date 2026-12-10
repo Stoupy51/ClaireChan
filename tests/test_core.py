@@ -406,6 +406,14 @@ def test_the_remote_control_mode_runs_a_session_per_conversation(core: tuple[app
 	assert fake(core_.sessions[second]).sent == ["Quel temps ?"]
 
 
+def test_a_session_is_told_whether_the_hub_listens_as_it_starts(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	assert not core_.focused().hub_listens
+	core_.sessions.clear()
+	core_.hub = SimpleNamespace()  # type: ignore[assignment]
+	assert core_.focused().hub_listens
+
+
 def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	core_.engine = TerminalSession  # type: ignore[assignment]

@@ -23,8 +23,9 @@ from winpty import PtyProcess
 
 from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
+from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.session import REFUSED, Session
-from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal, usage
+from clairechan.claude_code import PROBE_FLAGS, effort, environment, hooks, stream, terminal, usage
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
@@ -74,6 +75,8 @@ class RemoteSession(Session):
 	""" Remote Control's address, shown on the hidden screen of a pseudo-terminal, read on the thread that reads it. """
 	ended = Signal(object)
 	""" A pseudo-terminal ended, seen by the thread that reads it. """
+	turn_read = Signal(object)
+	""" What a thread read of a turn that ended (`turns.Read`), applied on the Qt thread. """
 
 	@override
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
@@ -82,9 +85,12 @@ class RemoteSession(Session):
 		self.requests: set[str] = set()
 		""" The permission requests of this session whose hook waits for the user's answer. """
 		self.screen_lock = threading.Lock()
+		self.saying: dict[str, str] = {}
+		""" What the messages still being written said so far, by their id. """
 		# The reader thread only posts to these, which run on the Qt thread: connected before it starts, and once
 		self.linked.connect(self.on_linked, Qt.ConnectionType.UniqueConnection)
 		self.ended.connect(self.on_ended, Qt.ConnectionType.UniqueConnection)
+		self.turn_read.connect(self.on_turn_read, Qt.ConnectionType.UniqueConnection)
 		self.started.clear()
 		name = session_name(self.conversation.title)
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
@@ -148,9 +154,16 @@ class RemoteSession(Session):
 	@override
 	def on_hook(self, event: hooks.Event) -> None:
 		super().on_hook(event)
+		if told := turns.told_by(event, self.saying):
+			self.happened.emit(self, told)
 		match event:
 			case hooks.UserPromptSubmit():
 				self.submitted += 1
+			# What a turn used and where it ended is for the hub only, and measuring the context starts a `claude`
+			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
+				self.measure()
+				due = turns.limits_due(self.account)
+				threading.Thread(target=self.read_turn, args=(Path(folder), Path(transcript), due), daemon=True, name="turn").start()
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
 				self.ask(stream.Asked(request, tool, tool_input))
@@ -172,6 +185,17 @@ class RemoteSession(Session):
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
 		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
+
+	def read_turn(self, folder: Path, transcript: Path, limits_due: bool) -> None:
+		""" Reads what a turn left, on a thread of its own, and posts it: it writes nothing of the session. """
+		self.turn_read.emit(turns.read(folder, transcript, limits_due=limits_due))
+
+	def on_turn_read(self, read: turns.Read) -> None:
+		""" Tells what a turn used, where it ended and the plan's limits, which a thread read. """
+		self.context, self.model = read.context, read.model or self.model
+		level = self.choice.effort or effort(self.account.config)
+		for told in turns.told_after(read, self.context, self.model, level, self.account.name):
+			self.happened.emit(self, told)
 
 	def check_submitted(self, submitted_before: int) -> None:
 		if self.submitted == submitted_before:

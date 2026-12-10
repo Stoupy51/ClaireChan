@@ -229,6 +229,7 @@ class Core(QObject):
 		if account.name != conversation.account:
 			self.move(conversation, account)
 		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
+		session.hub_listens = self.hub is not None
 		session.happened.connect(self.on_happened)
 		session.stopped.connect(self.on_stopped)
 		session.stuck.connect(self.on_stuck)
@@ -352,9 +353,8 @@ class Core(QObject):
 			session.on_told(told)
 
 	def on_happened(self, session: Session, told: Told) -> None:
-		""" Follows what a session tells: the servers it loaded join those known, her face asks its permission requests, the pool
-		keeps what its account used, the hub is told the rest, a Claude Code that died is started again, and a turn that failed
-		on the limits changes the account. """
+		""" Follows what a session tells: its servers become known, her face asks its permission requests, the pool keeps what its
+		account used, the hub is told the rest, a death starts it again and a turn that failed on the limits changes the account. """
 		match told:
 			case stream.Started() if self.switches.loaded(told):
 				if self.switches.deny():

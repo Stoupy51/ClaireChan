@@ -12,9 +12,7 @@ from stouputils.typing import JsonDict
 from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
-from clairechan.app.sessions.remote.turns import RemoteTurns
 from clairechan.app.sessions.session import Session
-from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import PROJECTS, Choice, hooks, resume, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -79,8 +77,6 @@ class HubBridge(QObject):
 		self.written: dict[str, list[tuple[str, str]]] = {}
 		""" The prompts the app wrote itself into each conversation, with who wrote them, until their turn starts. """
 		self.numbers = 0
-		self.remote_turns = RemoteTurns(link, core)
-		""" What tells the hub the turns of the sessions whose engine does not. """
 		self.voice = ""
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
 		self.child_sessions: dict[str, to_hub.Child] = {}
@@ -299,9 +295,8 @@ class HubBridge(QObject):
 
 	def on_hook(self, conversation: Conversation, event: hooks.Event) -> bool:
 		""" Tells the hub a turn's prompt when it came another way than the hub, sends the prompts held for the turn at its next
-		step, and has the conversation's copy brought up to date once it ended. The rest of the turn comes from the hooks only
-		when the session's engine does not tell it. Says whether the turn that ends came from the hub, which her face then
-		does not announce on the PC. """
+		step, and has the conversation's copy brought up to date once it ended. The rest of the turn is told by its session.
+		Says whether the turn that ends came from the hub, which her face then does not announce on the PC. """
 		match event:
 			case hooks.UserPromptSubmit(prompt=prompt):
 				self.on_prompt(conversation, prompt)
@@ -316,12 +311,10 @@ class HubBridge(QObject):
 				hooks.PostToolUse() | hooks.PostToolUseFailure() | hooks.MessageDisplay() | hooks.PostCompact() | hooks.SubagentStart()
 				| hooks.SubagentStop() | hooks.PreCompact() | hooks.PermissionRequest()
 			):
-				# What the turn does, which its engine or `remote_turns` tells
+				# What the turn does, which its session tells
 				pass
 			case _:
 				assert_never(event)
-		if not isinstance(self.core.sessions.get(conversation.id), StreamSession):
-			self.remote_turns.on_hook(conversation, event)
 		if isinstance(event, hooks.Stop) and event.transcript_path:
 			self.link.copy_later(conversation.id, Path(event.transcript_path), event.cwd)
 		return isinstance(event, hooks.TurnEnd) and conversation.id in self.remote

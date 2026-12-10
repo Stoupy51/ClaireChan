@@ -41,6 +41,9 @@
 	"test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_session_is_told_whether_the_hub_listens_as_it_starts": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_session_that_loads_a_new_server_makes_it_known_and_remembered": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"file mcp_servers: {*: [str]}"

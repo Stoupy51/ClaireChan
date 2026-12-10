@@ -71,6 +71,8 @@ class Session(QObject):
 	""" What the engine adds to the session's `--settings`. """
 	terminal: bool = False
 	""" Whether prompts are typed into a terminal, where the keys would pick an option of a dialog Claude Code shows. """
+	hub_listens: bool = False
+	""" Whether the hub follows the conversation, which the core sets: what only the hub needs is not read when it does not. """
 
 	def __init__(self, conversation: Conversation, account: Account, hooks_url: str, tools_url: str, config: Config) -> None:
 		super().__init__()
