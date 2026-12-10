@@ -6,6 +6,7 @@ import logging
 import os
 import queue
 import threading
+from collections import deque
 from collections.abc import Mapping
 from pathlib import Path
 from typing import assert_never
@@ -31,6 +32,10 @@ MACHINE: str = "pc"
 LOCAL: Path = Path(os.environ["LOCALAPPDATA"]) / "ClaireChan" if os.environ.get("LOCALAPPDATA") else APP_DATA
 """ Where the PC keeps what only it needs: never in a roaming profile or in a folder synchronized elsewhere. """
 SEND_WAIT_S: float = 60.0
+ENDINGS: tuple[type[to_hub.Happened], ...] = (to_hub.Reply, to_hub.Failed, to_hub.Expired, to_hub.Died)
+""" What ends a turn or a request, which the hub would show as running forever if it missed it. """
+MISSED_MAX: int = 200
+""" How many `ENDINGS` are kept while the hub is out of reach, the oldest dropped first. """
 
 
 # Classes
@@ -56,6 +61,9 @@ class HubLink(QObject):
 		self.waiting: queue.Queue[tuple[str, Path, str]] = queue.Queue()
 		""" The conversations whose copy on the hub is to be brought up to date, with their transcript and folder. """
 		self.copying: threading.Thread | None = None
+		self.missed: deque[to_hub.Event] = deque(maxlen=MISSED_MAX)
+		""" The replies, failures, expiries and deaths told while the hub was out of reach, in order, told again once it is back. """
+		self.opened.connect(self.resend)
 
 	def start(self) -> None:
 		serving = serve(self, self.url, self.token, lambda: PEER.send(to_face.HubOutdated()))
@@ -137,9 +145,17 @@ class HubLink(QObject):
 		return True
 
 	def send(self, message: to_hub.Frame) -> None:
-		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history. """
+		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history,
+		but for what ends a turn or a request, which the hub would otherwise show as running. """
 		if self.socket and self.loop:
 			asyncio.run_coroutine_threadsafe(self.socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
+		elif isinstance(message, to_hub.Event) and isinstance(message.event, ENDINGS):
+			self.missed.append(message)
+
+	def resend(self) -> None:
+		""" Tells the hub what ended while it was out of reach. """
+		while self.missed:
+			self.send(self.missed.popleft())
 
 	def tell(self, conversation: str, event: to_hub.Events) -> None:
 		""" Tells the hub what happened in a conversation. """

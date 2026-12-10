@@ -1,10 +1,12 @@
 """ The actions offered to the sessions as MCP tools, their calls crossing the link between the app's two processes. """
 # Imports
 import json
+import queue
 import urllib.error
 import urllib.request
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from typing import override
 
 import pytest
 from PySide6.QtGui import QImage
@@ -79,6 +81,24 @@ def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_hav
 		assert stream.readline() == b"event: message\n"
 		sent = json.loads(stream.readline().removeprefix(b"data: "))
 		assert sent == {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
+
+
+def test_a_stream_closing_as_the_tools_are_offered_does_not_make_another_one_miss_them(links: tuple[Link, Link]) -> None:
+	server = ActionServer(links[0])
+	listed = tools.listed(child=False)
+	server.offer({"main": listed[:1]})
+
+	class Closing(queue.Queue[JsonDict]):
+		""" The queue of a stream whose session goes away as it is told. """
+		@override
+		def put(self, item: JsonDict, block: bool = True, timeout: float | None = None) -> None:
+			server.streams.remove(("main", self))
+			super().put(item, block, timeout)
+
+	closing, kept = Closing(), queue.Queue[JsonDict]()
+	server.streams.extend([("main", closing), ("main", kept)])
+	server.offer({"main": listed})
+	assert not kept.empty()
 
 
 def test_a_tool_tells_the_types_of_its_arguments() -> None:

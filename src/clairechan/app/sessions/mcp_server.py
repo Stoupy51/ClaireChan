@@ -79,8 +79,9 @@ class ActionServer:
 		changed = [role for role in tools if self.offered.is_set() and tools[role] != self.tools.get(role)]
 		self.tools = tools
 		self.offered.set()
-		listening = {role for role, _stream in self.streams}
-		for role, messages in self.streams:
+		streams = list(self.streams)
+		listening = {role for role, _stream in streams}
+		for role, messages in streams:
 			if role in changed:
 				messages.put({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
 		return [role for role in changed if role not in listening]

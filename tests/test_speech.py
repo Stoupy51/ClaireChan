@@ -1,5 +1,6 @@
 """ Her voice: the lines it says, switched on and off, and its wait for the user's keys. """
 # Imports
+import queue
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -123,6 +124,28 @@ def test_her_lines_are_dropped_while_her_voice_is_off(monkeypatch: pytest.Monkey
 	voice.on = True
 	voice.say("Hello again.", 1)
 	assert played.wait(5)
+
+
+def test_a_line_hushed_just_after_her_voice_took_it_is_never_said(monkeypatch: pytest.MonkeyPatch) -> None:
+	voice, _played = speaking_voice(listener([], monkeypatch), monkeypatch)
+
+	class Hushing(queue.Queue[tuple[str, int, int] | None]):
+		""" Her queue of lines, hushed as the thread that translates them has taken one, and then at the end of the lines. """
+		taken = False
+
+		@override
+		def get(self, block: bool = True, timeout: float | None = None) -> tuple[str, int, int] | None:
+			if self.taken:
+				return None
+			line = super().get(block, timeout)
+			self.taken = True
+			voice.hush()
+			return line
+
+	voice.lines, voice.translated_lines = Hushing(), queue.Queue()
+	voice.say("Hello.", 1)
+	voice.translate_lines(None)
+	assert voice.translated_lines.empty()
 
 
 def test_a_line_ready_while_the_keys_are_held_waits_until_what_they_held_is_handled(monkeypatch: pytest.MonkeyPatch) -> None:

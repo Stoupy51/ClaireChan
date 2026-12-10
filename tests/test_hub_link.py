@@ -16,7 +16,7 @@ from hub_clients import copied, decoded
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
-from waiting import eventually
+from waiting import eventually, eventually_async
 
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module, turns
 from clairechan.app.hub_link.bridge import HubBridge
@@ -160,6 +160,31 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 	asyncio.run(link.handle(decoded({"kind": "locate", "request": "3", "items": [{"name": "site", "folder": True}]})))
 	assert socket.sent == [{"kind": "located", "request": "3", "paths": ["D:\\site"]}]
 	assert relayed == []
+
+
+def test_what_ended_while_the_hub_was_out_of_reach_reaches_it_in_order_once_it_is_back(
+	app: QApplication, tmp_path: Path,
+) -> None:
+	class Socket:
+		def __init__(self) -> None:
+			self.sent: list[JsonDict] = []
+
+		async def send(self, message: str) -> None:
+			self.sent.append(json.loads(message))
+
+	link, socket = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), Socket()
+	link.tell("c1", to_hub.Reply(text="Done."))
+	link.tell("c1", to_hub.Died())
+	link.tell("c2", to_hub.Expired(request="7"))
+	link.tell("c2", to_hub.Failed(text="Stopped."))
+
+	async def reconnect() -> None:
+		link.socket = socket
+		await link.connected()
+		await eventually_async(lambda: len(events_of(socket.sent)) == 4, "what ended to reach the hub")
+
+	asyncio.run(reconnect())
+	assert events_of(socket.sent) == [("c1", "reply"), ("c1", "died"), ("c2", "expired"), ("c2", "failed")]
 
 
 def hook(name: str, **fields: object) -> hooks.Event:
@@ -707,4 +732,9 @@ def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_o
 		log.write(json.dumps(line | {"agent": "a2"}) + "\n")
 	link_bridge.tell_agent_usage()
 	assert [row["agent"] for row in sent[-1]["agents"]] == ["a1", "a2"]
+
+
+def events_of(sent: list[JsonDict]) -> list[tuple[str, str]]:
+	""" The conversation and the kind of each event among the messages sent to the hub. """
+	return [(message["conversation"], message["event"]["kind"]) for message in sent if message["kind"] == "event"]
 

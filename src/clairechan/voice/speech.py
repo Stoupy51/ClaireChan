@@ -59,7 +59,7 @@ class Voice(QObject):
 		self.volume = volume
 		""" From 0 to 1, read at each piece of sound so that a line being said follows the slider. """
 		self.wait_for_user = wait_for_user
-		self.lines: queue.Queue[tuple[str, int] | None] = queue.Queue()
+		self.lines: queue.Queue[tuple[str, int, int] | None] = queue.Queue()
 		self.translated_lines: queue.Queue[tuple[str, int, int] | None] = queue.Queue()
 		""" Lines to say with their style and the `hushes` they came after, waiting for the line being said. """
 		self.hushes = 0
@@ -87,7 +87,7 @@ class Voice(QObject):
 		Nothing is said while her voice is off.
 		"""
 		if self.on:
-			self.lines.put((text, style))
+			self.lines.put((text, style, self.hushes))
 
 	def hush(self) -> None:
 		""" Stops the line being said and drops those waiting. """
@@ -157,12 +157,11 @@ class Voice(QObject):
 			if not self.on:
 				self.stop_processes()
 		while (line := self.lines.get()) is not None:
-			text, style = line
+			text, style, hushes = line
 			if not self.lines.empty():
 				LOG.info("Not said, a newer line replaced it: %s", text)
 				continue
 
-			hushes = self.hushes
 			try:
 				said = self.to_say(text)
 			except Exception:
