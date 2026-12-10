@@ -31,3 +31,5 @@ d958be83fee85dea2e0edc2309b32d6606290e72
 6d78e1b409735cf0d122b83b7a59a26f13c7efae
 # Lot 9 (#89), engines/: the move of the runner's engine and agents
 e1d036c22f34c4ad3c3996c052f5481127a7b32c
+# Lot 9 (#89), app/sessions/remote/: the move of the Remote Control session and its turns
+307c40763aec416adbc18d79079f89bebe6180d5

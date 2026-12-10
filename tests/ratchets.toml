@@ -40,7 +40,7 @@
 "src/clairechan/app/process.py" = 2
 "src/clairechan/app/sessions/hook_server.py" = 3
 "src/clairechan/app/sessions/mcp_server.py" = 12
-"src/clairechan/app/sessions/remote.py" = 4
+"src/clairechan/app/sessions/remote/session.py" = 4
 "src/clairechan/app/sessions/session.py" = 5
 "src/clairechan/app/sessions/stream.py" = 2
 "src/clairechan/modules/characters.py" = 5

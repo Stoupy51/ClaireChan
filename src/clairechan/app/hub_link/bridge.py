@@ -10,9 +10,9 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.turns import RemoteTurns
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
+from clairechan.app.sessions.remote.turns import RemoteTurns
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import PROJECTS, Choice, hooks, resume, transcripts

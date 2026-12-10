@@ -21,10 +21,10 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 import clairechan.app.sessions.prompt as prompt_module
-import clairechan.app.sessions.remote as remote_module
+import clairechan.app.sessions.remote.session as remote_module
 import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
-from clairechan.app.sessions.remote import RemoteSession
+from clairechan.app.sessions.remote.session import RemoteSession
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config

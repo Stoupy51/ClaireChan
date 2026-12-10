@@ -18,11 +18,12 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually, eventually_async
 
-from clairechan.app.hub_link import bridge as bridge_module, link as link_module, turns
+from clairechan.app.hub_link import bridge as bridge_module, link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import prompt as prompt_module
+from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks, transcripts, usage
 from clairechan.claude_code.panels import Limit, PlanUsage

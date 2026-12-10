@@ -43,7 +43,7 @@ ROLES: dict[str, str] = {
 	"core": "clairechan.app.core:Core",
 	"hook_server": "clairechan.app.sessions.hook_server:HookServer",
 	"stream_session": "clairechan.app.sessions.stream:StreamSession",
-	"remote_session": "clairechan.app.sessions.remote:RemoteSession",
+	"remote_session": "clairechan.app.sessions.remote.session:RemoteSession",
 	"action_server": "clairechan.app.sessions.mcp_server:ActionServer",
 	"listener": "clairechan.voice.listener:Listener",
 	"voice": "clairechan.voice.speech:Voice",

@@ -111,7 +111,7 @@ def engine(*, remote_control: bool) -> type[Session]:
 	""" The engine of her sessions: the remote control mode loads its terminal only when the config chooses it. """
 	if not remote_control:
 		return parts.part("stream_session", StreamSession)
-	from clairechan.app.sessions.remote import RemoteSession
+	from clairechan.app.sessions.remote.session import RemoteSession
 
 	return parts.part("remote_session", RemoteSession)
 
