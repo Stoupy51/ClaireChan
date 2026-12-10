@@ -3,7 +3,7 @@
 
 Thank you for helping her grow. This guide tells where a change goes, how ClaireChan is extended without touching its code, and what a pull request must pass.
 
-[README.md](README.md) says how to install and run her, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module. What is planned lives in the issues.
+[README.md](README.md) says how to install her and [docs/](docs) how to use her, [CODING.md](CODING.md) how code is written here, and [CLAUDE.md](CLAUDE.md) the layout of the code, module by module. What is planned lives in the issues.
 
 
 ## 🧪 Checks
@@ -147,7 +147,7 @@ Never rename or remove a marked member lightly: writing the snapshot again refus
 
 ## 🗂️ Where a change goes
 
-- **A new action**: one `Action(...)` in its group's module or package of `face/actions/`, as *Adding an action* in [CLAUDE.md](CLAUDE.md) says, and a row in the README's table. Never list an action anywhere else.
+- **A new action**: one `Action(...)` in its group's module or package of `face/actions/`, as *Adding an action* in [CLAUDE.md](CLAUDE.md) says, and a row in the table of [docs/actions.md](docs/actions.md). Never list an action anywhere else.
 - **A Claude Code format** (a panel, a stream-json line, a transcript, a hook): only in `claude_code/`, with a probe in `claude_code/probes.py`, which her face runs when `claude --version` changes. `codex/` does the same for `codex app-server`.
 - **Something the face can do**: in the face (`face/`, which holds the actions and their services). A change to a module the core loads restarts the whole app and cuts the session's work; a change to the face restarts only the face.
 - **A long task**: on a thread of its own, or `threaded=True` on its action, since actions run on the Qt thread.
@@ -160,5 +160,5 @@ Never rename or remove a marked member lightly: writing the snapshot again refus
 - A plan of several pull requests is tracked by an issue with a sub-issue per part, linked as GitHub sub-issues and ticked and closed as its pull requests merge.
 - Its description says what changes, the decisions a reviewer should weigh, how it was tested, and the measures before and after.
 - A move of files comes in two commits and is merged with a merge commit, never squashed: a pure `git mv` that `git blame` follows, then the imports, whose hash goes in `.git-blame-ignore-revs`, as does a commit that only splits a module. GitHub reads that file; `git config blame.ignoreRevsFile .git-blame-ignore-revs` has a local `git blame` read it too.
-- A change a user sees updates the README; a change of layout updates CLAUDE.md.
+- A change a user sees updates the README or its page of `docs/`; a change of layout updates CLAUDE.md.
 

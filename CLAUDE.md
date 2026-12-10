@@ -32,10 +32,10 @@ A voice assistant with an anime overlay (PySide6), driving a hidden Claude Code 
 
 ## Adding an action
 
-1. Add one `Action(...)` to the `ACTIONS` of its group's module or package in `face/actions/` (a new group is a new module, or a package when it has a service, listed in `BUILT_IN` of `face/actions/__init__.py` and in the README's group table), with `name`, `description` (what the session reads to choose the tool), `phrases` (a regex matched against the whole request, its named groups being the arguments), `run` (returns what she says, as `tr(english, french)` from `i18n.py`, or a `Report` or a `Picture` from `report.py`, the picture reaching the session as an image), `parameters` when it takes arguments, and `child=True` to offer it to sister sessions too.
+1. Add one `Action(...)` to the `ACTIONS` of its group's module or package in `face/actions/` (a new group is a new module, or a package when it has a service, listed in `BUILT_IN` of `face/actions/__init__.py` and in the group table of `docs/actions.md`), with `name`, `description` (what the session reads to choose the tool), `phrases` (a regex matched against the whole request, its named groups being the arguments), `run` (returns what she says, as `tr(english, french)` from `i18n.py`, or a `Report` or a `Picture` from `report.py`, the picture reaching the session as an image), `parameters` when it takes arguments, and `child=True` to offer it to sister sessions too.
 2. The same entry is then a voice phrase and the MCP tool `mcp__clairechan__<name>`. Never list an action anywhere else.
 3. Add a `>>>` example to `route` or a test in `tests/` for the behaviour that could break. Mock only I/O (network, key presses), as `tests/test_services.py` does.
-4. Add a row to the table in `README.md`.
+4. Add a row to the table in `docs/actions.md`.
 
 Actions run on the Qt thread: keep them quick, and start a thread for anything long, as `meeting.py` does, or set `threaded=True` on a tool that answers after seconds. An effect on the session itself (typing `/model`, restarting it) goes in `Assistant.run_action`, not in the action.
 

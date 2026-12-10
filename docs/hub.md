@@ -1,0 +1,157 @@
+
+# The hub and the phone
+
+A hub on your network keeps her conversations, serves the web app for your phone, and gives each conversation to a machine.
+A hub or a runner runs on Windows, WSL or Linux. A hub that serves your devices needs a name that points to its machine, a certificate for that name, and a private network or a VPN.
+
+## The app with a hub
+
+The hub keeps every conversation, serves the web app, and gives each conversation to a runner: the PC while it is on, else the server.
+A runner always connects out to the hub, so the PC opens no port.
+
+```mermaid
+flowchart LR
+	phone((Phone or laptop)) -- web app over HTTPS --> hub[Hub]
+	terminal((claire in a terminal)) -- hooks --> hub
+	subgraph pc [PC]
+		app[ClaireChan] --> ccpc[Claude Code]
+	end
+	subgraph server [Server]
+		runner[clairechan-runner server] --> ccsrv[Claude Code or Codex]
+	end
+	subgraph wsl [WSL]
+		runnerwsl[clairechan-runner wsl] --> ccwsl[Claude Code]
+	end
+	app <-- WebSocket, runner pc --> hub
+	runner <-- WebSocket --> hub
+	runnerwsl <-- WebSocket --> hub
+```
+
+Run `uv run clairechan-setup --mode both`. It asks whether the hub runs on this PC or elsewhere.
+
+- **Here**: it asks the addresses the hub listens on, the networks it answers, and the folder of its certificate, `fullchain.pem` and `privkey.pem` for the name of the URL you give. It pairs the PC's runner and its terminal itself.
+  The app then serves the hub beside itself once the certificate is there, starts it again when it stops, and logs to `%APPDATA%\ClaireChan\hub.log`.
+- **Elsewhere**: it asks the hub's URL and the token that `clairechan-hub pair pc --role runner` prints on the hub's machine, hidden as you paste it.
+
+Then `uv run clairechan-hub pair phone --qr` shows a QR code for the phone, see [The web app](#the-web-app).
+
+The hub answers only the networks of its settings, `hub.toml` in her data folder, never the whole Internet, and only devices that show a token.
+Without `--network`, the setup takes the /24 of each private address the hub listens on (10/8, 172.16/12, 192.168/16, the 100.64/10 of CGNAT and Tailscale, IPv6's fc00::/7), never that of a public one.
+A public network is accepted only once confirmed, or with `--allow-public-network` without a terminal, and `0.0.0.0/0` or `::/0` never.
+A page that stays empty over an OpenVPN tunnel, from a phone on mobile data, means its large packets get lost: `mssfix 1300` in the server's OpenVPN config makes them smaller.
+
+On the PC, the app is itself the `pc` runner once `%APPDATA%\ClaireChan\runner.token` exists.
+Her spoken conversations then show live on the phone, which can go on with them, and a permission is answered by voice or on the phone, whichever comes first.
+
+## The hub alone on a server
+
+On a Linux server, in a git clone of this repository (updates need one):
+
+```bash
+uv sync --no-default-groups --group hub
+.venv/bin/clairechan-setup --mode hub --url https://claire.example.org:8443 --listen 10.8.0.1 --network 10.8.0.0/24
+.venv/bin/clairechan-hub pair pc --role runner   # the PC's token, which its setup asks for, hidden
+.venv/bin/clairechan-hub pair phone --qr         # a QR code for the phone
+cp deploy/*.service ~/.config/systemd/user/ && systemctl --user enable --now clairechan-hub clairechan-runner
+```
+
+- `--url` is where your devices reach it, `--listen` an address it binds, `--network` a network it answers, `--tls` the folder of its certificate (`~/.local/share/clairechan/tls` by default).
+- `--runner` has the server run conversations too, on its own Claude accounts, and pairs its `server` runner. The `clairechan-runner` unit then runs it.
+- The units in `deploy/` run the hub, the server's runner, and an optional AivisSpeech Engine.
+- A server nobody signs in to takes each Claude account through a token of `claude setup-token`, named by `token_file` in `accounts.toml`.
+- On the PC, `uv run clairechan-setup --mode both` then asks for the hub's URL and the PC's token.
+
+### Her voice on the phone
+
+With `voice = true` in the server's `hub.toml`, the phone says her replies in her Japanese voice, as the PC does, for every conversation, those the server runs while the PC is off too.
+While the phone's "read aloud" box is ticked, the hub translates each reply of the open conversation with Claude Haiku, on the first Claude account of `accounts.toml`, and has [AivisSpeech Engine](https://github.com/Aivis-Project/AivisSpeech-Engine) say it on the server's CPU.
+Without `voice`, or while the engine does not answer, the phone reads the reply in its own voice, and no reply ever waits for the sound.
+With a hub served on the PC, `--phone-voice` of the setup asks the same for an engine on that machine.
+
+AivisSpeech Engine 1.3.0 ships a build for Linux x64 that runs on the CPU, without Docker ([releases](https://github.com/Aivis-Project/AivisSpeech-Engine/releases/tag/1.3.0)).
+It needs about 1.5 GB of free memory, and its first start downloads a BERT model of about 650 MB.
+
+```bash
+# On the server, as the user that runs the hub
+sudo apt install p7zip-full curl
+mkdir -p ~/aivisspeech && cd ~/aivisspeech
+curl -LO https://github.com/Aivis-Project/AivisSpeech-Engine/releases/download/1.3.0/AivisSpeech-Engine-Linux-x64-1.3.0.7z.001
+# The SHA-256 GitHub gives for this release's file: a download that does not match stops here
+echo "9c588e6cf82d12b5d6de1bd4c7efcb51c349a42568bb2bf736e5893a42a851d0  AivisSpeech-Engine-Linux-x64-1.3.0.7z.001" | sha256sum -c -
+7z x AivisSpeech-Engine-Linux-x64-1.3.0.7z.001 && rm AivisSpeech-Engine-Linux-x64-1.3.0.7z.001   # gives Linux-x64/run
+# Her voice, Mai, in the folder the engine reads its voices from
+mkdir -p ~/.local/share/AivisSpeech-Engine/Models
+curl -L -o ~/.local/share/AivisSpeech-Engine/Models/e9339137-2ae3-4d41-9394-fb757a7e61e6.aivmx 	"https://api.aivis-project.com/v1/aivm-models/e9339137-2ae3-4d41-9394-fb757a7e61e6/download?model_type=AIVMX"
+# The SHA-256 of its version 1.0.0, the checksum AivisHub lists for it (model_files of /v1/aivm-models/e9339137-...)
+echo "eca53a500a70746f649572ec186d3b98665606b13e8e8e648f9b10fa8c0000c4  $HOME/.local/share/AivisSpeech-Engine/Models/e9339137-2ae3-4d41-9394-fb757a7e61e6.aivmx" | sha256sum -c -
+cd ~/clairechan && cp deploy/aivisspeech.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+systemctl --user enable --now aivisspeech   # the first start takes a few minutes
+curl -s http://127.0.0.1:10101/speakers     # the "id" of Mai's style, for voice_style
+```
+
+Then add to `~/.local/share/ClaireChan/hub.toml` the lines below and run `systemctl --user restart clairechan-hub`.
+`voice_style = 0`, or no `voice_style`, takes the first style the engine offers.
+
+```toml
+voice = true
+voice_engine = "http://127.0.0.1:10101"
+voice_style = 888753760   # the id /speakers gave
+```
+
+The unit runs the engine at a lower priority (`Nice=10`) on two threads, and listens on `127.0.0.1` only: the hub serves the sound to paired phones, never the engine itself.
+
+## Runners
+
+A runner runs the conversations the hub gives its machine, each a headless Claude Code (`claude --print`), or a Codex session for an account of `engine = "codex"`.
+It connects out to the hub over a WebSocket, with the token of `clairechan-hub pair <machine> --role runner`, kept in `runner.token` of its data folder or in `CLAIRECHAN_TOKEN`, and the URL of its `hub.toml`.
+It needs no display.
+
+| Where | How |
+| --- | --- |
+| The PC, with the app | Nothing to start: the app is the `pc` runner once `runner.token` exists. |
+| The PC, without the app | `uv run clairechan-runner pc`. Never together with the app, as both are named `pc`. |
+| WSL, beside the app | `wsl = true` in the PC's `hub.toml`, or `clairechan-setup --mode both --wsl`. The app then starts the `wsl` runner in WSL's default distribution, on this same copy of the code, at low priority, and stops it when it quits. |
+| A Linux server | `clairechan-setup --mode hub --runner`, and the `clairechan-runner` unit of `deploy/`, or `clairechan-runner server`. |
+
+WSL needs, once:
+
+1. uv: `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+2. The token of `clairechan-hub pair wsl --role runner` in `~/.local/share/ClaireChan/runner.token`, with mode 600.
+3. A `hub.toml` next to it holding the hub's `url`.
+
+The WSL runner logs to `%APPDATA%\ClaireChan\wsl_runner.log`.
+
+## The web app
+
+On a network the hub answers, `clairechan-hub pair phone --qr` prints a QR code that opens the hub's URL with its token, kept after the `#` and never sent to the server.
+Add the page to the home screen to install Claire as an app. It:
+
+- lists the conversations and shows each one live;
+- takes text, or the microphone held down, transcribed by Whisper `small` on the server (about 5 s) into the message box, to correct before sending it;
+- asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
+- shows the accounts' usage, and reads the replies aloud when that is ticked;
+- shows the model and effort of a conversation's last turn and picks those of its next ones, on whichever machine runs it. Codex takes neither;
+- accepts a file or a folder dropped from the PC's File Explorer: for a conversation on the PC, its absolute path goes into the message, which Claude reads in place. For one on the server, a file of up to 50 MB is sent to the hub and its path there put in, a folder being refused, to be zipped first.
+
+Its chart button opens the consumption of every turn of every machine over the last 7, 30 or 90 days: tokens read, written, their cost through the API (a way to compare on a subscription, not a bill), working time, by day, conversation, model, account and machine, and the background agents the PC's usage log holds.
+A conversation whose context passes 150,000 tokens is flagged there, and its thread says so once: each step reads it all again, so a new conversation costs less and resumes faster.
+
+- **Devices**: `clairechan-hub devices` lists them and `clairechan-hub revoke <id>` revokes one. Pairing a name again in the same role revokes the token it had.
+- **Tokens**: a phone's token lasts `client_token_days` (30 by default in `hub.toml`, 0 for ever) since it was issued or last renewed, which the page does each day it is opened. Its settings' "Sign this device out" revokes it. Runners and terminals keep theirs, in files of their user only, until revoked.
+- **Notifications**: they tell push services who runs the hub, by its URL without its port or by `contact = "mailto:you@example.org"` in `hub.toml`.
+
+When the PC is back, it takes back at their next prompt the conversations the server took over, never those you put on the server yourself.
+
+## `claire` in a terminal
+
+`claire` starts Claude Code in the current folder and shows its prompts, tools and replies live on the phone, which can go on with the conversation afterwards.
+Claude Code asks its permissions as usual. `claire --dangerously-skip-permissions` runs every command without asking, as any argument goes to Claude Code: keep it for folders you trust.
+
+- **PowerShell**: load `scripts/claire.ps1` from your profile, as `. '<ClaireChan>\scripts\claire.ps1'`. Its token, `clairechan-hub pair pc-terminal --role terminal`, is in `%APPDATA%\ClaireChan\terminal.token`, which the setup writes when the hub runs on the PC.
+- **WSL**: install `scripts/claire.sh` as `~/.local/bin/claire`. Its token, `clairechan-hub pair wsl-terminal --role terminal`, goes in `~/.config/clairechan/terminal.token`, and the hub's URL as `url = "https://claire.example.org:8443"` in `~/.config/clairechan/hub.toml`.
+
+Claude Code refuses http hooks to private addresses, so a `curl` command hook posts each event to `/api/hook`, its header read from a file of the user only.
+The hub takes the machine from the token's name (`pc-terminal` posts for `pc`, `wsl-terminal` for `wsl`), and refuses the hooks of a conversation another machine holds.
+
+`uv run clairechan-import` hands the hub the past Claude Code sessions of the PC and of WSL (`--dry-run` counts them first), with their history, so that Claire lists them and picks them up where they stopped.
+

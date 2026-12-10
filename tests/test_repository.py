@@ -1,4 +1,4 @@
-""" What the repository itself holds: its Markdown files, and the README's tables of actions. """
+""" What the repository itself holds: its Markdown files, and the tables of actions in docs/actions.md. """
 # Imports
 import re
 import subprocess
@@ -9,7 +9,10 @@ from clairechan.face.actions import BUILT_IN
 
 # Constants
 ROOT: Path = Path(__file__).parents[1]
-MARKDOWN: set[str] = {"README.md", "CLAUDE.md", "CODING.md", "CONTRIBUTING.md", "tools/pwa/README.md"}
+MARKDOWN: set[str] = {
+	"README.md", "CLAUDE.md", "CODING.md", "CONTRIBUTING.md", "tools/pwa/README.md",
+	*(f"docs/{page}.md" for page in ("talking", "actions", "accounts", "hub", "configuration", "development")),
+}
 """ The Markdown files git may track. """
 NAMES: re.Pattern[str] = re.compile(r"`(\w+)`")
 
@@ -25,10 +28,11 @@ def test_markdown_files_are_the_allowed_ones() -> None:
 	)
 
 
-def test_every_group_and_action_has_its_row_in_the_readme() -> None:
-	rows = [line.split("|")[1] for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines() if line.startswith("| `")]
+def test_every_group_and_action_has_its_row_in_the_docs() -> None:
+	page: str = (ROOT / "docs" / "actions.md").read_text(encoding="utf-8")
+	rows = [line.split("|")[1] for line in page.splitlines() if line.startswith("| `")]
 	named = {name for cell in rows for name in NAMES.findall(cell)}
 	modules = [import_module(f"clairechan.face.actions.{name}") for name in BUILT_IN]
 	wanted = {module.GROUP.id for module in modules} | {action.name for module in modules for action in module.ACTIONS}
-	assert not wanted - named, f"The README's tables of groups and actions lack a row for {sorted(wanted - named)}."
+	assert not wanted - named, f"The tables of groups and actions in docs/actions.md lack a row for {sorted(wanted - named)}."
 
