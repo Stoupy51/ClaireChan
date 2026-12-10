@@ -156,7 +156,7 @@ class Engine[Message]:
 		async for line in process.stdout:
 			try:
 				messages = self.parse(line.decode("utf-8", errors="replace"))
-			except (ValueError, KeyError, TypeError):
+			except Exception:
 				LOG.warning("Unreadable line from %s: %s", self.name, line[:300])
 				continue
 			for message in messages:

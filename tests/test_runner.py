@@ -155,6 +155,21 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 	asyncio.run(scenario())
 
 
+def test_lines_that_are_not_events_are_skipped_and_the_conversation_goes_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		runner.socket = hub
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "junk"}))
+		assert (await wait_for(hub, "reply"))["text"] == "Done: junk"
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
 def test_a_conversation_runs_with_the_model_and_effort_picked_on_the_hub_and_starts_again_once_they_change(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
