@@ -1,20 +1,19 @@
 """ Her sessions: the hook server that relays their events, and a `claude --print` played by `fake_claude.py`. """
 # Imports
-import io
 import json
-import subprocess
+import os
+import signal
 import sys
-import threading
 import urllib.request
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 from claude_hooks import body, event
+from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import WAIT_S, eventually
@@ -22,6 +21,7 @@ from waiting import WAIT_S, eventually
 import clairechan.app.process as process_module
 import clairechan.app.sessions.prompt as prompt_module
 import clairechan.app.sessions.session as session_module
+from clairechan.app.sessions import engine_loop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
@@ -29,8 +29,9 @@ from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
-from clairechan.engines.engine import Told
+from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import STOPPED
 from clairechan.link import Reply, to_face
 
 # Constants
@@ -38,6 +39,19 @@ FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
 KEPT: list[HookServer] = []
 """ The hook servers a fake Claude Code posts to, kept for the life of the worker as the app keeps its own for its life.
 The fake may post a hook after its test ended, which a deleted server would relay from its own thread into freed memory. """
+
+
+# Classes
+class Follower(QObject):
+	""" Hands a session what its Claude Code tells on the engines' loop, as the core does. """
+
+	def __init__(self, session: StreamSession) -> None:
+		super().__init__()
+		self.session = session
+
+	def on_told(self, engine: Engine[stream.Event], told: Told) -> None:
+		if engine is self.session.process:
+			self.session.on_told(told)
 
 
 # Functions
@@ -104,15 +118,24 @@ def deaths(session: Session) -> list[Session]:
 	return died
 
 
+def kill(session: StreamSession) -> None:
+	""" Ends the session's Claude Code as if it stopped by itself. """
+	assert session.process.process
+	os.kill(session.process.process.pid, signal.SIGTERM)
+
+
 @pytest.fixture
 def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None) -> Iterator[StreamSession]:
-	""" A session on a fake Claude Code that writes every line it reads to `seen.jsonl`. """
+	""" A session on a fake Claude Code that writes every line it reads to `seen.jsonl`, handed what its engine tells. """
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	account = Account("test", tmp_path / "config")
 	session = StreamSession(Conversation("c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
+	follower = Follower(session)
+	engine_loop.RELAY.told.connect(follower.on_told)
 	yield session
-	session.close()
+	engine_loop.RELAY.told.disconnect(follower.on_told)
+	session.close().result(WAIT_S)
 
 
 def test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code(
@@ -141,63 +164,38 @@ def test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code(
 	eventually(lambda: "control_response" in seen.read_text(encoding="utf-8"), "the answer to reach the agent")
 	sent = [json.loads(line) for line in seen.read_text(encoding="utf-8").splitlines()]
 	assert sent[0]["message"]["content"] == "hello"
-	assert sent[-1]["response"]["response"] == {"behavior": "deny", "message": session_module.REFUSED}
+	answer = next(row for row in sent if row["type"] == "control_response")
+	assert answer["response"]["response"] == {"behavior": "deny", "message": session_module.REFUSED}
 
 
 def test_a_session_whose_claude_code_stops_by_itself_says_so_unlike_one_the_app_closes(
 	app: QApplication, session: StreamSession,
 ) -> None:
 	died = deaths(session)
-	session.process.kill()
+	kill(session)
 	eventually(lambda: died, "the session to die")
 	assert died == [session]
 
 	session.start(Config.load())
-	session.close()
-	session.process.wait(WAIT_S)
+	session.close().result(WAIT_S)
 	for _ in range(50):
 		app.processEvents()
 	assert died == [session]
 
 
-def test_a_restart_whose_old_process_is_heard_late_keeps_the_session_and_leaves_one_claude_code(
-	app: QApplication, session: StreamSession, monkeypatch: pytest.MonkeyPatch,
+def test_a_restart_ends_the_old_claude_code_before_the_new_one_starts_and_tells_no_death(
+	app: QApplication, session: StreamSession,
 ) -> None:
-	config = Config.load()
 	died = deaths(session)
-	reads: list[subprocess.Popen[str]] = []
-	spawns: list[int] = []
-	late, heard = threading.Event(), threading.Event()
-	read_output, popen = StreamSession.read_output, subprocess.Popen[str]
-
-	def read_late(self: StreamSession, process: subprocess.Popen[str]) -> None:
-		""" The reader of the first process this test restarts hears its end only once the next one is about to start. """
-		reads.append(process)
-		first = len(reads) == 1
-		if first:
-			late.wait(WAIT_S)
-		read_output(self, process)
-		if first:
-			heard.set()
-
-	def spawn(command: list[str], **options: Any) -> subprocess.Popen[str]:
-		if command[1] == str(FAKE_CLAUDE):
-			spawns.append(1)
-			if len(spawns) == 2:
-				late.set()
-				heard.wait(WAIT_S)
-		return popen(command, **options)
-
-	monkeypatch.setattr(StreamSession, "read_output", read_late)
-	monkeypatch.setattr(subprocess, "Popen", spawn)
-	session.restart(config)
-	old = session.process
-	session.restart(config)
-	assert heard.wait(WAIT_S)
-	app.processEvents()
+	old = session.process.process
+	session.restart(Config.load())
+	assert old
+	assert old.returncode is not None
+	assert session.process.process
+	assert session.process.process.returncode is None
+	for _ in range(50):
+		app.processEvents()
 	assert died == []
-	assert old.wait(WAIT_S) is not None
-	assert session.process.poll() is None
 
 
 def test_lines_that_are_not_events_are_skipped_and_the_session_goes_on(app: QApplication, session: StreamSession) -> None:
@@ -224,22 +222,20 @@ def test_stopping_a_turn_interrupts_it_and_keeps_the_session(app: QApplication, 
 	assert stopped == [session]
 	assert not session.busy
 	sent = [json.loads(line) for line in (tmp_path / "seen.jsonl").read_text(encoding="utf-8").splitlines()]
-	assert [row["type"] for row in sent] == ["user", "control_request"]
-	assert session.process.poll() is None
+	assert [row["type"] for row in sent[:2]] == ["user", "control_request"]
+	assert sent[1]["request"]["subtype"] == "interrupt"
+	assert session.process.process
+	assert session.process.process.returncode is None
 
 
-def test_a_turn_told_to_stop_ends_on_the_qt_thread_whichever_thread_reads_its_last_line(
+def test_a_turn_told_to_stop_ends_on_the_qt_thread_though_its_engine_tells_it_on_the_loop(
 	app: QApplication, session: StreamSession,
 ) -> None:
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
 	session.on_hook(event("UserPromptSubmit", prompt="work"))
 	session.stopping = True
-	finished = '{"type": "result", "is_error": false, "result": "Ok"}\n'
-	process = SimpleNamespace(stdout=io.StringIO(finished), wait=lambda: 0)
-	reader = threading.Thread(target=session.read_output, args=(process,))
-	reader.start()
-	reader.join(WAIT_S)
+	engine_loop.submit(engine_loop.tell(session.process, to_hub.Failed(text=STOPPED))).result(WAIT_S)
 	assert session.busy
 	assert not stopped
 
@@ -271,14 +267,11 @@ def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(ses
 	assert not session.settings.exists()
 
 
-def test_a_closed_session_leaves_its_claude_code_waited_for_and_its_pipes_closed(session: StreamSession) -> None:
-	process = session.process
-	pipes = [process.stdin, process.stdout, process.stderr]
-	session.close()
-	eventually(
-		lambda: process.returncode is not None and all(pipe and pipe.closed for pipe in pipes),
-		"Claude Code to be waited for and its pipes closed",
-	)
+def test_a_closed_session_leaves_its_claude_code_waited_for(session: StreamSession) -> None:
+	process = session.process.process
+	assert process
+	session.close().result(WAIT_S)
+	assert process.returncode is not None
 
 
 def test_a_conversation_is_resumed_once_claude_code_wrote_it(session: StreamSession, tmp_path: Path) -> None:

@@ -73,8 +73,10 @@ def finish(text: str, **fields: object) -> None:
 
 
 def ask(tool: str, tool_input: dict[str, object]) -> None:
-	""" Asks the user's permission for a tool call, and goes on once `answered`. """
+	""" Calls a tool and asks the user's permission for it, then goes on once `answered`. """
 	PENDING.update(tool_name=tool, tool_input=tool_input)
+	call = {"type": "tool_use", "id": "p1", "name": tool, "input": tool_input}
+	write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [call]}})
 	hook("PreToolUse", tool_use_id="p1", **PENDING)
 	request = {"subtype": "can_use_tool", "tool_name": tool, "input": tool_input}
 	write({"type": "control_request", "request_id": "r1", "request": request})
@@ -83,8 +85,9 @@ def ask(tool: str, tool_input: dict[str, object]) -> None:
 def answered(*, allowed: bool) -> None:
 	if allowed:
 		hook("PostToolUse", tool_use_id="p1", tool_response="ok", **PENDING)
-	hook("Stop", last_assistant_message="Written." if allowed else "Not written.")
-	write({"type": "result", "is_error": False, "result": "written", "session_id": "fake"})
+	reply = "Written." if allowed else "Not written."
+	hook("Stop", last_assistant_message=reply)
+	write({"type": "result", "is_error": False, "result": reply, "session_id": "fake"})
 
 
 def delegate() -> None:
@@ -94,6 +97,7 @@ def delegate() -> None:
 	hook("MessageDisplay", message_id="m1", delta="I run the tests.", final=True)
 	command, search = {"command": "pytest"}, {"description": "Find it", "prompt": "Look for the config."}
 	calls = [
+		{"type": "text", "text": "I run the tests."},
 		{"type": "tool_use", "id": "t1", "name": "Bash", "input": command},
 		{"type": "tool_use", "id": "t2", "name": "Agent", "input": search},
 	]

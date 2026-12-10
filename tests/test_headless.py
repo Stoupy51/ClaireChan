@@ -15,7 +15,7 @@ import recording
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from test_core import Peer, Stub
-from test_session import kept_hook_server
+from test_session import kept_hook_server, kill
 from waiting import eventually
 
 import clairechan.app.core as app_module
@@ -151,14 +151,11 @@ def settle(headless: Headless, reply: str) -> None:
 
 def test_a_spoken_turn_reaches_the_hub_once_each_in_order_with_the_tools_of_its_agent(headless: Headless) -> None:
 	headless.core.type("tools")
-	eventually(lambda: {"usage", "place", "context"} <= set(headless.told()), "what the turn used and where it ended")
-	told = headless.told()
-	ended = told.index("reply The tests pass.") + 1
-	assert told[:ended] == [
-		"session", "adopt", "focus", "prompt tools", "limits", "said I run the tests.",
-		"tool Bash", "tool Agent", "tool Read", "reply The tests pass.",
+	eventually(lambda: "context" in headless.told(), "what fills the context once the turn ended")
+	assert headless.told() == [
+		"adopt", "focus", "prompt tools", "session", "limits", "said I run the tests.", "tool Bash", "tool Agent", "tool Read",
+		"said The tests pass.", "usage", "place", "reply The tests pass.", "context",
 	]
-	assert sorted(told[ended:]) == ["context", "place", "usage"]
 
 
 def test_her_face_follows_each_hook_of_the_turn_her_voice_started(headless: Headless) -> None:
@@ -187,7 +184,9 @@ def test_a_verdict_from_her_face_lets_the_tool_run(headless: Headless) -> None:
 	eventually(lambda: "reply Written." in headless.told(), "the tool to run")
 	assert answers(headless) == ["allow"]
 	told = headless.told()
-	assert told[told.index("prompt write notes.txt"):] == ["prompt write notes.txt", "tool Write", "asked Write r1", "reply Written."]
+	assert told[told.index("prompt write notes.txt"):told.index("reply Written.") + 1] == [
+		"prompt write notes.txt", "session", "tool Write", "asked Write r1", "place", "reply Written.",
+	]
 
 
 def test_a_verdict_from_the_phone_refuses_the_tool_and_has_her_face_stop_asking(headless: Headless) -> None:
@@ -230,9 +229,12 @@ def test_stopping_a_turn_ends_it_on_the_hub_and_on_her_face_and_keeps_the_sessio
 	eventually(lambda: headless.session.busy, "the turn to start")
 	headless.core.on_message(to_core.Interrupt())
 	eventually(lambda: to_face.Stopped in kinds(headless), "the turn to stop")
-	assert "failed Stopped." in headless.told()
+	eventually(lambda: "context" in headless.told(), "what fills the context once the turn stopped")
+	told = headless.told()
+	assert told[told.index("place"):] == ["place", "failed Stopped.", "context"]
 	assert not headless.session.busy
-	assert [row["request"]["subtype"] for row in headless.sent() if row["type"] == "control_request"] == ["interrupt"]
+	subtypes = [row["request"]["subtype"] for row in headless.sent() if row["type"] == "control_request"]
+	assert subtypes == ["interrupt", "get_context_usage"]
 	settle(headless, "again")
 	assert len(headless.starts()) == 1
 
@@ -242,7 +244,7 @@ def test_a_claude_code_that_dies_in_a_turn_ends_it_on_the_hub_and_starts_again_o
 	eventually(lambda: headless.session.busy, "the turn to start")
 	dying = headless.session
 	dying.started_at -= app_module.SESSION_RETRY_S
-	dying.process.kill()
+	kill(dying)
 	eventually(lambda: to_face.SessionLost in kinds(headless), "Claude Code to start again")
 	assert "died" in headless.told()
 	assert headless.session is not dying
@@ -276,6 +278,8 @@ def test_a_turn_that_fails_on_the_limits_goes_on_with_the_next_account(headless:
 	assert headless.conversation.account == "pro"
 	assert headless.session.account.name == "pro"
 	assert "failed rate_limit" in headless.told()
+	sessions = [frame["event"] for frame in headless.frames if frame["kind"] == "event" and frame["event"]["kind"] == "session"]
+	assert [session["account"] for session in sessions] == ["perso", "pro"]
 	assert [row["message"]["content"] for row in headless.sent() if row["type"] == "user"] == ["limit", "Continue."]
 	assert headless.starts()[1][headless.starts()[1].index("--resume") + 1] == headless.conversation.id
 

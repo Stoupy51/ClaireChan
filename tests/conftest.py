@@ -14,6 +14,7 @@ from hub_clients import ears
 from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
 from starlette.types import Message
+from waiting import WAIT_S
 
 import clairechan.config
 from clairechan import i18n, matrix, modules
@@ -24,6 +25,7 @@ from clairechan.config import DEFAULTS, Config
 from clairechan.conversations import registry, usage_log
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
+from clairechan.engines import engine
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
 from clairechan.link import Link
@@ -132,6 +134,7 @@ def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session, name, tmp_path / name.lower())
+	monkeypatch.setattr(engine, "HOME", tmp_path / "home")
 	monkeypatch.setattr(prompt, "CAPTURES", tmp_path / "captures")
 	(tmp_path / "app_data").mkdir()
 	monkeypatch.setattr(trust, "trust", trust_nothing)
@@ -153,7 +156,7 @@ def started_session(
 
 	yield start
 	for opened in started:
-		opened.close()
+		opened.close().result(WAIT_S)
 
 
 @pytest.fixture(autouse=True)

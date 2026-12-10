@@ -3,9 +3,6 @@
 		"file hook_payloads: {*: [str]}",
 		"file stream_lines: {*: [str]}"
 	],
-	"test_a_turn_told_to_stop_ends_on_the_qt_thread_whichever_thread_reads_its_last_line": [
-		"file stream_lines: {*: [str]}"
-	],
 	"test_lines_that_are_not_events_are_skipped_and_the_session_goes_on": [
 		"file hook_payloads: {*: [str]}",
 		"file stream_lines: {*: [str]}"

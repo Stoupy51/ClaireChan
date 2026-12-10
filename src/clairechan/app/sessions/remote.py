@@ -25,7 +25,7 @@ from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
 from clairechan.app.sessions.session import REFUSED, Session
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal, usage
-from clairechan.conversations.permission import refusal
+from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import context_of
@@ -213,10 +213,10 @@ class RemoteSession(Session):
 			self.happened.emit(self, context_of(breakdown))
 
 	@override
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		self.stop_waiting(request)
 		self.requests.discard(request)
-		settle(request, tool_input, allowed)
+		settle(request, answered(tool_input, answers) if answers else tool_input, allowed)
 
 	@override
 	def close(self) -> None:

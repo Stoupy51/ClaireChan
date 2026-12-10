@@ -14,13 +14,13 @@ from typing import Any, assert_never
 
 from websockets.exceptions import WebSocketException
 
-from clairechan.claude_code import Choice, environment, instructions, transcripts
+from clairechan.claude_code import Choice, environment, instructions, stream, transcripts
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
 from clairechan.conversations.registry import folder_of
 from clairechan.engines.codex_process import CodexProcess
-from clairechan.engines.engine import PROMPT, Engine
+from clairechan.engines.engine import PROMPT, Engine, Told
 from clairechan.engines.process import Process
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of, serve
@@ -93,10 +93,8 @@ class Runner:
 				self.copier.on_copied(message)
 			case to_runner.Prompt():
 				await self.prompt(message)
-			case to_runner.Verdict(conversation=conversation, request=request, allowed=allowed, answers=answers) if (
-				process := self.processes.get(conversation)
-			):
-				await process.answer(request, allowed, answers=answers)
+			case to_runner.Verdict(conversation=conversation) if process := self.processes.get(conversation):
+				await process.answer(message.request, message.allowed, answers=message.answers)
 			case to_runner.Stop(conversation=conversation) if process := self.processes.get(conversation):
 				await process.stop()
 			case to_runner.Context(conversation=conversation) if process := self.processes.get(conversation):
@@ -169,26 +167,28 @@ class Runner:
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)
 
-	async def tell(self, engine: Agent, message: to_hub.Event) -> None:
+	async def tell(self, engine: Agent, told: Told) -> None:
 		""" Passes an agent's event to the hub, and moves its conversation to another account when its own hit its limits. """
-		conversation = message.conversation
-		match message.event:
+		# Only the PC's core reads a start and a request's whole input, which its own agents tell
+		if isinstance(told, stream.Started | stream.Asked):
+			return
+		match told:
 			case to_hub.Died():
 				# Before the await below, in which a prompt may start the conversation's agent again
-				self.processes.pop(conversation, None)
+				self.processes.pop(engine.conversation, None)
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(engine.account.name, used, allowed=allowed)
 			case to_hub.Reply(text=text):
-				self.turns.setdefault(conversation, []).append(("Claire", text))
+				self.turns.setdefault(engine.conversation, []).append(("Claire", text))
 			case _:
 				pass
-		await self.deliver(to_hub.ENCODER.encode(message).decode())
-		match message.event:
+		await self.deliver(to_hub.ENCODER.encode(to_hub.Event(conversation=engine.conversation, event=told)).decode())
+		match told:
 			case to_hub.Failed() if engine.limited:
-				self.copy_soon(conversation)
+				self.copy_soon(engine.conversation)
 				await self.switch_account(engine)
 			case to_hub.Reply() | to_hub.Failed():
-				self.copy_soon(conversation)
+				self.copy_soon(engine.conversation)
 			case _:
 				pass
 

@@ -4,6 +4,7 @@
 """
 # Imports
 import base64
+import concurrent.futures
 import logging
 import re
 import threading
@@ -13,13 +14,15 @@ from functools import partial
 from typing import assert_never
 
 import stouputils as stp
-from PySide6.QtCore import QCoreApplication, QFileSystemWatcher, QObject, QTimer
+from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
 from clairechan import i18n, matrix, modules, parts, updater
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
+from clairechan.app.quitting import shut_down
+from clairechan.app.sessions import engine_loop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
@@ -29,8 +32,9 @@ from clairechan.claude_code import hooks as claude_hooks, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
-from clairechan.engines.engine import Told
+from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import STOPPED
 from clairechan.i18n import tr
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
@@ -52,8 +56,6 @@ CLAUDE_ONLY: tuple[str, ...] = ("claude",)
 """ The engines of her own sessions, whose hooks and tools are Claude Code's: a Codex account is for the runners. """
 CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
-COMPACT_TIMEOUT_MS: int = 180_000
-""" How long quitting waits for the session's compaction. """
 RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
@@ -90,6 +92,7 @@ class Core(QObject):
 		self.permissions = Permissions(self.registry, self.hub)
 		PEER.received.connect(self.on_message)
 		hooks.posted.connect(self.on_hook)
+		engine_loop.RELAY.told.connect(self.on_told)
 		self.tidy = QTimer(self, interval=TIDY_MS)
 		self.tidy.timeout.connect(self.close_idle)
 		self.tidy.start()
@@ -218,14 +221,6 @@ class Core(QObject):
 			return
 		matrix.save(current.switched(path, on))
 
-	def on_loaded(self, _session: Session, started: stream.Started) -> None:
-		""" A session started: the servers it loaded join those known, and a tool it kept against the rules is logged. """
-		if not self.switches.loaded(started):
-			return
-		if self.switches.deny():
-			PEER.send(to_face.RestartWanted())
-		self.tell_servers()
-
 	def session_of(self, conversation: Conversation) -> Session:
 		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
 		if live := self.sessions.get(conversation.id):
@@ -250,6 +245,9 @@ class Core(QObject):
 			transcripts.carry(conversation.session, self.pool.find(conversation.account).projects, account.projects)
 		conversation.account = account.name
 		self.registry.save()
+		# One without a session yet is told with its first hook, once the hub adopted it
+		if self.hub and conversation.session:
+			self.hub.on_session(conversation)
 
 	def type(self, text: str, origin: str = "") -> None:
 		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one the user said.
@@ -323,13 +321,14 @@ class Core(QObject):
 			return
 		session.on_hook(event)
 		conversation = session.conversation
+		remote = self.hub.on_hook(conversation, event) if self.hub else False
+		# After the bridge, as the hook of a prompt has the hub adopt its conversation, without which it drops what it is told
 		if event.session_id != conversation.session:
 			conversation.session = event.session_id
 			self.registry.save()
 			if self.hub:
 				self.hub.on_session(conversation)
 
-		remote = self.hub.on_hook(conversation, event) if self.hub else False
 		focused = conversation_id == self.registry.focused
 		if focused:
 			PEER.send(to_face.Hook(event=event))
@@ -338,23 +337,29 @@ class Core(QObject):
 
 	def on_turn_end(self, session: Session, event: claude_hooks.TurnEnd, *, focused: bool, remote: bool) -> None:
 		""" A turn ended: a reply of the conversation her voice talks to is kept for the corrections of the next requests,
-		another conversation's is told to her face unless the hub told its user, and a rate limit changes the account. """
+		and another conversation's is told to her face unless the hub told its user. """
 		self.permissions.forget(session)
 		if focused and not event.failed:
 			self.listener.corrector.remember(self.listener.config.name, event.text)
 		elif not focused and not remote:
 			PEER.send(to_face.Background(title=name(session.conversation), reply=event.text, failed=event.failed))
-		if event.failed and event.text == "rate_limit":
-			self.on_rate_limit(session)
-		elif self.changes_waiting and not focused:
+		if self.changes_waiting and not focused:
 			self.apply_when_free()
 
+	def on_told(self, engine: Engine[stream.Event], told: Told) -> None:
+		""" Hands what an engine told on the loop to its session, unless a restart or another account replaced it since. """
+		if isinstance(session := self.sessions.get(engine.conversation), StreamSession) and session.process is engine:
+			session.on_told(told)
+
 	def on_happened(self, session: Session, told: Told) -> None:
-		""" Follows what a session tells: her face asks its permission requests, the pool keeps what its account used, the hub
-		is told the rest, and a Claude Code that died is started again. """
+		""" Follows what a session tells: the servers it loaded join those known, her face asks its permission requests, the pool
+		keeps what its account used, the hub is told the rest, a Claude Code that died is started again, and a turn that failed
+		on the limits changes the account. """
 		match told:
-			case stream.Started():
-				self.on_loaded(session, told)
+			case stream.Started() if self.switches.loaded(told):
+				if self.switches.deny():
+					PEER.send(to_face.RestartWanted())
+				self.tell_servers()
 			case stream.Asked(request=request, tool=tool, input=tool_input):
 				self.permissions.add(session, request, tool, tool_input)
 			case to_hub.Died():
@@ -364,8 +369,8 @@ class Core(QObject):
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(session.account.name, used, allowed=allowed)
 			case (
-				to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting() | to_hub.Said()
-				| to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
+				stream.Started() | to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting()
+				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
 			):
 				pass
 			case _:
@@ -373,6 +378,8 @@ class Core(QObject):
 		# A death reaches the hub only when it loses a turn, which `lost` tells
 		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
 			self.hub.link.tell(session.conversation.id, told)
+		if isinstance(told, to_hub.Failed) and told.text != STOPPED and self.pool.room(session.account.name) <= 0:
+			self.on_rate_limit(session)
 
 	def on_rate_limit(self, session: Session) -> None:
 		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
@@ -392,7 +399,7 @@ class Core(QObject):
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """
 		self.permissions.forget(session)
 		if self.hub:
-			self.hub.on_stopped(session.conversation)
+			self.hub.on_stopped(session.conversation, told=isinstance(session, StreamSession))
 		if session.conversation.id == self.registry.focused:
 			PEER.send(to_face.Stopped())
 
@@ -465,8 +472,10 @@ class Core(QObject):
 				self.drop(session)
 
 	def close(self) -> None:
-		for session in self.sessions.values():
-			session.close()
+		""" Closes her sessions as the app quits, and waits a while for the engines that end theirs on the loop. """
+		engine_loop.RELAY.told.disconnect(self.on_told)
+		closing = [future for session in self.sessions.values() if (future := session.close())]
+		concurrent.futures.wait(closing, engine_loop.CLOSE_WAIT_S)
 
 	def reload_config(self, watcher: QFileSystemWatcher) -> None:
 		""" Gives her ears and her voice the saved config. Her face tells the user about it, or that it cannot be read. """
@@ -512,16 +521,4 @@ def start_meeting() -> str:
 	return MEETING.start(
 		microphones=config.meeting_microphones, speakers=config.meeting_speakers, diarization=config.meeting_diarization,
 	)
-
-
-def shut_down(core: Core) -> None:
-	""" Quits, after compacting a large conversation, so that the next start does not reread it all once its prompt cache expired. """
-	session = core.sessions.get(core.registry.focused)
-	if not session or session.busy or not session.compact():
-		PEER.send(to_face.Quitting(compacting_s=0))
-		QCoreApplication.quit()
-		return
-	PEER.send(to_face.Quitting(compacting_s=COMPACT_TIMEOUT_MS // 1000))
-	session.compacted.connect(QCoreApplication.quit)
-	QTimer.singleShot(COMPACT_TIMEOUT_MS, QCoreApplication.quit)
 

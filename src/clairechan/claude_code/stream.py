@@ -1,7 +1,6 @@
 """ The lines of a `claude --print` session in stream-json: the prompts and permission answers it reads, what it writes back. """
 # Imports
 import json
-import threading
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,8 +42,6 @@ ERROR_CHARS: int = 600
 """ The most of a failed tool call's error told to the hub. """
 RECORDED: dict[Path, dict[str, list[str]]] = {}
 """ What each `SEEN` file holds, kept in memory so that a line reads it once, by the file. """
-RECORDING: threading.Lock = threading.Lock()
-""" Held while a line is recorded: each session records from its own thread. """
 
 
 # Classes
@@ -182,6 +179,7 @@ def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "
 
 def read(line: str) -> list[Event]:
 	""" What a line the session wrote tells the app, nothing for the many it does not read.
+	Of the messages of an agent the model started, only its tool calls and their results: its texts and its context are its own.
 
 	>>> asked = {"subtype": "can_use_tool", "tool_name": "Write", "input": {}}
 	>>> read(json.dumps({"type": "control_request", "request_id": "r1", "request": asked}))
@@ -211,7 +209,9 @@ def read(line: str) -> list[Event]:
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
 			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
-		case "user" if row.get("parent_tool_use_id") is None and isinstance(row["message"].get("content"), list):
+		case "assistant":
+			return [found for found in blocks(row["message"].get("content", [])) if isinstance(found, Used)]
+		case "user" if isinstance(row["message"].get("content"), list):
 			return [found for block in row["message"]["content"] if (found := result(block))]
 		case "control_response":
 			answered: JsonDict = row["response"].get("response") or {}
@@ -283,13 +283,12 @@ def record(line: str) -> None:
 	if kind not in FIELDS:
 		return
 
-	with RECORDING:
-		if (seen := RECORDED.get(SEEN)) is None:
-			seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
-		if set(seen.get(kind, ())) != set(row):
-			seen[kind] = list(row)
-			with stp.super_open(SEEN, "w") as file:
-				file.write(json.dumps(seen))
+	if (seen := RECORDED.get(SEEN)) is None:
+		seen = RECORDED[SEEN] = json.loads(SEEN.read_text(encoding="utf-8")) if SEEN.exists() else {}
+	if set(seen.get(kind, ())) != set(row):
+		seen[kind] = list(row)
+		with stp.super_open(SEEN, "w") as file:
+			file.write(json.dumps(seen))
 
 
 def broken_lines() -> str | None:

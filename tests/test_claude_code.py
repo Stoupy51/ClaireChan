@@ -4,7 +4,6 @@ import json
 import logging
 import subprocess
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -136,16 +135,6 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		"resume_elsewhere": "a transcript copied into another project does not resume by its id",
 	}
 	assert sorted(path.name for path in (tmp_path / "projects").iterdir()) == ["D--repo"]
-
-
-def test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
-	lines = [json.dumps({"type": "result", "is_error": False, "session_id": "s", f"extra_{number % 7}": 1}) for number in range(400)]
-	with ThreadPoolExecutor(8) as pool:
-		list(pool.map(stream.record, lines))
-	assert json.loads((tmp_path / "stream_lines.json").read_text(encoding="utf-8"))["result"][:3] == ["type", "is_error", "session_id"]
-	assert stream.broken_lines() is None
-
 
 
 def test_a_sessions_copy_is_put_where_resume_finds_it_once_over_any_other_of_its_transcripts(tmp_path: Path) -> None:

@@ -50,7 +50,8 @@
 		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
-		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_a_permission_request_that_waited_as_long_as_the_hub_settings_permit_is_refused_and_told_to_the_hub": [
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {file_path: str}, kind: str, request: str, tool: str}, kind: str}",
@@ -58,7 +59,8 @@
 		"hub runner>hub event/expired: {conversation: str, event: {kind: str, request: str}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
-		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_answer": [
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {file_path: str}, kind: str, request: str, tool: str}, kind: str}",
@@ -67,7 +69,8 @@
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",
-		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_a_runner_tells_the_hub_which_tool_call_failed_and_the_pictures_one_returned": [
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
@@ -112,13 +115,15 @@
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
-		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {questions: [{header: str, options: [{description: str, label: str}], question: str}]}, kind: str, tool: str, use: str}, kind: str}"
 	],
 	"test_the_phone_answers_claudes_question_with_an_option_or_refuses_it_to_talk_it_over[the option picked]": [
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [{header: str, multiSelect: bool, options: [{description: str, label: str}], question: str}], server: str, subtitle: str, tool: str}, input: {questions: [{header: str, options: [{description: str, label: str}], question: str}]}, kind: str, request: str, tool: str}, kind: str}",
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
-		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub event/tool: {conversation: str, event: {input: {questions: [{header: str, options: [{description: str, label: str}], question: str}]}, kind: str, tool: str, use: str}, kind: str}"
 	]
 }

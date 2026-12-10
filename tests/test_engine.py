@@ -34,10 +34,10 @@ class Echo(engine_module.Engine[str]):
 def test_an_agent_names_itself_to_its_listener(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
-	told: list[tuple[engine_module.Engine[stream.Event], to_hub.Events]] = []
+	told: list[tuple[engine_module.Engine[stream.Event], engine_module.Told]] = []
 
-	async def listener(engine: engine_module.Engine[stream.Event], event: to_hub.Event) -> None:
-		told.append((engine, event.event))
+	async def listener(engine: engine_module.Engine[stream.Event], event: engine_module.Told) -> None:
+		told.append((engine, event))
 
 	async def scenario() -> None:
 		agent = process_module.Process("c1", "", Account("perso", tmp_path / "config"), listener, [], dict(os.environ))
@@ -60,9 +60,9 @@ def test_a_process_starts_claude_code_with_the_options_and_environment_its_host_
 	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
 	replies: list[str] = []
 
-	async def listener(_engine: engine_module.Engine[stream.Event], event: to_hub.Event) -> None:
-		if isinstance(event.event, to_hub.Reply):
-			replies.append(event.event.text)
+	async def listener(_engine: engine_module.Engine[stream.Event], event: engine_module.Told) -> None:
+		if isinstance(event, to_hub.Reply):
+			replies.append(event.text)
 
 	async def scenario() -> None:
 		account = Account("perso", tmp_path / "config")
@@ -82,9 +82,9 @@ def test_a_closed_agent_tells_its_listener_nothing_of_the_lines_it_already_wrote
 	program = "import sys; print('one'); print('two', flush=True); sys.stdin.read()"
 	said: list[str] = []
 
-	async def listener(engine: engine_module.Engine[str], event: to_hub.Event) -> None:
-		assert isinstance(event.event, to_hub.Said)
-		said.append(event.event.text)
+	async def listener(engine: engine_module.Engine[str], event: engine_module.Told) -> None:
+		assert isinstance(event, to_hub.Said)
+		said.append(event.text)
 		await engine.close()
 
 	async def scenario() -> None:

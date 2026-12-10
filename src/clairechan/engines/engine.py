@@ -34,8 +34,8 @@ REFUSED: str = "The user refused it."
 UNANSWERED: str = "The user gave no answer in time."
 STOPPED_REASON: str = "The user stopped the turn."
 
-type Listener[Message] = Callable[[Engine[Message], to_hub.Event], Awaitable[None]]
-""" Called with the agent that tells, and each event of its conversation. """
+type Listener[Message] = Callable[[Engine[Message], Told], Awaitable[None]]
+""" Called with the agent that tells, and what happened in its conversation. """
 type Told = to_hub.Events | stream.Started | stream.Asked
 """ What happened in a conversation, as its agent tells it: an event of the hub, shaped once, or for the PC's core its start,
 with what it loaded, and a permission request with the tool's whole input, which her face shows. """
@@ -180,10 +180,10 @@ class Engine[Message]:
 			self.forget_requests()
 			await self.report(to_hub.Died())
 
-	async def report(self, event: to_hub.Events) -> None:
+	async def report(self, told: Told) -> None:
 		""" Tells the listener what happened in the conversation. """
 		if not self.closed:
-			await self.listener(self, to_hub.Event(conversation=self.conversation, event=event))
+			await self.listener(self, told)
 
 	async def log_errors(self, process: asyncio.subprocess.Process) -> None:
 		assert process.stderr

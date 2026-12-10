@@ -68,7 +68,7 @@ class FakeSession(QObject):
 		self.sent.append(prompt)
 		self.taking = True
 
-	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
+	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None, _answers: dict[str, str] | None = None) -> None:
 		self.answers.append((request, allowed))
 
 	def on_hook(self, event: hooks.Event) -> None:
@@ -378,7 +378,8 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	core_, peer = core
 	conversation = core_.registry.current()
 	first = core_.focused()
-	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
+	core_.on_happened(first, to_hub.Limits(used={}, allowed=False, account="perso"))
+	core_.on_happened(first, to_hub.Failed(text="rate_limit"))
 	second = core_.sessions[conversation.id]
 	assert fake(first).closed
 	assert second is not first
@@ -410,7 +411,8 @@ def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[
 	core_.engine = TerminalSession  # type: ignore[assignment]
 	conversation = core_.registry.current()
 	only = core_.focused()
-	core_.on_hook(conversation.id, event("StopFailure", session_id="s1", error="rate_limit"))
+	core_.on_happened(only, to_hub.Limits(used={}, allowed=False, account="perso"))
+	core_.on_happened(only, to_hub.Failed(text="rate_limit"))
 	assert core_.sessions[conversation.id] is only
 	assert not fake(only).closed
 	assert conversation.account == "perso"
@@ -449,14 +451,14 @@ def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: t
 	core_.take_tools(offered(["other/blender"]), live=True)
 	tools = ("Bash", "mcp__blender__look", "mcp__blender__generate_video")
 	started = stream.Started("s1", "claude-opus-5-5", (("blender", "connected"),), tools)
-	core_.on_loaded(core_.focused(), started)  # type: ignore[arg-type]
+	core_.on_happened(core_.focused(), started)  # type: ignore[arg-type]
 	assert core_.switches.servers["blender"] == ["generate_video", "look"]
 	assert mcp_servers.remembered() == core_.switches.servers
 	assert session.DENIED == ["mcp__blender"]
 	assert peer.kinds()[-2:] == [to_face.RestartWanted, to_face.Servers]
 
 	denied = replace(started, tools=("Bash",))
-	core_.on_loaded(core_.focused(), denied)  # type: ignore[arg-type]
+	core_.on_happened(core_.focused(), denied)  # type: ignore[arg-type]
 	assert core_.switches.servers["blender"] == ["generate_video", "look"]
 
 

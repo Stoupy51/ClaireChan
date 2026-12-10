@@ -3,9 +3,6 @@
 		"file hook_payloads: {*: [str]}",
 		"file stream_lines: {*: [str]}"
 	],
-	"test_lines_recorded_by_several_sessions_at_once_keep_their_file_whole": [
-		"file stream_lines: {*: [str]}"
-	],
 	"test_the_hubs_terminal_hooks_log_a_payload_they_do_not_follow_and_answer_nothing_so_the_next_is_still_followed": [
 		"hub hub>client conversation: {account: str, child: str, cwd: str, effort: str, id: str, kind: str, model: str, runner: str, session: str, title: str, updated: number}",
 		"hub hub>client event/prompt: {conversation: str, event: {at: number, id: number, kind: str, text: str}, kind: str}",

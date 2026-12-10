@@ -7,7 +7,6 @@ import msgspec
 from PySide6.QtCore import QObject
 
 from clairechan.app.sessions.session import Session
-from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import Registry, name
 from clairechan.link import PEER, to_face
 
@@ -54,7 +53,7 @@ class Permissions(QObject):
 		session, tool_input = asked.session, asked.shown.input
 		if allowed is not None:
 			del self.open[number]
-			session.answer(asked.id, answered(tool_input, answers) if answers else tool_input, allowed)
+			session.answer(asked.id, tool_input, allowed, answers)
 		elif not self.hub and session.terminal:
 			del self.open[number]
 			session.answer(asked.id, tool_input, None)

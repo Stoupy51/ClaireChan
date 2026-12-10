@@ -58,7 +58,7 @@ class FakeSession(QObject):
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
 
-	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None) -> None:
+	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None, _answers: dict[str, str] | None = None) -> None:
 		self.answers.append((request, allowed))
 
 	def stop(self) -> None:
@@ -634,7 +634,7 @@ def test_a_turn_tells_the_hub_what_it_used_and_a_session_lost_mid_turn_ends_it_t
 	hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "title": "Courses", "text": "Ajoute du lait."}))
 	session = core.sessions["phone-1"]
 	session.context = 9503
-	hub.on_spent(session, usage.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
+	hub.remote_turns.on_spent(session, usage.Spent(3, 40, 9000, 500, 0.02, 1500, 2))  # type: ignore[arg-type]
 	assert sent[-1] == {"kind": "event", "conversation": "phone-1", "event": {
 		"kind": "usage", "input": 3, "output": 40, "cache_read": 9000, "cache_write": 500, "cost": 0.02, "duration_ms": 1500,
 		"steps": 2, "context": 9503, "model": "claude-opus-5-5", "account": "test",

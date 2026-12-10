@@ -10,6 +10,7 @@ import shutil
 import threading
 import time
 from collections.abc import Sequence
+from concurrent.futures import Future
 from functools import partial
 from pathlib import Path
 from typing import ClassVar
@@ -224,9 +225,9 @@ class Session(QObject):
 		""" Sends a prompt with the pictures pasted along, which Claude Code takes at the next step of a running turn. """
 		raise NotImplementedError
 
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:
+	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		""" Answers a permission request: allowed, refused, or None when the user gave no answer, which refuses it in the headless
-		mode and leaves it to Claude Code's own dialog in the remote control mode. """
+		mode and leaves it to Claude Code's own dialog in the remote control mode. `answers` are those picked for a question. """
 		raise NotImplementedError
 
 	def ask(self, asked: stream.Asked) -> None:
@@ -264,8 +265,9 @@ class Session(QObject):
 	def pid(self) -> int:
 		raise NotImplementedError
 
-	def close(self) -> None:
-		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with. """
+	def close(self) -> Future[None] | None:
+		""" Kills Claude Code and what it started, such as the commands it runs, then removes the files it was started with.
+		An engine that ends it on the loop of `engine_loop` returns the future of its end. """
 		for request in list(self.waits):
 			self.stop_waiting(request)
 		stp.kill_process_tree(self.pid())
