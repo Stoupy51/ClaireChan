@@ -142,10 +142,14 @@ class Meeting:
 
 # Functions
 def name_speakers(threads: list[threading.Thread], lines: list[Line], recordings: list[list[Kept]], path: Path) -> None:
-	""" Once the transcription's threads end, writes a copy of its file with a name for each voice its speakers played,
-	when they played any line. """
+	""" Once the transcription's threads end, or the ones a device sending no sound keeps blocked have been waited for `JOIN_S`,
+	writes a copy of its file with a name for each voice its speakers played, when they played any line. """
 	for thread in threads:
-		thread.join()
+		thread.join(timeout=JOIN_S)
+		if thread.is_alive():
+			LOG.warning(
+				"A thread of %s still waits for sound after %s s: its speakers are told apart from what it wrote", path.name, JOIN_S,
+			)
 	if not any(line.recording is not None for line in lines):
 		return
 	try:
@@ -243,6 +247,9 @@ def unknown_device(name: str, *, speakers: bool) -> str:
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+JOIN_S: float = 60.0
+""" How long a transcription's thread is waited for once it is stopped: it ends with the next sound its device sends,
+which a PC that plays nothing does not send. """
 type Kept = np.ndarray[tuple[int], np.dtype[np.float16]]
 """ A frame kept until the voices are told apart, in half precision: an hour of sound takes 115 MB. """
 MEETING: Meeting = Meeting()

@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from fake_nemo import Program
+from waiting import eventually
 
 from clairechan.i18n import tr
 from clairechan.voice import audio, diarization, meeting
@@ -152,6 +153,11 @@ def pc_speaking(recording: list[str], monkeypatch: pytest.MonkeyPatch) -> list[A
 	return told_apart
 
 
+def ended(threads: list[threading.Thread], what: str) -> None:
+	""" Waits for the threads of a meeting to end, and fails the test saying what it waited for if they do not. """
+	eventually(lambda: not any(thread.is_alive() for thread in threads), f"{what} to end")
+
+
 def written(path: Path) -> list[str]:
 	return [line.split("] ")[1] for line in path.read_text(encoding="utf-8").splitlines()]
 
@@ -159,10 +165,9 @@ def written(path: Path) -> list[str]:
 def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_stays_as_it_was(pc_speaking: list[Audio]) -> None:
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
-	for thread in transcription.threads:
-		thread.join()
+	ended(transcription.threads, "the transcription threads")
 	transcription.stop()
-	transcription.naming.join()
+	ended([transcription.naming], "the copy naming the speakers")
 	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
 	assert written(meeting.speakers_path(transcription.path)) == [
 		tr("Person 1: sentence 1", "Personne 1 : sentence 1"),
@@ -174,8 +179,7 @@ def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_
 def test_without_the_option_the_pc_sound_is_neither_kept_nor_told_apart(pc_speaking: list[Audio]) -> None:
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",))
-	for thread in transcription.threads:
-		thread.join()
+	ended(transcription.threads, "the transcription threads")
 	transcription.stop()
 	assert not transcription.naming.is_alive()
 	assert len(written(transcription.path)) == 3
@@ -204,7 +208,7 @@ def test_the_only_sentence_of_the_pc_still_transcribed_when_it_stops_is_named_in
 	assert transcribing.wait(timeout=5)
 	transcription.stop()
 	stopped.set()
-	transcription.naming.join(timeout=5)
+	ended([transcription.naming], "the copy naming the speakers")
 	assert written(meeting.speakers_path(transcription.path)) == [tr("Person 1: sentence 1", "Personne 1 : sentence 1")]
 
 
@@ -223,26 +227,24 @@ def test_a_program_still_running_when_the_app_quits_is_killed_and_said(
 	monkeypatch.setattr(meeting, "speaker_turns", slow)
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
-	for thread in transcription.threads:
-		thread.join()
+	ended(transcription.threads, "the transcription threads")
 	transcription.stop()
 	assert telling.wait(timeout=5)
 	transcription.close()
 	assert child.killed
 	assert "no copy naming them is written" in caplog.text
 	quit_app.set()
-	transcription.naming.join()
+	ended([transcription.naming], "the copy naming the speakers")
 	diarization.RUNNING.discard(child)
 
 
 def test_a_copy_that_cannot_be_written_is_logged(pc_speaking: list[Audio], caplog: pytest.LogCaptureFixture) -> None:
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
-	for thread in transcription.threads:
-		thread.join()
+	ended(transcription.threads, "the transcription threads")
 	meeting.speakers_path(transcription.path).mkdir()
 	transcription.stop()
-	transcription.naming.join()
+	ended([transcription.naming], "the copy naming the speakers")
 	assert "could not be told apart" in caplog.text
 	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
 
@@ -256,10 +258,9 @@ def test_when_the_voices_cannot_be_told_apart_the_transcription_stays_and_one_li
 	monkeypatch.setattr(meeting, "speaker_turns", killed)
 	transcription = Meeting()
 	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
-	for thread in transcription.threads:
-		thread.join()
+	ended(transcription.threads, "the transcription threads")
 	transcription.stop()
-	transcription.naming.join()
+	ended([transcription.naming], "the copy naming the speakers")
 	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 2, 3)]
 	assert not meeting.speakers_path(transcription.path).exists()
 	assert [record.getMessage().count("\n") for record in caplog.records] == [0]
@@ -284,6 +285,28 @@ def test_a_meeting_stopped_then_started_again_at_once_ends_the_threads_of_the_fi
 		thread.join(timeout=5)
 	assert not any(thread.is_alive() for thread in first)
 	transcription.stop()
+
+
+def test_a_pc_that_plays_nothing_once_it_stops_does_not_keep_the_copy_naming_its_speakers_waiting(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+	release = threading.Event()
+
+	def silent_after_speaking(device: Device) -> Iterator[Audio]:
+		if device.name.startswith("Sonar"):
+			yield from (np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10))
+			release.wait(timeout=10)
+
+	monkeypatch.setattr(meeting, "recorded", silent_after_speaking)
+	monkeypatch.setattr(meeting, "JOIN_S", 0.05)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",), diarization=True)
+	eventually(lambda: len(transcription.lines) == 3, "its three sentences")
+	transcription.stop()
+	eventually(lambda: meeting.speakers_path(transcription.path).exists(), "the copy naming the speakers")
+	assert "still waits for sound" in caplog.text
+	release.set()
+	ended(transcription.threads, "the transcription threads")
 
 
 def test_several_devices_on_one_side_each_name_their_lines_and_a_lone_one_keeps_me_or_pc(

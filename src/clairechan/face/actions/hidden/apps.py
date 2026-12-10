@@ -27,6 +27,8 @@ OVERLAYS: tuple[str, ...] = ("UAC", "Shell_")
 """ Starts of the classes of the windows Windows itself puts on every desktop. """
 SETTLE_S: float = 0.3
 """ Time a program is given to take what was posted to it, before the answer lets the session look. """
+DESKTOP_S: float = 30.0
+""" How long an action waits for the windows of a program, which a program that hangs never answers. """
 BUTTONS: dict[int, tuple[int, int, int]] = {1: (0x0201, 0x0202, 0x01), 2: (0x0207, 0x0208, 0x10), 3: (0x0204, 0x0205, 0x02)}
 """ The press and release messages of the left, middle and right buttons, and the flag that says each is held. """
 WM_MOUSEMOVE: int = 0x0200
@@ -173,7 +175,9 @@ def on_desktop(app: int, act: Callable[[list[int]], Answer]) -> Answer:
 
 	thread = threading.Thread(target=visit)
 	thread.start()
-	thread.join()
+	thread.join(timeout=DESKTOP_S)
+	if thread.is_alive():
+		return tr("The program does not answer.", "Le programme ne répond pas.")
 	windll.user32.CloseDesktop(handle)
 	return answers[0]
 
