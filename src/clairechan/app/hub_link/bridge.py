@@ -23,7 +23,7 @@ from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
-from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, outcome_of, place_of, shortened, usage_of
+from clairechan.hub_protocol.events import COMPACTED, STOPPED, outcome_of, place_of, shortened, usage_of
 from clairechan.link import PEER, to_core, to_face
 
 if TYPE_CHECKING:
@@ -429,12 +429,6 @@ class HubBridge(QObject):
 
 	def on_session(self, conversation: Conversation) -> None:
 		self.link.tell(conversation.id, to_hub.Session(session=conversation.session, account=conversation.account))
-
-	def on_asked(self, conversation: Conversation, request: str, tool: str, tool_input: JsonDict) -> None:
-		self.link.tell(conversation.id, asked_of(request, tool, tool_input))
-
-	def on_expired(self, conversation: Conversation, request: str) -> None:
-		self.link.tell(conversation.id, to_hub.Expired(request=request))
 
 	def on_limited(self, conversation: Conversation, account: str, used: dict[str, float], allowed: bool) -> None:
 		self.link.tell(conversation.id, to_hub.Limits(used=used, allowed=allowed, account=account))

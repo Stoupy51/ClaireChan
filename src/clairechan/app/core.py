@@ -24,10 +24,13 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import hooks as claude_hooks, mcp_servers, stream, transcripts, usage
+from clairechan.app.switches import Switches
+from clairechan.claude_code import hooks as claude_hooks, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
+from clairechan.engines.engine import Told
+from clairechan.hub_protocol import to_hub
 from clairechan.i18n import tr
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
@@ -78,17 +81,8 @@ class Core(QObject):
 		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
-		self.groups: list[matrix.Group] = []
-		""" The groups of her actions, as her face loaded them, which place the servers in the tool matrix. """
-		self.group_tools: dict[str, list[str]] = {}
-		""" The names of the actions of each group, by its id. """
-		self.servers = mcp_servers.merged(mcp_servers.remembered(), {server: [] for server in mcp_servers.configured()})
-		""" The MCP servers of the user the sessions load beside hers, with their tools, as far as they are known. """
-		try:
-			self.matrix = matrix.load()
-		except ValueError:
-			self.matrix = matrix.Matrix()
-		self.deny()
+		self.switches = Switches()
+		""" The tool matrix as it applies to the sessions, with the servers they load and the rules that deny them. """
 		self.hub = parts.part("hub_bridge", bridge.HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
@@ -185,10 +179,7 @@ class Core(QObject):
 		at once as her face starts, and once she has nothing running when the user switched the matrix (`live`).
 		"""
 		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in offer.phrases.items()}
-		self.matrix = matrix.from_json(offer.matrix)
-		self.groups = [matrix.Group(group.id, group.title, group.theme, tuple(group.servers), group.vital) for group in offer.groups]
-		self.group_tools = {group.id: group.tools for group in offer.groups}
-		rules_changed = self.deny()
+		rules_changed = self.switches.take(offer)
 		self.tell_servers()
 		unheard = "main" in self.tools.offer(offer.tools)
 		if not (unheard or rules_changed):
@@ -198,17 +189,10 @@ class Core(QObject):
 		else:
 			self.restart_sessions()
 
-	def deny(self) -> bool:
-		""" Sets the rules that deny the sessions the servers and tools the matrix switched off, and says whether they changed. """
-		rules = self.matrix.deny_rules(self.matrix.layout(self.groups, self.servers), self.servers)
-		changed = rules != DENIED
-		DENIED[:] = rules
-		return changed
-
 	def tell_servers(self) -> None:
 		""" Tells her face the servers known and the rules that deny them, for her menu and the sister sessions she starts,
 		and the hub the whole matrix. """
-		PEER.send(to_face.Servers(servers=self.servers, denied=list(DENIED)))
+		PEER.send(to_face.Servers(servers=self.switches.servers, denied=list(DENIED)))
 		if self.hub:
 			self.hub.tell_matrix()
 
@@ -223,7 +207,7 @@ class Core(QObject):
 
 	def matrix_tree(self) -> JsonDict:
 		""" The tool matrix as the hub shows it. """
-		return matrix.tree(self.matrix, self.matrix.layout(self.groups, self.servers), self.group_tools | self.servers)
+		return matrix.tree(self.switches.matrix, self.switches.layout(), self.switches.group_tools | self.switches.servers)
 
 	def set_switch(self, path: str, on: bool) -> None:
 		""" Sets a switch of the matrix for the hub: written to `tools.toml`, which her face applies, the hub then told back. """
@@ -236,14 +220,9 @@ class Core(QObject):
 
 	def on_loaded(self, _session: Session, started: stream.Started) -> None:
 		""" A session started: the servers it loaded join those known, and a tool it kept against the rules is logged. """
-		if kept := [tool for tool in started.tools if mcp_servers.denied(tool, DENIED)]:
-			LOG.warning("Claude Code kept tools the tool matrix denies: %s", ", ".join(kept))
-		seen = mcp_servers.tools_by_server([server for server, _status in started.servers], started.tools)
-		if (known := mcp_servers.merged(self.servers, seen)) == self.servers:
+		if not self.switches.loaded(started):
 			return
-		self.servers = known
-		mcp_servers.remember(known)
-		if self.deny():
+		if self.switches.deny():
 			PEER.send(to_face.RestartWanted())
 		self.tell_servers()
 
@@ -255,15 +234,9 @@ class Core(QObject):
 		if account.name != conversation.account:
 			self.move(conversation, account)
 		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
-		session.asked.connect(self.permissions.add)
-		session.expired.connect(self.permissions.expire)
-		session.limited.connect(self.on_limited)
-		session.died.connect(self.on_session_died)
+		session.happened.connect(self.on_happened)
 		session.stopped.connect(self.on_stopped)
-		session.spent.connect(self.on_spent)
-		session.measured.connect(self.on_measured)
 		session.stuck.connect(self.on_stuck)
-		session.loaded.connect(self.on_loaded)
 		self.sessions[conversation.id] = session
 		return session
 
@@ -376,10 +349,30 @@ class Core(QObject):
 		elif self.changes_waiting and not focused:
 			self.apply_when_free()
 
-	def on_limited(self, session: Session, used: dict[str, float], allowed: bool) -> None:
-		self.pool.update(session.account.name, used, allowed=allowed)
-		if self.hub:
-			self.hub.on_limited(session.conversation, session.account.name, used, allowed)
+	def on_happened(self, session: Session, told: Told) -> None:
+		""" Follows what a session tells: her face asks its permission requests, the pool keeps what its account used, the hub
+		is told the rest, and a Claude Code that died is started again. """
+		match told:
+			case stream.Started():
+				self.on_loaded(session, told)
+			case stream.Asked(request=request, tool=tool, input=tool_input):
+				self.permissions.add(session, request, tool, tool_input)
+			case to_hub.Died():
+				self.on_session_died(session)
+			case to_hub.Expired(request=request):
+				self.permissions.expire(session, request)
+			case to_hub.Limits(used=used, allowed=allowed):
+				self.pool.update(session.account.name, used, allowed=allowed)
+			case (
+				to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting() | to_hub.Said()
+				| to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
+			):
+				pass
+			case _:
+				assert_never(told)
+		# A death reaches the hub only when it loses a turn, which `lost` tells
+		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
+			self.hub.link.tell(session.conversation.id, told)
 
 	def on_rate_limit(self, session: Session) -> None:
 		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
@@ -407,14 +400,6 @@ class Core(QObject):
 		""" Shows on her face what holds the hidden screen of the conversation her voice talks to. """
 		if session.conversation.id == self.registry.focused:
 			PEER.send(to_face.SessionStuck(screen=screen))
-
-	def on_spent(self, session: Session, spent: usage.Spent) -> None:
-		if self.hub:
-			self.hub.on_spent(session, spent)
-
-	def on_measured(self, session: Session, breakdown: JsonDict) -> None:
-		if self.hub:
-			self.hub.link.tell_context(session.conversation.id, breakdown)
 
 	def lost(self, session: Session) -> None:
 		""" Tells the hub the turn of a session that stops is lost, so that its conversation does not wait for it forever. """

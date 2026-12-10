@@ -26,10 +26,12 @@ import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.remote import RemoteSession
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks
+from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
+from clairechan.engines.engine import Told
+from clairechan.hub_protocol import to_hub
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
@@ -180,11 +182,12 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, server: HookServer, session: RemoteSession) -> None:
 	asked: list[str] = []
 
-	def on_asked(asking: Session, request: str, tool: str, tool_input: JsonDict) -> None:
-		asked.append(tool)
-		asking.answer(request, tool_input, allowed=False)
+	def on_happened(asking: Session, told: Told) -> None:
+		if isinstance(told, stream.Asked):
+			asked.append(told.tool)
+			asking.answer(told.request, told.input, allowed=False)
 
-	session.asked.connect(on_asked)
+	session.happened.connect(on_happened)
 
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post_permission_request, server)
@@ -198,10 +201,11 @@ def test_a_permission_request_waits_without_end_when_the_config_sets_no_limit(
 ) -> None:
 	asked: list[str] = []
 
-	def on_asked(_asking: Session, request: str, _tool: str, _tool_input: JsonDict) -> None:
-		asked.append(request)
+	def on_happened(_asking: Session, told: Told) -> None:
+		if isinstance(told, stream.Asked):
+			asked.append(told.request)
 
-	session.asked.connect(on_asked)
+	session.happened.connect(on_happened)
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post_permission_request, server)
 		eventually(lambda: asked, "the request to be asked")
@@ -225,18 +229,19 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 		return RUN(argv, **options)
 
 	monkeypatch.setattr(subprocess, "run", run)
-	measured: list[JsonDict] = []
+	measured: list[to_hub.Context] = []
 
-	def on_measured(_session: Session, breakdown: JsonDict) -> None:
-		measured.append(breakdown)
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Context):
+			measured.append(told)
 
-	session.measured.connect(on_measured)
+	session.happened.connect(on_happened)
 	session.measure()
 	assert not ran
 	session.transcript = str(tmp_path / "s1.jsonl")
 	session.measure()
 	eventually(lambda: measured, "the context to be measured")
-	assert (measured[0]["used"], measured[0]["window"], measured[0]["mcp_deferred"]) == (1200, 200_000, ["mcp__a__b"])
+	assert (measured[0].used, measured[0].window, measured[0].mcp_deferred) == (1200, 200_000, ["mcp__a__b"])
 	argv = ran[0]
 	assert argv[argv.index("--resume"):][:4] == ["--resume", "s1", "--fork-session", "--no-session-persistence"]
 	assert "--settings" in argv and "--remote-control" not in argv
@@ -245,7 +250,12 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 
 def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: RemoteSession) -> None:
 	died: list[Session] = []
-	session.died.connect(died.append)
+
+	def on_happened(dying: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Died):
+			died.append(dying)
+
+	session.happened.connect(on_happened)
 	FakePty.spawned[-1].output.put(None)
 	eventually(lambda: died, "the session to die")
 	assert died == [session]
@@ -275,10 +285,11 @@ def test_a_permission_request_that_waited_as_long_as_the_config_permits_is_left_
 ) -> None:
 	expired: list[str] = []
 
-	def on_expired(_session: Session, request: str) -> None:
-		expired.append(request)
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Expired):
+			expired.append(told.request)
 
-	session.expired.connect(on_expired)
+	session.happened.connect(on_happened)
 	with ThreadPoolExecutor() as pool:
 		reply = pool.submit(post_permission_request, server)
 		eventually(lambda: reply.done() and expired, "the request to expire and the reply")

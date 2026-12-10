@@ -7,7 +7,6 @@ import os
 import queue
 import threading
 from collections import deque
-from collections.abc import Mapping
 from pathlib import Path
 from typing import assert_never
 
@@ -21,7 +20,6 @@ from clairechan.conversations.disk import lower_priority
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.hub_protocol.copier import Copier, Sent
-from clairechan.hub_protocol.events import context_of
 from clairechan.link import PEER, to_face
 from clairechan.paths import APP_DATA
 
@@ -160,8 +158,4 @@ class HubLink(QObject):
 	def tell(self, conversation: str, event: to_hub.Events) -> None:
 		""" Tells the hub what happened in a conversation. """
 		self.send(to_hub.Event(conversation=conversation, event=event))
-
-	def tell_context(self, conversation: str, breakdown: Mapping[str, object]) -> None:
-		""" Tells the hub what fills a conversation's context, as `usage.breakdown` shapes it. """
-		self.tell(conversation, context_of(breakdown))
 

@@ -36,6 +36,9 @@ STOPPED_REASON: str = "The user stopped the turn."
 
 type Listener[Message] = Callable[[Engine[Message], to_hub.Event], Awaitable[None]]
 """ Called with the agent that tells, and each event of its conversation. """
+type Told = to_hub.Events | stream.Started | stream.Asked
+""" What happened in a conversation, as its agent tells it: an event of the hub, shaped once, or for the PC's core its start,
+with what it loaded, and a permission request with the tool's whole input, which her face shows. """
 
 
 # Classes

@@ -38,14 +38,12 @@ class Permissions(QObject):
 		so that a late answer never reaches a newer request. """
 
 	def add(self, session: Session, request: str, tool: str, tool_input: dict[str, object]) -> None:
-		""" A session asks the user's permission: her face is given it under a new number, and the hub is told. """
+		""" A session asks the user's permission: her face is given it under a new number. """
 		self.count += 1
 		title = "" if session.conversation.id == self.registry.focused else name(session.conversation)
 		shown = to_face.Permission(request=self.count, tool=tool, input=tool_input, title=title)
 		self.open[self.count] = OpenRequest(session, request, shown)
 		PEER.send(shown)
-		if self.hub:
-			self.hub.on_asked(session.conversation, request, tool, tool_input)
 
 	def answer(self, number: int, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		""" Gives the session that waits the user's answer: True or False, with the `answers` picked for a question. None says her
@@ -72,13 +70,11 @@ class Permissions(QObject):
 		return None
 
 	def expire(self, session: Session, request: str) -> None:
-		""" Has her face and the hub drop a request its session gave up on, refused or left to Claude Code's own dialog. """
+		""" Has her face drop a request its session gave up on, refused or left to Claude Code's own dialog. """
 		for number, asked in list(self.open.items()):
 			if asked.session is session and asked.id == request:
 				del self.open[number]
 				PEER.send(to_face.PermissionExpired(request=number, open=session.terminal))
-				if self.hub:
-					self.hub.on_expired(session.conversation, request)
 
 	def forget(self, session: Session) -> None:
 		""" Has her face stop asking the requests of a session that ended its turn or stopped, whose answer reaches nobody. """

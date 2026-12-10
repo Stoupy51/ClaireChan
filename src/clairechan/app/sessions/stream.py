@@ -22,6 +22,8 @@ from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import SYSTEM_PROMPT
 from clairechan.claude_code import stream, usage
 from clairechan.conversations.permission import refusal
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import context_of, usage_of
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -76,17 +78,17 @@ class StreamSession(session.Session):
 			match event:
 				case stream.Started(_session, model):
 					self.model = model
-					self.loaded.emit(self, event)
-				case stream.Asked(request, tool, tool_input):
-					self.asked.emit(self, request, tool, tool_input)
+					self.happened.emit(self, event)
+				case stream.Asked():
+					self.ask(event)
 				case stream.Limits(used, allowed):
-					self.limited.emit(self, used, allowed)
+					self.happened.emit(self, to_hub.Limits(used=used, allowed=allowed, account=self.account.name))
 				case stream.Context(tokens):
 					self.context = tokens
 				case usage.Spent():
-					self.spent.emit(self, event)
+					self.happened.emit(self, usage_of(event, self.context, self.model, self.account.name))
 				case usage.Measured(breakdown):
-					self.measured.emit(self, breakdown)
+					self.happened.emit(self, context_of(breakdown))
 				case stream.Finished():
 					self.on_finished()
 				case _:
@@ -95,7 +97,7 @@ class StreamSession(session.Session):
 	def on_ended(self, process: subprocess.Popen[str]) -> None:
 		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
 		if process is self.process and process is not self.closed:
-			self.died.emit(self)
+			self.happened.emit(self, to_hub.Died())
 
 	def on_finished(self) -> None:
 		""" A turn ended: the one told to stop, which has no Stop hook, ends here. """

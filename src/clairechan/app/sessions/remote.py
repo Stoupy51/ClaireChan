@@ -27,6 +27,8 @@ from clairechan.app.sessions.session import REFUSED, Session
 from clairechan.claude_code import PROBE_FLAGS, environment, hooks, stream, terminal, usage
 from clairechan.conversations.permission import refusal
 from clairechan.conversations.registry import folder_of
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import context_of
 
 # Constants
 NAME: str = "ClaireChan"
@@ -133,7 +135,7 @@ class RemoteSession(Session):
 	def on_ended(self, pty: PtyProcess) -> None:
 		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
 		if pty is self.pty and pty is not self.closed:
-			self.died.emit(self)
+			self.happened.emit(self, to_hub.Died())
 
 	def check_started(self, pty: PtyProcess) -> None:
 		if pty is self.pty and pty is not self.closed and not self.started.is_set():
@@ -151,7 +153,7 @@ class RemoteSession(Session):
 				self.submitted += 1
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
-				self.asked.emit(self, request, tool, tool_input)
+				self.ask(stream.Asked(request, tool, tool_input))
 			case _:
 				# The terminal follows the prompts it typed and the dialogs it answers
 				pass
@@ -208,7 +210,7 @@ class RemoteSession(Session):
 			for event in stream.read(line) if isinstance(event, usage.Measured)
 		]
 		for breakdown in breakdowns:
-			self.measured.emit(self, breakdown)
+			self.happened.emit(self, context_of(breakdown))
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None) -> None:

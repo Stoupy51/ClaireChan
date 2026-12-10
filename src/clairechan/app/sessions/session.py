@@ -23,6 +23,8 @@ from clairechan.claude_code import CONFIG, HOME, environment, hooks, instruction
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import asked_of
 from clairechan.paths import APP_DATA, CAPTURES, ROOT
 
 # Constants
@@ -50,25 +52,14 @@ REFUSED: str = "The user refused it by voice."
 class Session(QObject):
 	""" Claude Code on one conversation and account, resuming it, with its hooks posting to `hooks_url`.
 	It is what the core reads of a session, which each engine implements. """
-	asked = Signal(object, str, str, dict)
-	""" A tool call of this session waits for the user's permission: the request to answer, the tool and its input. """
-	limited = Signal(object, dict, bool)
-	""" What this session's account used of each window of its limits, from 0 to 1, and whether its calls still pass. """
-	expired = Signal(object, str)
-	""" A permission request of this session waited as long as allowed: refused, or left to Claude Code's own dialog. """
+	happened = Signal(object, object)
+	""" What happened in this session, as its engine tells it (`Told`): its start, a permission request and its expiry,
+	the death of its Claude Code, and the events of its turns the hub keeps. """
 	compacted = Signal()
-	died = Signal(object)
-	""" This session's Claude Code stopped by itself, with whatever it was running. """
 	stopped = Signal(object)
 	""" The running turn ended because it was told to stop. """
-	spent = Signal(object, object)
-	""" A turn of this session ends, with what it used (`usage.Spent`). """
-	measured = Signal(object, dict)
-	""" What fills this session's context, as `StreamSession.measure` asked it (`usage.breakdown`). """
 	stuck = Signal(object, str)
 	""" A prompt started no turn, with the bottom of the hidden screen, which shows what Claude Code waits for instead. """
-	loaded = Signal(object, object)
-	""" This session started, with what it loaded (`stream.Started`): the MCP servers of the user and every tool's name. """
 	intro: str = ""
 	""" What the session is told about itself, before the rule on commits and the user's additions. """
 	events: tuple[str, ...] = hooks.EVENTS
@@ -105,8 +96,6 @@ class Session(QObject):
 		""" Set once Claude Code runs, ready for prompts. """
 		self.waits: dict[str, QTimer] = {}
 		""" What ends the wait of each permission request that has a limit, by its id. """
-		# Received on the Qt thread, whichever thread asks: the session's waits are kept there
-		self.asked.connect(self.on_asked)
 		self.start(config)
 
 	def hook_timeouts(self) -> dict[str, float]:
@@ -240,20 +229,23 @@ class Session(QObject):
 		mode and leaves it to Claude Code's own dialog in the remote control mode. """
 		raise NotImplementedError
 
-	def on_asked(self, _session: Session, request: str, _tool: str, _tool_input: dict[str, object]) -> None:
-		""" Has the request expire when it waited `permission_wait_s`, or `endless_s` when the config sets none. """
+	def ask(self, asked: stream.Asked) -> None:
+		""" Tells a tool call that waits for the user's permission, which expires once it waited `permission_wait_s`,
+		or `endless_s` when the config sets none. Called on the Qt thread, which keeps the waits. """
 		if limit := self.permission_wait_s or self.endless_s:
 			timer = QTimer(self, singleShot=True, interval=min(round(limit * 1000), LONGEST_MS))
-			timer.timeout.connect(partial(self.expire, request))
-			self.waits[request] = timer
+			timer.timeout.connect(partial(self.expire, asked.request))
+			self.waits[asked.request] = timer
 			timer.start()
+		self.happened.emit(self, asked)
+		self.happened.emit(self, asked_of(asked.request, asked.tool, asked.input))
 
 	def expire(self, request: str) -> None:
 		""" Gives up on a request nobody answered. """
 		if request in self.waits:
 			self.stop_waiting(request)
 			self.answer(request, {}, None)
-			self.expired.emit(self, request)
+			self.happened.emit(self, to_hub.Expired(request=request))
 
 	def stop_waiting(self, request: str) -> None:
 		""" Ends the limit of a request that was answered, or that expired. """
@@ -266,7 +258,7 @@ class Session(QObject):
 		raise NotImplementedError
 
 	def measure(self) -> None:
-		""" Has Claude Code tell what fills its context, which `measured` then carries. """
+		""" Has Claude Code tell what fills its context, which `happened` then carries. """
 		raise NotImplementedError
 
 	def pid(self) -> int:

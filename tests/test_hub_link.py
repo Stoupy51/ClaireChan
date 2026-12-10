@@ -465,13 +465,6 @@ def test_a_permission_answered_on_the_phone_reaches_the_session_and_settles_her_
 	assert settled == [3]
 
 
-def test_a_permission_request_that_expired_is_told_to_the_hub(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
-	hub, core, sent = bridge
-	hub.on_expired(core.registry.current(), "r1")
-	assert steps(sent, "expired") == [{"conversation": core.registry.current().id, "kind": "expired", "request": "r1"}]
-
-
-
 def test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_the_pc(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
 	hub, core, _sent = bridge
 	spoken = core.registry.current()

@@ -29,6 +29,8 @@ from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
+from clairechan.engines.engine import Told
+from clairechan.hub_protocol import to_hub
 from clairechan.link import Reply, to_face
 
 # Constants
@@ -90,6 +92,18 @@ def test_hooks_are_relayed_with_their_conversation_and_a_tool_call_may_have_to_a
 	assert posted == [("c1", "PreToolUse"), ("c1", "PreToolUse")]
 
 
+def deaths(session: Session) -> list[Session]:
+	""" The sessions whose Claude Code `session` tells died, in order. """
+	died: list[Session] = []
+
+	def on_happened(dying: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Died):
+			died.append(dying)
+
+	session.happened.connect(on_happened)
+	return died
+
+
 @pytest.fixture
 def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None) -> Iterator[StreamSession]:
 	""" A session on a fake Claude Code that writes every line it reads to `seen.jsonl`. """
@@ -107,14 +121,13 @@ def test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code(
 	asked: list[tuple[str, str, JsonDict]] = []
 	limits: list[dict[str, float]] = []
 
-	def on_asked(_session: StreamSession, request: str, tool: str, tool_input: JsonDict) -> None:
-		asked.append((request, tool, tool_input))
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, stream.Asked):
+			asked.append((told.request, told.tool, told.input))
+		elif isinstance(told, to_hub.Limits):
+			limits.append(told.used)
 
-	def on_limited(_session: StreamSession, used: dict[str, float], _allowed: bool) -> None:
-		limits.append(used)
-
-	session.asked.connect(on_asked)
-	session.limited.connect(on_limited)
+	session.happened.connect(on_happened)
 	session.send("hello")
 	eventually(lambda: limits, "the limits to be told")
 	assert limits == [{"five_hour": 0.25}]
@@ -134,8 +147,7 @@ def test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code(
 def test_a_session_whose_claude_code_stops_by_itself_says_so_unlike_one_the_app_closes(
 	app: QApplication, session: StreamSession,
 ) -> None:
-	died: list[Session] = []
-	session.died.connect(died.append)
+	died = deaths(session)
 	session.process.kill()
 	eventually(lambda: died, "the session to die")
 	assert died == [session]
@@ -152,8 +164,7 @@ def test_a_restart_whose_old_process_is_heard_late_keeps_the_session_and_leaves_
 	app: QApplication, session: StreamSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	config = Config.load()
-	died: list[Session] = []
-	session.died.connect(died.append)
+	died = deaths(session)
 	reads: list[subprocess.Popen[str]] = []
 	spawns: list[int] = []
 	late, heard = threading.Event(), threading.Event()
@@ -192,10 +203,11 @@ def test_a_restart_whose_old_process_is_heard_late_keeps_the_session_and_leaves_
 def test_lines_that_are_not_events_are_skipped_and_the_session_goes_on(app: QApplication, session: StreamSession) -> None:
 	limits: list[dict[str, float]] = []
 
-	def on_limited(_session: StreamSession, used: dict[str, float], _allowed: bool) -> None:
-		limits.append(used)
+	def on_happened(_session: Session, told: Told) -> None:
+		if isinstance(told, to_hub.Limits):
+			limits.append(told.used)
 
-	session.limited.connect(on_limited)
+	session.happened.connect(on_happened)
 	session.send("junk")
 	eventually(lambda: limits, "the limits to be told")
 	assert limits == [{"five_hour": 0.25}]

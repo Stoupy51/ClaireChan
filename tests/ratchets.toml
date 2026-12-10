@@ -1,8 +1,8 @@
 [lines]
-"src/clairechan/app/core.py" = 542
+"src/clairechan/app/core.py" = 527
 "src/clairechan/claude_code/stream.py" = 311
 "src/clairechan/claude_code/transcripts.py" = 331
-"src/clairechan/app/hub_link/bridge.py" = 476
+"src/clairechan/app/hub_link/bridge.py" = 470
 "src/clairechan/face/avatar/__init__.py" = 559
 "src/clairechan/face/bubble/__init__.py" = 327
 "src/clairechan/face/markdown.py" = 384
@@ -36,7 +36,7 @@
 [JsonDict]
 "src/clairechan/conversations/permission.py" = 3
 "src/clairechan/conversations/usage_log.py" = 3
-"src/clairechan/app/core.py" = 4
+"src/clairechan/app/core.py" = 3
 "src/clairechan/app/process.py" = 2
 "src/clairechan/app/sessions/hook_server.py" = 3
 "src/clairechan/app/sessions/mcp_server.py" = 12
@@ -61,7 +61,7 @@
 "src/clairechan/hub/store/conversations.py" = 5
 "src/clairechan/hub/store/devices.py" = 3
 "src/clairechan/hub/store/usage.py" = 4
-"src/clairechan/app/hub_link/bridge.py" = 4
+"src/clairechan/app/hub_link/bridge.py" = 3
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link/to_core.py" = 4

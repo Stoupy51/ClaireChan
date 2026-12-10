@@ -21,6 +21,8 @@ from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face import actions
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.events import asked_of
 from clairechan.link import to_core, to_face
 
 
@@ -42,15 +44,9 @@ class Peer(QObject):
 
 class FakeSession(QObject):
 	""" Stands in for a session, keeping the prompts and answers it is sent. """
-	asked = Signal(object, str, str, dict)
-	expired = Signal(object, str)
-	limited = Signal(object, dict, bool)
-	died = Signal(object)
+	happened = Signal(object, object)
 	stopped = Signal(object)
-	spent = Signal(object, object)
-	measured = Signal(object, dict)
 	stuck = Signal(object, str)
-	loaded = Signal(object, object)
 	terminal: bool = False
 
 	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
@@ -202,17 +198,21 @@ def test_a_permission_answer_reaches_the_session_that_asked_and_a_late_one_answe
 
 
 def told_to_the_hub(core_: app_module.Core) -> list[str]:
-	""" Has the hub stand in as a bridge that keeps what it is told of the requests: their events, in order. """
+	""" Has the hub stand in as a bridge that keeps what the core tells it of the requests: their events, in order. """
 	told: list[str] = []
 
-	def asked(_conversation: object, request: str, *_arguments: object) -> None:
-		told.append(f"asked {request}")
+	def tell(_conversation: str, told_event: to_hub.Asked | to_hub.Expired) -> None:
+		told.append(f"{type(told_event).__name__.lower()} {told_event.request}")
 
-	def expired(_conversation: object, request: str) -> None:
-		told.append(f"expired {request}")
-
-	core_.permissions.hub = SimpleNamespace(on_asked=asked, on_expired=expired)  # type: ignore[assignment]
+	core_.hub = SimpleNamespace(link=SimpleNamespace(tell=tell))  # type: ignore[assignment]
+	core_.permissions.hub = core_.hub  # type: ignore[assignment]
 	return told
+
+
+def ask(core_: app_module.Core, asking: session.Session, request: str, tool: str, tool_input: JsonDict) -> None:
+	""" Has a session ask the user's permission, as `Session.ask` tells it: whole for her face, shaped for the hub. """
+	core_.on_happened(asking, stream.Asked(request, tool, tool_input))
+	core_.on_happened(asking, asked_of(request, tool, tool_input))
 
 
 def test_a_permission_her_voice_got_no_answer_to_stays_open_for_the_phone_on_a_pc_with_the_hub(
@@ -221,7 +221,7 @@ def test_a_permission_her_voice_got_no_answer_to_stays_open_for_the_phone_on_a_p
 	core_, peer = core
 	told = told_to_the_hub(core_)
 	asking = core_.focused()
-	core_.permissions.add(asking, "r1", "Bash", {"command": "git push"})
+	ask(core_, asking, "r1", "Bash", {"command": "git push"})
 	core_.permissions.answer(1, allowed=None)
 	assert fake(asking).answers == []
 	assert 1 in core_.permissions.open
@@ -293,8 +293,8 @@ def test_a_request_that_waited_as_long_as_permitted_leaves_her_face_and_is_told_
 	told = told_to_the_hub(core_)
 	asking = core_.focused()
 	fake(asking).terminal = terminal
-	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
-	core_.permissions.expire(asking, "r1")
+	ask(core_, asking, "r1", "Write", {"file_path": "a.txt"})
+	core_.on_happened(asking, to_hub.Expired(request="r1"))
 	assert peer.sent[-1] == to_face.PermissionExpired(request=1, open=terminal)
 	assert told == ["asked r1", "expired r1"]
 	assert not core_.permissions.open
@@ -430,7 +430,7 @@ def offered(off: list[str]) -> to_core.Offer:
 
 def test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
-	core_.servers = {"blender": ["look", "generate_video"], "bot": ["send"]}
+	core_.switches.servers = {"blender": ["look", "generate_video"], "bot": ["send"]}
 	core_.take_tools(offered([]), live=True)
 	assert session.DENIED == []
 	assert to_face.RestartWanted not in peer.kinds()
@@ -438,7 +438,7 @@ def test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_ru
 	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
 	assert session.DENIED == ["mcp__blender__generate_video", "mcp__bot"]
 	assert peer.kinds()[-1] is to_face.RestartWanted
-	assert to_face.Servers(servers=core_.servers, denied=session.DENIED) in peer.sent
+	assert to_face.Servers(servers=core_.switches.servers, denied=session.DENIED) in peer.sent
 
 	core_.take_tools(offered(["other/blender/generate_video", "other/bot"]), live=True)
 	assert peer.kinds()[-1] is to_face.Servers
@@ -450,21 +450,21 @@ def test_a_session_that_loads_a_new_server_makes_it_known_and_remembered(core: t
 	tools = ("Bash", "mcp__blender__look", "mcp__blender__generate_video")
 	started = stream.Started("s1", "claude-opus-5-5", (("blender", "connected"),), tools)
 	core_.on_loaded(core_.focused(), started)  # type: ignore[arg-type]
-	assert core_.servers["blender"] == ["generate_video", "look"]
-	assert mcp_servers.remembered() == core_.servers
+	assert core_.switches.servers["blender"] == ["generate_video", "look"]
+	assert mcp_servers.remembered() == core_.switches.servers
 	assert session.DENIED == ["mcp__blender"]
 	assert peer.kinds()[-2:] == [to_face.RestartWanted, to_face.Servers]
 
 	denied = replace(started, tools=("Bash",))
 	core_.on_loaded(core_.focused(), denied)  # type: ignore[arg-type]
-	assert core_.servers["blender"] == ["generate_video", "look"]
+	assert core_.switches.servers["blender"] == ["generate_video", "look"]
 
 
 def test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix(
 	core: tuple[app_module.Core, Peer],
 ) -> None:
 	core_, _peer = core
-	core_.servers = {"bot": ["send"]}
+	core_.switches.servers = {"bot": ["send"]}
 	core_.take_tools(offered([]), live=True)
 	core_.set_switch("other/bot/send", on=False)
 	assert matrix.load().off == frozenset({"other/bot/send"})
