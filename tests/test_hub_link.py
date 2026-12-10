@@ -355,16 +355,30 @@ def test_her_session_tells_what_fills_its_context_after_each_reply_and_when_the_
 
 
 def test_a_conversation_its_session_resumes_is_not_told_its_history_again(
-	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
 ) -> None:
 	hub, core, _sent = bridge
 	history = "User: Range le Bureau.\nClaire: C'est rangé.\n"
+	held = core.sessions["held"] = FakeSession(core.registry.adopt("held", "", "s1", ""))
+	held.account = Account("test", config=tmp_path / "account")
+	transcript = tmp_path / "account" / "projects" / "C--site" / "s1.jsonl"
+	transcript.parent.mkdir(parents=True)
+	transcript.touch()
 	hub.on_message(decoded({"kind": "prompt", "conversation": "held", "session": "s1", "text": "Et la cuisine ?", "history": history}))
 	assert core.sessions["held"].sent == ["Et la cuisine ?"]
 	hub.on_message(decoded({"kind": "prompt", "conversation": "new", "text": "Et la cuisine ?", "history": history}))
 	assert core.sessions["new"].sent == [history + "Et la cuisine ?"]
 	hub.on_message(decoded({"kind": "prompt", "conversation": "held", "moved": True, "text": "Merci.", "history": history}))
 	assert core.sessions["held"].sent[-1] == history + "Merci."
+
+
+def test_a_conversation_whose_session_left_no_transcript_here_is_told_its_history(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	history = "User: Range le Bureau.\nClaire: C'est rangé.\n"
+	hub.on_message(decoded({"kind": "prompt", "conversation": "away", "session": "s1", "text": "Et la cuisine ?", "history": history}))
+	assert core.sessions["away"].sent == [history + "Et la cuisine ?"]
 
 
 def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:

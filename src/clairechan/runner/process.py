@@ -4,7 +4,7 @@ import asyncio
 import uuid
 from collections.abc import Sequence
 
-from clairechan.claude_code import effort, stream, transcripts, usage
+from clairechan.claude_code import effort, resume, stream, usage
 from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, context_of, outcome_of, place_of, shortened, usage_of
@@ -34,13 +34,8 @@ class Process(Engine[stream.Event]):
 		""" The tokens the model read for its last step. """
 
 	async def start(self) -> None:
-		self.resumed = bool(self.session and transcripts.sessions(self.session, self.account.projects))
-		if self.resumed:
-			pick = ["--resume", self.session]
-		else:
-			# A conversation that comes back to this machine after another one held it starts a session of a new id
-			fresh = not transcripts.sessions(self.conversation, self.account.projects)
-			pick = ["--session-id", self.conversation if fresh else str(uuid.uuid4())]
+		pick = resume.pick(self.session, self.conversation, self.account.projects)
+		self.resumed = pick[0] == "--resume"
 		await self.launch([*COMMAND, *stream.OPTIONS, *self.options, *pick], self.variables, errors=True)
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:

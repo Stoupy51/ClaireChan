@@ -19,6 +19,9 @@
 	"test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_the_pc": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_conversation_whose_session_left_no_transcript_here_is_told_its_history": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_model_picked_on_the_hub_starts_her_session_again_once_it_runs_nothing": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],

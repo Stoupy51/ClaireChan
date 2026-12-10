@@ -275,5 +275,6 @@ def test_a_conversation_is_resumed_once_claude_code_wrote_it(session: StreamSess
 	(tmp_path / "config" / "projects" / "D--home" / "c1.jsonl").write_text("{}", encoding="utf-8")
 	assert session.resume() == ["--resume", "c1"]
 	session.conversation.session = "c2"
+	(tmp_path / "config" / "projects" / "D--home" / "c2.jsonl").write_text("{}", encoding="utf-8")
 	assert session.resume() == ["--resume", "c2"]
 

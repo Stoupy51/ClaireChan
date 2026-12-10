@@ -17,7 +17,7 @@ from waiting import eventually
 
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import background, hooks, panels, probes, stream, terminal, transcripts, trust
+from clairechan.claude_code import background, hooks, panels, probes, resume, stream, terminal, transcripts, trust
 from clairechan.hub.store import Store
 
 # Constants
@@ -29,6 +29,26 @@ HELP: str = " ".join((*stream.FLAGS, *terminal.FLAGS, *background.FLAGS, backgro
 
 
 # Functions
+def test_a_conversation_resumes_the_session_named_if_found_else_its_own_else_starts_one_under_its_id_or_a_new_one(
+	tmp_path: Path,
+) -> None:
+	projects = tmp_path / "projects"
+
+	def wrote(session: str) -> None:
+		(projects / "home").mkdir(parents=True, exist_ok=True)
+		(projects / "home" / f"{session}.jsonl").write_text("{}", encoding="utf-8")
+
+	assert resume.pick("", "c1", projects) == ["--session-id", "c1"]
+	assert resume.pick("s1", "c1", projects) == ["--session-id", "c1"]
+	wrote("s1")
+	assert resume.pick("s1", "c1", projects) == ["--resume", "s1"]
+	wrote("c1")
+	assert resume.pick("", "c1", projects) == ["--resume", "c1"]
+	elsewhere = resume.pick("s2", "c1", projects)
+	assert elsewhere[0] == "--session-id"
+	assert elsewhere[1] not in {"c1", "s2"}
+
+
 def test_context_size_is_read_from_the_last_reply_until_a_compaction(tmp_path: Path) -> None:
 	usage = {"input_tokens": 2, "cache_read_input_tokens": 120_000, "cache_creation_input_tokens": 3000}
 	reply = {"type": "assistant", "message": {"role": "assistant", "usage": usage}}

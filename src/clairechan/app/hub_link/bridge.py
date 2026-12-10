@@ -17,7 +17,7 @@ from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROJECTS, Choice, effort, hooks, transcripts
+from clairechan.claude_code import PROJECTS, Choice, effort, hooks, resume, transcripts
 from clairechan.claude_code.usage import Spent
 from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -472,5 +472,5 @@ def took_sent(sent: list[str], prompt: str) -> bool:
 def resumes(session: Session) -> bool:
 	""" Whether the session resumes its conversation, as `Session.resume` decides, so that it needs no history of it. """
 	conversation = session.conversation
-	return bool(conversation.session or transcripts.sessions(conversation.id, session.account.projects))
+	return bool(resume.resumed(conversation.session, conversation.id, session.account.projects))
 

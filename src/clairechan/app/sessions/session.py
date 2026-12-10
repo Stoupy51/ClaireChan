@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, QTimer, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
-from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, stream, transcripts, trust
+from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, resume, stream, transcripts, trust
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
@@ -192,10 +192,7 @@ class Session(QObject):
 	@stp.overridable
 	def resume(self) -> list[str]:
 		""" The options that pick the conversation: resumed once Claude Code has written it, started under its own id before. """
-		session = self.conversation.session
-		if not session and transcripts.sessions(self.conversation.id, self.account.projects):
-			session = self.conversation.id
-		return ["--resume", session] if session else ["--session-id", self.conversation.id]
+		return resume.pick(self.conversation.session, self.conversation.id, self.account.projects)
 
 	def restart(self, config: Config) -> None:
 		""" Claude Code started again on the same conversation, to apply settings it reads only when it starts. """
