@@ -40,6 +40,8 @@ CARRIED: Path = APP_DATA / "carried"
 """ Where the copy of a conversation that moves to this machine is put together before its session takes it. """
 SEND_WAIT_S: float = 60.0
 
+type Agent = Engine[Any]
+
 
 # Classes
 class Runner:
@@ -50,7 +52,7 @@ class Runner:
 	) -> None:
 		self.machine, self.model, self.pool = machine, model, pool
 		self.permission_wait_s = permission_wait_s
-		self.processes: dict[str, Engine[Any]] = {}
+		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		""" The prompts and replies of each conversation since this runner started, told to an engine that takes it over. """
@@ -140,8 +142,7 @@ class Runner:
 			await live.close()
 			del self.processes[conversation]
 		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
-		if process.process is None:
-			await process.start()
+		await process.ensure_started()
 		self.turns.setdefault(conversation, []).append(("User", text))
 		if message.history and (message.moved or (not process.resumed and conversation not in self.told)):
 			text = message.history + text
@@ -150,7 +151,7 @@ class Runner:
 		self.told.add(conversation)
 		await process.send(text, images_of(message.images))
 
-	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Engine[Any]:
+	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Agent:
 		""" The conversation's agent, on the account the pool chooses, started on its first prompt. A session of another engine
 		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
 		if live := self.processes.get(conversation):
@@ -168,31 +169,30 @@ class Runner:
 		self.processes[conversation] = process
 		return process
 
-	async def tell(self, message: to_hub.Event) -> None:
-		""" Passes a conversation's event to the hub, and moves the conversation to another account when its own hit its limits. """
+	async def tell(self, engine: Agent, message: to_hub.Event) -> None:
+		""" Passes an agent's event to the hub, and moves its conversation to another account when its own hit its limits. """
 		conversation = message.conversation
-		process = self.processes.get(conversation)
 		match message.event:
 			case to_hub.Died():
 				# Before the await below, in which a prompt may start the conversation's agent again
 				self.processes.pop(conversation, None)
-			case to_hub.Limits(used=used, allowed=allowed) if process:
-				self.pool.update(process.account.name, used, allowed=allowed)
+			case to_hub.Limits(used=used, allowed=allowed):
+				self.pool.update(engine.account.name, used, allowed=allowed)
 			case to_hub.Reply(text=text):
 				self.turns.setdefault(conversation, []).append(("Claire", text))
 			case _:
 				pass
 		await self.deliver(to_hub.ENCODER.encode(message).decode())
 		match message.event:
-			case to_hub.Failed() if process and process.limited:
+			case to_hub.Failed() if engine.limited:
 				self.copy_soon(conversation)
-				await self.switch_account(process)
+				await self.switch_account(engine)
 			case to_hub.Reply() | to_hub.Failed():
 				self.copy_soon(conversation)
 			case _:
 				pass
 
-	async def switch_account(self, process: Engine[Any]) -> None:
+	async def switch_account(self, process: Agent) -> None:
 		""" Goes on with another account that has room, of the same engine when one does, telling a new session the history. """
 		self.pool.exhaust(process.account.name)
 		account = self.pool.choose(process.account.name)

@@ -21,7 +21,8 @@ class Process(Engine[stream.Event]):
 	name = "Claude Code"
 
 	def __init__(
-		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener, cwd: str = "",
+		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[stream.Event],
+		cwd: str = "",
 	) -> None:
 		super().__init__(conversation, session, account, model, machine, listener, cwd)
 		self.answering = ""
@@ -44,8 +45,7 @@ class Process(Engine[stream.Event]):
 		await self.launch(argv, environment(self.account.config, self.account.token), errors=True)
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
-		if self.process is None or self.process.returncode is not None:
-			await self.start()
+		await self.ensure_started()
 		await self.write(stream.prompt(text, images))
 
 	async def stop(self) -> None:

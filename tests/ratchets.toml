@@ -29,7 +29,7 @@
 "src/clairechan/face/avatar/__init__.py" = 1
 "src/clairechan/face/bubble/__init__.py" = 1
 "src/clairechan/parts.py" = 7
-"src/clairechan/runner/client.py" = 4
+"src/clairechan/runner/client.py" = 2
 "src/clairechan/face/actions/desktop/service.py" = 1
 "src/clairechan/voice/mixer.py" = 5
 

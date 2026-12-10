@@ -34,8 +34,8 @@ REFUSED: str = "The user refused it."
 UNANSWERED: str = "The user gave no answer in time."
 STOPPED_REASON: str = "The user stopped the turn."
 
-type Listener = Callable[[to_hub.Event], Awaitable[None]]
-""" Called with each event of the conversation. """
+type Listener[Message] = Callable[[Engine[Message], to_hub.Event], Awaitable[None]]
+""" Called with the agent that tells, and each event of its conversation. """
 
 
 # Classes
@@ -46,7 +46,7 @@ class Engine[Message]:
 	""" How the logs call the agent. """
 
 	def __init__(
-		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener, cwd: str = "",
+		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[Message], cwd: str = "",
 	) -> None:
 		self.conversation, self.session, self.account = conversation, session, account
 		self.model, self.machine, self.listener = model, machine, listener
@@ -58,6 +58,10 @@ class Engine[Message]:
 		self.resumed = False
 		""" Whether the session given was found and resumed, so that it needs no history of the conversation. """
 		self.process: asyncio.subprocess.Process | None = None
+		self.starting = asyncio.Lock()
+		""" Held while the agent starts, so that prompts that come together start one. """
+		self.closed = False
+		""" Whether `close` ended this agent, which then tells its listener nothing. """
 		self.readers: tuple[asyncio.Task[None], ...] = ()
 		""" The tasks that read what the agent writes, kept so that they are not collected while they run. """
 		self.stopping = False
@@ -71,6 +75,12 @@ class Engine[Message]:
 
 	async def start(self) -> None:
 		raise NotImplementedError
+
+	async def ensure_started(self) -> None:
+		""" Starts the agent unless it runs, once whoever asks first: the others wait for it. """
+		async with self.starting:
+			if self.process is None or self.process.returncode is not None:
+				await self.start()
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		raise NotImplementedError
@@ -154,6 +164,8 @@ class Engine[Message]:
 		""" Hands the agent's messages on, until it stops, then tells the listener that it died unless it was closed. """
 		assert process.stdout
 		async for line in process.stdout:
+			if self.closed:
+				return
 			try:
 				messages = self.parse(line.decode("utf-8", errors="replace"))
 			except Exception:
@@ -168,7 +180,8 @@ class Engine[Message]:
 
 	async def report(self, event: to_hub.Events) -> None:
 		""" Tells the listener what happened in the conversation. """
-		await self.listener(to_hub.Event(conversation=self.conversation, event=event))
+		if not self.closed:
+			await self.listener(self, to_hub.Event(conversation=self.conversation, event=event))
 
 	async def log_errors(self, process: asyncio.subprocess.Process) -> None:
 		assert process.stderr
@@ -178,6 +191,7 @@ class Engine[Message]:
 
 	async def close(self) -> None:
 		""" Stops the agent and what it started, such as the commands it runs. """
+		self.closed = True
 		process, self.process = self.process, None
 		self.forget_requests()
 		if process is None or process.returncode is not None:
