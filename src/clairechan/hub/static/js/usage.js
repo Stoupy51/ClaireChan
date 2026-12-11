@@ -3,7 +3,7 @@
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { LOCALE, t } from "./i18n.js";
-import { api, reason } from "./hub.js";
+import { api, reason, send } from "./hub.js";
 import { notice } from "./thread.js";
 import { machineName } from "./machines.js";
 import { open, showPage } from "./conversations.js";
@@ -193,11 +193,18 @@ function windowName(period) {
 
 export function renderUsage() {
 	const box = $("usage");
-	const accounts = Object.entries(state.limits).filter(([, limits]) => limits.used);
-	box.replaceChildren(...accounts.map(([name, limits]) => {
-		const block = element("div");
-		block.append(element("div", "account-name", name || t("account")));
-		for (const [period, used] of Object.entries(limits.used)) {
+	const { names, preferred } = state.accounts;
+	const accounts = [...new Set([...names, ...Object.keys(state.limits).filter((name) => state.limits[name].used)])];
+	box.replaceChildren(...accounts.map((name) => {
+		const block = element("div", name === preferred ? "account preferred" : "account");
+		// With several accounts, a click on one sends the next new conversations there
+		const title = element(names.length > 1 ? "button" : "div", "account-name", name || t("account"));
+		if (names.length > 1) {
+			title.title = t(name === preferred ? "preferredAccount" : "preferAccount");
+			title.onclick = () => send({ kind: "prefer", account: name }) || notice(t("noConnection"));
+		}
+		block.append(title);
+		for (const [period, used] of Object.entries(state.limits[name]?.used || {})) {
 			const percent = element("span", "", `${Math.round(used * 100)} %`);
 			block.append(gauge("meter", element("span", "", windowName(period)), used, percent, used >= 0.9));
 		}

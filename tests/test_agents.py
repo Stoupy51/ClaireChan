@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan import claude_code
 from clairechan.claude_code import transcripts
+from clairechan.conversations import accounts as accounts_module
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face.actions.everyday import alarms
@@ -114,6 +115,30 @@ def test_an_account_key_of_the_wrong_type_is_logged_with_its_path_and_leaves_the
 	accounts.write_text('[[account]]\nname = "perso"\n\n[[account]]\nname = "pro"\nengine = 3\n', encoding="utf-8")
 	assert Pool.load(accounts).accounts == [Account("default")]
 	assert "$.account[1].engine" in caplog.text
+
+
+def test_a_new_claude_account_runs_with_the_users_rules_memory_instructions_and_settings(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	home = tmp_path / ".claude"
+	(home / "rules").mkdir(parents=True)
+	(home / "rules" / "python.md").write_text("Tabs.", encoding="utf-8")
+	(home / "settings.json").write_text('{"effortLevel": "high"}', encoding="utf-8")
+	monkeypatch.setattr(accounts_module, "CONFIG", home)
+	own_skills = tmp_path / ".claude-pro" / "skills"
+	own_skills.mkdir(parents=True)
+	pool = Pool([Account("default"), Account("pro", tmp_path / ".claude-pro"), Account("codex", tmp_path / ".codex", engine="codex")])
+
+	pool.share_config()
+	pro = tmp_path / ".claude-pro"
+	assert (pro / "rules" / "python.md").read_text(encoding="utf-8") == "Tabs."
+	assert (pro / "CLAUDE.md").read_text(encoding="utf-8") == f"@{(home / 'CLAUDE.md').as_posix()}\n"
+	assert own_skills.is_dir() and not (pro / "memory").exists()
+	assert not (tmp_path / ".codex").exists()
+
+	(home / "settings.json").write_text('{"effortLevel": "low"}', encoding="utf-8")
+	pool.share_config()
+	assert json.loads((pro / "settings.json").read_text(encoding="utf-8")) == {"effortLevel": "low"}
 
 
 def test_an_account_whose_config_or_token_file_is_empty_has_no_path(tmp_path: Path) -> None:

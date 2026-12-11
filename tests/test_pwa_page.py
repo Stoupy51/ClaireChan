@@ -26,6 +26,7 @@ const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw
 const hello = {
 	kind: "hello", protocol: 1, runners: ["pc"], limits: {}, voice: "",
 	busy: [], speech: false, queues: {}, late: [], matrix: null,
+	accounts: { names: [], preferred: "" },
 	appearance: { name: "Claire", face }, machines: { pc: "PC" },
 	conversations: [
 		{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" },
@@ -87,6 +88,18 @@ if (location.search === "?expired") {
 	after(2000, () => tell(5, "expired", { request: "r9" }));
 	after(2400, () => expiry.push(cards()));
 }
+// Two accounts told by the runners, one of them clicked, then marked once the hub says it is the one picked
+const preferred = [];
+if (location.search === "?accounts") {
+	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro"], preferred: picked });
+	const tell = (picked) => window.__socket.onmessage({ data: JSON.stringify(told(picked)) });
+	const marked = () => [...document.querySelectorAll("#usage .preferred .account-name")].map((node) => node.textContent);
+	after(1500, () => tell(""));
+	after(1700, () => [...document.querySelectorAll("#usage button.account-name")].find((node) => node.textContent === "pro").click());
+	after(1900, () => preferred.push(marked()));
+	after(2000, () => tell("pro"));
+	after(2200, () => preferred.push(marked()));
+}
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
 let before = 0;
@@ -127,6 +140,7 @@ after(3000, () => {
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
+		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
 			node.querySelectorAll(".pictures > *").length,
 			node.querySelector("p")?.textContent,
@@ -187,6 +201,15 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
 		"model": "haiku", "effort": "high"}]
+
+
+def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_once_the_hub_agrees(
+	chrome: Devtools, tmp_path: Path,
+) -> None:
+	report = report_of(chrome, tmp_path, "?accounts")
+	assert report["errors"] == []
+	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
+	assert report["preferred"] == [[], ["pro"]]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

@@ -76,6 +76,11 @@ class Context(About, tag="context"):
 	""" The user opened what fills the conversation's context. """
 
 
+class Prefer(FromClient, tag="prefer"):
+	""" The user picked the account new conversations go to. """
+	account: str
+
+
 class Locate(FromClient, tag="locate"):
 	""" Items dropped into the page, whose paths only the PC can tell. """
 	request: str
@@ -98,7 +103,7 @@ class Model(About, tag="model"):
 # Constants
 Known = Stop | Delete | Rename | Move | Context | Model
 """ The messages about a conversation the hub must have, and ignores otherwise. """
-Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Known
+Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | Known
 """ Every message of a client. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 

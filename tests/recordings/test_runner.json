@@ -99,6 +99,7 @@
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
 	],
 	"test_events_told_while_the_hub_is_away_are_kept_and_sent_once_it_is_back": [
+		"hub runner>hub accounts: {kind: str, names: [str]}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}"
 	],

@@ -2,6 +2,12 @@
 
 declare namespace Protocol {
 	namespace ToClient {
+		/** The accounts the connected runners' new conversations may go to, and the one the user picked, empty for none. */
+		interface Accounts {
+			kind: "accounts";
+			names: string[];
+			preferred: string;
+		}
 		/** Her name and face. */
 		interface Appearance {
 			kind: "appearance";
@@ -75,6 +81,7 @@ declare namespace Protocol {
 			late: string[];
 			matrix: Switches | null;
 			appearance: Look;
+			accounts: Accounts;
 			renew?: boolean;
 		}
 		/** A group of actions or a server of the matrix, with its tools. */
@@ -169,7 +176,7 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Matrix | Appearance | Takeover | Event | Error;
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Accounts | Matrix | Appearance | Takeover | Event | Error;
 	}
 	namespace FromClient {
 		/** The user opened what fills the conversation's context. */
@@ -220,6 +227,11 @@ declare namespace Protocol {
 			type: string;
 			data: string;
 		}
+		/** The user picked the account new conversations go to. */
+		interface Prefer {
+			kind: "prefer";
+			account: string;
+		}
 		/** A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. */
 		interface Prompt {
 			kind: "prompt";
@@ -264,6 +276,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Stop | Delete | Rename | Move | Context | Model;
+		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | Stop | Delete | Rename | Move | Context | Model;
 	}
 }

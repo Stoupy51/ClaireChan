@@ -148,6 +148,8 @@ export const en = {
 	yes: "Yes",
 	no: "No",
 	account: "Account",
+	preferAccount: "Send new conversations to this account",
+	preferredAccount: "New conversations go to this account",
 	fiveHours: "5 h",
 	week: "Week",
 	weekOpus: "Week, Opus",

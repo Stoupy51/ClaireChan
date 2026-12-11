@@ -48,10 +48,8 @@ from clairechan.voice.speech import Voice
 LOG: logging.Logger = logging.getLogger("clairechan")
 SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
-REFRESH_MS: int = 120_000
-""" How often a running turn has its context measured again, and the plan's limits read once they are due. """
-TIDY_MS: int = 5 * 60_000
-""" How often the sessions of conversations left aside are checked, to close the idle ones. """
+TIDY_MS: int = 2 * 60_000
+""" How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
 IDLE_CLOSE_S: float = 30 * 60.0
 """ How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
 CLAUDE_ONLY: tuple[str, ...] = ("claude",)
@@ -80,7 +78,7 @@ class Core(QObject):
 		self.engine = engine
 		""" What runs her conversations: headless sessions, or the single one of the remote control mode. """
 		self.registry = Registry()
-		self.pool = Pool.load()
+		self.pool = Pool.load().share_config()
 		self.sessions: dict[str, Session] = {}
 		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
 		self.changes_waiting = False
@@ -97,10 +95,8 @@ class Core(QObject):
 		loop.RELAY.told.connect(self.on_told)
 		self.tidy = QTimer(self, interval=TIDY_MS)
 		self.tidy.timeout.connect(self.close_idle)
+		self.tidy.timeout.connect(self.refresh)
 		self.tidy.start()
-		self.refresher = QTimer(self, interval=REFRESH_MS)
-		self.refresher.timeout.connect(self.refresh)
-		self.refresher.start()
 		self.updating = threading.Thread()
 		self.follower = QTimer(self, interval=1000 * updater.CHECK_S)
 		self.follower.timeout.connect(self.follow_branch)
@@ -235,7 +231,8 @@ class Core(QObject):
 		if live:
 			self.drop(live)
 
-		account =self.pool.choose(conversation.account, engines=CLAUDE_ONLY)
+		wanted = conversation.account if conversation.session else self.pool.preferred or conversation.account
+		account = self.pool.choose(wanted, engines=CLAUDE_ONLY)
 		if account.name != conversation.account:
 			self.move(conversation, account)
 		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)

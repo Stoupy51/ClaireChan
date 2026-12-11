@@ -19,7 +19,19 @@ from fastapi import FastAPI, WebSocket
 from starlette.requests import HTTPConnection
 from stouputils.typing import JsonDict
 
-from clairechan.hub import appearance, clients, imports, notifications, queues, runners, security, terminals, to_client, voice
+from clairechan.hub import (
+	accounts,
+	appearance,
+	clients,
+	imports,
+	notifications,
+	queues,
+	runners,
+	security,
+	terminals,
+	to_client,
+	voice,
+)
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears, Transcriber, add_ears
 from clairechan.hub.notifications import Notifications, Notifier
@@ -54,6 +66,10 @@ class Hub:
 		self.clients: set[WebSocket] = set()
 		self.limits: dict[str, to_client.Limit] = {}
 		""" What each account last told of its limits, by its name. """
+		self.accounts: dict[str, list[str]] = {}
+		""" The accounts each connected runner's new conversations may go to, by runner. """
+		self.preferred = accounts.read_preferred(self)
+		""" The account the user picked for new conversations, empty for each runner's first. """
 		self.voice = ""
 		""" The conversation the PC's voice talks to, which its push to talk goes to, while the PC is connected. """
 		self.busy: dict[str, str] = {}
@@ -159,7 +175,7 @@ class Hub:
 			queues={
 				conversation: queue for conversation in {*self.queues, *self.held} if (queue := queues.queue_of(self, conversation))
 			},
-			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance, protocol=PROTOCOL,
+			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance, accounts=accounts.listed(self), protocol=PROTOCOL,
 		)
 
 

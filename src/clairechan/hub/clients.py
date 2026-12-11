@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import HTTPConnection
 
 from clairechan.claude_code import Choice
-from clairechan.hub import appearance, from_client, placement, queues, runners, security, to_client, voice
+from clairechan.hub import accounts, appearance, from_client, placement, queues, runners, security, to_client, voice
 from clairechan.hub.store import FILE_BYTES, Conversation, Device, Store
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -76,6 +76,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			await locate(hub, message)
 		case from_client.MatrixSet():
 			await appearance.set_switch(hub, message)
+		case from_client.Prefer(account=account):
+			await accounts.prefer(hub, account)
 		case (
 			from_client.Stop() | from_client.Delete() | from_client.Rename() | from_client.Move() | from_client.Context()
 			| from_client.Model()

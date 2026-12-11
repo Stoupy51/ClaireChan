@@ -12,6 +12,7 @@ from clairechan.paths import APP_DATA, expanded
 
 # Constants
 SETTINGS: Path = APP_DATA / "hub.toml"
+RUNNER_TOKEN: Path = APP_DATA / "runner.token"
 TLS: Path = Path.home() / ".local" / "share" / "clairechan" / "tls"
 TOKEN_DAYS: int = 30
 """ How many days a phone's token lasts unless the PWA renews it, which it does each day it is opened. """
@@ -193,6 +194,11 @@ class HubSettings(msgspec.Struct, frozen=True):
 
 
 # Functions
+def read_token() -> str:
+	""" This machine's runner token, empty when it was never paired. """
+	return RUNNER_TOKEN.read_text(encoding="utf-8").strip() if RUNNER_TOKEN.exists() else ""
+
+
 def quoted(value: str) -> str:
 	r""" A TOML basic string of the value, whose escapes JSON's are.
 

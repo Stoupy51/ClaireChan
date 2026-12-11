@@ -275,6 +275,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .usage:empty { display: none; }
 .usage > div { display: flex; flex-direction: column; gap: 3px; }
 .account-name { color: var(--text); font-weight: 600; font-size: 0.8rem; }
+button.account-name { background: none; border: 0; padding: 0; font-family: inherit; text-align: left; cursor: pointer; }
+.account.preferred .account-name { color: var(--accent-strong); }
 .meter { display: grid; grid-template-columns: 7.4em 1fr 2.8em; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
 .meter > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meter > span:last-child { text-align: right; color: var(--text); }

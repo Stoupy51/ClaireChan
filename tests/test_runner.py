@@ -166,6 +166,7 @@ def test_lines_that_are_not_events_are_skipped_and_the_conversation_goes_on(tmp_
 		runner.socket = hub
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "junk"}))
 		assert (await wait_for(hub, "reply"))["text"] == "Done: junk"
+		await wait_for(hub, "context")
 		await runner.close()
 
 	asyncio.run(scenario())

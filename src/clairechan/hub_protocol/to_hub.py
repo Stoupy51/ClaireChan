@@ -114,6 +114,11 @@ class Agents(ToHub, tag="agents"):
 	agents: list[Agent]
 
 
+class Accounts(ToHub, tag="accounts"):
+	""" The accounts the runner's new conversations may go to, told as it connects. """
+	names: list[str]
+
+
 class Focus(ToHub, tag="focus"):
 	""" The conversation the PC's voice talks to, none when it is empty. """
 	conversation: str
@@ -256,7 +261,7 @@ class Died(Happened, tag="died"):
 
 
 # Constants
-Message = Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Focus
+Message = Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Accounts | Focus
 """ Every message of a runner but its events. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died

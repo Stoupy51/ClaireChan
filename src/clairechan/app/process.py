@@ -31,14 +31,13 @@ from clairechan.claude_code import panels, probes
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.copies import Rules
 from clairechan.conversations.registry import name
-from clairechan.hub_protocol.settings import HubSettings
+from clairechan.hub_protocol.settings import HubSettings, read_token
 from clairechan.i18n import tr
 from clairechan.launcher import READY
 from clairechan.link import PEER, to_face
 from clairechan.modules import skins
 from clairechan.paths import APP_DATA, CRASH_FILE, LOG_FILE
 from clairechan.runner import wsl
-from clairechan.runner.client import read_token
 from clairechan.voice import mixer, push_to_talk
 from clairechan.voice.audio import GPU, microphone
 from clairechan.voice.correction import Corrector

@@ -24,7 +24,7 @@ from clairechan.app.sessions import prompt as prompt_module
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks
 from clairechan.conversations import usage_log
-from clairechan.conversations.accounts import Account
+from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
 from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
 from clairechan.link import to_core, to_face
@@ -78,6 +78,7 @@ class FakeCore:
 		self.sessions: dict[str, FakeSession] = {}
 		self.permissions = Permissions(registry, None)
 		self.listener = FakeEars()
+		self.pool = Pool([Account("perso"), Account("pro"), Account("openai", engine="codex")])
 
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
@@ -594,6 +595,16 @@ def test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connec
 	assert core.switches == [("minecraft", False)]
 	link_bridge.tell_matrix()
 	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": []}
+
+
+def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_conversations_on_the_one_picked(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	link_bridge, core, sent = bridge
+	link_bridge.adopt_all()
+	assert {"kind": "accounts", "names": ["perso", "pro"]} in sent
+	link_bridge.on_message(decoded({"kind": "prefer", "account": "pro"}))
+	assert core.pool.preferred == "pro"
 
 
 def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops(

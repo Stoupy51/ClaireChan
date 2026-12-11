@@ -75,6 +75,7 @@ class Hello(ToClient, tag="hello"):
 	""" The conversations whose runner is away past the hub's grace. """
 	matrix: Switches | None
 	appearance: Look
+	accounts: Accounts
 	renew: bool | msgspec.UnsetType = msgspec.UNSET
 
 
@@ -122,6 +123,12 @@ class Runners(ToClient, tag="runners"):
 	runners: list[str]
 
 
+class Accounts(ToClient, tag="accounts"):
+	""" The accounts the connected runners' new conversations may go to, and the one the user picked, empty for none. """
+	names: list[str]
+	preferred: str
+
+
 class Matrix(ToClient, tag="matrix"):
 	""" The PC's tool matrix, as it last told it. """
 	matrix: Switches
@@ -154,7 +161,7 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| Matrix | Appearance | Takeover | Event | Error
+	| Accounts | Matrix | Appearance | Takeover | Event | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

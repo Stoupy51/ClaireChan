@@ -28,6 +28,7 @@ export const state = {
 	outdated: false,
 	machines: {},
 	limits: {},
+	accounts: { names: [], preferred: "" },
 	places: {},
 	events: new Map(),
 	loaded: new Set(),

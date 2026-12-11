@@ -164,6 +164,19 @@ def test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_promp
 	assert (second.choice.model, second.choice.effort, second.sent) == ("haiku", "low", ["Encore."])
 
 
+def test_a_new_conversation_starts_on_the_account_picked_on_the_hub_and_a_started_one_stays_on_its_own(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, _peer = core
+	core_.pool = Pool([Account("perso"), Account("pro")])
+	core_.pool.preferred = "pro"
+	started = core_.registry.add("Le site")
+	started.account, started.session = "perso", "s1"
+	fresh = core_.registry.add("La météo")
+
+	assert (core_.session_of(fresh).account.name, core_.session_of(started).account.name) == ("pro", "perso")
+
+
 def test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither_her_face_nor_the_hub(
 	core: tuple[app_module.Core, Peer],
 ) -> None:

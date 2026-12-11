@@ -184,6 +184,25 @@
 				"title": "Picture",
 				"type": "object"
 			},
+			"Prefer": {
+				"description": "The user picked the account new conversations go to. ",
+				"properties": {
+					"account": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"prefer"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"account"
+				],
+				"title": "Prefer",
+				"type": "object"
+			},
 			"Prompt": {
 				"description": "A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. ",
 				"properties": {
@@ -394,6 +413,9 @@
 					"$ref": "#/$defs/MatrixSet"
 				},
 				{
+					"$ref": "#/$defs/Prefer"
+				},
+				{
 					"$ref": "#/$defs/Stop"
 				},
 				{
@@ -420,6 +442,7 @@
 					"matrix_set": "#/$defs/MatrixSet",
 					"model": "#/$defs/Model",
 					"move": "#/$defs/Move",
+					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
 					"speak": "#/$defs/Speak",
@@ -435,6 +458,32 @@
 	"protocol": 1,
 	"to_client": {
 		"components": {
+			"Accounts": {
+				"description": "The accounts the connected runners' new conversations may go to, and the one the user picked, empty for none. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"accounts"
+						]
+					},
+					"names": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
+					"preferred": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"names",
+					"preferred"
+				],
+				"title": "Accounts",
+				"type": "object"
+			},
 			"Appearance": {
 				"description": "Her name and face. ",
 				"properties": {
@@ -673,6 +722,9 @@
 			"Hello": {
 				"description": "Everything a client needs to show the conversations, told when it connects and when conversations were imported.\n`renew` asks the client for a new token, set only when it connects. ",
 				"properties": {
+					"accounts": {
+						"$ref": "#/$defs/Accounts"
+					},
 					"appearance": {
 						"$ref": "#/$defs/Look"
 					},
@@ -762,7 +814,8 @@
 					"queues",
 					"late",
 					"matrix",
-					"appearance"
+					"appearance",
+					"accounts"
 				],
 				"title": "Hello",
 				"type": "object"
@@ -1158,6 +1211,9 @@
 					"$ref": "#/$defs/Runners"
 				},
 				{
+					"$ref": "#/$defs/Accounts"
+				},
+				{
 					"$ref": "#/$defs/Matrix"
 				},
 				{
@@ -1175,6 +1231,7 @@
 			],
 			"discriminator": {
 				"mapping": {
+					"accounts": "#/$defs/Accounts",
 					"appearance": "#/$defs/Appearance",
 					"context": "#/$defs/Context",
 					"conversation": "#/$defs/Changed",
@@ -1196,6 +1253,28 @@
 	},
 	"to_hub": {
 		"components": {
+			"Accounts": {
+				"description": "The accounts the runner's new conversations may go to, told as it connects. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"accounts"
+						]
+					},
+					"names": {
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"kind",
+					"names"
+				],
+				"title": "Accounts",
+				"type": "object"
+			},
 			"Adopt": {
 				"description": "The runner holds a conversation it started by itself, such as one the PC app's voice talks to. ",
 				"properties": {
@@ -2310,6 +2389,9 @@
 					"$ref": "#/$defs/Agents"
 				},
 				{
+					"$ref": "#/$defs/Accounts"
+				},
+				{
 					"$ref": "#/$defs/Focus"
 				},
 				{
@@ -2318,6 +2400,7 @@
 			],
 			"discriminator": {
 				"mapping": {
+					"accounts": "#/$defs/Accounts",
 					"adopt": "#/$defs/Adopt",
 					"agents": "#/$defs/Agents",
 					"appearance": "#/$defs/Appearance",
@@ -2884,6 +2967,25 @@
 				"title": "Picture",
 				"type": "object"
 			},
+			"Prefer": {
+				"description": "The account the user picked for new conversations, which leave it as it nears its limits. Empty for the runner's first. ",
+				"properties": {
+					"account": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"prefer"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"account"
+				],
+				"title": "Prefer",
+				"type": "object"
+			},
 			"Prompt": {
 				"description": "A prompt for a conversation, with the history a session that cannot resume it is told first. ",
 				"properties": {
@@ -3110,6 +3212,9 @@
 					"$ref": "#/$defs/MatrixSet"
 				},
 				{
+					"$ref": "#/$defs/Prefer"
+				},
+				{
 					"$ref": "#/$defs/Locate"
 				},
 				{
@@ -3161,6 +3266,7 @@
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
 					"model": "#/$defs/Model",
+					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
 					"stop": "#/$defs/Stop",

@@ -61,7 +61,7 @@
 		"sqlite user_version: 4"
 	],
 	"test_only_a_paired_device_of_the_right_role_from_the_vpn_gets_in": [
-		"hub hub>client hello: {appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",

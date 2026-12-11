@@ -75,6 +75,28 @@ def test_the_phone_flips_a_switch_of_the_pcs_tool_matrix_and_sees_its_copy_read_
 		assert user.receive_json()["matrix"]["revision"] == 4
 
 
+def test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_the_hub_keeps_it(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["accounts"] == {"kind": "accounts", "names": [], "preferred": ""}
+		with runner(client, pc) as on_pc:
+			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"]})
+			assert receive_until(user, "accounts") == {"kind": "accounts", "names": ["perso", "pro"], "preferred": ""}
+			user.send_json({"kind": "prefer", "account": "pro"})
+			assert receive_until(on_pc, "prefer") == {"kind": "prefer", "account": "pro"}
+			assert receive_until(user, "accounts")["preferred"] == "pro"
+			with runner(client, server) as on_server:
+				on_server.send_json({"kind": "accounts", "names": ["pro", "openai"]})
+				assert receive_until(on_server, "prefer") == {"kind": "prefer", "account": "pro"}
+				assert receive_until(user, "accounts")["names"] == ["openai", "perso", "pro"]
+
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
+	with TestClient(app, client=("127.0.0.1", 50000)) as again, again.websocket_connect(f"/ws/client?token={phone}") as user:
+		assert user.receive_json()["accounts"] == {"kind": "accounts", "names": [], "preferred": "pro"}
+
+
 def test_the_phones_show_the_name_and_face_the_pc_sends_and_keep_them_while_it_is_away(
 	store: Store, client: TestClient, tmp_path: Path,
 ) -> None:

@@ -11,7 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
 from clairechan.conversations.registry import title_of
-from clairechan.hub import appearance, children, placement, queues, security, to_client, voice
+from clairechan.hub import accounts, appearance, children, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
@@ -72,6 +72,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
 			if name == "pc":
 				await on_pc_message(hub, message)
+		case to_hub.Accounts(names=names):
+			await accounts.on_accounts(hub, name, names)
 		case to_hub.Focus(conversation=conversation):
 			hub.voice = conversation
 			await hub.broadcast(to_client.Voice(conversation=conversation))
@@ -187,6 +189,8 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	""" Forgets a runner that went away, with the turns it ran, and tells the clients. """
 	if hub.runners.get(name) is socket:
 		del hub.runners[name]
+		hub.accounts.pop(name, None)
+		await hub.broadcast(accounts.listed(hub))
 		await queues.forget_turns(hub, name)
 		if name == "pc":
 			hub.voice = ""

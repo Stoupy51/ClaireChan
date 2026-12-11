@@ -24,6 +24,7 @@ export function receive(message) {
 			setRunners(message.runners);
 			state.machines = message.machines || {};
 			state.limits = message.limits || {};
+			state.accounts = message.accounts;
 			state.voice = message.voice || "";
 			state.speech = Boolean(message.speech);
 			state.queues = message.queues || {};
@@ -78,6 +79,10 @@ export function receive(message) {
 			}
 			if (state.current === message.conversation) open("");
 			else renderList();
+			break;
+		case "accounts":
+			state.accounts = { names: message.names, preferred: message.preferred };
+			renderUsage();
 			break;
 		case "matrix":
 			state.matrix = message.matrix;

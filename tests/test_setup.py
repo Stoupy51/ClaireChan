@@ -1,6 +1,9 @@
 """ The setup switches between the Windows app, the hub and both, again and again, without losing the hub's settings or tokens,
 and guides the user through her accounts. """
 # Imports
+import os
+import shutil
+import subprocess
 import sys
 import tomllib
 from collections.abc import Iterator
@@ -212,13 +215,47 @@ def test_the_guide_adds_a_claude_account_signed_in_from_its_own_folder(data: Pat
 	monkeypatch.setattr(setup_accounts.subprocess, "run", login)
 	monkeypatch.setattr(setup_accounts.sys, "platform", "win32")
 	folder = data / "claude-pro"
-	answer(monkeypatch, "claude", "pro", str(folder), "no")
+	answer(monkeypatch, "claude", "pro", str(folder), "", "no")
 
 	setup_accounts.guide_accounts(asking=True)
 	assert logins == [str(folder)]
 	assert [(account.name, account.config) for account in Pool.load(data / "accounts.toml").accounts] == [
 		("default", None), ("pro", folder),
 	]
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="the server's commands run in bash")
+def test_a_claude_account_added_on_the_pc_is_signed_in_on_the_server_with_a_lasting_token(
+	data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	server_home = tmp_path / "server"
+	server_home.mkdir()
+	commands: list[list[str]] = []
+	real_run = subprocess.run
+
+	def run(command: list[str], *, check: bool, input: str = "", **_options: object) -> subprocess.CompletedProcess[str]:
+		commands.append(command)
+		if command[0] != "ssh":
+			return subprocess.CompletedProcess(command, 0)
+		server = os.environ | {"HOME": server_home.as_posix()}
+		# Bare, Windows finds the bash of WSL in System32 before Git's
+		return real_run([str(shutil.which("bash")), "-c", command[-1]], input=input, text=True, env=server, check=check)
+
+	monkeypatch.setattr(setup_accounts.subprocess, "run", run)
+	monkeypatch.setattr(setup_accounts.sys, "platform", "win32")
+	monkeypatch.setattr(setup_accounts.getpass, "getpass", lambda _prompt="": "sk-ant-oat01-secret")
+	answer(monkeypatch, "pro", str(data / "claude-pro"), "me@vps", "-i ~/.ssh/claire")
+	setup_accounts.claude_account()
+	answer(monkeypatch, "pro", str(data / "claude-pro"), "me@vps", "")
+	setup_accounts.claude_account()
+
+	sent = [command[:-1] for command in commands if command[0] == "ssh"]
+	assert sent == [["ssh", "-i", "~/.ssh/claire", "me@vps"], ["ssh", "me@vps"]]
+	server_data = server_home / setup_accounts.SERVER_DATA
+	assert (server_data / "tokens" / "pro.token").read_text(encoding="utf-8") == "sk-ant-oat01-secret"
+	token = Path(f"~/{setup_accounts.SERVER_DATA}/tokens/pro.token").expanduser()
+	listed = Pool.load(server_data / "accounts.toml").accounts
+	assert [(account.name, account.token) for account in listed] == [("default", None), ("pro", token)]
 
 
 def test_the_guide_adds_an_openai_compatible_api_run_by_codex_with_its_key_left_in_the_environment(

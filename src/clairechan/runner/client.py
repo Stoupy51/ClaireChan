@@ -26,12 +26,11 @@ from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of, serve
 from clairechan.hub_protocol.copier import Copier, Sent
 from clairechan.hub_protocol.handoff import handoff
-from clairechan.hub_protocol.settings import SETTINGS, HubSettings
+from clairechan.hub_protocol.settings import RUNNER_TOKEN, SETTINGS, HubSettings, read_token
 from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
-TOKEN_FILE: Path = APP_DATA / "runner.token"
 CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 UNSENT: int = 1000
@@ -72,6 +71,7 @@ class Runner:
 		unsent, self.unsent = self.unsent, []
 		for line in unsent:
 			await self.deliver(line)
+		await self.deliver(to_hub.ENCODER.encode(to_hub.Accounts(names=[account.name for account in self.pool.accounts])).decode())
 
 	async def deliver(self, line: str) -> None:
 		""" Sends the hub a line, or keeps it for when the hub is back, so that the agent's events are read on meanwhile. """
@@ -111,6 +111,8 @@ class Runner:
 				await asyncio.to_thread(self.carried.write, self.machine, message)
 			case to_runner.Carried():
 				await self.take_carried(message)
+			case to_runner.Prefer(account=account):
+				self.pool.preferred = account
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
@@ -151,7 +153,7 @@ class Runner:
 		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
 		if live := self.processes.get(conversation):
 			return live
-		chosen = self.pool.choose(account or self.pool.accounts[0].name)
+		chosen = self.pool.choose(account or self.pool.preferred or self.pool.accounts[0].name)
 		previous = self.pool.find(account) if account else chosen
 		if chosen.engine != previous.engine:
 			session = ""
@@ -275,11 +277,6 @@ class Runner:
 
 
 # Functions
-def read_token() -> str:
-	""" This machine's runner token, empty when it was never paired. """
-	return TOKEN_FILE.read_text(encoding="utf-8").strip() if TOKEN_FILE.exists() else ""
-
-
 def main() -> None:
 	parser = argparse.ArgumentParser(prog="clairechan-runner", description=__doc__)
 	parser.add_argument("machine", help="The name its token was paired with: pc or server.")
@@ -290,11 +287,12 @@ def main() -> None:
 	# Popped, so that neither the agents nor the commands they run inherit it
 	token = os.environ.pop("CLAIRECHAN_TOKEN", "") or read_token()
 	if not token:
-		raise SystemExit(f"No token: set CLAIRECHAN_TOKEN or write it in {TOKEN_FILE}")
+		raise SystemExit(f"No token: set CLAIRECHAN_TOKEN or write it in {RUNNER_TOKEN}")
 	settings = HubSettings(arguments.hub) if arguments.hub else HubSettings.load()
 	if not settings.url:
 		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	runner = Runner(arguments.machine, arguments.model, Pool.load(), rules, permission_wait_s=settings.permission_wait_s)
+	pool = Pool.load().share_config()
+	runner = Runner(arguments.machine, arguments.model, pool, rules, permission_wait_s=settings.permission_wait_s)
 	asyncio.run(serve(runner, settings.runners, token))
 

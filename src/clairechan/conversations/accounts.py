@@ -1,6 +1,9 @@
 """ The accounts her conversations run on, and the one a turn goes to: another one once an account nears its plan's limits. """
 # Imports
 import logging
+import shutil
+import subprocess
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +24,8 @@ SWITCH_AT: float = 0.9
 """ How much of a window of its limits an account may use before the next conversation goes to another. """
 REST_S: float = 3600.0
 """ How long an account that hit its limits is left aside, since the limit's reset time is not always known. """
+SHARED: tuple[str, ...] = ("rules", "skills", "memory", "hooks", "agents", "plugins")
+""" The folders of `CONFIG` that each Claude account of its own folder links to, so all run with the same tools and memory. """
 ENGINES: tuple[str, ...] = ("claude", "codex")
 """ What can run a conversation. Her PC's own sessions run Claude Code only, a runner either. """
 
@@ -60,11 +65,35 @@ class Account:
 	def projects(self) -> Path:
 		return (self.config or CONFIG) / "projects"
 
+	def share_config(self) -> None:
+		""" Gives a Claude account of its own folder the user's rules, skills, memory, hooks, agents and plugins as links, their
+		CLAUDE.md as an import and a copy of their settings, refreshed at each start. Its login and transcripts stay its own. """
+		if not self.config or self.engine != "claude" or self.config.resolve() == CONFIG.resolve():
+			return
+		self.config.mkdir(parents=True, exist_ok=True)
+		for name in SHARED:
+			link, target = self.config / name, CONFIG / name
+			if not target.is_dir() or link.exists():
+				continue
+			# A symbolic link to a folder needs the developer mode on Windows, a junction does not
+			if sys.platform != "win32":
+				link.symlink_to(target, target_is_directory=True)
+			elif subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], capture_output=True, check=False).returncode:
+				LOG.warning("Cannot link %s to %s: the account %s runs without it", link, target, self.name)
 
-@dataclass(frozen=True)
+		if not (instructions := self.config / "CLAUDE.md").exists():
+			instructions.write_text(f"@{(CONFIG / 'CLAUDE.md').as_posix()}\n", encoding="utf-8")
+		if (settings := CONFIG / "settings.json").exists():
+			shutil.copyfile(settings, self.config / "settings.json")
+
+
+# The hub sets `preferred`, and what the sessions tell of their limits fills `used` and `resting`
+@dataclass
 class Pool:
 	""" The accounts, what each used of its limits as its sessions last told, and those left aside until a time. """
 	accounts: list[Account]
+	preferred: str = ""
+	""" The account the hub picked for new conversations, which still leave it once it nears its limits. Empty for the first. """
 	used: dict[str, float] = field(default_factory=dict[str, float])
 	""" The fullest window of each account's limits, from 0 to 1, by its name. """
 	resting: dict[str, float] = field(default_factory=dict[str, float])
@@ -88,6 +117,12 @@ class Pool:
 		named = [entry for entry in entries if entry.name]
 		accounts = [Account(entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine) for entry in named]
 		return cls(accounts or [Account(DEFAULT)])
+
+	def share_config(self) -> Pool:
+		""" Has each account share the user's config (`Account.share_config`), and returns the pool. """
+		for account in self.accounts:
+			account.share_config()
+		return self
 
 	def find(self, name: str) -> Account:
 		""" The account called `name`, or the first one when there is none of that name any more. """

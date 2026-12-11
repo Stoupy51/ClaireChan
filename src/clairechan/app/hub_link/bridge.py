@@ -15,6 +15,7 @@ from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROJECTS, Choice, hooks, resume, transcripts
 from clairechan.conversations import usage_log
+from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
@@ -37,6 +38,7 @@ class Core(Protocol):
 	sessions: dict[str, Session]
 	listener: Listener
 	permissions: Permissions
+	pool: Pool
 
 	def session_of(self, conversation: Conversation) -> Session: ...
 
@@ -126,16 +128,18 @@ class HubBridge(QObject):
 				session = self.core.session_of(conversation)
 				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
 				session.stop() if session.occupied else self.on_stopped(conversation)
-			case to_runner.Context(conversation=conversation_id):
-				self.measure(conversation_id)
+			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
+				session.measure()
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != key]
+			case to_runner.Prefer(account=account):
+				self.core.pool.preferred = account
 			case (
 				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
-				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Context()
 			):
 				# Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 				pass
@@ -184,11 +188,6 @@ class HubBridge(QObject):
 		if choice != conversation.choice:
 			conversation.model, conversation.effort = choice.model, choice.effort
 			self.core.registry.save()
-
-	def measure(self, conversation_id: str) -> None:
-		""" Has the conversation's running session tell what fills its context. """
-		if session := self.core.sessions.get(conversation_id):
-			session.measure()
 
 	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
@@ -246,6 +245,7 @@ class HubBridge(QObject):
 		self.tell_matrix()
 		self.tell_appearance()
 		self.tell_agent_usage()
+		self.link.send(to_hub.Accounts(names=[account.name for account in self.core.pool.accounts if account.engine == "claude"]))
 		self.on_focus()
 
 	def tell_agent_usage(self) -> None:

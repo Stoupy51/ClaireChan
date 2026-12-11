@@ -58,6 +58,7 @@ localStorage.setItem("loads", loads);
 const hello = {
 	kind: "hello", protocol: location.search.startsWith("?outdated") && loads === 1 ? 2 : 1,
 	runners: ["pc"], limits: {}, voice: "", busy: [], speech: false, queues: {}, late: [], matrix: null,
+	accounts: { names: [], preferred: "" },
 	appearance: { name: "Claire", face: "" }, machines: { pc: "PC" },
 	conversations: [{ id: "c1", title: "Missions", runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "" }],
 };

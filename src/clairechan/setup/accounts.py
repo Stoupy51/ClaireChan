@@ -1,8 +1,10 @@
 """ The Claude and OpenAI accounts a conversation may go to. """
 # Imports
+import getpass
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,10 +15,13 @@ import stouputils as stp
 from clairechan import setup
 from clairechan.conversations import accounts
 from clairechan.conversations.accounts import DEFAULT, Pool
+from clairechan.hub.cli import RUNNER_SERVICE
 
 # Constants
 CODEX_CLI: str = "https://learn.chatgpt.com/docs/codex/cli"
 """ Where the Codex CLI, which runs the accounts of an OpenAI-compatible API, is installed from. """
+SERVER_DATA: str = ".local/share/ClaireChan"
+""" `paths.APP_DATA` on a Linux server, from its home folder: where its runner reads `accounts.toml`. """
 
 
 # Functions
@@ -53,10 +58,48 @@ def claude_account() -> str:
 		subprocess.run(["claude", "auth", "login"], env=os.environ | {"CLAUDE_CONFIG_DIR": str(folder)}, check=False)
 	else:
 		stp.warning(f'Install Claude Code, then sign in with CLAUDE_CONFIG_DIR="{folder}" claude auth login')
-	token = "" if sys.platform == "win32" else setup.ask(
-		"File of its claude setup-token login, which lasts on a server (empty: none)", "",
-	)
+	if sys.platform == "win32":
+		give_to_server(name, folder)
+		return account_entry(name=name, config=folder.as_posix())
+	token = setup.ask("File of its claude setup-token login, which lasts on a server (empty: none)", "")
 	return account_entry(name=name, config=folder.as_posix(), token_file=token)
+
+
+def give_to_server(name: str, folder: Path) -> None:
+	""" Signs the account in on the server whose runner goes on while the PC is off.
+	A `claude setup-token` login made here goes there over SSH, and the server's `accounts.toml` lists it. """
+	server = setup.ask("The server whose runner uses it too, as user@host for ssh (empty: none)", "")
+	if not server:
+		return
+	options = setup.ask("Its ssh options, such as -i ~/.ssh/key", "").split()
+
+	stp.progress(f"Claude Code opens its sign-in page for a login that lasts a year: sign in with the account {name} again.")
+	subprocess.run(["claude", "setup-token"], env=os.environ | {"CLAUDE_CONFIG_DIR": str(folder)}, check=False)
+	if not (secret := getpass.getpass("Paste the token it printed (hidden, Enter to skip): ").strip()):
+		return
+
+	if subprocess.run(["ssh", *options, server, server_script(name)], input=secret, text=True, check=False).returncode:
+		stp.warning(f"The server did not take the account {name}: add it there with clairechan-setup")
+	else:
+		stp.info(f"The account {name} is signed in on {server}, whose runner started again")
+
+
+def server_script(name: str) -> str:
+	""" The shell commands that keep the token read from their input on the server, list its account and restart its runner.
+	An account the server lists already keeps its entry, with the new token.
+
+	>>> server_script("pro").split(" && ")[3]
+	'cat > tokens/pro.token'
+	"""
+	listed = f"name = {json.dumps(name)}"
+	entry = account_entry(name=name, token_file=f"~/{SERVER_DATA}/tokens/{name}.token")
+	return " && ".join([
+		f'umask 077 && mkdir -p "$HOME/{SERVER_DATA}/tokens" && cd "$HOME/{SERVER_DATA}"',
+		f"cat > tokens/{shlex.quote(name + '.token')}",
+		f"{{ test -f accounts.toml || printf %s {shlex.quote(account_entry(name=DEFAULT))} > accounts.toml; }}",
+		f"{{ grep -qxF {shlex.quote(listed)} accounts.toml || printf %s {shlex.quote(entry)} >> accounts.toml; }}",
+		f"{{ systemctl --user try-restart {RUNNER_SERVICE} || true; }}",
+	])
 
 
 def openai_account() -> str:

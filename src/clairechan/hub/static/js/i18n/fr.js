@@ -148,6 +148,8 @@ export const fr = {
 	yes: "Oui",
 	no: "Non",
 	account: "Compte",
+	preferAccount: "Envoyer les nouvelles conversations sur ce compte",
+	preferredAccount: "Les nouvelles conversations vont sur ce compte",
 	fiveHours: "5 h",
 	week: "Semaine",
 	weekOpus: "Semaine, Opus",

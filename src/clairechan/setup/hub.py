@@ -13,14 +13,13 @@ import stouputils as stp
 from msgspec.structs import replace
 
 from clairechan import setup
-from clairechan.hub_protocol.settings import SETTINGS, HubSettings
+from clairechan.hub_protocol.settings import RUNNER_TOKEN, SETTINGS, HubSettings
 from clairechan.paths import APP_DATA
 from clairechan.setup import accounts
 
 # Constants
 PAUSED: Path = APP_DATA / "hub.off.toml"
 """ Where the Windows app mode puts the hub's settings aside, read again as defaults when a hub mode comes back. """
-RUNNER_TOKEN: Path = APP_DATA / "runner.token"
 TERMINAL_TOKEN: Path = APP_DATA / "terminal.token"
 PRIVATE_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = tuple(
 	ipaddress.ip_network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7")

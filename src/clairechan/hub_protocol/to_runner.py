@@ -142,6 +142,11 @@ class MatrixSet(ToRunner, tag="matrix_set"):
 	revision: int = 0
 
 
+class Prefer(ToRunner, tag="prefer"):
+	""" The account the user picked for new conversations, which leave it as it nears its limits. Empty for the runner's first. """
+	account: str
+
+
 class Locate(ToRunner, tag="locate"):
 	""" A client asks where the items dropped into its page lie, which only the PC can tell. """
 	request: str
@@ -197,8 +202,8 @@ class Carried(About, tag="carried"):
 
 # Constants
 Message = (
-	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Locate | Conversations
-	| Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
+	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate
+	| Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
 )
 """ Every message a runner reads. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
