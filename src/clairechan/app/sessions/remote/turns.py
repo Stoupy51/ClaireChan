@@ -34,6 +34,8 @@ class Read:
 	spent: Spent
 	context: int
 	model: str
+	effort: str
+	""" What the turn ran with, empty when Claude Code did not write it. """
 	limits: dict[str, float] | None = None
 	""" What the plan used of each window of its limits, from 0 to 1, when `/usage` was read. """
 
@@ -79,12 +81,12 @@ def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
 	and the plan's limits from `/usage` when they are `limits_due`. """
 	deadline = time.monotonic() + TRANSCRIPT_WAIT_S
 	while True:
-		spent, context, model = spent_in_transcript(transcripts.last_turn(transcript))
+		spent, context, model, effort = spent_in_transcript(transcripts.last_turn(transcript))
 		if spent.duration_ms or time.monotonic() > deadline:
 			break
 		time.sleep(TRANSCRIPT_POLL_S)
 
-	return Read(folder, branch_of(folder), spent, context, model, plan_limits() if limits_due else None)
+	return Read(folder, branch_of(folder), spent, context, model, effort, plan_limits() if limits_due else None)
 
 
 def tell_limits(session: Session) -> None:

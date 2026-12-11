@@ -198,7 +198,7 @@ class RemoteSession(Session):
 	def on_turn_read(self, read: turns.Read) -> None:
 		""" Tells what a turn used, where it ended and the plan's limits, which a thread read. """
 		self.context, self.model = read.context, read.model or self.model
-		level = self.choice.effort or effort(self.model, self.account.config)
+		level = read.effort or self.choice.effort or effort(self.model, self.account.config)
 		for told in turns.told_after(read, self.context, self.model, level, self.account.name):
 			self.happened.emit(self, told)
 

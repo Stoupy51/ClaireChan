@@ -164,7 +164,7 @@ class Copying:
 		path = await asyncio.to_thread(self.copies.transcript, conversation.id)
 		if path is None:
 			return
-		spent, context, model = await asyncio.to_thread(lambda: usage.spent_in_transcript(transcripts.last_turn(path)))
+		spent, context, model, _effort = await asyncio.to_thread(lambda: usage.spent_in_transcript(transcripts.last_turn(path)))
 		if not spent.duration_ms and not final:
 			return
 

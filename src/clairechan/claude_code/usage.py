@@ -118,17 +118,21 @@ def spent(row: JsonDict) -> Spent:
 	)
 
 
-def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
-	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on
-	and the full id of its model. A transcript keeps no price, so the cost is what its tokens would cost through the API.
+def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str, str]:
+	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on,
+	the full id of its model and the effort it ran with, empty when unwritten.
+	A transcript keeps no price, so the cost is what its tokens would cost through the API.
 
 	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
-	>>> reply = {"type": "assistant", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": usage, "content": []}}
+	>>> reply = {"type": "assistant", "effort": "medium", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": usage}}
 	>>> again = reply | {"message": reply["message"] | {"id": "m2"}}
 	>>> ended = {"type": "system", "subtype": "turn_duration", "durationMs": 1500}
 	>>> before, prompt = ({"type": "user", "message": {"content": text}} for text in ("Avant", "Et là ?"))
-	>>> spent_in_transcript([before, reply, prompt, again, again, ended])
-	(Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.006612, duration_ms=1500, steps=1), 9503, 'claude-opus-5-5')
+	>>> spent, context, model, effort = spent_in_transcript([before, reply, prompt, again, again, ended])
+	>>> spent
+	Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.006612, duration_ms=1500, steps=1)
+	>>> context, model, effort
+	(9503, 'claude-opus-5-5', 'medium')
 	"""
 	start = max((index for index, row in enumerate(rows) if is_prompt(row)), default=0)
 	turn = [row for row in rows[start:] if not row.get("isSidechain")]
@@ -143,7 +147,8 @@ def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str]:
 		totals["input_tokens"], totals["output_tokens"], totals["cache_read_input_tokens"], totals["cache_creation_input_tokens"],
 		sum(totals[kind] * price for kind, price in zip(USAGE_KINDS, prices, strict=True)) / 1_000_000, duration, len(messages),
 	)
-	return spent, context_size(usages[-1]) if usages else 0, model
+	effort = next((str(row["effort"]) for row in reversed(turn) if row["type"] == "assistant" and row.get("effort")), "")
+	return spent, context_size(usages[-1]) if usages else 0, model, effort
 
 
 def first_context(transcript: Path) -> int:
