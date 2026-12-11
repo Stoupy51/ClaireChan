@@ -94,7 +94,7 @@ def pipeline() -> pipeline_qwenimage_edit_plus.QwenImageEditPlusPipeline:
 
 
 def load_mixed_ranks(
-	self: NunchakuQwenImageTransformer2DModel, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False,
+	self: NunchakuQwenImageTransformer2DModel, state_dict: Mapping[str, Any], strict: bool = True, assign: bool = False,  # noqa: FBT001, FBT002 # torch's load_state_dict signature
 ) -> Any:
 	""" `load_state_dict` resizing each low-rank branch to the checkpoint's, where Nunchaku builds them all with one rank. """
 	for key, down in state_dict.items():

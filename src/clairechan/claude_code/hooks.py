@@ -239,15 +239,15 @@ def ask_decision(reason: str) -> bytes:
 	return json.dumps({"hookSpecificOutput": decision}).encode()
 
 
-def permission_decision(allowed: bool | None, reason: str, tool_input: JsonDict) -> bytes:
+def permission_decision(*, allowed: bool | None, reason: str, tool_input: JsonDict) -> bytes:
 	""" The reply to a `PermissionRequest` hook: the user's decision, or nothing so that Claude Code's own dialog stays as it is.
 	An allowed tool runs with `tool_input`, which carries the answers to a question.
 
-	>>> permission_decision(None, "", {})
+	>>> permission_decision(allowed=None, reason="", tool_input={})
 	b'{}'
-	>>> permission_decision(False, "No.", {})
+	>>> permission_decision(allowed=False, reason="No.", tool_input={})
 	b'{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": "No."}}}'
-	>>> permission_decision(True, "", {"a": 1})
+	>>> permission_decision(allowed=True, reason="", tool_input={"a": 1})
 	b'{"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow", "updatedInput": {"a": 1}}}}'
 	"""
 	if allowed is None:

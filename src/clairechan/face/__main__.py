@@ -247,7 +247,7 @@ def call_tool(assistant: Assistant, call: to_face.Tool) -> None:
 	def settle() -> None:
 		try:
 			answer.set_result(run(arguments))
-		except Exception as error:
+		except Exception as error:  # noqa: BLE001 # handed to whoever waits on the answer
 			answer.set_exception(error)
 
 	if action.threaded:

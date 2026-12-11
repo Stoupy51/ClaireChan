@@ -77,7 +77,7 @@ def tell_heard(corrector: Corrector, request: str) -> None:
 	PEER.send(to_face.Heard(value=request, misheard=corrector.heard_as(request), language=i18n.heard))
 
 
-def tell_answered(allowed: bool) -> None:
+def tell_answered(allowed: bool) -> None:  # noqa: FBT001 # a Qt slot, which receives the signal's value by position
 	PEER.send(to_face.Answered(value=allowed, language=i18n.heard))
 
 

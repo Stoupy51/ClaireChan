@@ -218,7 +218,7 @@ class Session(QObject):
 		""" Sends a prompt with the pictures pasted along, which Claude Code takes at the next step of a running turn. """
 		raise NotImplementedError
 
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
+	def answer(self, request: str, tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		""" Answers a permission request: allowed, refused, or None when the user gave no answer, which refuses it in the headless
 		mode and leaves it to Claude Code's own dialog in the remote control mode. `answers` are those picked for a question. """
 		raise NotImplementedError

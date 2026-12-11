@@ -134,9 +134,9 @@ class StreamSession(session.Session):
 		loop.submit(self.process.measure())
 
 	@override
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
+	def answer(self, request: str, tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		reason = UNANSWERED if allowed is None else refusal(tool_input, session.REFUSED)
-		loop.submit(self.process.answer(request, bool(allowed), reason, answers))
+		loop.submit(self.process.answer(request, allowed=bool(allowed), reason=reason, answers=answers))
 
 	@override
 	def close(self) -> Future[None]:

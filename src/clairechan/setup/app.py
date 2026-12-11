@@ -24,13 +24,13 @@ def set_up_app(choices: setup.Choices) -> None:
 		"remote_control", "Run each conversation as a claude --remote-control session, which claude.ai and the Claude app list "
 		"(n for a plan without Remote Control)", current=current.remote_control,
 	)
-	set_switch("remote_control", remote, current.remote_control, "Remote control mode")
+	set_switch("remote_control", value=remote, current=current.remote_control, label="Remote control mode")
 	allow_claude_desktop(choices)
 	question = "Say her replies aloud on this PC, in Japanese, translated by Claude Haiku and said by AivisSpeech"
-	set_switch("voice", choices.decide("voice", question, current=current.voice), current.voice, "Her voice")
+	set_switch("voice", value=choices.decide("voice", question, current=current.voice), current=current.voice, label="Her voice")
 	question = f'Listen for the wake phrase "Hey {current.name}" (y), or only for the push to talk keys her tray menu records (n)'
 	wake = choices.decide("wake_phrase", question, current=current.wake_phrase)
-	set_switch("wake_phrase", wake, current.wake_phrase, "The wake phrase")
+	set_switch("wake_phrase", value=wake, current=current.wake_phrase, label="The wake phrase")
 	follow_branch(choices)
 	if not remote:
 		accounts.guide_accounts(asking=choices.asking)
@@ -38,7 +38,7 @@ def set_up_app(choices: setup.Choices) -> None:
 	prepare_claude()
 
 
-def set_switch(key: str, value: bool, current: bool, label: str) -> None:
+def set_switch(key: str, *, value: bool, current: bool, label: str) -> None:
 	if value != current:
 		save_setting(key, "true" if value else "false", config.USER_CONFIG)
 		stp.info(f"{label}: {'on' if value else 'off'}")

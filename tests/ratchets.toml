@@ -1,49 +1,42 @@
 [lines]
 "src/clairechan/app/core.py" = 519
+"src/clairechan/app/hub_link/bridge.py" = 401
 "src/clairechan/claude_code/stream.py" = 310
 "src/clairechan/claude_code/transcripts.py" = 331
-"src/clairechan/app/hub_link/bridge.py" = 401
+"src/clairechan/face/actions/desktop/service.py" = 334
 "src/clairechan/face/avatar/__init__.py" = 559
 "src/clairechan/face/bubble/__init__.py" = 327
 "src/clairechan/face/markdown.py" = 384
 "src/clairechan/face/menu/__init__.py" = 580
 "src/clairechan/face/tray/__init__.py" = 453
-"src/clairechan/runner/client.py" = 300
-"src/clairechan/face/actions/desktop/service.py" = 334
 "src/clairechan/voice/listener.py" = 356
 
 [cast]
-"src/clairechan/parts.py" = 2
 "src/clairechan/face/actions/hidden/apps.py" = 1
+"src/clairechan/parts.py" = 2
 "src/clairechan/voice/dictation.py" = 1
 
 [Any]
-"src/clairechan/face/actions/hidden/__init__.py" = 1
-"src/clairechan/conversations/permission.py" = 1
 "src/clairechan/claude_code/transcripts.py" = 1
-"src/clairechan/hub/clients.py" = 3
-"src/clairechan/hub/ears.py" = 4
-"src/clairechan/hub/push.py" = 1
-"src/clairechan/app/sessions/hook_server.py" = 2
-"src/clairechan/app/sessions/mcp_server.py" = 2
+"src/clairechan/conversations/permission.py" = 1
+"src/clairechan/face/actions/desktop/service.py" = 1
+"src/clairechan/face/actions/hidden/__init__.py" = 1
 "src/clairechan/face/avatar/__init__.py" = 1
 "src/clairechan/face/bubble/__init__.py" = 1
-"src/clairechan/parts.py" = 7
+"src/clairechan/hub/ears.py" = 4
+"src/clairechan/hub/push.py" = 1
 "src/clairechan/runner/client.py" = 2
-"src/clairechan/face/actions/desktop/service.py" = 1
 "src/clairechan/voice/mixer.py" = 5
 
 [JsonDict]
-"src/clairechan/conversations/permission.py" = 3
-"src/clairechan/conversations/usage_log.py" = 3
 "src/clairechan/app/core.py" = 3
+"src/clairechan/app/hub_link/bridge.py" = 3
 "src/clairechan/app/process.py" = 2
 "src/clairechan/app/sessions/hook_server.py" = 3
 "src/clairechan/app/sessions/mcp_server.py" = 12
 "src/clairechan/app/sessions/remote/session.py" = 3
 "src/clairechan/app/sessions/session.py" = 5
 "src/clairechan/app/sessions/stream.py" = 2
-"src/clairechan/modules/characters.py" = 5
 "src/clairechan/claude_code/background.py" = 5
 "src/clairechan/claude_code/hooks.py" = 4
 "src/clairechan/claude_code/mcp_servers.py" = 3
@@ -52,6 +45,17 @@
 "src/clairechan/claude_code/trust.py" = 7
 "src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
+"src/clairechan/conversations/permission.py" = 3
+"src/clairechan/conversations/usage_log.py" = 3
+"src/clairechan/engines/codex_process.py" = 3
+"src/clairechan/face/actions/agents/service.py" = 7
+"src/clairechan/face/actions/dream/memory.py" = 2
+"src/clairechan/face/actions/dream/proposals.py" = 2
+"src/clairechan/face/actions/dream/transcripts.py" = 5
+"src/clairechan/face/actions/everyday/weather.py" = 3
+"src/clairechan/face/actions/minecraft/service.py" = 2
+"src/clairechan/face/actions/tools.py" = 7
+"src/clairechan/face/tray/devices.py" = 2
 "src/clairechan/hub/appearance.py" = 3
 "src/clairechan/hub/children.py" = 7
 "src/clairechan/hub/copying.py" = 3
@@ -61,23 +65,14 @@
 "src/clairechan/hub/store/conversations.py" = 5
 "src/clairechan/hub/store/devices.py" = 3
 "src/clairechan/hub/store/usage.py" = 4
-"src/clairechan/app/hub_link/bridge.py" = 3
 "src/clairechan/importer.py" = 4
 "src/clairechan/launcher.py" = 3
 "src/clairechan/link/to_core.py" = 4
 "src/clairechan/link/to_face.py" = 3
 "src/clairechan/matrix.py" = 6
 "src/clairechan/modules/__init__.py" = 2
+"src/clairechan/modules/characters.py" = 5
 "src/clairechan/modules/skins.py" = 3
-"src/clairechan/face/tray/devices.py" = 2
-"src/clairechan/engines/codex_process.py" = 3
-"src/clairechan/face/actions/agents/service.py" = 7
-"src/clairechan/face/actions/dream/memory.py" = 2
-"src/clairechan/face/actions/dream/proposals.py" = 2
-"src/clairechan/face/actions/dream/transcripts.py" = 5
-"src/clairechan/face/actions/minecraft/service.py" = 2
-"src/clairechan/face/actions/everyday/weather.py" = 3
-"src/clairechan/face/actions/tools.py" = 7
 "src/clairechan/voice/engines/aivisspeech.py" = 2
 "src/clairechan/voice/japanese.py" = 5
 

@@ -22,7 +22,7 @@ def current(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 	return tmp_path / "tools.toml"
 
 
-def names(child: bool = False) -> list[str]:
+def names(*, child: bool = False) -> list[str]:
 	return [tool["name"] for tool in tools.listed(child=child)]
 
 

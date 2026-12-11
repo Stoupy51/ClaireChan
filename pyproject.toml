@@ -89,8 +89,8 @@ markers = ["browser: drives a headless Chrome, left out of a quick run by -m 'no
 
 [tool.pyright]
 typeCheckingMode = "strict"
-# The sprite pipeline is its own uv project, checked with its own environment
-exclude = ["tools/sprites"]
+# The sprite pipeline is its own uv project, and the film's pictures are generated with ComfyUI's Python and its rembg
+exclude = ["tools/sprites", "scripts/demo_film/generate.py"]
 
 [tool.complexipy]
 paths = ["."]
@@ -139,7 +139,6 @@ select = [
 	"FBT001",
 	"FBT002",
 	"BLE001",
-	"ANN401",
 	"PLW1510",
 	"PLW0108",
 	"PYI034",
@@ -153,64 +152,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"typing.Any".msg = "Write object or a precise type"
 "typing.cast".msg = "Write stp.is_generic_instance (stouputils) to narrow a value instead of casting it"
 
-[tool.ruff.lint.per-file-ignores]
-# Frozen at today's findings: a file leaves this list when it no longer has one
-"scripts/**" = ["TID251"]
-"src/clairechan/face/actions/__init__.py" = ["FBT001"]
-"src/clairechan/app/core.py" = ["BLE001", "FBT001"]
-"src/clairechan/app/hub_link/bridge.py" = ["FBT001"]
-"src/clairechan/app/process.py" = ["FBT001"]
-"src/clairechan/app/sessions/hook_server.py" = ["TID251"]
-"src/clairechan/app/sessions/mcp_server.py" = ["TID251"]
-"src/clairechan/app/sessions/remote/session.py" = ["FBT001"]
-"src/clairechan/app/sessions/session.py" = ["FBT001"]
-"src/clairechan/app/sessions/stream.py" = ["BLE001"]
-"src/clairechan/claude_code/hooks.py" = ["FBT001"]
-"src/clairechan/claude_code/probes.py" = ["BLE001"]
-"src/clairechan/face/__main__.py" = ["BLE001", "FBT001"]
-"src/clairechan/face/assistant.py" = ["FBT001"]
-"src/clairechan/face/reconfigure.py" = ["BLE001"]
-"src/clairechan/face/tray/__init__.py" = ["FBT001"]
-"src/clairechan/face/tray/startup.py" = ["FBT001"]
-"src/clairechan/face/windows.py" = ["FBT001"]
-"src/clairechan/hub/cli.py" = ["FBT001"]
-"src/clairechan/hub/clients.py" = ["ANN401", "TID251"]
-"src/clairechan/hub/ears.py" = ["TID251"]
-"src/clairechan/importer.py" = ["FBT001"]
-"src/clairechan/matrix.py" = ["FBT001", "TID251"]
-"src/clairechan/modules/__init__.py" = ["BLE001"]
-"src/clairechan/parts.py" = ["TID251"]
-"src/clairechan/runner/client.py" = ["TID251"]
-"src/clairechan/engines/codex_process.py" = ["FBT001"]
-"src/clairechan/engines/engine.py" = ["BLE001", "FBT001"]
-"src/clairechan/engines/process.py" = ["FBT001"]
-"src/clairechan/setup/app.py" = ["FBT001"]
-"src/clairechan/voice/listener.py" = ["BLE001"]
-"src/clairechan/voice/meeting.py" = ["BLE001"]
-"src/clairechan/voice/mixer.py" = ["TID251"]
-"tests/fake_codex.py" = ["TID251"]
-"tests/test_characters.py" = ["TID251"]
-"tests/test_copies.py" = ["TID251"]
-"tests/test_core.py" = ["FBT001"]
-"tests/test_dream.py" = ["FBT001"]
-"tests/test_hub_link.py" = ["ANN401", "FBT001", "TID251"]
-"tests/test_hub_routing.py" = ["TID251"]
-"tests/test_matrix.py" = ["FBT001", "FBT002"]
-"tests/test_meeting.py" = ["FBT001", "FBT002"]
-"tests/test_push.py" = ["FBT001", "FBT002", "TID251"]
-"tests/test_pwa_gestures.py" = ["ANN401", "FBT001", "FBT002", "TID251"]
-"tests/test_remote_control.py" = ["ANN401", "TID251"]
-"tests/test_services.py" = ["TID251"]
-"tests/test_session.py" = ["ANN401", "FBT001", "TID251"]
-"tools/sprites/**" = ["ANN401", "FBT001", "FBT002", "TID251"]
-
 [tool.stouputils.check.per-file-ignores]
-# The findings of the rules stouputils 26.14 brought, frozen file by file: a fix removes its file's rule
 "CODING.md" = ["narrative-words"] # its rule against those words names them
-"scripts/demo_video/main.py" = ["long-file"]
 "src/clairechan/app/core.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
 

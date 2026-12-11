@@ -152,7 +152,7 @@ def loaded(group: str, name: str | None = None) -> Iterator[tuple[EntryPoint, ob
 		try:
 			yield entry, entry.load()
 		# A module of someone else, which may raise anything as it is imported
-		except Exception as error:
+		except Exception as error:  # noqa: BLE001
 			problem(f"The module {entry.name} ({entry.value}) does not load: {type(error).__name__}: {error}")
 
 

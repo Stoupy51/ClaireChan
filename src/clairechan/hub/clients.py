@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, assert_never
+from typing import TYPE_CHECKING, assert_never
 
 import msgspec
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
@@ -164,10 +164,10 @@ def add_clients(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device 
 		return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000"}) if path else Response(status_code=404)
 
 	@app.get("/api/conversations/{conversation_id}/events")
-	async def events(conversation_id: str, connection: HTTPConnection, after: int = 0) -> Any:
+	async def events(conversation_id: str, connection: HTTPConnection, after: int = 0) -> JSONResponse:
 		if not authorize(connection, "client"):
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
-		return hub.store.events(conversation_id, after)
+		return JSONResponse(hub.store.events(conversation_id, after))
 
 	@app.websocket("/ws/client")
 	async def client(socket: WebSocket) -> None:
@@ -200,9 +200,9 @@ def add_files(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | 
 def add_usage(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, str], Device | None]) -> None:
 	""" Serves what the turns used over the last days, which the PWA's consumption page shows. """
 	@app.get("/api/usage")
-	async def usage(connection: HTTPConnection, days: int = USAGE_DAYS) -> Any:
+	async def usage(connection: HTTPConnection, days: int = USAGE_DAYS) -> JSONResponse:
 		if not authorize(connection, "client"):
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
 		days = min(max(days, 1), 366)
-		return store.usage(time.time() - days * 86400) | {"days_shown": days, "heavy_context": runners.HEAVY_CONTEXT}
+		return JSONResponse(store.usage(time.time() - days * 86400) | {"days_shown": days, "heavy_context": runners.HEAVY_CONTEXT})
 

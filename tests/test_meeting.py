@@ -44,7 +44,7 @@ class SoundCard:
 	def get_speaker(self, name: str) -> Device:
 		return self.match(name, self.speakers)
 
-	def get_microphone(self, name: str, include_loopback: bool = False) -> Device:
+	def get_microphone(self, name: str, include_loopback: bool = False) -> Device:  # noqa: FBT001, FBT002 # the signature of soundcard's get_microphone
 		return self.match(name, (*self.microphones, *(self.speakers if include_loopback else ())))
 
 	def match(self, name: str, devices: tuple[Device, ...]) -> Device:

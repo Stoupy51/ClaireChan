@@ -34,7 +34,7 @@ SKIPPED: tuple[str, ...] = (str(HOME), str(Path(os.environ.get("TEMP", "/tmp")))
 
 
 # Functions
-def entries(projects: Path, runner: str, resumable: bool) -> list[JsonDict]:
+def entries(projects: Path, runner: str, *, resumable: bool) -> list[JsonDict]:
 	""" The sessions of a `projects` folder as the hub imports them: held by `runner`, resumed by their id when `resumable`. """
 	found: list[JsonDict] = []
 	for transcript in sorted(projects.glob("*/*.jsonl")):

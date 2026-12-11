@@ -4,11 +4,11 @@ import base64
 import json
 import os
 from pathlib import Path
-from typing import cast
 
 import pytest
 import pywebpush
 import requests
+import stouputils as stp
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 from requests.structures import CaseInsensitiveDict
@@ -29,7 +29,7 @@ class FakeNotifier:
 	""" Stands in for the push service: records what it is asked to send, and tells when a subscription ended. """
 	public_key: str = "public"
 
-	def __init__(self, ended: bool = False) -> None:
+	def __init__(self, *, ended: bool = False) -> None:
 		self.sent: list[tuple[JsonDict, JsonDict]] = []
 		self.ended = ended
 
@@ -103,7 +103,9 @@ def test_a_notification_is_signed_with_a_subject_py_vapid_accepts_and_sent_at_on
 	headers: list[CaseInsensitiveDict[str]] = []
 
 	def post(url: str, **kwargs: object) -> requests.Response:
-		headers.append(CaseInsensitiveDict(cast(dict[str, str], kwargs["headers"])))
+		sent = kwargs["headers"]
+		assert stp.is_generic_instance(sent, dict[str, str])
+		headers.append(CaseInsensitiveDict(sent))
 		response = requests.Response()
 		response.status_code = 201
 		return response

@@ -53,10 +53,10 @@ class Permissions(QObject):
 		session, tool_input = asked.session, asked.shown.input
 		if allowed is not None:
 			del self.open[number]
-			session.answer(asked.id, tool_input, allowed, answers)
+			session.answer(asked.id, tool_input, allowed=allowed, answers=answers)
 		elif not self.hub and session.terminal:
 			del self.open[number]
-			session.answer(asked.id, tool_input, None)
+			session.answer(asked.id, tool_input, allowed=None)
 			PEER.send(to_face.PermissionExpired(request=number, open=True))
 
 	def answer_by_id(self, conversation: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> int | None:

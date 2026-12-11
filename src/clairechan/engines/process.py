@@ -52,7 +52,7 @@ class Process(Engine[stream.Event]):
 		if self.process and self.process.returncode is None:
 			await self.write(usage.measure(f"context-{uuid.uuid4()}"))
 
-	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
+	def verdict(self, request: str, tool_input: dict[str, object], *, allowed: bool, reason: str) -> str:
 		return stream.answer(request, tool_input, allowed=allowed, reason=reason)
 
 	def parse(self, line: str) -> list[stream.Event]:

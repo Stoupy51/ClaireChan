@@ -223,7 +223,7 @@ class Listener(QObject):
 					return
 				try:
 					said.set_result(transcribe(whisper, audio, language, spelled))
-				except Exception as error:
+				except Exception as error:  # noqa: BLE001 # handed to whoever waits on the transcription
 					said.set_exception(error)
 
 		threading.Thread(target=run, name="whisper", daemon=True).start()

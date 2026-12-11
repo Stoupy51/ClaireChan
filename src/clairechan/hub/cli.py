@@ -108,7 +108,6 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	it only follows its branch, so that the fix still reaches it. """
 	import uvicorn
 
-	follow = (settings.update_branch, settings.update_verify_signatures)
 	try:
 		from clairechan.hub.clients import MESSAGE_BYTES
 		from clairechan.hub.ears import Ears
@@ -123,10 +122,11 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 		if not settings.update_branch:
 			raise
 		logging.getLogger("clairechan.hub").exception("The hub does not start: following %s for a fix", settings.update_branch)
-		follow_branch(*follow)
+		follow_branch(settings.update_branch, verify=settings.update_verify_signatures)
 
 	if settings.update_branch:
-		threading.Thread(target=follow_branch, args=follow, daemon=True).start()
+		verify = settings.update_verify_signatures
+		threading.Thread(target=lambda: follow_branch(settings.update_branch, verify=verify), daemon=True).start()
 	sockets = [listening for host in hosts if (listening := bound(host, port))]
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
@@ -145,7 +145,7 @@ def exit_after(pid: int) -> None:
 	os._exit(0)
 
 
-def follow_branch(branch: str, verify: bool, interval_s: int = updater.CHECK_S) -> NoReturn:
+def follow_branch(branch: str, *, verify: bool, interval_s: int = updater.CHECK_S) -> NoReturn:
 	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
 	and restarts the hub's service when it brought new commits, which ends this process. """
 	while True:

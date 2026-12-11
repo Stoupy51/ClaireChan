@@ -161,7 +161,8 @@ class RemoteSession(Session):
 			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
 				self.measure()
 				due = turns.limits_due(self.account)
-				threading.Thread(target=self.read_turn, args=(Path(folder), Path(transcript), due), daemon=True, name="turn").start()
+				read = partial(self.read_turn, Path(folder), Path(transcript), limits_due=due)
+				threading.Thread(target=read, daemon=True, name="turn").start()
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
 				wait_ms = min(round((self.permission_wait_s or ENDLESS_S) * 1000), LONGEST_MS)
@@ -190,7 +191,7 @@ class RemoteSession(Session):
 		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
 
-	def read_turn(self, folder: Path, transcript: Path, limits_due: bool) -> None:
+	def read_turn(self, folder: Path, transcript: Path, *, limits_due: bool) -> None:
 		""" Reads what a turn left, on a thread of its own, and posts it: it writes nothing of the session. """
 		self.turn_read.emit(turns.read(folder, transcript, limits_due=limits_due))
 
@@ -241,7 +242,7 @@ class RemoteSession(Session):
 			self.happened.emit(self, context_of(breakdown))
 
 	@override
-	def answer(self, request: str, tool_input: JsonDict, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
+	def answer(self, request: str, tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		if timer := self.waits.pop(request, None):
 			timer.stop()
 			timer.deleteLater()
@@ -255,13 +256,13 @@ class RemoteSession(Session):
 
 	def expire(self, request: str) -> None:
 		""" Gives up on a request nobody answered, which Claude Code's own dialog then asks. """
-		self.answer(request, {}, None)
+		self.answer(request, {}, allowed=None)
 		self.happened.emit(self, to_hub.Expired(request=request))
 
 	@override
 	def close(self) -> None:
 		for request in list(self.requests):
-			self.answer(request, {}, None)
+			self.answer(request, {}, allowed=None)
 		self.closed = self.pty
 		super().close()
 

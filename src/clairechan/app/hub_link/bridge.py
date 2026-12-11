@@ -52,7 +52,7 @@ class Core(Protocol):
 
 	def appearance(self) -> JsonDict: ...
 
-	def set_switch(self, path: str, on: bool) -> None: ...
+	def set_switch(self, path: str, *, on: bool) -> None: ...
 
 
 @stp.inheritable
@@ -105,7 +105,7 @@ class HubBridge(QObject):
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, Choice.offered(message.model, message.effort))
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
-				self.on_verdict(conversation_id, request, allowed, answers)
+				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				conversation.title = message.title
 				self.core.registry.save()
@@ -129,7 +129,7 @@ class HubBridge(QObject):
 			case to_runner.Context(conversation=conversation_id):
 				self.measure(conversation_id)
 			case to_runner.MatrixSet(path=path, on=on):
-				self.core.set_switch(path, on)
+				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != key]
@@ -193,7 +193,7 @@ class HubBridge(QObject):
 		if session := self.core.sessions.get(conversation_id):
 			session.measure()
 
-	def on_verdict(self, conversation_id: str, request: str, allowed: bool, answers: dict[str, str] | None) -> None:
+	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
 		if (number := self.core.permissions.answer_by_id(conversation_id, request, allowed=allowed, answers=answers)) is not None:
 			self.settled.emit(number)

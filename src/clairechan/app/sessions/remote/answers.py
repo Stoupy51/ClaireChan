@@ -35,5 +35,5 @@ def settle(request: str, tool_input: dict[str, object], *, allowed: bool | None)
 	Claude Code's dialog as it is. """
 	if answer := WAITING.pop(request, None):
 		with contextlib.suppress(InvalidStateError):
-			answer.set_result(hooks.permission_decision(allowed, refusal(tool_input, REFUSED), tool_input))
+			answer.set_result(hooks.permission_decision(allowed=allowed, reason=refusal(tool_input, REFUSED), tool_input=tool_input))
 

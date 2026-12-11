@@ -21,7 +21,7 @@ which does nothing by default, and `@stp.abstract` on one a subclass must write.
 import inspect
 import logging
 from collections.abc import Callable
-from typing import Any, cast
+from typing import cast  # noqa: TID251 # `part` returns a class it builds or loads, a subclass of `default` by its check
 
 from stouputils.typing.extension_points import HOOK_ATTRIBUTE, INHERITABLE_ATTRIBUTE, OVERRIDABLE_ATTRIBUTE
 
@@ -57,9 +57,9 @@ ORDER: list[str] = []
 
 
 # Functions
-def part[T: type[Any]](role: str, default: T) -> T:
+def part[T: type[object]](role: str, default: T) -> T:
 	""" The class that plays `role`: `default`, or the subclasses of it the packages give, combined. """
-	found: list[tuple[str, type[Any]]] = []
+	found: list[tuple[str, type[object]]] = []
 	for entry, replacement in modules.loaded(GROUP, role):
 		package = entry.dist.name if entry.dist else entry.value.split(".")[0]
 		if not (isinstance(replacement, type) and issubclass(replacement, default)):
@@ -78,7 +78,7 @@ def part[T: type[Any]](role: str, default: T) -> T:
 	return cast(T, type(default.__name__, tuple(classes), {"__module__": __name__}))
 
 
-def warn_masked(role: str, classes: list[type[Any]]) -> None:
+def warn_masked(role: str, classes: list[type[object]]) -> None:
 	""" Logs each method that several of `classes` replace while the one that wins does not call `super()`, masking the others. """
 	for name in {name for cls in classes for name in vars(cls) if not name.startswith("__")}:
 		owners = [cls for cls in classes if name in vars(cls)]
@@ -89,7 +89,7 @@ def warn_masked(role: str, classes: list[type[Any]]) -> None:
 			LOG.warning("The %s of %s masks the one of %s, as it calls no super()", name, owners[0].__qualname__, masked)
 
 
-def marked(cls: type[Any]) -> list[str]:
+def marked(cls: type[object]) -> list[str]:
 	""" The members of `cls` a subclass may count on, its own and those inherited from ClaireChan, its public API as a role.
 
 	>>> import stouputils as stp
@@ -105,7 +105,7 @@ def marked(cls: type[Any]) -> list[str]:
 	['abstract make(self) -> None', 'hook after(self) -> None', 'inheritable Base', 'overridable run(self) -> None']
 	"""
 	found = [f"inheritable {cls.__name__}"] if vars(cls).get(INHERITABLE_ATTRIBUTE) else []
-	members: dict[str, Any] = {}
+	members: dict[str, object] = {}
 	for owner in reversed(cls.__mro__):
 		if owner.__module__.startswith("clairechan"):
 			members |= vars(owner)
@@ -124,7 +124,7 @@ def marked(cls: type[Any]) -> list[str]:
 	return sorted(found)
 
 
-def signature(function: Callable[..., Any]) -> str:
+def signature(function: Callable[..., object]) -> str:
 	""" How a marked method is called, for the snapshot, so that a change of its parameters shows too.
 
 	>>> signature(lambda text, *, ended=False: None)

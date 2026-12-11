@@ -172,7 +172,7 @@ def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory:
 
 
 @pytest.mark.parametrize("first_accepted", [True, False])
-def test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts(memory: Path, first_accepted: bool) -> None:
+def test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts(memory: Path, *, first_accepted: bool) -> None:
 	find("dream_digest").run({})
 	ward = "- [Ward](ward.md) - what 26.3 lacks\n"
 	propose("Say how to run the tests", TESTS_MEMORY)

@@ -28,7 +28,7 @@ def reload(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
 	try:
 		config = Config.load()
 	# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a number goes
-	except Exception as error:
+	except Exception as error:  # noqa: BLE001
 		tell_error(assistant, f"{type(error).__name__}: {error}")
 		return
 	changed = [field.name for field in fields(Config) if getattr(config, field.name) != getattr(assistant.config, field.name)]

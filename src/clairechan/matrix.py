@@ -112,16 +112,16 @@ class Matrix:
 		>>> matrix = Matrix(off=frozenset({"blender/blender/look"}))
 		>>> matrix.is_on("blender/blender/look"), matrix.is_on("blender/blender/look_more")
 		(False, True)
-		>>> matrix.switched("blender", False).is_on("blender/blender")
+		>>> matrix.switched("blender", on=False).is_on("blender/blender")
 		False
 		"""
 		parts = path.split(SEPARATOR)
 		return not any(SEPARATOR.join(parts[:depth]) in self.off for depth in range(1, len(parts) + 1))
 
-	def switched(self, path: str, on: bool) -> Matrix:
+	def switched(self, path: str, *, on: bool) -> Matrix:
 		""" The matrix with the switch at `path` set, and a new revision.
 
-		>>> Matrix().switched("minecraft", False).switched("minecraft", True)
+		>>> Matrix().switched("minecraft", on=False).switched("minecraft", on=True)
 		Matrix(revision=2, off=frozenset(), declared=())
 		"""
 		off = self.off - {path} if on else self.off | {path}

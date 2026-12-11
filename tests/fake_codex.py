@@ -7,11 +7,21 @@ Each line it reads is echoed to the file given as its first argument, so that a 
 import json
 import sys
 from pathlib import Path
-from typing import Any
+
+import msgspec
 
 # Constants
 SEEN: Path = Path(sys.argv[1])
 THREAD: str = "th1"
+
+
+# Classes
+class Text(msgspec.Struct):
+	text: str
+
+
+class TurnStart(msgspec.Struct):
+	input: list[Text]
 
 
 # Functions
@@ -59,7 +69,6 @@ def turn(number: object, text: str) -> None:
 def main() -> None:
 	while (row := read()) is not None:
 		method, number = row.get("method"), row.get("id")
-		params: dict[str, Any] = row.get("params") or {}  # type: ignore[assignment]
 		match method:
 			case "initialize":
 				write({"id": number, "result": {"userAgent": "fake"}})
@@ -69,7 +78,7 @@ def main() -> None:
 			case "thread/resume":
 				write({"id": number, "error": {"code": -32600, "message": "no rollout found"}})
 			case "turn/start":
-				turn(number, params["input"][0]["text"])  # type: ignore[index]
+				turn(number, msgspec.convert(row.get("params"), TurnStart).input[0].text)
 			case _:
 				pass
 

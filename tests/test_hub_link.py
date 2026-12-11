@@ -52,7 +52,7 @@ class FakeSession(QObject):
 	def send(self, prompt: str, images: object = ()) -> None:
 		self.sent.append(prompt)
 
-	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None, _answers: dict[str, str] | None = None) -> None:
+	def answer(self, request: str, _tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		self.answers.append((request, allowed))
 
 	def stop(self) -> None:
@@ -97,7 +97,7 @@ class FakeCore:
 	def matrix_tree(self) -> JsonDict:
 		return {"revision": len(self.switches), "off": [path for path, on in self.switches if not on], "themes": []}
 
-	def set_switch(self, path: str, on: bool) -> None:
+	def set_switch(self, path: str, *, on: bool) -> None:
 		self.switches.append((path, on))
 
 	def appearance(self) -> JsonDict:

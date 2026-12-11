@@ -212,14 +212,14 @@ class Core(QObject):
 		""" The tool matrix as the hub shows it. """
 		return matrix.tree(self.switches.matrix, self.switches.layout(), self.switches.group_tools | self.switches.servers)
 
-	def set_switch(self, path: str, on: bool) -> None:
+	def set_switch(self, path: str, *, on: bool) -> None:
 		""" Sets a switch of the matrix for the hub: written to `tools.toml`, which her face applies, the hub then told back. """
 		try:
 			current = matrix.load()
 		except ValueError as error:
 			LOG.warning("The hub's switch %s is not applied: %s", path, error)
 			return
-		matrix.save(current.switched(path, on))
+		matrix.save(current.switched(path, on=on))
 
 	def session_of(self, conversation: Conversation) -> Session:
 		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
@@ -493,7 +493,7 @@ class Core(QObject):
 		watcher.addPath(str(USER_CONFIG))
 		try:
 			config = Config.load()
-		except Exception:
+		except Exception:  # noqa: BLE001 # whatever the user wrote, which her face tells them
 			return
 		before, self.listener.config = self.listener.config, config
 		self.voice.volume = config.volume

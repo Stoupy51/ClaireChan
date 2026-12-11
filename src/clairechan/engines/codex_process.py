@@ -85,7 +85,7 @@ class CodexProcess(Engine[protocol.Message]):
 			self.counter += 1
 			await self.write(protocol.request(self.counter, "turn/interrupt", protocol.interrupt(self.session, self.turn)))
 
-	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
+	def verdict(self, request: str, tool_input: dict[str, object], *, allowed: bool, reason: str) -> str:
 		return protocol.answer(int(request), allowed=allowed)
 
 	def parse(self, line: str) -> list[protocol.Message]:

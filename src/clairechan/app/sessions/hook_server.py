@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, override
+from typing import override
 
 import msgspec
 import stouputils as stp
@@ -50,7 +50,7 @@ class HookServer(QObject):
 				self.wfile.write(body)
 
 			@override
-			def log_message(self, format: str, *args: Any) -> None:
+			def log_message(self, format: str, *args: object) -> None:
 				pass
 
 		server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

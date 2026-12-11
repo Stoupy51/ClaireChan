@@ -7,7 +7,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any, override
+from typing import override
 
 import pytest
 from PySide6.QtGui import QImage
@@ -161,7 +161,7 @@ def test_a_minecraft_tool_relays_the_bridge_answer_and_says_when_the_client_is_o
 			self.wfile.write(b'{"ok":true}')
 
 		@override
-		def log_message(self, format: str, *args: Any) -> None:
+		def log_message(self, format: str, *args: object) -> None:
 			pass
 
 	server = HTTPServer(("127.0.0.1", 0), Bridge)

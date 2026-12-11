@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, ClassVar, Self
+from typing import ClassVar, Self
 
 import pytest
 import stouputils as stp
@@ -58,7 +58,7 @@ class FakePty:
 		self.pid = 0
 
 	@classmethod
-	def spawn(cls, argv: list[str], **_options: Any) -> Self:
+	def spawn(cls, argv: list[str], **_options: object) -> Self:
 		pty = cls(argv)
 		cls.spawned.append(pty)
 		return pty
@@ -75,7 +75,7 @@ class FakePty:
 	def write(self, text: str) -> None:
 		self.typed.append(text)
 
-	def close(self, **_options: Any) -> None:
+	def close(self, **_options: object) -> None:
 		self.alive = False
 
 
@@ -260,7 +260,7 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
 	ran: list[list[str]] = []
 
-	def run(argv: list[str], **options: Any) -> subprocess.CompletedProcess[str]:
+	def run(argv: list[str], **options: object) -> subprocess.CompletedProcess[str]:
 		ran.append(argv)
 		return RUN(argv, **options)
 

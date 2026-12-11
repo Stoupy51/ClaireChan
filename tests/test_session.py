@@ -248,7 +248,7 @@ def test_a_turn_told_to_stop_ends_on_the_qt_thread_though_its_engine_tells_it_on
 	(True, True, True), (False, True, False), (True, False, False),
 ], ids=["installed-and-on", "not-installed", "switched-off"])
 def test_her_sessions_go_through_rtk_only_when_it_is_installed_and_on(
-	session: StreamSession, monkeypatch: pytest.MonkeyPatch, installed: bool, wanted: bool, hooked: bool,
+	session: StreamSession, monkeypatch: pytest.MonkeyPatch, *, installed: bool, wanted: bool, hooked: bool,
 ) -> None:
 	def which(_program: str) -> str | None:
 		return "rtk.exe" if installed else None

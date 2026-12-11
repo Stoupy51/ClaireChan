@@ -50,7 +50,7 @@ def after_update() -> Update | None:
 	for surface, probe in PROBES.items():
 		try:
 			problem = probe()
-		except Exception as error:
+		except Exception as error:  # noqa: BLE001 # a probe fails however Claude Code changed
 			problem = f"{type(error).__name__}: {error}"
 		if problem:
 			broken[surface] = problem

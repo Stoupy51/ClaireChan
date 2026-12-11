@@ -84,7 +84,7 @@ def graph(picture: Picture) -> dict[str, object]:
 	}
 
 
-def post(path: str, body: dict[str, object]) -> dict[str, object]:
+def post(path: str, body: dict[str, object]) -> dict[str, str]:
 	request = urllib.request.Request(f"{SERVER}{path}", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
 	with urllib.request.urlopen(request) as response:
 		answer: bytes = response.read()
@@ -95,12 +95,12 @@ def generate(picture: Picture) -> Path:
 	prompt_id = post("/prompt", {"prompt": graph(picture)})["prompt_id"]
 	while True:
 		with urllib.request.urlopen(f"{SERVER}/history/{prompt_id}") as response:
-			history: dict[str, dict[str, object]] = json.loads(response.read())
+			history: dict[str, dict[str, dict[str, dict[str, list[dict[str, str]]]]]] = json.loads(response.read())
 		if prompt_id in history:
 			break
 		time.sleep(1)
-	image = history[prompt_id]["outputs"]["9"]["images"][0]  # pyright: ignore[reportIndexIssue, reportUnknownVariableType]
-	query: str = f"filename={image['filename']}&subfolder={image['subfolder']}&type=output"  # pyright: ignore[reportUnknownArgumentType]
+	image = history[prompt_id]["outputs"]["9"]["images"][0]
+	query: str = f"filename={image['filename']}&subfolder={image['subfolder']}&type=output"
 	with urllib.request.urlopen(f"{SERVER}/view?{query}") as response:
 		picture.path.write_bytes(response.read())
 	return picture.path

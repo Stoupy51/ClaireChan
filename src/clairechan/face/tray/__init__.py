@@ -308,9 +308,9 @@ class Tray(QSystemTrayIcon):
 		for index, name in enumerate(names):
 			tool = SEPARATOR.join((path, name))
 			if current.is_on(tool) != (index in chosen):
-				actions.switch(tool, index in chosen)
+				actions.switch(tool, on=index in chosen)
 
-	def save(self, key: str, value: str | float | bool | tuple[str, ...]) -> None:
+	def save(self, key: str, value: str | float | bool | tuple[str, ...]) -> None:  # noqa: FBT001 # a setting's value, which may be a boolean
 		self.setting_changed.emit(key, literal(value))
 
 	def pick_fps(self, value: float) -> None:
@@ -435,7 +435,7 @@ def offered(current: str, known: tuple[tuple[str, str], ...]) -> tuple[tuple[str
 	return values, labels, values.index(current)
 
 
-def literal(value: str | float | bool | tuple[str, ...]) -> str:
+def literal(value: str | float | bool | tuple[str, ...]) -> str:  # noqa: FBT001 # a setting's value, which may be a boolean
 	""" `value` as a TOML literal, which `save_setting` writes.
 
 	>>> literal(True), literal(2.0), literal(1431611904), literal("fr"), literal(("Mic (RODE)", "Dock"))

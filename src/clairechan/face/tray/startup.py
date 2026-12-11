@@ -22,7 +22,7 @@ def starts_with_windows() -> bool:
 	return True
 
 
-def start_with_windows(enabled: bool) -> None:
+def start_with_windows(enabled: bool) -> None:  # noqa: FBT001 # a switch row's callback, which receives its state by position
 	with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_SET_VALUE) as key:
 		if enabled:
 			winreg.SetValueEx(key, "ClaireChan", 0, winreg.REG_SZ, f'"{LAUNCHER}"')

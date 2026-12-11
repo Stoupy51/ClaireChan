@@ -6,7 +6,7 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
-from typing import Any, override
+from typing import override
 
 import stouputils as stp
 from stouputils.typing import JsonDict
@@ -63,7 +63,7 @@ class ActionServer:
 				stream(role, self.wfile)
 
 			@override
-			def log_message(self, format: str, *args: Any) -> None:
+			def log_message(self, format: str, *args: object) -> None:
 				pass
 
 		server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

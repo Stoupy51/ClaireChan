@@ -8,7 +8,6 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from typing import cast
 
 import msgspec
 import pytest
@@ -169,7 +168,11 @@ def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_lo
 
 
 def hub_of(client: TestClient) -> Hub:
-	return cast(Hub, cast(FastAPI, client.app).state.hub)
+	app = client.app
+	assert isinstance(app, FastAPI)
+	hub = app.state.hub
+	assert isinstance(hub, Hub)
+	return hub
 
 
 def wait_for_copy(client: TestClient, conversation: str, files: int) -> None:

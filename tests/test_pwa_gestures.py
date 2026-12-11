@@ -4,9 +4,9 @@ import json
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Any
 
 import pytest
+import stouputils as stp
 from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, launched, loaded, opened as page_of, serve
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -21,18 +21,15 @@ class Gestures(Devtools):
 	""" A card of questions in a headless Chrome, driven over its DevTools protocol as a user drives it: a tap of a finger on
 	a phone (`touch`) or a click of the mouse, and keys pressed one by one, so that what cancels a touch or a key fails here. """
 
-	def __init__(self, socket: ClientConnection, touch: bool) -> None:
+	def __init__(self, socket: ClientConnection, *, touch: bool) -> None:
 		super().__init__(socket)
 		self.touch = touch
-
-	def run(self, script: str) -> Any:
-		return super().run(script)
 
 	def frames(self) -> None:
 		""" Waits for the page to draw twice, which settles what an input or a message of the hub moved. """
 		self.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
 
-	def tap(self, text: str, place: int = 0, on_mark: bool = False) -> None:
+	def tap(self, text: str, place: int = 0, *, on_mark: bool = False) -> None:
 		""" Touches the `place`th choice whose label is `text`, the field's being "...", in its middle or on its mark. """
 		self.press(f"""(() => {{
 			const node = choices().filter((each) => label(each) === {json.dumps(text)})[{place}];
@@ -42,10 +39,12 @@ class Gestures(Devtools):
 
 	def middle(self, node: str) -> tuple[float, float]:
 		""" The middle of the element the script `node` gives, in the page's pixels. """
-		x, y = self.run(f"""(() => {{
+		middle = self.run(f"""(() => {{
 			const box = ({node}).getBoundingClientRect();
 			return [box.x + box.width / 2, box.y + box.height / 2];
 		}})()""")
+		assert stp.is_generic_instance(middle, list[int | float])
+		x, y = middle
 		return x, y
 
 	def hover(self, node: str | None) -> None:
@@ -88,7 +87,7 @@ class Gestures(Devtools):
 
 	def state(self) -> JsonDict:
 		""" The labels of the choices picked, the text of each field, whether one has the focus, and what was sent. """
-		return self.run("""({
+		state = self.run("""({
 			picked: [...document.querySelectorAll(".ask .picked")].map(label),
 			typed: [...document.querySelectorAll(".ask .own-answer input")].map((field) => field.value),
 			focused: document.activeElement?.matches(".ask .own-answer input") ?? false,
@@ -96,21 +95,23 @@ class Gestures(Devtools):
 			verdicts: (window.__sent || []).filter((each) => each.kind === "verdict"),
 			errors: window.__errors,
 		})""")
+		assert stp.is_generic_instance(state, dict[str, object])
+		return state
 
 
 @contextmanager
-def gestures_on_the_card(chrome: Devtools, questions: list[JsonDict], touch: bool) -> Generator[Gestures]:
+def gestures_on_the_card(chrome: Devtools, questions: list[JsonDict], *, touch: bool) -> Generator[Gestures]:
 	""" The card of a call asking `questions`, in a page that emulates a phone and its touch screen when `touch`. """
-	with driven(chrome, [asked(questions)], ".ask .option", touch) as driver:
+	with driven(chrome, [asked(questions)], ".ask .option", touch=touch) as driver:
 		yield driver
 
 
 @contextmanager
-def driven(chrome: Devtools, events: list[JsonDict], ready: str, touch: bool) -> Generator[Gestures]:
+def driven(chrome: Devtools, events: list[JsonDict], ready: str, *, touch: bool) -> Generator[Gestures]:
 	""" The thread of the conversation c1 whose history is `events`, once it shows `ready`, in a page driven over the
 	DevTools protocol, which emulates a phone and its touch screen when `touch`. """
 	server = serve({"/api/conversations/c1/events": events}, QUESTIONS_MOCK)
-	with opened(chrome, server, touch) as driver:
+	with opened(chrome, server, touch=touch) as driver:
 		loaded(driver, f"http://127.0.0.1:{server.server_port}/")
 		eventually(
 			lambda: driver.run(f"document.querySelectorAll({json.dumps(ready)}).length && settled()"), f"the thread to show {ready}",
@@ -120,9 +121,9 @@ def driven(chrome: Devtools, events: list[JsonDict], ready: str, touch: bool) ->
 
 
 @contextmanager
-def opened(chrome: Devtools, server: PageServer, touch: bool = False) -> Generator[Gestures]:
+def opened(chrome: Devtools, server: PageServer, *, touch: bool = False) -> Generator[Gestures]:
 	""" A blank page of the `chrome` of the module, driven as a phone and its touch screen when `touch`, else a PC. """
-	with page_of(chrome, server, lambda socket: Gestures(socket, touch)) as driver:
+	with page_of(chrome, server, lambda socket: Gestures(socket, touch=touch)) as driver:
 		if touch:
 			phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
 			driver.call("Emulation.setDeviceMetricsOverride", phone)
@@ -137,8 +138,8 @@ def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Devtools, touch: bool) -> None:
-	with gestures_on_the_card(chrome, [COLOR], touch) as card:
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Devtools, *, touch: bool) -> None:
+	with gestures_on_the_card(chrome, [COLOR], touch=touch) as card:
 		card.tap("Blue")
 		assert card.state()["picked"] == ["Blue"]
 		card.tap("...")
@@ -171,8 +172,8 @@ def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Devtools) -> N
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Devtools, touch: bool) -> None:
-	with gestures_on_the_card(chrome, [CHECKS], touch) as card:
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Devtools, *, touch: bool) -> None:
+	with gestures_on_the_card(chrome, [CHECKS], touch=touch) as card:
 		card.tap("Tests")
 		card.tap("Lint")
 		card.tap("...")
@@ -215,6 +216,7 @@ def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_seve
 			const texts = [...document.querySelectorAll(".ask .option .body")].map((body) => box(body).x - labels);
 			return [...centred, ...marked.map((row) => box(row.querySelector(".mark")).x - column), ...texts].map(Math.abs);
 		})()""")
+	assert stp.is_generic_instance(offsets, list[int | float])
 	assert max(offsets) <= 1, offsets
 	assert marks == [
 		["Red", "round", False, False, True], ["Blue", "round", True, False, True], ["...", "round", False, False, True],
@@ -235,7 +237,7 @@ def test_a_render_of_the_thread_keeps_what_is_picked_typed_and_focused(chrome: D
 
 def heard(thread: Gestures, mark: int = 0) -> JsonDict:
 	""" The marks of the thread, and of the `mark`th one's bubble the texts and the labels of the versions it shows. """
-	return thread.run(f"""(() => {{
+	found = thread.run(f"""(() => {{
 		const bubble = document.querySelectorAll(".heard-mark")[{mark}].closest(".msg");
 		const shown = (node) => node.offsetParent !== null;
 		return {{
@@ -245,11 +247,13 @@ def heard(thread: Gestures, mark: int = 0) -> JsonDict:
 			errors: window.__errors,
 		}};
 	}})()""")
+	assert stp.is_generic_instance(found, dict[str, object])
+	return found
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
 def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mouse_and_a_press_shows_both_versions(
-	chrome: Devtools, touch: bool,
+	chrome: Devtools, *, touch: bool,
 ) -> None:
 	""" The mouse over the mark puts what Whisper heard in place of the text, until it leaves, and a finger never does.
 	A click or a tap shows both versions, labelled, until the next one, and the mouse then changes nothing.
@@ -257,7 +261,7 @@ def test_the_corrected_mark_puts_what_whisper_heard_in_the_bubble_under_the_mous
 	mark = 'document.querySelector(".heard-mark")'
 	corrected, misheard = "Restart the Kubernetes pods.", "Restart the Cooper Netties pods."
 	both: JsonDict = {"marks": 1, "said": [misheard, corrected], "versions": ["HEARD", "CORRECTED"], "errors": []}
-	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch) as thread:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".heard-mark", touch=touch) as thread:
 		thread.call("Emulation.setDeviceMetricsOverride", {"width": 320, "height": 844, "deviceScaleFactor": 1, "mobile": touch})
 		thread.frames()
 		if touch:

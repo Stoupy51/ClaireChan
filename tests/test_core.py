@@ -70,7 +70,7 @@ class FakeSession(QObject):
 		self.sent.append(prompt)
 		self.taking = True
 
-	def answer(self, request: str, _tool_input: JsonDict, allowed: bool | None, _answers: dict[str, str] | None = None) -> None:
+	def answer(self, request: str, _tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
 		self.answers.append((request, allowed))
 
 	def on_hook(self, event: hooks.Event) -> None:

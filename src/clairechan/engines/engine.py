@@ -94,7 +94,7 @@ class Engine[Message]:
 	async def measure(self) -> None:
 		""" Has the agent tell what fills its context, as a `context` event: none for an agent that cannot. """
 
-	def verdict(self, request: str, tool_input: dict[str, object], allowed: bool, reason: str) -> str:
+	def verdict(self, request: str, tool_input: dict[str, object], *, allowed: bool, reason: str) -> str:
 		""" The line that answers a permission request. """
 		raise NotImplementedError
 
@@ -114,7 +114,7 @@ class Engine[Message]:
 			LOG.warning("%s (%s): the refusal was not sent (%s)", self.name, self.conversation[:8], error)
 		await self.report(to_hub.Expired(request=request))
 
-	async def answer(self, request: str, allowed: bool, reason: str = "", answers: dict[str, str] | None = None) -> None:
+	async def answer(self, request: str, *, allowed: bool, reason: str = "", answers: dict[str, str] | None = None) -> None:
 		""" Answers a permission request that still waits, the `reason` of a refusal told to the model, the user's own when
 		empty, the `answers` of a question given to it with the tool's input. """
 		if expiry := self.expiries.pop(request, None):
@@ -122,7 +122,8 @@ class Engine[Message]:
 		tool_input = self.asked.pop(request, None)
 		if tool_input is not None:
 			reason = reason or refusal(tool_input, REFUSED)
-			await self.write(self.verdict(request, answered(tool_input, answers) if answers else tool_input, allowed, reason))
+			asked = answered(tool_input, answers) if answers else tool_input
+			await self.write(self.verdict(request, asked, allowed=allowed, reason=reason))
 
 	async def refuse_all(self) -> None:
 		""" Refuses the permission requests that wait, as a turn stops. """
@@ -170,7 +171,7 @@ class Engine[Message]:
 				return
 			try:
 				messages = self.parse(line.decode("utf-8", errors="replace"))
-			except Exception:
+			except Exception:  # noqa: BLE001 # a line of another program, whatever its parser raises on it
 				LOG.warning("Unreadable line from %s: %s", self.name, line[:300])
 				continue
 			for message in messages:

@@ -199,7 +199,7 @@ class Assistant(QObject):
 		self.turn.activity = activity
 		self.appear("working", bubble=activity)
 
-	def on_streamed(self, message: str, streaming: bool) -> None:
+	def on_streamed(self, message: str, streaming: bool) -> None:  # noqa: FBT001 # a Qt slot, which receives the signal's values by position
 		if not self.pill.isVisible() and not self.presence.covered(self.turn.agents):
 			self.appear("idle", bubble=message, talking=streaming)
 

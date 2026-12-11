@@ -184,11 +184,11 @@ class Windows:
 	def pass_clicks_through_in_full_screen(self) -> None:
 		""" Lets the clicks reach a full screen game under her, which her translucent windows would catch. """
 		for window in (self.avatar, self.pill):
-			set_clicks_through(window, full_screen())
+			set_clicks_through(window, through=full_screen())
 
 
 # Functions
-def set_clicks_through(window: QWidget, through: bool) -> None:
+def set_clicks_through(window: QWidget, *, through: bool) -> None:
 	hwnd = int(window.winId())
 	style: int = windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
 	wanted = style | WS_EX_TRANSPARENT if through else style & ~WS_EX_TRANSPARENT

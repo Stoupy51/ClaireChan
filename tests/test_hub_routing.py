@@ -4,7 +4,7 @@ import asyncio
 import base64
 import json
 from pathlib import Path
-from typing import cast
+from typing import cast  # noqa: TID251 # the fake sockets stand in for starlette's WebSocket, which they do not subclass
 
 import pytest
 from claude_hooks import payload
@@ -57,7 +57,12 @@ def test_a_prompt_goes_to_the_pc_while_it_is_on_and_waits_for_it_while_it_is_awa
 def held_on_the_pc(store: Store, client: TestClient, grace: float) -> tuple[str, str, str]:
 	""" A conversation of the PC with a session and some history, the PC away and the hub's grace set.
 	Gives the phone's token, the PC's, and the conversation's id. """
-	cast(Hub, cast(FastAPI, client.app).state.hub).grace = grace
+	app = client.app
+	assert isinstance(app, FastAPI)
+	hub = app.state.hub
+	assert isinstance(hub, Hub)
+	hub.grace = grace
+
 	conversation = store.create("Le site")
 	conversation.runner, conversation.session = "pc", "s1"
 	store.save(conversation)

@@ -55,7 +55,7 @@ class Meeting:
 		try:
 			config = Config.load()
 		# Whatever the user wrote there: a broken table, a regex that does not compile, a word where a list goes
-		except Exception as error:
+		except Exception as error:  # noqa: BLE001
 			return tr(
 				f"I can't read the config to know what to record: {type(error).__name__}: {error}",
 				f"Je n'arrive pas à lire la config pour savoir quoi enregistrer : {type(error).__name__} : {error}",

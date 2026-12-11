@@ -112,9 +112,9 @@ def reload_matrix() -> bool:
 	return changed
 
 
-def switch(path: str, on: bool) -> None:
+def switch(path: str, on: bool) -> None:  # noqa: FBT001 # a switch row's callback, which receives its state by position
 	""" Sets the switch at `path` of the matrix and writes it, for her face to apply once it sees the file change. """
-	CURRENT[0] = CURRENT[0].switched(path, on)
+	CURRENT[0] = CURRENT[0].switched(path, on=on)
 	matrix.save(CURRENT[0])
 
 
