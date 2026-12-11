@@ -110,7 +110,6 @@ export function modelPickers(conversation) {
 		select.ariaLabel = select.title = t(name);
 		select.append(new Option(t(fallback), ""), ...values.map((value) => new Option(label(value), value)));
 		select.value = values.includes(shown) ? shown : "";
-		select.disabled = state.busy.has(conversation.id);
 		select.onchange = () => {
 			const picked = { model: conversation.model, effort: conversation.effort, [key]: select.value };
 			// Back to the default, what the last turn ran with no longer says what the next one will

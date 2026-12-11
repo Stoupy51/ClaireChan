@@ -156,7 +156,6 @@ ignore = [
 
 [tool.stouputils.check.per-file-ignores]
 "CODING.md" = ["narrative-words"] # its rule against those words names them
-"src/clairechan/app/core.py" = ["long-file"]
 "tests/test_hub_link.py" = ["long-file"]
 
 [tool.importlinter]

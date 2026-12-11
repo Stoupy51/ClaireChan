@@ -71,13 +71,15 @@ class Choice:
 
 
 # Functions
-def effort(config: Path | None = None) -> str:
-	""" The effort Claude Code answers with on the account of `config`, as its settings set it, empty for its default one. """
+def effort(model: str, config: Path | None = None) -> str:
+	""" The effort Claude Code answers `model` with on the account of `config`, empty for its default one: the settings'
+	`modelSettings` entry of that model wins over their `effortLevel`. """
 	try:
 		settings = json.loads(((config or CONFIG) / "settings.json").read_text(encoding="utf-8"))
 	except (OSError, ValueError):
 		return ""
-	return str(settings.get("effortLevel") or "")
+	per_model = settings.get("modelSettings", {}).get(model, {})
+	return str(per_model.get("effortLevel") or settings.get("effortLevel") or "")
 
 
 def environment(config: Path | None = None, token: Path | None = None) -> dict[str, str]:

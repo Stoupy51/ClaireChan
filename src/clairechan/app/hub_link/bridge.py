@@ -180,13 +180,10 @@ class HubBridge(QObject):
 			self.copy(entry.id)
 
 	def choose(self, conversation: Conversation, choice: Choice) -> None:
-		""" Keeps the model and effort picked on the hub. A session started with others is closed once it runs nothing,
-		the next prompt starting it again with these. """
+		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
 		if choice != conversation.choice:
 			conversation.model, conversation.effort = choice.model, choice.effort
 			self.core.registry.save()
-		if (session := self.core.sessions.get(conversation.id)) and session.choice != choice and not session.occupied:
-			self.core.drop(session)
 
 	def measure(self, conversation_id: str) -> None:
 		""" Has the conversation's running session tell what fills its context. """

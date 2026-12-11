@@ -18,24 +18,24 @@ from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
 from clairechan import matrix, modules, parts, updater
-from clairechan.app import loop
+from clairechan.app import loop, spoken_conversations
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
 from clairechan.app.quitting import shut_down
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
+from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.app.switches import Switches
 from clairechan.claude_code import hooks as claude_hooks, stream, transcripts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.conversations.registry import Conversation, Registry, full_listing, name, pick, title_of
+from clairechan.conversations.registry import Conversation, Registry, name, title_of
 from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED
-from clairechan.i18n import tr
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
 from clairechan.paths import ROOT
@@ -48,6 +48,8 @@ from clairechan.voice.speech import Voice
 LOG: logging.Logger = logging.getLogger("clairechan")
 SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
+REFRESH_MS: int = 120_000
+""" How often a running turn has its context measured again, and the plan's limits read once they are due. """
 TIDY_MS: int = 5 * 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones. """
 IDLE_CLOSE_S: float = 30 * 60.0
@@ -96,6 +98,9 @@ class Core(QObject):
 		self.tidy = QTimer(self, interval=TIDY_MS)
 		self.tidy.timeout.connect(self.close_idle)
 		self.tidy.start()
+		self.refresher = QTimer(self, interval=REFRESH_MS)
+		self.refresher.timeout.connect(self.refresh)
+		self.refresher.start()
 		self.updating = threading.Thread()
 		self.follower = QTimer(self, interval=1000 * updater.CHECK_S)
 		self.follower.timeout.connect(self.follow_branch)
@@ -140,7 +145,7 @@ class Core(QObject):
 				if session := self.sessions.get(self.registry.focused):
 					session.compact()
 			case to_core.Converse(ask=ask, op=op, value=value):
-				PEER.send(Reply(to=ask, text=self.on_conversation(op, value)))
+				PEER.send(Reply(to=ask, text=spoken_conversations.answer(self, op, value)))
 			case to_core.Say(text=text, style=style):
 				self.voice.say(text, style)
 			case to_core.Hush():
@@ -223,9 +228,14 @@ class Core(QObject):
 
 	def session_of(self, conversation: Conversation) -> Session:
 		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
-		if live := self.sessions.get(conversation.id):
+		live = self.sessions.get(conversation.id)
+		# A model or effort picked on the hub since it started applies once it runs nothing
+		if live and (live.occupied or live.choice == conversation.choice):
 			return live
-		account = self.pool.choose(conversation.account, engines=CLAUDE_ONLY)
+		if live:
+			self.drop(live)
+
+		account =self.pool.choose(conversation.account, engines=CLAUDE_ONLY)
 		if account.name != conversation.account:
 			self.move(conversation, account)
 		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
@@ -267,46 +277,6 @@ class Core(QObject):
 			self.hub.hold(conversation, text)
 		else:
 			session.send(text)
-
-	def on_conversation(self, op: str, value: str) -> str:
-		""" Lists, starts, picks or renames a conversation, and returns what she says about it. """
-		match op:
-			case "new":
-				conversation = self.registry.add(value)
-				self.refocus()
-				return tr(f"New conversation: {name(conversation)}.", f"Nouvelle conversation : {name(conversation)}.")
-			case "switch":
-				return self.switch(value)
-			case "rename":
-				self.registry.current().title = value.strip(" .!?")
-				self.registry.save()
-				if self.hub:
-					self.hub.adopt(self.registry.current())
-				return tr(f"Renamed: {value}.", f"Renommée : {value}.")
-			case _:
-				return self.listing()
-
-	def listing(self) -> str:
-		""" Her conversations, and those of the hub when the PC is its runner. """
-		return full_listing(self.registry, [entry.title for entry in self.hub.others()] if self.hub else [])
-
-	def find(self, spoken_name: str) -> Conversation | None:
-		""" The conversation a spoken name means, hers or one of the hub's, which becomes hers. """
-		if (conversation := self.registry.find(spoken_name)) or not self.hub:
-			return conversation
-		others = self.hub.others()
-		index = pick(spoken_name, [entry.title for entry in others], offset=len(self.registry.conversations))
-		return None if index is None else self.hub.take(others[index])
-
-	def switch(self, spoken_name: str) -> str:
-		if not (conversation := self.find(spoken_name)):
-			return tr(
-				f"I don't find the conversation {spoken_name}. Here they are:\n{self.listing()}",
-				f"Je ne trouve pas la conversation {spoken_name}. Les voici :\n{self.listing()}",
-			)
-		self.registry.focus(conversation)
-		self.refocus()
-		return tr(f"Back to {name(conversation)}.", f"On reprend {name(conversation)}.")
 
 	def refocus(self) -> None:
 		""" Tells her face whether the conversation her voice now talks to runs a turn, starting its Claude Code if need be,
@@ -473,6 +443,15 @@ class Core(QObject):
 				session.restart(self.listener.config)
 			elif not session.occupied:
 				self.drop(session)
+
+	def refresh(self) -> None:
+		""" Keeps the hub current during long turns, which tell their context and the plan's limits only once they end. """
+		for session in self.sessions.values():
+			if not session.busy:
+				continue
+			session.measure()
+			if turns.limits_due(session.account):
+				threading.Thread(target=turns.tell_limits, args=(session,), daemon=True, name="limits").start()
 
 	def close_idle(self) -> None:
 		""" Closes the sessions of the other conversations that ran nothing for `IDLE_CLOSE_S`, as each holds memory. """

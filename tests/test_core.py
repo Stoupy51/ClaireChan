@@ -15,6 +15,7 @@ from stouputils.typing import JsonDict
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
 from clairechan import matrix
+from clairechan.app import spoken_conversations
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session
@@ -54,6 +55,7 @@ class FakeSession(QObject):
 	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
 		super().__init__()
 		self.conversation, self.account = conversation, account
+		self.choice = conversation.choice
 		self.busy = self.taking = False
 		self.sent: list[str] = []
 		self.answers: list[tuple[str, bool | None]] = []
@@ -133,7 +135,7 @@ def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_ano
 	assert first.title == "Range le projet, puis lance les tests"
 	assert fake(core_.sessions[first.id]).sent == ["Range le projet, puis lance les tests."]
 
-	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
+	assert spoken_conversations.answer(core_, "new", "la météo") == "New conversation: la météo."
 	assert peer.sent[-1] == to_face.Focus(busy=False)
 	core_.on_hook(first.id, event("Stop", session_id="s1", last_assistant_message="Les tests passent."))
 	assert peer.sent[-1] == to_face.Background(title=first.title, reply="Les tests passent.", failed=False)
@@ -141,8 +143,25 @@ def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_ano
 
 	core_.on_hook(core_.registry.focused, event("UserPromptSubmit", session_id="s2", prompt="Quel temps ?"))
 	assert peer.kinds()[-1] is to_face.Hook
-	assert core_.on_conversation("switch", "le projet") == f"Back to {first.title}."
+	assert spoken_conversations.answer(core_, "switch", "le projet") == f"Back to {first.title}."
 	assert core_.registry.current() is first
+
+
+def test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_prompt(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	conversation = core_.registry.current()
+	core_.type("Salut.")
+	first = fake(core_.sessions[conversation.id])
+	first.busy, first.taking = True, False
+	conversation.model, conversation.effort = "haiku", "low"
+	assert core_.session_of(conversation) is first
+
+	first.busy = False
+	core_.type("Encore.")
+	second = fake(core_.sessions[conversation.id])
+	assert second is not first
+	assert first.closed
+	assert (second.choice.model, second.choice.effort, second.sent) == ("haiku", "low", ["Encore."])
 
 
 def test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither_her_face_nor_the_hub(
@@ -171,7 +190,7 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	core_, _peer = core
 	working = core_.registry.current()
 	core_.type("Lance les tests.")
-	core_.on_conversation("new", "la météo")
+	spoken_conversations.answer(core_, "new", "la météo")
 	face = core_.face
 	assert isinstance(face, Stub)
 	core_.on_message(to_core.Free())
@@ -188,7 +207,7 @@ def test_a_permission_answer_reaches_the_session_that_asked_and_a_late_one_answe
 ) -> None:
 	core_, peer = core
 	asking = core_.focused()
-	core_.on_conversation("new", "")
+	spoken_conversations.answer(core_, "new", "")
 	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})
 	asked = to_face.Permission(request=1, tool="Write", input={"file_path": "a.txt"}, title="New conversation")
 	assert peer.sent[-1] == asked
@@ -351,7 +370,7 @@ def test_a_conversation_that_only_waits_for_a_permission_does_not_hold_back_a_ch
 	core_.apply_when_free()
 	assert face.applied == 1 and not core_.changes_waiting
 
-	core_.on_conversation("new", "la météo")
+	spoken_conversations.answer(core_, "new", "la météo")
 	other = fake(core_.focused())
 	other.busy = True
 	core_.apply_when_free()
@@ -378,7 +397,7 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
 	first = core_.focused()
-	core_.on_conversation("new", "la météo")
+	spoken_conversations.answer(core_, "new", "la météo")
 	second = core_.focused()
 	core_.on_message(to_core.Interrupt())
 	assert (fake(first).stops, fake(second).stops) == (0, 1)
@@ -387,7 +406,7 @@ def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_mo
 def test_a_conversation_left_aside_closes_after_a_while_without_a_turn(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
 	left = core_.focused()
-	core_.on_conversation("new", "la météo")
+	spoken_conversations.answer(core_, "new", "la météo")
 	core_.close_idle()
 	assert not fake(left).closed
 	left.active_at = time.monotonic() - app_module.IDLE_CLOSE_S - 1
@@ -419,7 +438,7 @@ def test_the_remote_control_mode_runs_a_session_per_conversation(core: tuple[app
 	core_.engine = TerminalSession  # type: ignore[assignment]
 	first = core_.registry.current()
 	core_.type("Range le projet.")
-	assert core_.on_conversation("new", "la météo") == "New conversation: la météo."
+	assert spoken_conversations.answer(core_, "new", "la météo") == "New conversation: la météo."
 	second = core_.registry.focused
 	core_.type("Quel temps ?")
 	assert list(core_.sessions) == [first.id, second]

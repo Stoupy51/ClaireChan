@@ -191,22 +191,12 @@ def test_a_prompt_from_the_phone_runs_in_her_session_and_its_turn_is_not_announc
 	assert sent == []
 
 
-def test_a_model_picked_on_the_hub_starts_her_session_again_once_it_runs_nothing(
+def test_a_model_picked_on_the_hub_is_kept_for_the_conversation(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path,
 ) -> None:
-	hub, core, _sent = bridge
+	hub, _core, _sent = bridge
 	hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "text": "Salut."}))
-	first = core.sessions["phone-1"]
-	picked: JsonDict = {"kind": "model", "conversation": "phone-1", "model": "haiku", "effort": "low"}
-
-	hub.on_message(decoded(picked))
-	assert core.sessions["phone-1"] is first
-	first.occupied = False
-	hub.on_message(decoded({**picked, "kind": "prompt", "text": "Encore."}))
-	second = core.sessions["phone-1"]
-	assert second is not first
-	assert second.choice.options("opus") == ["--model", "haiku", "--effort", "low"]
-	assert (first.sent, second.sent) == (["Salut."], ["Encore."])
+	hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "model": "haiku", "effort": "low"}))
 
 	kept = Registry(tmp_path / "conversations.json", tmp_path / "session_id").get("phone-1")
 	assert kept and (kept.model, kept.effort) == ("haiku", "low")

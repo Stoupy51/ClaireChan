@@ -84,7 +84,7 @@ class Process(Engine[stream.Event]):
 			case stream.Finished(failed, text):
 				text, self.stopping = (STOPPED if self.stopping else text), False
 				branch = await asyncio.to_thread(branch_of, self.cwd)
-				level = self.choice.effort or effort(self.account.config)
+				level = self.choice.effort or effort(self.answering, self.account.config)
 				await self.report(place_of(self.cwd, branch, self.answering, level))
 				ended = to_hub.Failed if failed else to_hub.Reply
 				await self.report(ended(text=text))

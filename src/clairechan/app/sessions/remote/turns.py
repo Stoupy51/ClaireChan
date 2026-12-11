@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROBE_FLAGS, hooks, panels, transcripts
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations.accounts import Account
@@ -18,7 +19,7 @@ from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, pla
 TRANSCRIPT_WAIT_S: float = 10.0
 """ How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
 TRANSCRIPT_POLL_S: float = 0.5
-LIMITS_EVERY_S: float = 300.0
+LIMITS_EVERY_S: float = 120.0
 """ How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
 LIMITS_READ: dict[str, float] = {}
 """ When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name: its sessions share them. """
@@ -83,10 +84,20 @@ def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
 			break
 		time.sleep(TRANSCRIPT_POLL_S)
 
-	branch = branch_of(folder)
-	if not (limits_due and (plan := panels.plan_usage(PROBE_FLAGS))):
-		return Read(folder, branch, spent, context, model)
-	return Read(folder, branch, spent, context, model, {"five_hour": plan.window.percent / 100, "seven_day": plan.week.percent / 100})
+	return Read(folder, branch_of(folder), spent, context, model, plan_limits() if limits_due else None)
+
+
+def tell_limits(session: Session) -> None:
+	""" Has a session tell the plan's limits, read from `/usage`, during a turn that has not ended yet. """
+	if used := plan_limits():
+		session.happened.emit(session, to_hub.Limits(used=used, allowed=max(used.values()) < 1, account=session.account.name))
+
+
+def plan_limits() -> dict[str, float] | None:
+	""" What the plan used of each window of its limits, from 0 to 1, read from `/usage`, None when it cannot be read. """
+	if plan := panels.plan_usage(PROBE_FLAGS):
+		return {"five_hour": plan.window.percent / 100, "seven_day": plan.week.percent / 100}
+	return None
 
 
 def told_after(read: Read, context: int, model: str, level: str, account: str) -> list[Told]:

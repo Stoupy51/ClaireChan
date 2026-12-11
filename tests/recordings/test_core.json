@@ -11,6 +11,9 @@
 	"test_a_face_that_starts_again_is_given_the_requests_still_open_under_their_numbers": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_prompt": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_permission_answer_reaches_the_session_that_asked_and_a_late_one_answers_nothing": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
 	],
