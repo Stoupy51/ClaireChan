@@ -129,5 +129,15 @@ export function renderRunners() {
 	const machines = [...new Set(["pc", "server", ...state.runners])];
 	const chips = () => machines.map((machine) => element("span", `chip${state.runners.includes(machine) ? " on" : ""}`, machineName(machine)));
 	$("runners").replaceChildren(...chips());
-	$("machines").replaceChildren(...chips());
+	$("machines").replaceChildren(...machines.map(nameField));
+}
+
+// A machine's name in the settings, its id as the placeholder, which an emptied field gives back
+function nameField(machine) {
+	const input = element("input");
+	input.type = "text";
+	input.value = state.machines[machine] || "";
+	input.placeholder = input.ariaLabel = input.title = machine;
+	input.onchange = () => send({ kind: "name_machine", machine, name: input.value }) || notice(t("noConnection"));
+	return input;
 }

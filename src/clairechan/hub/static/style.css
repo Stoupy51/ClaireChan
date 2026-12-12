@@ -334,7 +334,7 @@ button.account-name { background: none; border: 0; padding: 0; font-family: inhe
 }
 .field select { flex: 0 1 auto; width: 15em; }
 .field select:hover, .span-picker:hover { border-color: var(--muted); }
-.field input[type="number"] { width: 7em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.9rem; }
+.field input[type="number"], .runners input { width: 7em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.9rem; }
 .hub-address { font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; }
 /* The time shows in the gap under its message while the pointer, or a tap on a phone, rests on it */
 .msg, .alert { position: relative; }

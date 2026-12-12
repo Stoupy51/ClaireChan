@@ -121,6 +121,11 @@ declare namespace Protocol {
 			skin?: string;
 			face?: string;
 		}
+		/** The names the user gave the machines, by id. */
+		interface Machines {
+			kind: "machines";
+			machines: { [key: string]: string };
+		}
 		/** The PC's tool matrix, as it last told it. */
 		interface Matrix {
 			kind: "matrix";
@@ -176,7 +181,7 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Accounts | Matrix | Appearance | Takeover | Event | Error;
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error;
 	}
 	namespace FromClient {
 		/** The user opened what fills the conversation's context. */
@@ -221,6 +226,12 @@ declare namespace Protocol {
 			kind: "move";
 			conversation: string;
 			runner?: string;
+		}
+		/** The user named a machine, which an empty name gives its id back. */
+		interface NameMachine {
+			kind: "name_machine";
+			machine: string;
+			name: string;
 		}
 		/** A picture pasted into a prompt. */
 		interface Picture {
@@ -276,6 +287,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | Stop | Delete | Rename | Move | Context | Model;
+		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
 	}
 }

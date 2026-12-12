@@ -94,6 +94,12 @@ class MatrixSet(FromClient, tag="matrix_set"):
 	revision: int = 0
 
 
+class NameMachine(FromClient, tag="name_machine"):
+	""" The user named a machine, which an empty name gives its id back. """
+	machine: str
+	name: str
+
+
 class Model(About, tag="model"):
 	""" The user picked the model and effort of the conversation's next turn. """
 	model: str = ""
@@ -103,7 +109,7 @@ class Model(About, tag="model"):
 # Constants
 Known = Stop | Delete | Rename | Move | Context | Model
 """ The messages about a conversation the hub must have, and ignores otherwise. """
-Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | Known
+Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 

@@ -84,6 +84,10 @@ export function receive(message) {
 			state.accounts = { names: message.names, preferred: message.preferred };
 			renderUsage();
 			break;
+		case "machines":
+			state.machines = message.machines;
+			renderAll();
+			break;
 		case "matrix":
 			state.matrix = message.matrix;
 			renderTools();

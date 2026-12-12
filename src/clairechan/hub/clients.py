@@ -78,6 +78,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			await appearance.set_switch(hub, message)
 		case from_client.Prefer(account=account):
 			await accounts.prefer(hub, account)
+		case from_client.NameMachine(machine=machine, name=name):
+			await hub.name_machine(machine, name)
 		case (
 			from_client.Stop() | from_client.Delete() | from_client.Rename() | from_client.Move() | from_client.Context()
 			| from_client.Model()

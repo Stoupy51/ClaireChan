@@ -129,6 +129,11 @@ class Accounts(ToClient, tag="accounts"):
 	preferred: str
 
 
+class Machines(ToClient, tag="machines"):
+	""" The names the user gave the machines, by id. """
+	machines: dict[str, str]
+
+
 class Matrix(ToClient, tag="matrix"):
 	""" The PC's tool matrix, as it last told it. """
 	matrix: Switches
@@ -161,7 +166,7 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| Accounts | Matrix | Appearance | Takeover | Event | Error
+	| Accounts | Machines | Matrix | Appearance | Takeover | Event | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

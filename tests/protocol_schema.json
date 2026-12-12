@@ -167,6 +167,29 @@
 				"title": "Move",
 				"type": "object"
 			},
+			"NameMachine": {
+				"description": "The user named a machine, which an empty name gives its id back. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"name_machine"
+						]
+					},
+					"machine": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"machine",
+					"name"
+				],
+				"title": "NameMachine",
+				"type": "object"
+			},
 			"Picture": {
 				"description": "A picture pasted into a prompt. ",
 				"properties": {
@@ -416,6 +439,9 @@
 					"$ref": "#/$defs/Prefer"
 				},
 				{
+					"$ref": "#/$defs/NameMachine"
+				},
+				{
 					"$ref": "#/$defs/Stop"
 				},
 				{
@@ -442,6 +468,7 @@
 					"matrix_set": "#/$defs/MatrixSet",
 					"model": "#/$defs/Model",
 					"move": "#/$defs/Move",
+					"name_machine": "#/$defs/NameMachine",
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
@@ -960,6 +987,28 @@
 				"title": "Look",
 				"type": "object"
 			},
+			"Machines": {
+				"description": "The names the user gave the machines, by id. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"machines"
+						]
+					},
+					"machines": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"type": "object"
+					}
+				},
+				"required": [
+					"kind",
+					"machines"
+				],
+				"title": "Machines",
+				"type": "object"
+			},
 			"Matrix": {
 				"description": "The PC's tool matrix, as it last told it. ",
 				"properties": {
@@ -1214,6 +1263,9 @@
 					"$ref": "#/$defs/Accounts"
 				},
 				{
+					"$ref": "#/$defs/Machines"
+				},
+				{
 					"$ref": "#/$defs/Matrix"
 				},
 				{
@@ -1240,6 +1292,7 @@
 					"event": "#/$defs/Event",
 					"hello": "#/$defs/Hello",
 					"located": "#/$defs/Located",
+					"machines": "#/$defs/Machines",
 					"matrix": "#/$defs/Matrix",
 					"queue": "#/$defs/Queue",
 					"runners": "#/$defs/Runners",

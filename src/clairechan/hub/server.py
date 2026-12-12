@@ -10,6 +10,7 @@ with the steps it gained, and write to.
 import asyncio
 import contextlib
 import ipaddress
+import json
 import logging
 import tomllib
 from collections.abc import Callable, Iterable
@@ -166,6 +167,14 @@ class Hub:
 			LOG.warning("Machine names not read from %s: %s", self.machines, error)
 			return {}
 		return {str(key): str(value) for key, value in names.items()}
+
+	async def name_machine(self, machine: str, name: str) -> None:
+		""" Writes a machine's new name in `machines`, its id back when the name is empty, and tells every client. """
+		names = self.machine_names() | {machine: name.strip()}
+		# A JSON string is a valid TOML basic string, quoted keys included
+		lines = [f"{json.dumps(key)} = {json.dumps(value)}\n" for key, value in names.items() if value]
+		self.machines.write_text("".join(lines), encoding="utf-8")
+		await self.broadcast(to_client.Machines(machines=self.machine_names()))
 
 	def hello(self) -> to_client.Hello:
 		return to_client.Hello(
