@@ -1,5 +1,6 @@
 """ The conversations the hub keeps, and what was said in each. """
 # Imports
+import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, fields
@@ -9,9 +10,10 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub.store.files import Files
 from clairechan.hub_protocol import to_runner
-from clairechan.hub_protocol.handoff import handoff
+from clairechan.hub_protocol.handoff import TURNS, handoff
 
 # Constants
+PAGE_TURNS: int = 15
 CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
 """ What a child session of the PC is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
 
@@ -118,11 +120,30 @@ class Conversations(Files):
 			**msgspec.json.decode(row["data"], type=dict[str, object]),
 		}
 
-	def events(self, conversation_id: str, after: int = 0, skip: int = 0) -> list[JsonDict]:
+	def search(self, query: str) -> list[dict[str, object]]:
+		words = re.findall(r"\w+", query[:200])
+		if not words:
+			return []
+		rows = self.db.execute(
+			"SELECT e.conversation, e.id, snippet(messages, 0, '', '', '...', 16) AS excerpt "
+			"FROM messages JOIN events e ON e.id = messages.rowid WHERE messages MATCH ? ORDER BY messages.rowid DESC LIMIT 50",
+			(" ".join(f'"{word}"*' for word in words[:12]),),
+		)
+		return [dict(row) for row in rows]
+
+	def page_start(self, conversation_id: str, before: int, through: int) -> int:
+		""" Keep each turn with its tools and approvals, including the turn selected in search results. """
+		rows = self.db.execute(
+			"SELECT id FROM events WHERE conversation = ? AND id < ? AND kind = 'prompt' ORDER BY id DESC LIMIT ?",
+			(conversation_id, min(before, through + 1) if through else before, PAGE_TURNS + 1),
+		).fetchall()
+		return rows[-2]["id"] - 1 if len(rows) > PAGE_TURNS else 0
+
+	def events(self, conversation_id: str, after: int = 0, skip: int = 0, *, before: int = 2**63 - 1) -> list[JsonDict]:
 		""" What happened in a conversation after the event numbered `after`, oldest first, leaving out the `skip` first ones. """
 		rows = self.db.execute(
-			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? ORDER BY id LIMIT -1 OFFSET ?",
-			(conversation_id, after, skip),
+			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? AND id < ? ORDER BY id LIMIT -1 OFFSET ?",
+			(conversation_id, after, before, skip),
 		).fetchall()
 		return [
 			{"id": row["id"], "kind": row["kind"], "at": row["at"], **msgspec.json.decode(row["data"], type=dict[str, object])}
@@ -131,10 +152,12 @@ class Conversations(Files):
 
 	def handoff(self, conversation_id: str) -> str:
 		""" What a session that takes the conversation over without resuming it is told: its last prompts and replies. """
-		return handoff([
-			(role_of(event["kind"]), str(event["text"]))
-			for event in self.events(conversation_id) if event["kind"] in ("prompt", "reply") and event.get("text")
-		])
+		rows = self.db.execute(
+			"SELECT kind, json_extract(data, '$.text') AS body FROM events "
+			"WHERE conversation = ? AND kind IN ('prompt','reply') AND body != '' ORDER BY id DESC LIMIT ?",
+			(conversation_id, TURNS),
+		).fetchall()
+		return handoff([(role_of(row["kind"]), row["body"]) for row in reversed(rows)])
 
 
 # Functions

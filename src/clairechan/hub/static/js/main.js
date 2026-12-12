@@ -4,13 +4,13 @@
 
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $, closeDrawer, grow } from "./dom.js";
-import { t, translatePage } from "./i18n.js";
+import { resetClocks, t, translatePage } from "./i18n.js";
 import { connect, reloadIfIdle, send, signOut } from "./hub.js";
 import { renderThread, toBottom } from "./thread.js";
 import { attach, dropped, wireViewer } from "./attachments.js";
 import { showConsumption } from "./usage.js";
 import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
-import { open, prompt, remove, rename, renderAll, showPage } from "./conversations.js";
+import { open, prompt, remove, rename, renderAll, search, showPage } from "./conversations.js";
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
 import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
 
@@ -30,9 +30,9 @@ function wire() {
 	};
 	$("scrim").onclick = closeDrawer;
 	$("new").onclick = () => open("");
+	$("search").oninput = search;
 	$("rename").onclick = rename;
-	$("listen").onclick = () => send({ kind: "voice", conversation: state.current });
-	$("unlisten").onclick = () => send({ kind: "voice", conversation: "" });
+	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });
 	$("delete").onclick = remove;
 	$("more").onclick = (event) => {
 		event.stopPropagation();
@@ -60,6 +60,7 @@ function wire() {
 	seconds.checked = load(SECONDS_KEY) === "1";
 	seconds.onchange = () => {
 		save(SECONDS_KEY, seconds.checked ? "1" : "");
+		resetClocks();
 		renderThread();
 	};
 	$("hub-address").textContent = location.host;

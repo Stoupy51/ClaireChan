@@ -73,6 +73,7 @@ class Turn(QObject):
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.agents: set[str] = set()
+		self.spoken = ""
 		self.terminal = False
 		""" Whether the session types commands into a terminal, as the remote control mode does. """
 		self.dialog: str | None = None
@@ -131,8 +132,10 @@ class Turn(QObject):
 			case hooks.SubagentStop(agent_id=agent, transcript_path=transcript):
 				self.agents.discard(agent)
 				threading.Thread(target=log_usage, args=(transcript, agent), daemon=True).start()
-			case hooks.Stop(last_assistant_message=text):
+			case hooks.Stop(last_assistant_message=text, spoken=spoken):
+				self.spoken = spoken or ""
 				self.replied.emit(text or "")
+				self.spoken = ""
 			case hooks.StopFailure(error=error):
 				self.failed.emit(error)
 			# Claude Code compacts on its own during a turn, which stays busy

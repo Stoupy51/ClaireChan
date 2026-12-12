@@ -2,7 +2,7 @@
 
 import { LANG_KEY, ZONE_KEY, load, save, state } from "./state.js";
 import { $, element } from "./dom.js";
-import { stamp, t } from "./i18n.js";
+import { resetClocks, stamp, t } from "./i18n.js";
 import { api, send } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { renderList, showPage } from "./conversations.js";
@@ -41,6 +41,7 @@ export function zonePicker() {
 	picker.value = load(ZONE_KEY) || "";
 	picker.onchange = () => {
 		save(ZONE_KEY, picker.value);
+		resetClocks();
 		renderList();
 		renderThread();
 	};

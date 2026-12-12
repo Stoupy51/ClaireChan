@@ -30,6 +30,7 @@ export function closeDrawer() {
 }
 
 export function grow() {
+	if (CSS.supports("field-sizing", "content")) return;
 	/** @type {HTMLTextAreaElement} */
 	const text = $("text");
 	text.style.height = "auto";

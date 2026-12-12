@@ -42,6 +42,15 @@ def switch(core: Core, spoken_name: str) -> str:
 
 def find(core: Core, spoken_name: str) -> Conversation | None:
 	""" The conversation a spoken name means, hers or one of the hub's, which becomes hers. """
+	if spoken_name.startswith("session:"):
+		session = spoken_name.removeprefix("session:").strip()
+		if not session:
+			return None
+		if local := next((c for c in core.registry.conversations if c.session == session and not c.parent), None):
+			return local
+		if core.hub:
+			return next((core.hub.take(entry) for entry in core.hub.others() if entry.session == session), None)
+		return None
 	if (conversation := core.registry.find(spoken_name)) or not core.hub:
 		return conversation
 	others = core.hub.others()

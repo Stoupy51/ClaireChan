@@ -214,7 +214,8 @@ class Assistant(QObject):
 			avatar_module.chime("done")
 		self.appear("present" if self.turn.worked else "happy", bubble=reply)
 		self.presence.stay(reading_ms(reply))
-		self.say_aloud(reply)
+		spoken = self.turn.spoken if self.config.voice_language == "ja" and self.config.voice_engine not in ("windows", "sapi") else ""
+		self.say_aloud(spoken or reply)
 		self.turn.flush()
 		self.after_reply(reply)
 

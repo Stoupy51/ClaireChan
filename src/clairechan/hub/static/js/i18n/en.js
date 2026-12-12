@@ -1,6 +1,9 @@
 // @ts-check
 
 export const en = {
+	search: "Search conversations",
+	noMatches: "No matches",
+	earlier: "Load earlier messages",
 	assistant: "Assistant",
 	voiceBadge: "The conversation Claire talks to on the PC, the one push to talk goes to",
 	newConversation: "New conversation",

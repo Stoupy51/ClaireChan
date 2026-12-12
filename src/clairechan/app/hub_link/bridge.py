@@ -96,9 +96,8 @@ class HubBridge(QObject):
 			case to_runner.Prompt(conversation=conversation_id):
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
 				text = message.text
-				if message.account and message.session and conversation.account != message.account:
-					conversation.account = message.account
-				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer))
+				choice = Choice.offered(message.model, message.effort, message.reviewer)
+				self.choose(conversation, choice, message.account if message.session else "")
 				session = self.core.session_of(conversation)
 				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
 				if message.history and (message.moved or (not resumes(session) and conversation_id not in self.told)):
@@ -192,9 +191,10 @@ class HubBridge(QObject):
 		if entry.runner == MACHINE and not entry.child and not self.core.registry.get(entry.id):
 			self.copy(entry.id)
 
-	def choose(self, conversation: Conversation, choice: Choice) -> None:
+	def choose(self, conversation: Conversation, choice: Choice, account: str = "") -> None:
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
-		if choice != conversation.choice:
+		if choice != conversation.choice or (account and account != conversation.account):
+			conversation.account = account or conversation.account
 			conversation.model, conversation.effort = choice.model, choice.effort
 			conversation.reviewer = choice.reviewer
 			self.core.registry.save()
@@ -218,7 +218,7 @@ class HubBridge(QObject):
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
 		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
-		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer))
+		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer), entry.account)
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:
@@ -277,12 +277,12 @@ class HubBridge(QObject):
 		self.link.send(msgspec.convert(self.core.matrix_tree(), to_hub.Matrix))
 
 	def on_focus(self) -> None:
-		""" Tells the hub which conversation the PC's voice talks to, after telling it of that conversation,
-		none while it is blank: the hub learns of it with its first prompt. """
-		conversation = self.core.registry.current()
-		self.voice = "" if conversation.blank else conversation.id
+		current = self.core.registry.current()
+		self.voice = "" if current.blank else current.id
 		if self.voice:
-			self.adopt(conversation)
+			self.adopt(current)
+			if current.session and self.core.pool.find(current.account).engine == "codex":
+				self.on_session(current)
 		self.link.send(to_hub.Focus(conversation=self.voice))
 
 	def on_child(self, child: to_core.Child) -> None:

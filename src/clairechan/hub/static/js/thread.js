@@ -9,11 +9,19 @@ import { steps } from "./steps.js";
 import { renderAsk } from "./asks.js";
 import { picture } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
-import { isBusy, isChild, title } from "./conversations.js";
+import { earlier, isBusy, isChild, title } from "./conversations.js";
 
-export function renderThread() {
+// A following event can change the last message (reply, question or child brief) or extend the last group of tools.
+let tail;
+export function renderThread(append = false) {
 	const thread = $("thread");
-	const events = state.current ? state.events.get(state.current) || [] : [];
+	const history = state.current ? state.events.get(state.current) || [] : [];
+	const last = history.at(-1);
+	const resume = append && tail?.history === history && (last.kind !== "result" || tail.tools?.has(last.use));
+	const start = resume ? tail.start : 0;
+	const kept = resume ? tail.kept : 0;
+	const events = history.slice(start);
+	tail = null;
 	if (!events.length && !isBusy(state.current)) {
 		const empty = element("div", "empty");
 		const face = faceImage("face");
@@ -25,8 +33,18 @@ export function renderThread() {
 		return;
 	}
 	const nodes = [];
+	if (!kept && state.earlier.has(state.current) && history.length) {
+		const more = element("button", "earlier", t("earlier"));
+		more.onclick = async () => {
+			more.disabled = true;
+			await earlier();
+			more.disabled = false;
+		};
+		nodes.push(more);
+	}
 	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
 	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
+	const brief = isChild(state.current) && !state.earlier.has(state.current) && history.find((event) => event.kind === "prompt");
 	let tools = [];
 	events.forEach((event, index) => {
 		if (event.kind === "tool") {
@@ -36,11 +54,21 @@ export function renderThread() {
 		if (event.kind === "result") return;
 		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
-		const node = renderEvent(event, events[index + 1], index === events.length - 1, expired);
+		tail = { history, start: start + index, kept: kept + nodes.length };
+		const node = renderEvent(event, events[index + 1], index === events.length - 1, expired, brief);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
-		if (node) nodes.push(node);
+		if (node) {
+			if (event.id) node.dataset.event = String(event.id);
+			nodes.push(node);
+		}
 	});
-	if (tools.length) nodes.push(steps(tools, results, isBusy(state.current)));
+	if (tools.length) {
+		tail = {
+			history, start: start + events.indexOf(tools[0]), kept: kept + nodes.length,
+			tools: new Set(tools.map((tool) => tool.use)),
+		};
+		nodes.push(steps(tools, results, isBusy(state.current)));
+	}
 	if (state.conversations.get(state.current)?.child === "failed") nodes.push(element("div", "alert", t("childFailedNote")));
 	if (isBusy(state.current)) {
 		const typing = element("div", "typing");
@@ -49,10 +77,13 @@ export function renderThread() {
 	}
 	nodes.push(...(state.queues[state.current] || []).map(queued));
 	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
-	const stick = state.stick || events.length < 3;
+	const stick = state.stick || history.length < 3;
 	const active = /** @type {HTMLElement | null} */ (document.activeElement);
 	const focused = active?.dataset?.keep && active;
-	thread.replaceChildren(...nodes);
+	if (kept) {
+		while (thread.childElementCount > kept) thread.lastElementChild.remove();
+		thread.append(...nodes);
+	} else thread.replaceChildren(...nodes);
 	if (focused) keepTyping(thread, focused);
 	if (stick) toBottom();
 }
@@ -67,12 +98,12 @@ function keepTyping(thread, before) {
 	field.setSelectionRange(before.selectionStart, before.selectionEnd);
 }
 
-function renderEvent(event, next, last, expired) {
+function renderEvent(event, next, last, expired, brief) {
 	switch (event.kind) {
 		case "prompt": {
 			if (event.origin) return written(event);
 			if (FOREIGN.test(event.text || "")) return foreign(event.text);
-			if (isChild(state.current)) return childPrompt(event, last);
+			if (isChild(state.current)) return childPrompt(event, last, event === brief);
 			const node = element("div", "msg mine");
 			if (event.images?.length) node.append(pictureRow(event.images));
 			const text = event.text || "";
@@ -175,8 +206,7 @@ function written(event) {
 }
 
 // What Claire, or the user from the PC, told a child session: a card as another session's message is, open when it is the last event
-function childPrompt(event, last) {
-	const first = state.events.get(state.current)?.find((item) => item.kind === "prompt") === event;
+function childPrompt(event, last, first) {
 	const node = element("details", "msg agent child-prompt");
 	const key = `${state.current}:told:${event.at}`;
 	node.open = unfolded.get(key) ?? last;

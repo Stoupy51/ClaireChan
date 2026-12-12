@@ -406,9 +406,11 @@ def test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_the_pc(bridge:
 
 def test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
 	hub, core, _sent = bridge
-	hub.on_message(decoded({"kind": "conversations", "conversations": [{"id": "h1", "title": "Le site", "session": "s1", "cwd": ""}]}))
+	entry: JsonDict = {"id": "h1", "session": "s1", "account": "openai", "runner": "other", "cwd": "C:/project"}
+	hub.on_message(decoded({"kind": "conversations", "conversations": [entry]}))
 	hub.on_message(decoded({"kind": "focus", "conversation": "h1"}))
-	assert core.registry.focused == "h1"
+	current = Registry(core.registry.file, core.registry.session_id).current()
+	assert (current.id, current.account, current.session, current.cwd) == ("h1", "openai", "s1", "C:/project")
 	hub.on_message(decoded({"kind": "focus", "conversation": "unknown"}))
 	assert core.registry.focused == "h1"
 

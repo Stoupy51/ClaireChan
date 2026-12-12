@@ -10,7 +10,7 @@ from PySide6.QtGui import QImage
 from stouputils.typing import JsonDict
 
 from clairechan.hub.server import create_app
-from clairechan.hub.store import Store
+from clairechan.hub.store import Conversation, Store
 from clairechan.modules import skins
 
 
@@ -50,6 +50,21 @@ def test_the_phone_has_the_pcs_voice_talk_to_a_conversation_then_to_none(store: 
 		assert receive_until(on_pc, "focus") == {"kind": "focus", "conversation": conversation}
 		user.send_json({"kind": "voice", "conversation": ""})
 		assert receive_until(on_pc, "focus") == {"kind": "focus", "conversation": ""}
+
+
+def test_the_pc_takes_the_same_codex_thread_for_voice_and_typing(store: Store, client: TestClient) -> None:
+	phone, pc, codex = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("codex", "runner")
+	store.save(Conversation(id="c1", runner="codex", session="thread", account="plus", model="gpt-6.3-astra"))
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as desktop, runner(client, codex) as other:
+		desktop.send_json({"kind": "accounts", "names": ["plus"], "models": {"plus": ["gpt-6.3-astra"]}})
+		receive_until(user, "accounts")
+		user.send_json({"kind": "voice", "conversation": "c1"})
+		desktop.send_json(receive_until(desktop, "focus"))
+		assert receive_until(other, "forget")["conversation"] == "c1"
+		assert receive_until(user, "voice")["conversation"] == "c1"
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Hi"})
+		prompt = receive_until(desktop, "prompt")
+		assert (prompt["session"], prompt["account"], prompt["model"]) == ("thread", "plus", "gpt-6.3-astra")
 
 
 def test_the_phone_flips_a_switch_of_the_pcs_tool_matrix_and_sees_its_copy_read_only_while_the_pc_is_away(

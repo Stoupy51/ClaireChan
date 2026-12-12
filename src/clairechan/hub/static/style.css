@@ -170,6 +170,12 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 .list { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 80px; margin: 0 -4px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; }
 
+#search { padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+.list[hidden], .children[hidden] { display: none; }
+#matches .excerpt { font-size: 0.8rem; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.thread .match { outline: 2px solid var(--accent); outline-offset: 2px; }
+.earlier { align-self: center; padding: 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
+
 .item {
 	position: relative;
 	display: flex;
@@ -411,6 +417,20 @@ time.at {
 	.side { position: fixed; inset: 0 60px 0 auto; z-index: 3; box-shadow: var(--shadow); }
 }
 /* Laid out as Claude's own Context panel: a small title, then compact rows in a small font */
+.assistant-toggle {
+	flex: none;
+	min-height: 34px;
+	padding: 0 9px;
+	font-size: 0.8rem;
+	font-weight: 600;
+	border-radius: 999px;
+	border: 1px solid var(--line);
+	background: var(--panel);
+	color: var(--text);
+}
+.assistant-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); border-color: currentColor; }
+.assistant-toggle[aria-pressed="true"]::before { content: "✓ "; }
+.assistant-toggle:disabled { opacity: 0.55; cursor: default; }
 .bar.side-head { justify-content: space-between; padding-left: 16px; padding-right: 6px; background: var(--panel); }
 .side-head h2 { margin: 0; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .side-body {
@@ -651,6 +671,7 @@ time.at {
 }
 .composer:focus-within { border-color: oklch(from var(--accent) l c h / 0.6); }
 .composer textarea {
+	field-sizing: content;
 	flex: 1;
 	align-self: center;
 	min-width: 0;

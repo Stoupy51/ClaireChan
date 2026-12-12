@@ -100,6 +100,11 @@ class CodexProcess(Engine[protocol.Message]):
 	async def identify(self) -> None:
 		""" Attach the server's actual selection to this thread, including after a model change. """
 		identity = f"Codex reports your current exact model ID as {self.model}. Give that ID when asked your model or version."
+		if self.tools_url:
+			identity += (
+				" After each final reply, append a separate <spoken-ja>...</spoken-ja> line for desktop speech."
+				" Inside, summarize your reply in natural Japanese with kana, at most 80 characters, no links or code."
+			)
 		if self.effort:
 			identity += f" Your current reasoning effort is {self.effort}."
 		await self.call("thread/inject_items", protocol.identity(self.session, identity))

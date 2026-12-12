@@ -32,7 +32,7 @@ def session_of(core: Core, conversation: Conversation) -> Session:
 	""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
 	live = core.sessions.get(conversation.id)
 	# A model or effort picked on the hub since it started applies once it runs nothing
-	if live and (live.occupied or live.choice == conversation.choice):
+	if live and (live.occupied or (live.choice == conversation.choice and live.account.name == conversation.account)):
 		return live
 	if live:
 		core.drop(live)
@@ -82,6 +82,8 @@ def on_told(core: Core, engine: Engine[stream.Event] | CodexProcess, told: Told)
 				core.hub.tell_accounts()
 		if event := desktop_event(engine, told):
 			core.on_hook(engine.conversation, event)
+			if isinstance(event, claude_hooks.Stop):
+				told = to_hub.Reply(text=event.text)
 		if isinstance(told, to_hub.Prompt):
 			return
 	session.on_told(told)
@@ -96,6 +98,10 @@ def desktop_event(engine: CodexProcess, told: Told) -> claude_hooks.Event | None
 		case to_hub.Tool(tool=tool, input=data):
 			return claude_hooks.PreToolUse(tool_name=tool, tool_input=dict(data), **fields)
 		case to_hub.Reply(text=text):
+			reply, marker, speech = text.rstrip().rpartition("<spoken-ja>")
+			if marker and reply.strip() and speech.endswith("</spoken-ja>"):
+				spoken = speech.removesuffix("</spoken-ja>").strip()
+				return claude_hooks.Stop(last_assistant_message=reply.rstrip(), spoken=spoken, **fields)
 			return claude_hooks.Stop(last_assistant_message=text, **fields)
 		case to_hub.Failed(text=text):
 			return claude_hooks.StopFailure(error=text, **fields)

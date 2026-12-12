@@ -126,11 +126,12 @@ The WSL runner logs to `%APPDATA%\ClaireChan\wsl_runner.log`.
 On a network the hub answers, `clairechan-hub pair phone --qr` prints a QR code that opens the hub's URL with its token, kept after the `#` and never sent to the server.
 Add the page to the home screen to install Claire as an app. It:
 
-- lists the conversations and shows each one live;
+- lists live conversations and searches their titles, prompts and replies. Select an excerpt to jump to the message. Scroll up and choose **Load earlier messages** to read older turns;
+- switches the PC's push to talk to the selected conversation with **Assistant**. Close a terminal holding the same Codex thread before speaking. Select **Assistant** again to detach;
 - takes text, or the microphone held down, transcribed by Whisper `small` on the server (about 5 s) into the message box, to correct before sending it;
 - asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
 - shows the accounts' usage, and reads the replies aloud when that is ticked;
-- shows the model and effort of a conversation's last turn and picks those of its next ones, on whichever machine runs it. Codex takes neither;
+- shows the model and effort of a conversation's last turn and picks those of its next ones, with the models offered by the account on that machine;
 - accepts a file or a folder dropped from the PC's File Explorer: for a conversation on the PC, its absolute path goes into the message, which Claude reads in place. For one on the server, a file of up to 50 MB is sent to the hub and its path there put in, a folder being refused, to be zipped first.
 
 Its chart button opens the consumption of every turn of every machine over the last 7, 30 or 90 days: tokens read, written, their cost through the API (a way to compare on a subscription, not a bill), working time, by day, conversation, model, account and machine, and the background agents the PC's usage log holds.

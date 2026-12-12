@@ -24,6 +24,19 @@ from clairechan.link import to_core
 
 
 # Functions
+def test_a_spoken_summary_leaves_the_whole_answer_in_the_bubble(assistant: Assistant) -> None:
+	assistant.config = replace(assistant.config, voice=True, voice_language="ja", voice_engine="aivisspeech")
+	lines: list[str] = []
+
+	def record(text: str, _style: int) -> None:
+		lines.append(text)
+
+	assistant.speak.connect(record)
+	assistant.turn.on_hook(event("Stop", last_assistant_message="All done.", spoken="できたよ。"))
+	assert assistant.avatar.bubble.text == "All done."
+	assert lines == ["できたよ。"]
+
+
 def test_she_names_the_surfaces_a_claude_code_update_broke(assistant: Assistant) -> None:
 	notices.tell_claude_code_broke(assistant, "2.1.400", {"usage": "no limits", "hooks": "PreCompact has no trigger"})
 	text = assistant.avatar.bubble.text

@@ -150,7 +150,9 @@ def drop(hub: Hub, conversation_id: str) -> None:
 def speakable(hub: Hub, conversation_id: str) -> bool:
 	""" Whether the PC's voice may talk to a conversation: one the hub has, a child session taking typed messages only. """
 	conversation = hub.store.conversation(conversation_id)
-	return conversation is not None and not conversation.child
+	if not conversation or conversation.child:
+		return False
+	return conversation.runner == "pc" or conversation_id not in hub.busy
 
 
 async def verdict(hub: Hub, message: from_client.Verdict) -> None:
@@ -171,11 +173,22 @@ def add_clients(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device 
 		path = hub.store.image(name)
 		return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000"}) if path else Response(status_code=404)
 
-	@app.get("/api/conversations/{conversation_id}/events")
-	async def events(conversation_id: str, connection: HTTPConnection, after: int = 0) -> JSONResponse:
+	@app.get("/api/search")
+	async def search(connection: HTTPConnection, q: str) -> JSONResponse:
 		if not authorize(connection, "client"):
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
-		return JSONResponse(hub.store.events(conversation_id, after))
+		return JSONResponse(hub.store.search(q), headers={"Cache-Control": "no-store"})
+
+	@app.get("/api/conversations/{conversation_id}/events")
+	async def events(
+		conversation_id: str, connection: HTTPConnection, after: int = 0, before: int = 2**63 - 1,
+		through: int = 0, *, recent: bool = False,
+	) -> Response:
+		if not authorize(connection, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		start = hub.store.page_start(conversation_id, before, through) if recent else 0
+		history = hub.store.events(conversation_id, max(after, start), before=before)
+		return Response(msgspec.json.encode(history), media_type="application/json", headers={"X-Earlier": str(int(bool(start)))})
 
 	@app.websocket("/ws/client")
 	async def client(socket: WebSocket) -> None:

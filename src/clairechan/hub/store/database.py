@@ -41,9 +41,18 @@ STEPS: list[tuple[str, ...]] = [
 		"ALTER TABLE conversations ADD COLUMN effort TEXT NOT NULL DEFAULT ''",
 	),
 	("ALTER TABLE conversations ADD COLUMN reviewer TEXT NOT NULL DEFAULT ''",),
+	(
+		"CREATE VIRTUAL TABLE messages USING fts5(body, tokenize='unicode61 remove_diacritics 2')",
+		"INSERT INTO messages(rowid, body) SELECT id, json_extract(data, '$.text') FROM events WHERE kind IN ('prompt','reply')",
+		"CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN "
+		"INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
+		"CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN "
+		"DELETE FROM messages WHERE rowid = old.id; END",
+		"CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
+	),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
-of those a database went through. A fresh database is made from `SCHEMA`, which is what all of them lead to, at `len(STEPS)`. """
+of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """
 STEP_COLUMNS: tuple[tuple[str, str], ...] = (
 	("devices", "issued"), ("conversations", "pinned"), ("conversations", "child"), ("conversations", "model"),
 	("conversations", "reviewer"),
@@ -77,7 +86,7 @@ class Database:
 			for number, (table, column) in enumerate(STEP_COLUMNS):
 				if column not in {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}:
 					self.step(number, 0)
-			version = len(STEPS)
+			version = len(STEP_COLUMNS)
 			self.db.execute(f"PRAGMA user_version = {version}")
 
 		for number in range(version, len(STEPS)):

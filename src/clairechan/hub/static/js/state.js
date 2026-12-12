@@ -33,6 +33,7 @@ export const state = {
 	places: {},
 	events: new Map(),
 	loaded: new Set(),
+	earlier: new Set(),
 	loading: new Map(),
 	unreachable: new Map(),
 	busy: new Set(),

@@ -101,6 +101,7 @@ class TurnEnd(HookEvent):
 class Stop(TurnEnd, tag="Stop"):
 	""" A turn ended, with the text of its last message. """
 	last_assistant_message: str | None
+	spoken: str | msgspec.UnsetType = msgspec.UNSET
 	failed: ClassVar[bool] = False
 
 	@property

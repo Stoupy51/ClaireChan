@@ -7,7 +7,7 @@ from pathlib import Path
 
 import msgspec
 import pytest
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, serve, shown
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, loaded, opened, serve, shown
 from stouputils.typing import JsonDict
 
 from clairechan.hub.store import Conversation, Store
@@ -51,9 +51,21 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?codex", "?dictated", "?expired"].includes(location.search)) {
+if (!["?new", "?codex", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
+if (location.search === "?search") after(250, () => {
+	const search = document.getElementById("search");
+	search.value = "Done";
+	search.dispatchEvent(new Event("input"));
+	after(400, () => document.querySelector("#matches .item").click());
+	after(600, () => {
+		const assistant = document.getElementById("listen");
+		assistant.click();
+		window.__socket.onmessage({ data: JSON.stringify({ kind: "voice", conversation: "c1" }) });
+		assistant.click();
+	});
+});
 if (location.search === "?codex") after(1000, () => {
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";
@@ -147,6 +159,8 @@ after(3000, () => {
 	const text = (id) => document.getElementById(id).innerText;
 	report.textContent = JSON.stringify({
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
+		matched: document.querySelector("#thread .match")?.dataset.event,
+		voice: (window.__sent || []).filter((message) => message.kind === "voice"),
 		banner: text("offline"), pairing: text("pairing-error"), card, dictated, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
@@ -187,6 +201,54 @@ def report_of(chrome: Devtools, tmp_path: Path, query: str = "") -> JsonDict:
 		"/api/usage": usage | {"days_shown": 7, "heavy_context": 100_000},
 		**EVENTS,
 	}, MOCK), query)
+
+
+@pytest.mark.parametrize("rate", [1, 4], ids=["desktop", "phone"])
+def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools, rate: int) -> None:
+	mock = MOCK + """
+	for (let i = 0; i < 100; i++) hello.conversations.push({ ...hello.conversations[0], id: "s" + i, child: i % 2 ? "done" : "" });
+	"""
+	server = serve({**EVENTS}, mock)
+	with opened(chrome, server, Devtools) as page:
+		if rate > 1:
+			page.call("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "mobile": True, "deviceScaleFactor": 2})
+			page.call("Emulation.setCPUThrottlingRate", {"rate": rate})
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf")
+		result = page.run("""(async () => {
+			const { state } = await import("/static/js/state.js");
+			const { receive } = await import("/static/js/messages.js");
+			const { open } = await import("/static/js/conversations.js");
+			while (!state.conversations.has("c1")) await new Promise(resolve => setTimeout(resolve, 10));
+			const thread = document.getElementById("thread");
+			const tool = id => ({ kind: "tool", tool: "Read", input: { file_path: "file.py" }, id, at: id });
+			state.events.set("c1", Array.from({ length: 1200 }, (_, i) => {
+				const kind = i % 6 === 0 ? "prompt" : i % 6 === 5 ? "reply" : "tool";
+				return kind === "tool" ? tool(i) : { kind, id: i, at: i, text: "Check **the project** for errors. ".repeat(5) };
+			}));
+			state.loaded.add("c1");
+			const start = performance.now();
+			await open("c1");
+			const count = thread.querySelectorAll("*").length;
+			const before = thread.scrollHeight;
+			const first = thread.querySelector(".hers");
+			const opened = performance.now();
+			for (let i = 1200; i < 1210; i++) {
+				receive({ kind: "event", conversation: "c1", event: tool(i) });
+				void thread.scrollHeight;
+			}
+			return { count, open: opened - start, update: (performance.now() - opened) / 10,
+				stable: first.isConnected, grew: thread.scrollHeight > before, errors: window.__errors };
+		})()""")
+		print(rate, result)
+		assert isinstance(result, dict) and result["stable"] and result["grew"] and not result["errors"]
+
+
+def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:
+	matches = [{"conversation": "c1", "id": 2, "excerpt": "Done."}]
+	report = shown(chrome, serve({**EVENTS, "/api/search": matches}, MOCK), "?search")
+	assert report["errors"] == []
+	assert report["matched"] == "2"
+	assert report["voice"] == [{"kind": "voice", "conversation": "c1"}, {"kind": "voice", "conversation": ""}]
 
 
 def test_the_page_loads_lists_the_conversations_and_draws_the_consumption_page(chrome: Devtools, tmp_path: Path) -> None:

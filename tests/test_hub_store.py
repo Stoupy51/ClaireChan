@@ -19,6 +19,9 @@ from clairechan.hub_protocol import to_hub
 # Constants
 STEPS_DONE: list[tuple[str, ...]] = [
 	(
+		"CREATE TABLE events (id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, "
+		"kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL)",
+		"CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"CREATE TABLE devices (id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, "
 		"created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)",
 		"CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, "
@@ -121,6 +124,28 @@ def test_a_migrated_database_has_the_schema_of_a_new_one(tmp_path: Path) -> None
 
 	with closing(Store(tmp_path / "old.db").db) as migrated, closing(Store(tmp_path / "new.db").db) as new:
 		assert structure(migrated) == structure(new)
+
+
+def test_search_reaches_an_earlier_turn_and_forgets_deleted_messages(store: Store, client: TestClient) -> None:
+	headers = {"Authorization": f"Bearer {store.pair('phone', 'client')}"}
+	conversation = store.create("Project").id
+	path = f"/api/conversations/{conversation}/events"
+	first = store.add_event(conversation, "prompt", {"text": "Résumé du projet"})
+	store.add_events(conversation, [("prompt", {"text": "Next"}), ("reply", {"text": "Done"})] * 16)
+	assert client.get("/api/search?q=resume").status_code == 401
+	query = "/api/search?q=resume%20proj"
+	assert client.get(query, headers=headers).json() == [{"conversation": conversation, "id": first, "excerpt": "Résumé du projet"}]
+
+	recent = client.get(path + "?recent=1", headers=headers)
+	assert recent.headers["X-Earlier"] == "1"
+	assert recent.json()[0]["kind"] == "prompt" and recent.json()[0]["id"] > first
+	before = recent.json()[0]["id"]
+	previous = client.get(f"{path}?recent=1&before={before}", headers=headers)
+	assert previous.headers["X-Earlier"] == "0"
+	assert previous.json() + recent.json() == store.events(conversation)
+	assert client.get(f"{path}?recent=1&through={first}", headers=headers).json()[0]["id"] == first
+	store.delete_event(first)
+	assert client.get(query, headers=headers).json() == []
 
 
 def test_events_and_push_subscriptions_written_before_read_the_same_and_keep_their_accents(store: Store) -> None:

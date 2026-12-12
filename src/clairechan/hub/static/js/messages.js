@@ -8,7 +8,7 @@ import { onLocated } from "./attachments.js";
 import { onUsage, renderUsage } from "./usage.js";
 import { contextOpen, renderContext } from "./context.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
-import { isChild, loadHistory, open, renderAll, renderBar, renderList } from "./conversations.js";
+import { isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
 
@@ -39,16 +39,18 @@ export function receive(message) {
 			for (const id of state.events.keys()) if (id !== state.current) state.events.delete(id);
 			if (state.current && !state.conversations.has(state.current)) state.current = "";
 			listen();
-			renderAll();
-			renderTools();
 			if (state.current) open(state.current);
+			else renderAll();
+			renderTools();
 			break;
 		case "conversation": {
 			const before = state.conversations.get(message.id);
 			state.conversations.set(message.id, { ...before, ...message });
-			if (message.child) onChild(message, before);
-			renderList();
-			renderBar();
+			if (message.child) {
+				onChild(message, before);
+				renderChildren();
+			} else renderList();
+			if (message.id === state.current && (!message.child || before?.child !== message.child)) renderBar();
 			break;
 		}
 		case "queue":
@@ -71,6 +73,7 @@ export function receive(message) {
 		case "deleted":
 			state.conversations.delete(message.conversation);
 			state.events.delete(message.conversation);
+			state.earlier.delete(message.conversation);
 			state.loaded.delete(message.conversation);
 			state.loading.delete(message.conversation);
 			if (message.conversation in state.contextChoice) {
@@ -137,14 +140,15 @@ export function receive(message) {
  * @param {Protocol.ToClient.Listed} [before]
  */
 function onChild(message, before) {
-	if (message.rewritten && state.loaded.has(message.id)) {
+	if (message.rewritten && (state.loaded.has(message.id) || state.loading.has(message.id))) {
 		state.loaded.delete(message.id);
+		state.loading.delete(message.id);
 		if (message.id === state.current) loadHistory(message.id);
 		else state.events.delete(message.id);
 	}
 	if (message.child !== "running") state.busy.delete(message.id);
 	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
-	if (message.id === state.current) renderThread();
+	if (message.id === state.current && before?.child !== message.child) renderThread();
 }
 
 function onEvent({ conversation: id, event }) {
@@ -163,19 +167,27 @@ function onEvent({ conversation: id, event }) {
 	if (event.kind === "place") {
 		state.places[id] = { cwd: event.cwd || "", branch: event.branch || "", model: event.model || "", effort: event.effort || "" };
 		save(PLACES_KEY, JSON.stringify(state.places));
-		renderBar();
+		if (id === state.current) renderBar();
 		return;
 	}
+	const busy = state.busy.has(id);
 	if (["prompt", "said", "tool", "asked"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
-	if (state.loaded.has(id)) state.events.set(id, [...(state.events.get(id) || []), event]);
-	else state.loading.get(id)?.push(event);
-	if (id === state.current) {
-		renderThread();
+	if (state.loaded.has(id)) {
+		if (!state.events.has(id)) state.events.set(id, []);
+		state.events.get(id).push(event);
+	} else state.loading.get(id)?.push(event);
+	const active = id === state.current;
+	if (active) {
+		renderThread(event.kind !== "expired");
 		if (event.kind === "reply" && !isChild(id)) say(id, event);
 	} else if (["reply", "asked", "failed"].includes(event.kind)) {
 		state.unread.add(id);
+		renderList();
+		return;
 	}
-	renderList();
-	renderBar();
+	if (busy !== state.busy.has(id) || event.kind === "prompt") {
+		renderList();
+		if (active) renderBar();
+	}
 }

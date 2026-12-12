@@ -63,7 +63,7 @@ export function showPage(page) {
 	closeDrawer();
 }
 
-export async function open(id) {
+export async function open(id, through = 0) {
 	showSettings(false);
 	state.current = id;
 	state.pending = null;
@@ -74,17 +74,33 @@ export async function open(id) {
 	closeDrawer();
 	renderAll();
 	if (contextOpen()) refreshContext();
-	if (id && !state.loaded.has(id) && !state.loading.has(id)) await loadHistory(id);
+	if (through && !state.events.get(id)?.some((event) => event.id === through)) await loadHistory(id, through);
+	else if (id && !state.loaded.has(id) && !state.loading.has(id)) await loadHistory(id);
+	if (through && state.current === id) {
+		const match = $("thread").querySelector(`[data-event="${through}"]`);
+		if (!match) return;
+		match.classList.add("match");
+		if (match instanceof HTMLDetailsElement) match.open = true;
+		/** @type {HTMLButtonElement | null} */
+		const unfold = match.querySelector(".unfold");
+		if (match.classList.contains("folded")) unfold?.click();
+		state.stick = false;
+		match.scrollIntoView({ block: "center" });
+	}
 }
 
 // A conversation's history, and the events that came while it was fetched, which a new hello or its deletion drops
-export async function loadHistory(id) {
+export async function loadHistory(id, through = 0) {
 	const arrived = [];
+	state.loaded.delete(id);
 	state.loading.set(id, arrived);
 	state.unreachable.delete(id);
 	try {
-		const events = await (await api(`/api/conversations/${encodeURIComponent(id)}/events`)).json();
+		const response = await api(`/api/conversations/${encodeURIComponent(id)}/events?recent=1&through=${through}`);
+		const events = await response.json();
 		if (state.loading.get(id) !== arrived) return;
+		if (response.headers.get("X-Earlier") === "1") state.earlier.add(id);
+		else state.earlier.delete(id);
 		const known = new Set(events.map((event) => event.id));
 		state.events.set(id, [...events, ...arrived.filter((event) => !event.id || !known.has(event.id))]);
 		state.loaded.add(id);
@@ -94,6 +110,67 @@ export async function loadHistory(id) {
 	}
 	state.loading.delete(id);
 	if (id === state.current) renderThread();
+}
+
+export async function earlier() {
+	const id = state.current;
+	const history = state.events.get(id);
+	const thread = $("thread");
+	try {
+		const response = await api(`/api/conversations/${encodeURIComponent(id)}/events?recent=1&before=${history[0].id}`);
+		const previous = await response.json();
+		if (history !== state.events.get(id)) return;
+		if (response.headers.get("X-Earlier") !== "1") state.earlier.delete(id);
+		state.events.set(id, previous.concat(history));
+		if (id !== state.current) return;
+		const offset = thread.scrollHeight - thread.scrollTop;
+		state.stick = false;
+		renderThread();
+		thread.scrollTop = thread.scrollHeight - offset;
+	} catch (error) {
+		if (id === state.current) notice(reason(error));
+	}
+}
+
+let pendingSearch;
+let searching;
+const normalized = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export function search() {
+	clearTimeout(pendingSearch);
+	searching?.abort();
+	const query = /** @type {HTMLInputElement} */ ($("search")).value.trim();
+	const results = $("matches");
+	results.hidden = !query;
+	$("list").hidden = $("children").hidden = Boolean(query);
+	results.replaceChildren();
+	if (!query) return;
+
+	const words = normalized(query).split(/\s+/);
+	for (const conversation of state.conversations.values()) {
+		const label = normalized(title(conversation));
+		if (words.every((word) => label.includes(word))) results.append(conversationItem(conversation));
+	}
+	const controller = new AbortController();
+	searching = controller;
+	pendingSearch = setTimeout(async () => {
+		try {
+			const response = await api(`/api/search?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+			const matches = await response.json();
+			if (controller.signal.aborted) return;
+			for (const { conversation, id, excerpt } of matches) {
+				const item = state.conversations.get(conversation);
+				if (!item) continue;
+				const button = conversationItem(item);
+				button.append(element("span", "excerpt", excerpt));
+				button.onclick = () => open(conversation, id);
+				results.append(button);
+			}
+			if (!results.childElementCount) results.textContent = t("noMatches");
+		} catch (error) {
+			if (!controller.signal.aborted) results.append(element("div", "alert", reason(error)));
+		}
+	}, 180);
 }
 
 export function prompt(text) {
@@ -194,17 +271,22 @@ function childSection(children) {
 	head.onclick = () => {
 		state.childrenOpen = !state.childrenOpen;
 		save(CHILDREN_KEY, state.childrenOpen ? "1" : "");
-		renderList();
+		renderChildren();
 	};
 	return [head, ...children.filter(shown).map(conversationItem)];
 }
 
-export function renderList() {
-	const sorted = [...state.conversations.values()].sort((a, b) => b.updated - a.updated);
-	const children = sorted.filter((conversation) => conversation.child);
-	const items = sorted.filter((conversation) => !conversation.child).map(conversationItem);
-	$("list").replaceChildren(...items);
+const newest = (a, b) => b.updated - a.updated;
+
+export function renderChildren() {
+	const children = [...state.conversations.values()].filter((item) => item.child).sort(newest);
 	$("children").replaceChildren(...(children.length ? childSection(children) : []));
+}
+
+export function renderList() {
+	const items = [...state.conversations.values()].filter((item) => !item.child).sort(newest);
+	$("list").replaceChildren(...items.map(conversationItem));
+	renderChildren();
 }
 
 export function renderBar() {
@@ -214,8 +296,12 @@ export function renderBar() {
 	placeContext();
 	const child = Boolean(conversation?.child);
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
-	$("listen").hidden = !pc || conversation.id === state.voice;
-	$("unlisten").hidden = !pc || conversation.id !== state.voice;
+	const assistant = /** @type {HTMLButtonElement} */ ($("listen"));
+	const attached = pc && conversation.id === state.voice;
+	assistant.hidden = !pc;
+	assistant.disabled = pc && !attached && conversation.runner !== "pc" && isBusy(conversation.id);
+	assistant.setAttribute("aria-pressed", String(attached));
+	assistant.title = t(attached ? "unlisten" : "listen");
 	/** @type {HTMLTextAreaElement} */ ($("text")).placeholder = t(child ? "writeToChild" : "writeTo");
 	const runner = conversation?.runner;
 	const away = Boolean(runner) && !child && !state.runners.includes(runner);
@@ -236,7 +322,6 @@ export function renderBar() {
 	else $("where").append(machineMover(conversation));
 	if (runner && conversation.account) $("where").append(element("span", "info account", conversation.account));
 	$("where").append(...modelPickers(conversation || state.draft));
-	if (conversation && conversation.id === state.voice) $("where").append(voiceBadge());
 	if (conversation && state.busy.has(conversation.id)) $("where").append(element("span", "busy", t("working")));
 	renderPlace(conversation);
 	$("stop").hidden = !conversation || !state.busy.has(conversation.id);

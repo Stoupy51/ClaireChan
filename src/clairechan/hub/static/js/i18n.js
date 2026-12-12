@@ -63,28 +63,39 @@ export function translatePage() {
 	}
 }
 
-// When a conversation last moved, in the zone and language of the thread's times: its hour today, else its day
-export function when(seconds) {
-	const date = new Date(seconds * 1000);
+function clocks() {
 	const timeZone = load(ZONE_KEY) || undefined;
-	const day = (moment) => moment.toLocaleDateString(LOCALE, { timeZone });
-	return day(date) === day(new Date())
-		? date.toLocaleTimeString(LOCALE, { timeZone, hour: "2-digit", minute: "2-digit" })
-		: date.toLocaleDateString(LOCALE, { timeZone, day: "numeric", month: "short" });
+	/** @type {Intl.DateTimeFormatOptions} */
+	const short = { timeZone, hour: "2-digit", minute: "2-digit" };
+	const time = new Intl.DateTimeFormat(LOCALE, short);
+	if (load(SECONDS_KEY) === "1") short.second = "2-digit";
+	/** @type {Intl.DateTimeFormatOptions} */
+	const date = { timeZone, day: "numeric", month: "short" };
+	return {
+		day: new Intl.DateTimeFormat(LOCALE, { timeZone }), date: new Intl.DateTimeFormat(LOCALE, date), time,
+		today: new Intl.DateTimeFormat(LOCALE, short), earlier: new Intl.DateTimeFormat(LOCALE, { ...short, ...date }),
+	};
 }
 
-// When an event happened, in the zone picked in the settings, else the device's own, which a browser that hides it gives as UTC
+let clock = clocks();
+export function resetClocks() {
+	clock = clocks();
+}
+
+function today(date) {
+	return clock.day.format(date) === clock.day.format();
+}
+
+export function when(seconds) {
+	const date = new Date(seconds * 1000);
+	return (today(date) ? clock.time : clock.date).format(date);
+}
+
 export function stamp(at) {
 	const node = element("time", "at");
 	if (!at) return node;
 	const date = new Date(at * 1000);
-	const zone = load(ZONE_KEY) || undefined;
-	const day = (moment) => moment.toLocaleDateString(LOCALE, { timeZone: zone });
-	/** @type {Intl.DateTimeFormatOptions} */
-	const options = { timeZone: zone, hour: "2-digit", minute: "2-digit" };
-	if (load(SECONDS_KEY) === "1") options.second = "2-digit";
-	if (day(date) !== day(new Date())) Object.assign(options, { day: "numeric", month: "short" });
-	node.textContent = date.toLocaleString(LOCALE, options);
+	node.textContent = (today(date) ? clock.today : clock.earlier).format(date);
 	node.dateTime = date.toISOString();
 	return node;
 }

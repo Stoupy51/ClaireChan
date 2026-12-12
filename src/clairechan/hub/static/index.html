@@ -37,6 +37,9 @@
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
 				</button>
 			</div>
+			<input id="search" type="search" autocomplete="off" placeholder="Search conversations" aria-label="Search conversations"
+				data-i18n-placeholder="search" data-i18n-aria-label="search">
+			<nav class="list" id="matches" aria-live="polite" hidden></nav>
 			<nav class="list" id="list"></nav>
 			<nav class="children" id="children" aria-label="Sister sessions" data-i18n-aria-label="childSessions"></nav>
 			<section class="usage" id="usage" aria-label="Account usage" data-i18n-aria-label="accountUsage"></section>
@@ -52,12 +55,7 @@
 					<div class="where" id="where"></div>
 					<div class="place" id="place" hidden></div>
 				</div>
-				<button class="icon small" id="listen" type="button" aria-label="Attach the PC's assistant to it" title="Attach the PC's assistant to it" data-i18n-aria-label="listen" data-i18n-title="listen" hidden>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
-				</button>
-				<button class="icon small" id="unlisten" type="button" aria-label="Detach the PC's assistant from it, which will open a new conversation" title="Detach the PC's assistant from it, which will open a new conversation" data-i18n-aria-label="unlisten" data-i18n-title="unlisten" hidden>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 9l3-3a3 3 0 0 0-4.2-4.2L11 4.6M9 15l-3 3a3 3 0 0 0 4.2 4.2L13 19.4M4 4l16 16"/></svg>
-				</button>
+				<button class="assistant-toggle" id="listen" type="button" aria-pressed="false" data-i18n="assistant" hidden>Assistant</button>
 				<button class="icon small" id="toggle-context" type="button" aria-label="Context" title="Context" data-i18n-aria-label="context" data-i18n-title="context" aria-pressed="false" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>
 				</button>

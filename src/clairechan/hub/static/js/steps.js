@@ -113,7 +113,6 @@ export function steps(tools, results, live) {
 	const group = element("details", live ? "steps live" : "steps");
 	const key = `${state.current}:${tools[0].id}`;
 	group.open = unfolded.get(key);
-	group.ontoggle = () => unfolded.set(key, group.open);
 	const outcomes = tools.map((tool) => (tool.use ? results.get(tool.use) : undefined));
 	const failed = outcomes.filter((result) => result?.failed).length;
 	const last = tools.at(-1);
@@ -122,9 +121,13 @@ export function steps(tools, results, live) {
 	if (failed) head.append(element("span", "step-failed", t("failedCount", failed)));
 	head.append(thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
 	group.append(head);
-	const list = element("ol");
-	tools.forEach((tool, index) => list.append(step(tool, outcomes[index])));
-	group.append(list);
+	group.ontoggle = () => {
+		unfolded.set(key, group.open);
+		if (!group.open || group.querySelector("ol")) return;
+		const list = element("ol");
+		tools.forEach((tool, index) => list.append(step(tool, outcomes[index])));
+		group.append(list);
+	};
 	return group;
 }
 

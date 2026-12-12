@@ -78,10 +78,24 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 			hub.models[name] = models
 			await accounts.on_accounts(hub, name, names)
 		case to_hub.Focus(conversation=conversation):
-			hub.voice = conversation
-			await hub.broadcast(to_client.Voice(conversation=conversation))
+			if name == "pc":
+				await focus(hub, conversation)
 		case _:
 			assert_never(message)
+
+
+async def focus(hub: Hub, conversation_id: str) -> None:
+	conversation = hub.store.conversation(conversation_id)
+	if conversation and conversation.runner != "pc" and conversation.account in hub.models.get("pc", {}):
+		if conversation_id in hub.busy or conversation.child:
+			return
+		await hub.tell_runner(conversation, to_runner.Forget(conversation=conversation_id))
+		conversation.runner, conversation.pinned = "pc", False
+		hub.store.save(conversation)
+		await hub.broadcast(to_client.changed(conversation))
+
+	hub.voice = conversation_id
+	await hub.broadcast(to_client.Voice(conversation=conversation_id))
 
 
 async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Events) -> None:

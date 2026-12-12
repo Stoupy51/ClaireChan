@@ -32,7 +32,7 @@ ACTIONS: list[Action] = [
 		phrases=r"(?:reprends?|retourne (?:sur|à|dans)|reviens (?:sur|à|dans)|passe (?:sur|à|dans)|bascule (?:sur|dans)"
 		r"|switch to|go back to|resume) (?:la |the )?conversation (?P<name>.+)",
 		run=lambda arguments: conversation("switch", arguments["name"] or ""),
-		parameters={"name": Parameter("Its number in the conversations tool, or words of its title.", required=True)},
+		parameters={"name": Parameter("Conversation number, title words or session:<exact thread ID>.", required=True)},
 		threaded=True,
 	),
 	Action(
