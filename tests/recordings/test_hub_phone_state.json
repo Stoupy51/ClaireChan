@@ -191,7 +191,8 @@
 	],
 	"test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_the_hub_keeps_it": [
 		"hub client>hub prefer: {account: str, kind: str}",
-		"hub hub>client accounts: {kind: str, labels: {perso: str, pro: str}, names: [str], preferred: str}",
+		"hub hub>client accounts: {by_runner: {pc: [str], server: [str]}, kind: str, labels: {perso: str, pro: str}, names: [str], preferred: str}",
+		"hub hub>client accounts: {by_runner: {pc: [str]}, kind: str, labels: {perso: str, pro: str}, names: [str], preferred: str}",
 		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>runner conversations: {conversations: [], kind: str}",

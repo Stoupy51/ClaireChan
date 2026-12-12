@@ -89,6 +89,7 @@ export function receive(message) {
 		case "accounts":
 			if (message.preferred !== state.accounts.preferred) state.draft = { model: "", effort: "" };
 			state.accounts = message;
+			renderRunners();
 			renderUsage();
 			renderBar();
 			break;

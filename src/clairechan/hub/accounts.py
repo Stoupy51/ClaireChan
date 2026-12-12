@@ -25,7 +25,7 @@ def listed(hub: Hub) -> to_client.Accounts:
 	catalogs = {runner: data for runner, data in hub.accounts.items() if data.models}
 	return to_client.Accounts(
 		names=sorted({name for data in hub.accounts.values() for name in data.names}), preferred=hub.preferred,
-		by_runner={runner: data.names for runner, data in catalogs.items()},
+		by_runner={runner: data.names for runner, data in hub.accounts.items()},
 		models={runner: data.models for runner, data in catalogs.items()},
 		labels={name: data.labels[name] for data in hub.accounts.values() for name in data.names if name in data.labels},
 	)

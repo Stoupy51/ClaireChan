@@ -205,93 +205,122 @@ function svgIcon(path) {
 }
 
 export function renderRunners() {
-	renderSignIn();
-	const machines = [...new Set(["pc", "server", ...state.runners])];
-	const chips = () => machines.map((machine) => element("span", `chip${state.runners.includes(machine) ? " on" : ""}`, machineName(machine)));
-	$("runners").replaceChildren(...chips());
-	$("machines").replaceChildren(...machines.map(nameField));
+	const machines = [...new Set(["pc", "server", ...state.runners, ...Object.keys(state.machines)])];
+	$("runners").replaceChildren(...machines.map((machine) =>
+		element("span", state.runners.includes(machine) ? "chip on" : "chip", machineName(machine))));
+	$("machines").replaceChildren(...machines.map(machineRow));
+	if (dialog.open && !state.runners.includes(dialog.dataset.runner)) finishLogin(t("disconnected"));
 }
 
-// A machine's name in the settings, its id as the placeholder, which an emptied field gives back
-function nameField(machine) {
-	const input = element("input");
-	input.type = "text";
-	input.value = state.machines[machine] || "";
-	input.placeholder = input.ariaLabel = input.title = machine;
-	input.onchange = () => send({ kind: "name_machine", machine, name: input.value }) || notice(t("noConnection"));
-	return input;
+function machineRow(machine) {
+	const row = element("div", "machine-row");
+	const online = state.runners.includes(machine);
+	const name = machineName(machine);
+	const heading = element("div", "machine-heading");
+	const rename = element("button", "icon small");
+	rename.title = rename.ariaLabel = t("renameMachine", machine);
+	rename.append(svgIcon("M15 5l4 4M4 20l5-1L21 7a2.83 2.83 0 0 0-4-4L5 15z"));
+	rename.onclick = () => {
+		const value = window.prompt(rename.title, name);
+		if (value !== null && !send({ kind: "name_machine", machine, name: value })) notice(t("noConnection"));
+	};
+	heading.append(element("strong", online ? "chip on" : "chip", name), rename);
+	if (name !== machine) heading.append(element("code", "", machine));
+
+	const summary = element("div", "machine-summary");
+	summary.append(heading);
+	const models = state.accounts.models?.[machine] || {};
+	const names = state.accounts.by_runner?.[machine] || [];
+	const accounts = names.map((account) => {
+		const provider = Object.hasOwn(models, account) ? "ChatGPT" : "Claude";
+		return account === provider ? account : `${provider} (${account})`;
+	});
+	summary.append(element("div", "card-note", online ? accounts.join(" · ") || t("connected") : t("disconnected")));
+	row.append(summary);
+	if (online) {
+		const add = element("button", "new", t("addAccount"));
+		add.ariaLabel = t("addOn", name);
+		add.onclick = () => addAccount(machine);
+		row.append(add);
+	}
+	return row;
 }
 
-
+/** @type {HTMLDialogElement} */
+const dialog = $("sign-in");
 /** @type {Protocol.FromClient.SignIn | null} */
 let login = null;
 
-function renderSignIn() {
-	const box = $("sign-in");
-	if (login) return;
-	const machine = element("select");
-	machine.ariaLabel = t("machineOf");
-	for (const runner of state.runners) machine.append(new Option(machineName(runner), runner));
+function addAccount(runner) {
+	dialog.dataset.runner = runner;
+	$("login-title").textContent = t("addOn", machineName(runner));
 	const name = element("input");
 	name.placeholder = name.ariaLabel = t("loginName");
 	name.maxLength = 48;
-	const add = (engine, label) => {
-		const button = element("button", "link", t(label));
-		button.type = "button";
+	name.autocomplete = "off";
+	const choices = element("div", "providers");
+	for (const [engine, provider] of [["claude", "Claude"], ["codex", "ChatGPT"]]) {
+		const button = element("button", "new", provider);
 		button.onclick = () => {
-			const account = name.value.trim() || (engine === "codex" ? "ChatGPT" : "Claude");
-			if (!machine.value) return notice(t("noMachine"));
-			login = { kind: "sign_in", engine, runner: machine.value, name: account };
-			if (!send(login)) {
-				login = null;
-				return notice(t("noConnection"));
+			const account = name.value.trim() || provider;
+			if (state.accounts.by_runner?.[runner]?.includes(account)) {
+				$("login-status").textContent = t("loginDuplicate", account);
+				name.focus();
+				return;
 			}
-			box.replaceChildren(element("span", "", t("loginWait")), cancelLogin());
+			login = { kind: "sign_in", engine, runner, name: account };
+			if (!send(login)) return finishLogin(t("noConnection"));
+			$("login-steps").replaceChildren();
+			$("login-status").textContent = t("loginWait", provider);
 		};
-		return button;
-	};
-	box.replaceChildren(machine, name, add("claude", "addClaude"), add("codex", "addChatGPT"));
+		choices.append(button);
+	}
+	$("login-steps").replaceChildren(name, choices);
+	$("login-status").textContent = "";
+	dialog.onclose = () => finishLogin("");
+	dialog.showModal();
 }
 
-function cancelLogin() {
-	const cancel = element("button", "link", t("close"));
-	cancel.type = "button";
-	cancel.onclick = () => {
-		login = null;
-		renderSignIn();
-	};
-	return cancel;
+function finishLogin(status) {
+	login = null;
+	$("login-steps").replaceChildren();
+	$("login-status").textContent = status;
 }
 
 export function signInStatus(message) {
 	if (!login) return;
-	if (message.status !== "waiting") {
-		notice(t(message.status === "done" ? "loginDone" : message.status === "busy" ? "loginBusy" : "loginFailed"));
-		login = null;
-		renderSignIn();
-		return;
+	if (message.status === "done") return finishLogin(t("loginDone", login.name, machineName(login.runner)));
+	if (message.status === "busy") return finishLogin(t("loginBusy"));
+	if (message.status !== "waiting") return finishLogin(t("loginFailed"));
+
+	const url = URL.parse(message.url);
+	if (url?.protocol !== "https:" || !["auth.openai.com", "chatgpt.com", "claude.ai", "console.anthropic.com", "platform.claude.com"].includes(url.host)) {
+		return finishLogin(t("loginFailed"));
 	}
-	const url = new URL(message.url);
-	if (url.protocol !== "https:" || !["auth.openai.com", "chatgpt.com", "claude.ai", "console.anthropic.com", "platform.claude.com"].includes(url.host)) return;
-	const link = element("a", "link", t("openProvider"));
+	const link = element("a", "new", t("openProvider", login.engine === "codex" ? "ChatGPT" : "Claude"));
 	link.href = url.href;
 	link.target = "_blank";
 	link.rel = "noopener noreferrer";
-	const box = $("sign-in");
+	const box = $("login-steps");
+	$("login-status").textContent = "";
 	box.replaceChildren(link);
-	if (message.code) box.append(element("code", "", message.code));
-	else {
-		const code = element("input");
-		code.type = "password";
-		code.autocomplete = "off";
-		code.placeholder = code.ariaLabel = t("loginCode");
-		const submit = element("button", "link", t("send"));
-		submit.type = "button";
-		submit.onclick = () => {
-			if (code.value.trim()) send({ ...login, code: code.value.trim() });
-			code.value = "";
-		};
-		box.append(code, submit);
+	if (message.code) {
+		box.append(element("p", "", t("deviceCode")), element("code", "", message.code));
+		return;
 	}
-	box.append(cancelLogin());
+
+	const form = element("form");
+	const code = element("input");
+	code.type = "password";
+	code.autocomplete = "off";
+	code.placeholder = code.ariaLabel = t("loginCode");
+	form.onsubmit = (event) => {
+		event.preventDefault();
+		if (!code.value.trim()) return;
+		if (!send({ ...login, code: code.value.trim() })) return finishLogin(t("noConnection"));
+		form.remove();
+		$("login-status").textContent = t("loginWait", "Claude");
+	};
+	form.append(code, element("button", "", t("send")));
+	box.append(element("p", "", t("pasteCode")), form);
 }

@@ -306,6 +306,18 @@ def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_sho
 			thread.hover(None)
 
 
+def test_the_mouse_wheel_scrolls_settings_in_both_margins(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 450, "deviceScaleFactor": 1, "mobile": False})
+		page.press('document.querySelector("[data-view=settings]")')
+		wheel: JsonDict = {"type": "mouseWheel", "y": 200, "deltaX": 0}
+		top = 'document.querySelector("#settings .page-body").scrollTop'
+		page.call("Input.dispatchMouseEvent", wheel | {"x": 400, "deltaY": 120})
+		eventually(lambda: page.run(f"{top} > 0"), "the left margin to scroll down")
+		page.call("Input.dispatchMouseEvent", wheel | {"x": 1450, "deltaY": -120})
+		eventually(lambda: page.run(f"{top} === 0"), "the right margin to scroll up")
+
+
 def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Devtools) -> None:
 	""" 127.0.0.1 is a secure origin for a browser, so the service worker registers on this plain HTTP server. """
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK, worker=True)

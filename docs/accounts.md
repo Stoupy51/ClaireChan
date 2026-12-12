@@ -8,7 +8,7 @@ The one your voice talks to runs as long as the app does. Another one runs while
 
 ## Add an account from the hub
 
-In **Settings** open **Hub**, select the machine, give the account a name and choose **Add a Claude account** or **Add a ChatGPT account**. Use **Open sign-in** and follow the provider's instructions. For ChatGPT, enter the device code on the provider's page. If Claude gives you a code, paste it into the waiting form. An attempt expires after ten minutes. The machine needs its provider CLI on PATH and device sign-in must be available on the account.
+In **Settings**, find **Machines and accounts** and choose **Add account** next to the PC, server or other connected machine. Optionally name the account, choose **Claude** or **ChatGPT**, then follow the sign-in link. For ChatGPT, enter the device code on the provider's page. If Claude gives you a code, paste it into the waiting form. An attempt expires after ten minutes. The machine needs its provider CLI on PATH and device sign-in must be available on the account.
 
 Each machine keeps its own login. Repeat the sign-in on your other machines using the same account name. The hub relays the short-lived challenge only to the requesting device. The account files and refresh tokens stay on the machine that signed in.
 

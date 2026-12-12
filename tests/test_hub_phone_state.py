@@ -100,7 +100,7 @@ def test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_t
 			labels = {"perso": "Claude Pro", "pro": "ChatGPT Plus"}
 			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"], "labels": labels})
 			assert receive_until(user, "accounts") == {
-				"kind": "accounts", "names": ["perso", "pro"], "preferred": "", "labels": labels,
+				"kind": "accounts", "names": ["perso", "pro"], "preferred": "", "labels": labels, "by_runner": {"pc": ["perso", "pro"]},
 			}
 			user.send_json({"kind": "prefer", "account": "pro"})
 			assert receive_until(on_pc, "prefer") == {"kind": "prefer", "account": "pro"}
@@ -108,7 +108,9 @@ def test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_t
 			with runner(client, server) as on_server:
 				on_server.send_json({"kind": "accounts", "names": ["pro", "openai"]})
 				assert receive_until(on_server, "prefer") == {"kind": "prefer", "account": "pro"}
-				assert receive_until(user, "accounts")["names"] == ["openai", "perso", "pro"]
+				accounts = receive_until(user, "accounts")
+				assert accounts["names"] == ["openai", "perso", "pro"]
+				assert accounts["by_runner"] == {"pc": ["perso", "pro"], "server": ["pro", "openai"]}
 
 	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
 	with TestClient(app, client=("127.0.0.1", 50000)) as again, again.websocket_connect(f"/ws/client?token={phone}") as user:

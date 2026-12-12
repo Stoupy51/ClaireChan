@@ -345,9 +345,10 @@ button.account-name { background: none; border: 0; padding: 0; font-family: inhe
 .drawer-actions .gear svg { width: 20px; height: 20px; }
 .main[hidden], .page[hidden] { display: none; }
 .page { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.page-body { flex: 1; overflow-y: auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; width: min(640px, 100%); margin: 0 auto; }
+.page-body { flex: 1; overflow-y: auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+#settings .card { align-self: center; width: min(608px, 100%); }
 /* The consumption takes the whole page, its cards side by side as the width allows */
-#consumption-body { width: 100%; max-width: 1200px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-content: start; align-items: start; }
+#consumption-body { width: 100%; max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); align-content: start; align-items: start; }
 .card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); font-size: 0.92rem; }
 .card h3 { margin: 0 0 4px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .field { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 40px; color: var(--text); }
@@ -358,7 +359,7 @@ button.account-name { background: none; border: 0; padding: 0; font-family: inhe
 }
 .field select { flex: 0 1 auto; width: 15em; }
 .field select:hover, .span-picker:hover { border-color: var(--muted); }
-.field input[type="number"], .runners input { width: 7em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.9rem; }
+.field input[type="number"] { width: 7em; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; font-size: 0.9rem; }
 .hub-address { font-family: var(--mono); font-size: 0.85rem; overflow-wrap: anywhere; }
 /* The time shows in the gap under its message while the pointer, or a tap on a phone, rests on it */
 .msg, .alert { position: relative; }
@@ -818,6 +819,22 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 /* Where a conversation went, between the messages of the thread */
 .moved { margin: 10px auto; max-width: 90%; font-size: 0.8rem; line-height: 1.5; color: var(--muted); text-align: center; }
 
-#sign-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
-#sign-in input, #sign-in select { min-width: 0; max-width: 100%; padding: 6px; border: 1px solid var(--line); background: var(--panel); color: inherit; border-radius: 6px; }
-#sign-in code { user-select: all; }
+.machine-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.machine-row:last-child { padding-bottom: 0; }
+.machine-summary { min-width: 0; overflow-wrap: anywhere; }
+.machine-heading { display: flex; align-items: center; flex-wrap: wrap; }
+.machine-heading .chip { font-size: 1rem; gap: 9px; white-space: normal; }
+.machine-heading .chip::before { flex: none; }
+.machine-heading code { font: 0.78rem var(--mono); color: var(--muted); }
+.machine-heading .icon svg { width: 16px; height: 16px; }
+.machine-summary .card-note { margin-left: 16px; }
+.machine-row .new { min-height: 44px; padding: 8px 12px; font-size: 0.85rem; }
+#sign-in h2 { margin: 0 0 18px; font: 650 1.35rem/1.2 var(--display); overflow-wrap: anywhere; }
+#sign-in .providers { display: flex; gap: 8px; }
+#sign-in .providers button { flex: 1; }
+#sign-in .new { min-height: 46px; text-decoration: none; }
+#sign-in p { margin: 16px 0 10px; overflow-wrap: anywhere; }
+#sign-in p:empty { display: none; }
+#sign-in code { display: inline-block; user-select: all; padding: 6px 12px; font-size: 1.2rem; letter-spacing: 0.05em; }
+#sign-in > form button { background: transparent; color: var(--muted); margin-top: 12px; }
+#sign-in > form button:hover { background: var(--raised); color: var(--text); }
