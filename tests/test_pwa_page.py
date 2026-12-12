@@ -7,8 +7,9 @@ from pathlib import Path
 
 import msgspec
 import pytest
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, loaded, opened, serve, shown
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, loaded, serve, shown
 from stouputils.typing import JsonDict
+from test_pwa_gestures import opened
 
 from clairechan.hub.store import Conversation, Store
 from clairechan.hub_protocol import to_hub
@@ -114,11 +115,12 @@ if (location.search === "?expired") {
 // Two accounts told by the runners, one of them clicked, then marked once the hub says it is the one picked
 const preferred = [];
 if (location.search === "?accounts") {
-	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro"], preferred: picked });
+	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro"], preferred: picked,
+		labels: { perso: "Claude Pro", pro: "ChatGPT Plus" } });
 	const tell = (picked) => window.__socket.onmessage({ data: JSON.stringify(told(picked)) });
 	const marked = () => [...document.querySelectorAll("#usage .preferred .account-name")].map((node) => node.textContent);
 	after(1500, () => tell(""));
-	after(1700, () => [...document.querySelectorAll("#usage button.account-name")].find((node) => node.textContent === "pro").click());
+	after(1700, () => [...document.querySelectorAll("#usage button")].find((node) => node.textContent === "ChatGPT Plus").click());
 	after(1900, () => preferred.push(marked()));
 	after(2000, () => tell("pro"));
 	after(2200, () => preferred.push(marked()));
@@ -209,9 +211,8 @@ def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools
 	for (let i = 0; i < 100; i++) hello.conversations.push({ ...hello.conversations[0], id: "s" + i, child: i % 2 ? "done" : "" });
 	"""
 	server = serve({**EVENTS}, mock)
-	with opened(chrome, server, Devtools) as page:
+	with opened(chrome, server, touch=rate > 1) as page:
 		if rate > 1:
-			page.call("Emulation.setDeviceMetricsOverride", {"width": 390, "height": 844, "mobile": True, "deviceScaleFactor": 2})
 			page.call("Emulation.setCPUThrottlingRate", {"rate": rate})
 		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf")
 		result = page.run("""(async () => {
@@ -241,6 +242,32 @@ def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools
 		})()""")
 		print(rate, result)
 		assert isinstance(result, dict) and result["stable"] and result["grew"] and not result["errors"]
+		if not page.touch:
+			return
+
+		page.frames()
+		page.run("""void (window.scrolled = new Promise(done => {
+			const thread = document.getElementById("thread");
+			const bottom = thread.scrollTop;
+			thread.addEventListener("scrollend", () => done(bottom - thread.scrollTop > 80), { once: true });
+		}))""")
+		for y in range(260, 601, 40):
+			kind = "touchStart" if y == 260 else "touchMove"
+			page.call("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": 180, "y": y}]})
+		page.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+		assert page.run("window.scrolled")
+		position = page.run("document.getElementById('thread').scrollTop")
+
+		page.press("document.getElementById('text')")
+		page.type("Help")
+		page.run("""window.__socket.onmessage({ data: JSON.stringify({
+			kind: "event", conversation: "c1", event: { kind: "tool", id: 1210, tool: "Read", input: {} }
+		}) })""")
+		page.frames()
+		assert page.run("document.activeElement.value === 'Help'")
+		assert page.run("document.getElementById('thread').scrollTop") == position
+		page.press("document.getElementById('menu')")
+		assert page.run("document.getElementById('drawer').classList.contains('open') && !window.__errors.length")
 
 
 def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:
@@ -289,7 +316,7 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	report = report_of(chrome, tmp_path, "?accounts")
 	assert report["errors"] == []
 	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
-	assert report["preferred"] == [[], ["pro"]]
+	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

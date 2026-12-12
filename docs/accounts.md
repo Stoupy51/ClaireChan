@@ -14,6 +14,8 @@ Each machine keeps its own login. Repeat the sign-in on your other machines usin
 
 Choose an account in **Usage** for new conversations, then select a machine. The header shows the selected model, effort and, for Codex, the approval setting. **Auto** routes approval requests to Codex for review. **Manual** sends them to you. Both request workspace write access with network restrictions. A machine that lacks the preferred account uses its local pool. The model list comes from the account's local Codex catalog. If it is empty, send a prompt with the default model to refresh it.
 
+The usage bars show the plan reported by the local login, such as **ChatGPT Plus** or **Claude Pro**. Accounts with the same plan also show their names. If the plan is unavailable, the account name stays visible.
+
 ## Work with both engines
 
 On the PC, keep the parent on Opus at medium effort and ask it to start a Codex sister for a specific folder. The `child_session` tool takes `engine="codex"`, a model ID and an effort. The sister uses the restricted child tools, appears as a separate hub conversation and sends the result to the original parent. Both sessions share the working tree. Give each a separate set of files or wait for one to finish before the other starts editing.

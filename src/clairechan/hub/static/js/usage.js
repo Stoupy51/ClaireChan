@@ -193,12 +193,15 @@ function windowName(period) {
 
 export function renderUsage() {
 	const box = $("usage");
-	const { names, preferred } = state.accounts;
+	const { names, preferred, labels = {} } = state.accounts;
 	const accounts = [...new Set([...names, ...Object.keys(state.limits).filter((name) => state.limits[name].used)])];
 	box.replaceChildren(...accounts.map((name) => {
 		const block = element("div", name === preferred ? "account preferred" : "account");
 		// With several accounts, a click on one sends the next new conversations there
-		const title = element(names.length > 1 ? "button" : "div", "account-name", name || t("account"));
+		const plan = Object.hasOwn(labels, name) && labels[name];
+		const shared = plan && names.some((other) => other !== name && labels[other] === plan);
+		const label = shared ? `${plan} (${name})` : plan || name || t("account");
+		const title = element(names.length > 1 ? "button" : "div", "account-name", label);
 		if (names.length > 1) {
 			title.title = t(name === preferred ? "preferredAccount" : "preferAccount");
 			title.onclick = () => send({ kind: "prefer", account: name }) || notice(t("noConnection"));

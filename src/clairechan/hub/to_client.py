@@ -128,6 +128,7 @@ class Accounts(ToClient, tag="accounts", omit_defaults=True):
 	names: list[str]
 	preferred: str
 	by_runner: dict[str, list[str]] = {}
+	labels: dict[str, str] = {}
 	models: dict[str, dict[str, list[str]]] = {}
 	""" The models each runner of a Codex account offers, by runner. """
 

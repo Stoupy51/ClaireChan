@@ -219,6 +219,7 @@ def account_list(pool: Pool) -> to_hub.Accounts:
 	""" An empty list still identifies a Codex account before its first catalog download. """
 	return to_hub.Accounts(
 		names=[account.name for account in pool.accounts],
+		labels={account.name: label for account in pool.accounts if (label := account.plan_label)},
 		models={account.name: offered_models(account) for account in pool.accounts if account.engine == "codex"},
 	)
 

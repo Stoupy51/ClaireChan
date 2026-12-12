@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from clairechan.hub import to_client
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -22,16 +22,18 @@ def read_preferred(hub: Hub) -> str:
 
 def listed(hub: Hub) -> to_client.Accounts:
 	""" The accounts of the connected runners, each once, with the one the user picked. """
+	catalogs = {runner: data for runner, data in hub.accounts.items() if data.models}
 	return to_client.Accounts(
-		names=sorted({name for names in hub.accounts.values() for name in names}), preferred=hub.preferred,
-		by_runner={name: names for name, names in hub.accounts.items() if hub.models.get(name)},
-		models={runner: models for runner, models in hub.models.items() if models and runner in hub.runners},
+		names=sorted({name for data in hub.accounts.values() for name in data.names}), preferred=hub.preferred,
+		by_runner={runner: data.names for runner, data in catalogs.items()},
+		models={runner: data.models for runner, data in catalogs.items()},
+		labels={name: data.labels[name] for data in hub.accounts.values() for name in data.names if name in data.labels},
 	)
 
 
-async def on_accounts(hub: Hub, runner: str, names: list[str]) -> None:
+async def on_accounts(hub: Hub, runner: str, message: to_hub.Accounts) -> None:
 	""" Keeps the accounts a runner told as it connected, and has it start its new conversations on the one picked. """
-	hub.accounts[runner] = names
+	hub.accounts[runner] = message
 	if hub.preferred:
 		await hub.send_runner(runner, to_runner.Prefer(account=hub.preferred))
 	await hub.broadcast(listed(hub))

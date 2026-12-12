@@ -74,9 +74,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 				await on_pc_message(hub, message)
 		case to_hub.SignInStatus():
 			await sign_in_status(hub, name, message)
-		case to_hub.Accounts(names=names, models=models):
-			hub.models[name] = models
-			await accounts.on_accounts(hub, name, names)
+		case to_hub.Accounts():
+			await accounts.on_accounts(hub, name, message)
 		case to_hub.Focus(conversation=conversation):
 			if name == "pc":
 				await focus(hub, conversation)
@@ -86,7 +85,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 
 async def focus(hub: Hub, conversation_id: str) -> None:
 	conversation = hub.store.conversation(conversation_id)
-	if conversation and conversation.runner != "pc" and conversation.account in hub.models.get("pc", {}):
+	pc = hub.accounts.get("pc")
+	if conversation and conversation.runner != "pc" and pc and conversation.account in pc.models:
 		if conversation_id in hub.busy or conversation.child:
 			return
 		await hub.tell_runner(conversation, to_runner.Forget(conversation=conversation_id))
@@ -208,7 +208,6 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	if hub.runners.get(name) is socket:
 		del hub.runners[name]
 		hub.accounts.pop(name, None)
-		hub.models.pop(name, None)
 		await hub.broadcast(accounts.listed(hub))
 		await queues.forget_turns(hub, name)
 		if name == "pc":

@@ -125,6 +125,7 @@ class SignInStatus(ToHub, tag="sign_in_status"):
 class Accounts(ToHub, tag="accounts", omit_defaults=True):
 	""" The accounts the runner's new conversations may go to, told as it connects. """
 	names: list[str]
+	labels: dict[str, str] = {}
 	models: dict[str, list[str]] = {}
 	""" The models its Codex account offers, which the hub offers in place of Claude's, none when it runs Claude. """
 

@@ -545,6 +545,13 @@
 							"accounts"
 						]
 					},
+					"labels": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"default": {},
+						"type": "object"
+					},
 					"models": {
 						"additionalProperties": {
 							"additionalProperties": {
@@ -1421,6 +1428,13 @@
 						"enum": [
 							"accounts"
 						]
+					},
+					"labels": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"default": {},
+						"type": "object"
 					},
 					"models": {
 						"additionalProperties": {

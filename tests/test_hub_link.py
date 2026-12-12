@@ -82,7 +82,7 @@ class FakeCore:
 		home.mkdir(exist_ok=True)
 		catalog = '{"models":[{"slug":"gpt-6.3-astra","visibility":"list"}]}'
 		(home / "models_cache.json").write_text(catalog, encoding="utf-8")
-		self.pool = Pool([Account("perso"), Account("pro"), Account("openai", home, engine="codex")])
+		self.pool = Pool([Account("perso", home / "perso"), Account("pro", home / "pro"), Account("openai", home, engine="codex")])
 
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]

@@ -576,7 +576,7 @@ def test_codex_resumes_with_the_picked_model_effort_and_approvals(tmp_path: Path
 
 	async def scenario() -> None:
 		hub = Hub()
-		runner = Runner("pc", "opus", Pool([Account("claude"), Account("plus", tmp_path, engine="codex")]))
+		runner = Runner("pc", "opus", Pool([Account("claude", tmp_path / "claude"), Account("plus", tmp_path, engine="codex")]))
 		runner.socket = hub
 		for reviewer in ("auto_review", "user"):
 			await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "hello", "account": "plus",

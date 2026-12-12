@@ -8,6 +8,7 @@ declare namespace Protocol {
 			names: string[];
 			preferred: string;
 			by_runner?: { [key: string]: string[] };
+			labels?: { [key: string]: string };
 			models?: { [key: string]: { [key: string]: string[] } };
 		}
 		/** Her name and face. */

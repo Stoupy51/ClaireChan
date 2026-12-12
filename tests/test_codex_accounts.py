@@ -1,4 +1,5 @@
 """ The ChatGPT and Claude sign-in boundary, Codex catalogs, questions and token accounting. """
+import base64
 import json
 from pathlib import Path
 
@@ -42,6 +43,20 @@ def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tm
 	assert account_list(pool).models == {"plus": ["gpt-6.3-astra"]}
 	assert pool.for_model("claude", "gpt-6.3-astra").name == "plus"
 	assert Choice.offered("gpt-6.3-astra", "", "never").options("opus") == ["--model", "opus"]
+
+
+def test_plan_labels_follow_the_local_login_without_renaming_accounts(tmp_path: Path) -> None:
+	pool = Pool([Account("default", tmp_path), Account("work", tmp_path, engine="codex")])
+	(tmp_path / ".credentials.json").write_text('{"claudeAiOauth":{"subscriptionType":"max"}}')
+	auth = tmp_path / "auth.json"
+	auth.write_text('{"tokens":{"id_token":"incomplete"}}')
+	assert account_list(pool).labels == {"default": "Claude Max"}
+
+	for plan in ("plus", "business"):
+		claims = {"https://api.openai.com/auth": {"chatgpt_plan_type": plan}}
+		payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+		auth.write_text(json.dumps({"tokens": {"id_token": f"header.{payload}.signature"}}))
+		assert account_list(pool).labels == {"default": "Claude Max", "work": f"ChatGPT {plan.title()}"}
 
 
 def test_codex_questions_round_trip_the_hub_selection_by_id() -> None:

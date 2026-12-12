@@ -97,8 +97,11 @@ def test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_t
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:
 		assert user.receive_json()["accounts"] == {"kind": "accounts", "names": [], "preferred": ""}
 		with runner(client, pc) as on_pc:
-			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"]})
-			assert receive_until(user, "accounts") == {"kind": "accounts", "names": ["perso", "pro"], "preferred": ""}
+			labels = {"perso": "Claude Pro", "pro": "ChatGPT Plus"}
+			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"], "labels": labels})
+			assert receive_until(user, "accounts") == {
+				"kind": "accounts", "names": ["perso", "pro"], "preferred": "", "labels": labels,
+			}
 			user.send_json({"kind": "prefer", "account": "pro"})
 			assert receive_until(on_pc, "prefer") == {"kind": "prefer", "account": "pro"}
 			assert receive_until(user, "accounts")["preferred"] == "pro"

@@ -1,6 +1,9 @@
 """ The accounts her conversations run on, and the one a turn goes to: another one once an account nears its plan's limits. """
 # Imports
+import base64
+import json
 import logging
+import re
 import shutil
 import subprocess
 import sys
@@ -68,6 +71,29 @@ class Account:
 	@property
 	def projects(self) -> Path:
 		return (self.config or CONFIG) / "projects"
+
+	@property
+	def plan_label(self) -> str:
+		if self.token:
+			return ""
+
+		try:
+			if self.engine == "codex":
+				path = (self.config or Path.home() / ".codex") / "auth.json"
+				payload = json.loads(path.read_bytes())["tokens"]["id_token"].split(".")[1]
+				claims = json.loads(base64.urlsafe_b64decode(payload + "==="))
+				plan = claims["https://api.openai.com/auth"]["chatgpt_plan_type"]
+				provider = "ChatGPT"
+			else:
+				path = (self.config or CONFIG) / ".credentials.json"
+				plan = json.loads(path.read_bytes())["claudeAiOauth"]["subscriptionType"]
+				provider = "Claude"
+		except (OSError, ValueError, KeyError, IndexError, AttributeError, TypeError):
+			return ""
+
+		if not isinstance(plan, str) or not re.fullmatch(r"[a-zA-Z0-9 _-]{1,40}", plan):
+			return ""
+		return f"{provider} {plan.replace('_', ' ').title()}"
 
 	def share_config(self) -> None:
 		""" Gives a Claude account of its own folder the user's rules, skills, memory, hooks, agents and plugins as links, their
