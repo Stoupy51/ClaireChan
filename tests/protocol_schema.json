@@ -135,6 +135,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
 					}
 				},
 				"required": [
@@ -253,6 +257,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
+					},
 					"runner": {
 						"default": "",
 						"type": "string"
@@ -288,6 +296,36 @@
 					"title"
 				],
 				"title": "Rename",
+				"type": "object"
+			},
+			"SignIn": {
+				"properties": {
+					"code": {
+						"default": "",
+						"type": "string"
+					},
+					"engine": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"sign_in"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"runner": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"runner",
+					"engine",
+					"name"
+				],
+				"title": "SignIn",
 				"type": "object"
 			},
 			"Speak": {
@@ -415,6 +453,9 @@
 		"schema": {
 			"anyOf": [
 				{
+					"$ref": "#/$defs/SignIn"
+				},
+				{
 					"$ref": "#/$defs/Prompt"
 				},
 				{
@@ -472,6 +513,7 @@
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
+					"sign_in": "#/$defs/SignIn",
 					"speak": "#/$defs/Speak",
 					"stop": "#/$defs/Stop",
 					"unqueue": "#/$defs/Unqueue",
@@ -488,10 +530,33 @@
 			"Accounts": {
 				"description": "The accounts the connected runners' new conversations may go to, and the one the user picked, empty for none. ",
 				"properties": {
+					"by_runner": {
+						"additionalProperties": {
+							"items": {
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"default": {},
+						"type": "object"
+					},
 					"kind": {
 						"enum": [
 							"accounts"
 						]
+					},
+					"models": {
+						"additionalProperties": {
+							"additionalProperties": {
+								"items": {
+									"type": "string"
+								},
+								"type": "array"
+							},
+							"type": "object"
+						},
+						"default": {},
+						"type": "object"
 					},
 					"names": {
 						"items": {
@@ -583,6 +648,10 @@
 						]
 					},
 					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"reviewer": {
 						"default": "",
 						"type": "string"
 					},
@@ -921,6 +990,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
+					},
 					"runner": {
 						"default": "",
 						"type": "string"
@@ -1105,6 +1178,37 @@
 				"title": "Runners",
 				"type": "object"
 			},
+			"SignInStatus": {
+				"description": "Transient instructions returned to the device which requested sign-in. ",
+				"properties": {
+					"code": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"sign_in_status"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"url": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"status"
+				],
+				"title": "SignInStatus",
+				"type": "object"
+			},
 			"Switches": {
 				"description": "The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. ",
 				"properties": {
@@ -1260,6 +1364,9 @@
 					"$ref": "#/$defs/Runners"
 				},
 				{
+					"$ref": "#/$defs/SignInStatus"
+				},
+				{
 					"$ref": "#/$defs/Accounts"
 				},
 				{
@@ -1296,6 +1403,7 @@
 					"matrix": "#/$defs/Matrix",
 					"queue": "#/$defs/Queue",
 					"runners": "#/$defs/Runners",
+					"sign_in_status": "#/$defs/SignInStatus",
 					"takeover": "#/$defs/Takeover",
 					"usage": "#/$defs/Usage",
 					"voice": "#/$defs/Voice"
@@ -1313,6 +1421,16 @@
 						"enum": [
 							"accounts"
 						]
+					},
+					"models": {
+						"additionalProperties": {
+							"items": {
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"default": {},
+						"type": "object"
 					},
 					"names": {
 						"items": {
@@ -2261,6 +2379,37 @@
 				"title": "Session",
 				"type": "object"
 			},
+			"SignInStatus": {
+				"description": "Transient instructions returned to the device which requested sign-in. ",
+				"properties": {
+					"code": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"sign_in_status"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"url": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"status"
+				],
+				"title": "SignInStatus",
+				"type": "object"
+			},
 			"Theme": {
 				"description": "A theme of the matrix, with the groups and servers it holds. ",
 				"properties": {
@@ -2415,6 +2564,9 @@
 		"schema": {
 			"anyOf": [
 				{
+					"$ref": "#/$defs/SignInStatus"
+				},
+				{
 					"$ref": "#/$defs/Adopt"
 				},
 				{
@@ -2464,6 +2616,7 @@
 					"located": "#/$defs/Located",
 					"matrix": "#/$defs/Matrix",
 					"mirror": "#/$defs/Mirror",
+					"sign_in_status": "#/$defs/SignInStatus",
 					"uncopy": "#/$defs/Uncopy"
 				},
 				"propertyName": "kind"
@@ -2626,6 +2779,10 @@
 						]
 					},
 					"model": {
+						"default": "",
+						"type": "string"
+					},
+					"reviewer": {
 						"default": "",
 						"type": "string"
 					},
@@ -2900,6 +3057,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
+					},
 					"runner": {
 						"default": "",
 						"type": "string"
@@ -2994,6 +3155,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
 					}
 				},
 				"required": [
@@ -3084,6 +3249,10 @@
 					"notice": {
 						"type": "string"
 					},
+					"reviewer": {
+						"default": "",
+						"type": "string"
+					},
 					"session": {
 						"default": "",
 						"type": "string"
@@ -3124,6 +3293,37 @@
 					"title"
 				],
 				"title": "Rename",
+				"type": "object"
+			},
+			"SignIn": {
+				"description": "The hub asks this machine to start a fresh provider login, or forwards its single-use code. ",
+				"properties": {
+					"code": {
+						"default": "",
+						"type": "string"
+					},
+					"engine": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"sign_in"
+						]
+					},
+					"name": {
+						"type": "string"
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"engine",
+					"name"
+				],
+				"title": "SignIn",
 				"type": "object"
 			},
 			"Stop": {
@@ -3271,6 +3471,9 @@
 					"$ref": "#/$defs/Locate"
 				},
 				{
+					"$ref": "#/$defs/SignIn"
+				},
+				{
 					"$ref": "#/$defs/Conversations"
 				},
 				{
@@ -3322,6 +3525,7 @@
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
+					"sign_in": "#/$defs/SignIn",
 					"stop": "#/$defs/Stop",
 					"uncopy": "#/$defs/Uncopy",
 					"unqueue": "#/$defs/Unqueue",

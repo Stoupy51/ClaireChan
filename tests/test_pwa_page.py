@@ -34,6 +34,10 @@ const hello = {
 		{ id: "c2", title: "Reports", runner: "pc", account: "", updated: 0, cwd: "", session: "s3", child: "" },
 	],
 };
+if (location.search === "?codex") {
+	hello.accounts = { names: ["default", "plus"], preferred: "plus", by_runner: { pc: ["default", "plus"] },
+		models: { pc: { plus: ["gpt-6.3-astra", "gpt-6-luna"] } } };
+}
 const closing = { "?unreachable": 1006, "?refused": 4401 }[location.search];
 window.WebSocket = class {
 	static OPEN = 1;
@@ -47,15 +51,22 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?dictated", "?expired"].includes(location.search)) {
+if (!["?new", "?codex", "?dictated", "?expired"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
+if (location.search === "?codex") after(1000, () => {
+	const reviewer = document.querySelector("#where select");
+	reviewer.value = "auto_review";
+	reviewer.onchange();
+	document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")[1].click();
+	document.querySelectorAll("#where .efforts [role=menuitemradio]")[3].click();
+	document.getElementById("text").value = "Salut";
+	document.getElementById("composer").requestSubmit();
+});
 if (location.search === "?new") after(1000, () => {
-	const [model, effort] = document.querySelectorAll("#where select");
-	model.value = "haiku";
-	model.onchange();
-	effort.value = "high";
-	effort.onchange();
+	// The default first, then opus, sonnet, fable and haiku; then the default effort, low, medium and high
+	document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")[4].click();
+	document.querySelectorAll("#where .efforts [role=menuitemradio]")[3].click();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 });
@@ -201,6 +212,13 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
 		"model": "haiku", "effort": "high"}]
+
+
+def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?codex")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
+		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review"}]
 
 
 def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_once_the_hub_agrees(

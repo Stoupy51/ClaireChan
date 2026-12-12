@@ -12,9 +12,10 @@ from stouputils.typing import JsonDict
 
 from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said, Used
 from clairechan.claude_code.usage import Measured
+from clairechan.conversations.permission import QUESTION_TOOL
 
 # Constants
-CLIENT: JsonDict = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
+CLIENT: dict[str, str] = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
 APPROVALS: dict[str, str] = {"item/commandExecution/requestApproval": "shell", "item/fileChange/requestApproval": "edit"}
 """ The server's requests that ask the user's permission, and the tool each one is for. """
 LIMIT_ERRORS: frozenset[str] = frozenset({"usageLimitExceeded", "rateLimitExceeded"})
@@ -44,7 +45,15 @@ class Begun:
 	turn: str
 
 
-type Message = Answered | Refused | Begun | Event
+@dataclass(frozen=True)
+class Tokens:
+	""" Input, cached input and output tokens of the latest step. """
+	read: int
+	cached: int
+	written: int
+
+
+type Message = Tokens | Answered | Refused | Begun | Event
 
 
 # Functions
@@ -70,22 +79,40 @@ def answer(number: int, *, allowed: bool) -> str:
 	return json.dumps({"id": number, "result": {"decision": "accept" if allowed else "decline"}}) + "\n"
 
 
+def answers(number: int, tool_input: JsonDict, *, allowed: bool) -> str:
+	""" Translate the hub's answers by question text to the ids of Codex's questions. """
+	picks: dict[str, str] = tool_input.get("answers", {}) if allowed else {}
+	replies: dict[str, dict[str, list[str]]] = {
+		row["id"]: {"answers": [picks[row["question"]]] if row["question"] in picks else []}
+		for row in tool_input["questions"]
+	}
+	return json.dumps({"id": number, "result": {"answers": replies}}) + "\n"
+
+
 def turn(thread: str, text: str, images: Sequence[Image] = ()) -> JsonDict:
 	""" The parameters of a turn that sends a prompt, with the pictures pasted along as data URLs.
 
 	>>> turn("t1", "Et ça ?", [("image/png", "iVBO")])["input"][0]
 	{'type': 'image', 'url': 'data:image/png;base64,iVBO'}
 	"""
-	pictures: list[JsonDict] = [{"type": "image", "url": f"data:{media_type};base64,{data}"} for media_type, data in images]
+	pictures: list[dict[str, str]] = [{"type": "image", "url": f"data:{media_type};base64,{data}"} for media_type, data in images]
 	return {"threadId": thread, "input": [*pictures, {"type": "text", "text": text, "text_elements": []}]}
 
 
-def thread(cwd: str, instructions: str, resumed: str = "") -> JsonDict:
+def thread(cwd: str, instructions: str, resumed: str = "", *, reviewer: str = "") -> JsonDict:
 	""" The parameters of a thread that works in `cwd`, asking before what its sandbox does not allow, resumed when given. """
 	params: JsonDict = {
 		"cwd": cwd, "approvalPolicy": "on-request", "sandbox": "workspace-write", "developerInstructions": instructions,
 	}
+	if reviewer in ("auto_review", "user"):
+		params["approvalsReviewer"] = reviewer
 	return {"threadId": resumed, **params} if resumed else params
+
+
+def identity(thread_id: str, text: str) -> dict[str, object]:
+	""" The model resolved by the server, appended as a developer message even on a resumed thread. """
+	item = {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": text}]}
+	return {"threadId": thread_id, "items": [item]}
 
 
 def interrupt(thread: str, turn: str) -> JsonDict:
@@ -113,6 +140,10 @@ def read(line: str) -> list[Message]:
 	if "id" in row and not method:
 		error: JsonDict = row.get("error") or {}
 		return [Answered(row["id"], row.get("result") or {}, str(error.get("message", "")))]
+
+	if "id" in row and method == "item/tool/requestUserInput":
+		questions: list[JsonDict] = [{**question, "options": question.get("options") or []} for question in params["questions"]]
+		return [Asked(str(row["id"]), QUESTION_TOOL, {"questions": questions})]
 	if "id" in row:
 		return [Asked(str(row["id"]), APPROVALS[method], approval_input(params))] if method in APPROVALS else [Refused(row["id"])]
 	return notified(method, params)
@@ -139,7 +170,11 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 		case "account/rateLimits/updated":
 			return [limits(params["rateLimits"])]
 		case "thread/tokenUsage/updated" if window := params["tokenUsage"].get("modelContextWindow"):
-			return [measured(int(params["tokenUsage"]["last"]["totalTokens"]), int(window))]
+			last = params["tokenUsage"]["last"]
+			measures: list[Message] = [measured(int(last["totalTokens"]), int(window))]
+			if "inputTokens" in last:
+				measures.append(Tokens(int(last["inputTokens"]), int(last.get("cachedInputTokens", 0)), int(last["outputTokens"])))
+			return measures
 		case "turn/completed":
 			return finished(params["turn"])
 		case _:

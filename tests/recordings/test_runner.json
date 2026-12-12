@@ -1,5 +1,6 @@
 {
 	"test_a_codex_turn_stopped_from_the_hub_is_interrupted_and_ends_as_stopped": [
+		"hub runner>hub accounts: {kind: str, models: {codex: []}, names: [str]}",
 		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
 	],
@@ -21,6 +22,7 @@
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
 	],
 	"test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_told_the_history": [
+		"hub runner>hub accounts: {kind: str, models: {codex: []}, names: [str]}",
 		"hub runner>hub event/asked: {conversation: str, event: {detail: {fields: [{code: bool, full: str, key: str, label: str, preview: str}], hidden: number, name: str, questions: [], server: str, subtitle: str, tool: str}, input: {command: str}, kind: str, request: str, tool: str}, kind: str}",
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
@@ -93,6 +95,15 @@
 	"test_after_each_reply_and_when_the_hub_asks_a_runner_tells_what_fills_the_context": [
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number}}, kind: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+	],
+	"test_codex_resumes_with_the_picked_model_effort_and_approvals": [
+		"hub runner>hub accounts: {kind: str, models: {plus: []}, names: [str]}",
+		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
+		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number, seven_day: number}}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",

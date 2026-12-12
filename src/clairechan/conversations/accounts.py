@@ -10,7 +10,7 @@ from pathlib import Path
 
 import msgspec
 
-from clairechan.claude_code import CONFIG
+from clairechan.claude_code import CONFIG, EFFORTS, MODELS
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -27,7 +27,7 @@ REST_S: float = 3600.0
 SHARED: tuple[str, ...] = ("rules", "skills", "memory", "hooks", "agents", "plugins")
 """ The folders of `CONFIG` that each Claude account of its own folder links to, so all run with the same tools and memory. """
 ENGINES: tuple[str, ...] = ("claude", "codex")
-""" What can run a conversation. Her PC's own sessions run Claude Code only, a runner either. """
+""" What can run a conversation. Remote control requires Claude Code. """
 
 
 # Functions
@@ -43,6 +43,8 @@ class Entry(msgspec.Struct, frozen=True):
 	config: str = ""
 	token_file: str = ""
 	engine: str = "claude"
+	reviewer: str = ""
+	effort: str = ""
 
 
 class AccountsFile(msgspec.Struct, frozen=True):
@@ -59,6 +61,8 @@ class Account:
 	token: Path | None = None
 	""" The file of its `claude setup-token` login, which outlasts the one of `config`: needed on a server nobody signs in to. """
 	engine: str = "claude"
+	reviewer: str = ""
+	effort: str = ""
 	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
 
 	@property
@@ -115,7 +119,13 @@ class Pool:
 				LOG.warning("An account of %s has no name, left out: %s", file, entry)
 
 		named = [entry for entry in entries if entry.name]
-		accounts = [Account(entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine) for entry in named]
+		accounts = [
+			Account(
+				entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine, entry.reviewer,
+				entry.effort if entry.effort in EFFORTS else "",
+			)
+			for entry in named
+		]
 		return cls(accounts or [Account(DEFAULT)])
 
 	def share_config(self) -> Pool:
@@ -127,6 +137,13 @@ class Pool:
 	def find(self, name: str) -> Account:
 		""" The account called `name`, or the first one when there is none of that name any more. """
 		return next((account for account in self.accounts if account.name == name), self.accounts[0])
+
+	def for_model(self, current: str, model: str) -> Account:
+		""" An explicit model selects its engine for a fresh conversation, keeping the preferred compatible account. """
+		engine = ("claude" if model in MODELS else "codex") if model else ""
+		if engine and any(account.engine == engine for account in self.accounts):
+			return self.choose(current, engines=(engine,))
+		return self.choose(current)
 
 	def update(self, name: str, used: dict[str, float], *, allowed: bool, now: float | None = None) -> None:
 		""" Records what a session of the account told of its limits. """

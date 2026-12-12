@@ -32,6 +32,7 @@ class Listed(msgspec.Struct, frozen=True):
 	""" One of `running`, `done` or `failed` for a sister session started in the background, empty for a conversation. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 
 
@@ -86,6 +87,7 @@ class Prompt(About, tag="prompt", kw_only=True):
 	""" Whether the conversation came from another machine without its copy. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 	notice: str | msgspec.UnsetType = msgspec.UNSET
 	""" What a session that resumes a conversation copied from another machine is told before the prompt. """
 
@@ -115,6 +117,7 @@ class Model(About, tag="model"):
 	""" The user picked the model and effort the conversation's next turn runs with. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 
 
 class Rename(About, tag="rename"):
@@ -140,6 +143,14 @@ class MatrixSet(ToRunner, tag="matrix_set"):
 	path: str
 	on: bool
 	revision: int = 0
+
+
+class SignIn(ToRunner, tag="sign_in"):
+	""" The hub asks this machine to start a fresh provider login, or forwards its single-use code. """
+	request: str
+	engine: str
+	name: str
+	code: str = ""
 
 
 class Prefer(ToRunner, tag="prefer"):
@@ -202,7 +213,7 @@ class Carried(About, tag="carried"):
 
 # Constants
 Message = (
-	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate
+	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
 	| Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
 )
 """ Every message a runner reads. """

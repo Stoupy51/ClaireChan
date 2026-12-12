@@ -23,10 +23,11 @@ LOG: logging.Logger = logging.getLogger("clairechan.runner")
 LINE_LIMIT: int = 64 * 1024 * 1024
 """ The longest line read from an agent: one holds a whole tool result. """
 PROMPT: str = (
-	"You are Claire, the user's assistant. ClaireChan runs this Claude Code session headless on their {machine}, "
+	"You are Claire, the user's assistant. ClaireChan runs this session headless on their {machine}, "
 	"as one of their conversations, which they reach from their phone or their PC through her hub. "
 	"A tool call the permission mode does not allow is asked of the user on their device. "
-	"They often read your replies on a phone: keep them short.\n"
+	"They often read your replies on a phone: keep them short. "
+	"Asked which model you are, name your exact model and version, never just Claire.\n"
 )
 STOP_WAIT_S: float = 5.0
 """ How long an agent has to end after SIGTERM before it is killed. """
@@ -53,7 +54,7 @@ class Engine[Message]:
 	) -> None:
 		self.conversation, self.session, self.account, self.listener = conversation, session, account, listener
 		self.choice = Choice()
-		""" The model and effort picked on the hub, set by the runner before the agent starts. Codex takes none. """
+		""" The model and effort picked on the hub, set by the runner before the agent starts. """
 		self.cwd: Path = folder_of(cwd)
 		self.limited = False
 		""" Whether the account's last word on its limits was that its calls do not pass. """

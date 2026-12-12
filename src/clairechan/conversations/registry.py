@@ -44,11 +44,14 @@ class Conversation:
 	""" The folder its session works in, such as the project of a session started in a terminal, empty for her own. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
+	parent: str = ""
+	""" The conversation that started this sister, whose tools stay restricted to the child role. """
 	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
 
 	@property
 	def choice(self) -> Choice:
-		return Choice(self.model, self.effort)
+		return Choice(self.model, self.effort, self.reviewer)
 
 	@property
 	def blank(self) -> bool:

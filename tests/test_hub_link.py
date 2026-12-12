@@ -602,7 +602,9 @@ def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_
 ) -> None:
 	link_bridge, core, sent = bridge
 	link_bridge.adopt_all()
-	assert {"kind": "accounts", "names": ["perso", "pro"]} in sent
+	accounts = next(entry for entry in sent if entry["kind"] == "accounts")
+	assert accounts["names"] == ["perso", "pro", "openai"]
+	assert "openai" in accounts["models"]
 	link_bridge.on_message(decoded({"kind": "prefer", "account": "pro"}))
 	assert core.pool.preferred == "pro"
 

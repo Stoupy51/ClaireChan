@@ -120,13 +120,19 @@ class Session(QObject):
 	def start(self, config: Config) -> None:
 		""" Starts Claude Code with the config's models and prompt, which it reads only then, resuming the conversation if any. """
 		self.permission_wait_s = config.permission_wait_s
-		self.write_settings(config)
+		self.settings.parent.mkdir(parents=True, exist_ok=True)
 		prompt = self.prompt
 		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
 		intro = self.intro.replace(CLAIRE, opening(config.name, config.intro), 1)
 		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=intro), encoding="utf-8")
 		for folder in (HOME, CAPTURES, SCREENSHOTS):
 			folder.mkdir(parents=True, exist_ok=True)
+		if self.account.engine == "codex":
+			self.choice = self.conversation.choice
+			self.started_at = time.monotonic()
+			self.launch([], folder_of(self.conversation.cwd), {})
+			return
+		self.write_settings(config)
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here
 		for folder in (ROOT, CAPTURES, SCREENSHOTS):
 			trust.trust(folder)
@@ -137,8 +143,11 @@ class Session(QObject):
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
 		self.choice = self.conversation.choice
 		""" The model and effort picked on the hub that Claude Code runs with. """
+		picked = self.choice.options(config.model)
+		if picked[1] == "opus" and not self.choice.effort and self.account.effort:
+			picked.extend(["--effort", self.account.effort])
 		self.options = [
-			"--permission-mode", "auto", *self.choice.options(config.model),
+			"--permission-mode", "auto", *picked,
 			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),

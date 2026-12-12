@@ -36,6 +36,7 @@ class Conversation:
 	""" One of `CHILD_STATES` for a child session started in the background, empty for a conversation. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 
 	def public(self) -> to_runner.Listed:

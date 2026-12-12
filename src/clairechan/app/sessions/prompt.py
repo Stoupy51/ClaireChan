@@ -66,9 +66,11 @@ SESSION_RULES: str = (
 )
 """ What the app tells a session about itself after what its engine adds. """
 SYSTEM_PROMPT: str = CLAIRE + (
-	"ClaireChan runs this Claude Code session headless, in the auto permission mode, as one of the user's conversations, "
+	"ClaireChan runs this session headless, as one of the user's conversations, "
 	"which they start, name and switch between by voice. It resumes the conversation each time it starts, "
-	"and follows it through hooks to animate your avatar on the screen.\n"
+	"and follows it through hooks to animate your avatar on the screen. "
+	"Identify your exact model and version when asked. For a Codex sister session use child_session with engine=codex, "
+	"the project folder, model and effort. Coordinate edits and review the resulting diff before continuing.\n"
 ) + SESSION_RULES
 """ What the app tells a headless session about itself, before the user's additions from the config. """
 

@@ -1,5 +1,6 @@
 """ Her core, which routes the events of her conversations and switches their account, on sessions that play their part. """
 # Imports
+import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -11,9 +12,11 @@ from claude_hooks import event
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
+import clairechan.engines.codex_process as codex_module
 from clairechan import matrix
 from clairechan.app import spoken_conversations
 from clairechan.app.hub_link.bridge import HubBridge
@@ -101,6 +104,12 @@ class Stub(QObject):
 
 	def apply_changes(self) -> None:
 		self.applied += 1
+
+	def for_session(self, conversation: str) -> str:
+		return self.urls["main"]
+
+	def revoke(self, conversation: str) -> None:
+		pass
 
 	def offer(self, _tools: JsonDict) -> list[str]:
 		""" Every session holds a stream, told its tools changed. """
@@ -538,4 +547,47 @@ def test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_
 	minecraft = next(theme for theme in tree["themes"] if theme["id"] == "minecraft")
 	assert "minecraft_quit" in minecraft["items"][0]["tools"]
 	assert all(theme["id"] != "session" for theme in tree["themes"])
+
+
+
+def test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
+	core_, _peer = core
+	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
+	parent = core_.focused()
+	task = {"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "model": "gpt-6.3-astra", "effort": "high"}
+	core_.sisters.launch_sister(parent.conversation.id, task)
+	child = next(entry for entry in core_.registry.conversations if entry.parent)
+	assert child.cwd == str(tmp_path.resolve())
+	assert child.reviewer == "auto_review" and child.account == "plus"
+	assert fake(core_.sessions[child.id]).sent == ["Check the change"]
+	assert core_.registry.focused == parent.conversation.id
+	core_.on_hook(child.id, event("Stop", last_assistant_message="Looks good"))
+	assert fake(parent).sent[-1].endswith("Looks good")
+	assert parent.account.engine == "claude"
+
+
+def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
+	core: tuple[app_module.Core, Peer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None,
+) -> None:
+	core_, peer = core
+	core_.engine = app_module.StreamSession
+	core_.pool = Pool([Account("plus", tmp_path, engine="codex")], preferred="plus")
+	core_.listener.corrector = SimpleNamespace(remember=lambda *_args: None)  # type: ignore[attr-defined]
+	fake_codex = Path(__file__).with_name("fake_codex.py")
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(fake_codex), str(tmp_path / "log")))
+	fresh = core_.registry.add("ChatGPT")
+	fresh.cwd = str(tmp_path)
+	fresh.model = "gpt-6.3-astra"
+	agent = core_.session_of(fresh)
+	try:
+		agent.send("push")
+		eventually(lambda: core_.permissions.open, "the permission request to reach the PC")
+		assert agent.busy
+		assert fresh.session == "th1" and fresh.account == "plus"
+		core_.permissions.answer(next(iter(core_.permissions.open)), allowed=False)
+		eventually(lambda: not agent.occupied, "Codex's turn to end")
+		assert to_face.Permission in peer.kinds()
+		assert any(isinstance(frame, to_face.Hook) and isinstance(frame.event, hooks.Stop) for frame in peer.sent)
+	finally:
+		core_.drop(agent)
 

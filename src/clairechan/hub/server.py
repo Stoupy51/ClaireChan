@@ -65,10 +65,14 @@ class Hub:
 		self.machines = machines
 		self.runners: dict[str, WebSocket] = {}
 		self.clients: set[WebSocket] = set()
+		self.sign_ins: dict[WebSocket, tuple[str, str]] = {}
+		""" One login per client, with its runner and a nonce. Codes never enter history or broadcasts. """
 		self.limits: dict[str, to_client.Limit] = {}
 		""" What each account last told of its limits, by its name. """
 		self.accounts: dict[str, list[str]] = {}
 		""" The accounts each connected runner's new conversations may go to, by runner. """
+		self.models: dict[str, dict[str, list[str]]] = {}
+		""" The models the Codex account of each runner offers, by runner. """
 		self.preferred = accounts.read_preferred(self)
 		""" The account the user picked for new conversations, empty for each runner's first. """
 		self.voice = ""

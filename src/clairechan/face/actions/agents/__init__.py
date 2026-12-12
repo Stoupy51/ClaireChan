@@ -19,7 +19,7 @@ ACTIONS: list[Action] = [
 	Action(
 		name="child_session",
 		description=(
-			"Starts a sister Claude session in the background (claude --bg) that the user can read in their Code list on claude.ai, "
+			"Starts a sister session in the same project folder. Use engine=codex for ChatGPT or claude for Claude Code, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
 			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
 			"You are told when it has finished. Never run claude stop on it."
@@ -32,7 +32,8 @@ ACTIONS: list[Action] = [
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
 			"brief": Parameter("What the session must do, with the rules and the report path.", required=True),
 			"folder": Parameter("Project folder the session works in.", required=True),
-			"model": Parameter("opus, sonnet, haiku, or a full id such as claude-fable-5-2. The user's default when left out."),
+			"engine": Parameter("Choose the provider. Claude by default.", choices=("claude", "codex")),
+			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to the engine's model."),
 			"effort": Parameter("The user's default when left out.", choices=("low", "medium", "high", "xhigh", "max")),
 			"context": Parameter(
 				"Tokens before the session compacts, the user's setting when left out. 1000000 only for a very long job, "

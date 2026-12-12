@@ -3,8 +3,24 @@
 
 How her conversations run, and how she goes on with another account when one reaches its limits.
 
-Each conversation is a Claude Code session of its own, resumed by its id, listed in `%APPDATA%\ClaireChan\conversations.json`.
+Each conversation has its own Claude Code session or Codex thread, resumed by its id, listed in `%APPDATA%\ClaireChan\conversations.json`.
 The one your voice talks to runs as long as the app does. Another one runs while it works, and closes after 30 min with nothing to do, until its next request.
+
+## Add an account from the hub
+
+In **Settings** open **Hub**, select the machine, give the account a name and choose **Add a Claude account** or **Add a ChatGPT account**. Use **Open sign-in** and follow the provider's instructions. For ChatGPT, enter the device code on the provider's page. If Claude gives you a code, paste it into the waiting form. An attempt expires after ten minutes. The machine needs its provider CLI on PATH and device sign-in must be available on the account.
+
+Each machine keeps its own login. Repeat the sign-in on your other machines using the same account name. The hub relays the short-lived challenge only to the requesting device. The account files and refresh tokens stay on the machine that signed in.
+
+Choose an account in **Usage** for new conversations, then select a machine. The header shows the selected model, effort and, for Codex, the approval setting. **Auto** routes approval requests to Codex for review. **Manual** sends them to you. Both request workspace write access with network restrictions. A machine that lacks the preferred account uses its local pool. The model list comes from the account's local Codex catalog. If it is empty, send a prompt with the default model to refresh it.
+
+## Work with both engines
+
+On the PC, keep the parent on Opus at medium effort and ask it to start a Codex sister for a specific folder. The `child_session` tool takes `engine="codex"`, a model ID and an effort. The sister uses the restricted child tools, appears as a separate hub conversation and sends the result to the original parent. Both sessions share the working tree. Give each a separate set of files or wait for one to finish before the other starts editing.
+
+The PC app connects Codex to its MCP server, voice and avatar even when Claude uses Remote Control. A standalone runner has no desktop avatar or PC action server. Codex reads its native settings and the supported user-level Claude HTTP and stdio servers. It receives references to local skills and memory, plus personal and project instructions. Claude-specific hooks and plugins still require Claude.
+
+## Manual setup
 
 To go on when an account reaches its limits, `clairechan-setup` adds more accounts and signs each in.
 On the PC, it then offers to sign the account in on the server whose runner goes on while the PC is off: it makes a `claude setup-token` login, sends it over SSH, lists the account in the server's `accounts.toml` and restarts its runner.
@@ -22,7 +38,7 @@ config = "C:/Users/you/.claude-pro"
 Each Claude account of its own folder runs with your `~/.claude` setup: its `rules`, `skills`, `memory`, `hooks`, `agents` and `plugins` folders are links to yours, its `CLAUDE.md` imports yours, and your `settings.json` is copied there at each start.
 Its login and its transcripts stay its own. A folder the account already has is kept as it is.
 
-A Codex account (`engine = "codex"`, logged in with `codex login`, its `config` folder being its `CODEX_HOME`) takes over on a runner, told the conversation's history since a Claude session cannot be resumed in Codex:
+A Codex account (`engine = "codex"`, logged in with `codex login`, its `config` folder being its `CODEX_HOME`) can run on the PC or a runner. The following example uses the default Codex home.
 
 ```toml
 [[account]]
@@ -35,7 +51,7 @@ Codex speaks only the Responses API, so the API must offer it, not only Chat Com
 
 With more than one account, a click on an account's name in the hub's usage panel sends the new conversations of every machine there. A conversation already started stays on its account.
 Past 90 % of its 5-hour window or of its week, the next conversation she starts goes to an account of the same engine with room, otherwise to the one with the most room left.
-A turn that fails on the limits goes on with another account, its transcript copied there, after a single "Continue.". This happens with `remote_control = false` only: in the Remote Control mode, each conversation stays on its account.
+When an account reaches a limit, a compatible Claude session can carry its transcript across accounts. Moving between providers starts a new session with recent conversation history. A terminal-only Claude pool keeps the original account.
 
 > [!WARNING]
 > Using several Claude accounts must follow [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms) and the terms of each plan: check that yours allow it before you list more than one account.

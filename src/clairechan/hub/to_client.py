@@ -123,10 +123,13 @@ class Runners(ToClient, tag="runners"):
 	runners: list[str]
 
 
-class Accounts(ToClient, tag="accounts"):
+class Accounts(ToClient, tag="accounts", omit_defaults=True):
 	""" The accounts the connected runners' new conversations may go to, and the one the user picked, empty for none. """
 	names: list[str]
 	preferred: str
+	by_runner: dict[str, list[str]] = {}
+	models: dict[str, dict[str, list[str]]] = {}
+	""" The models each runner of a Codex account offers, by runner. """
 
 
 class Machines(ToClient, tag="machines"):
@@ -166,7 +169,7 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| Accounts | Machines | Matrix | Appearance | Takeover | Event | Error
+	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

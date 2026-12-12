@@ -7,6 +7,8 @@ declare namespace Protocol {
 			kind: "accounts";
 			names: string[];
 			preferred: string;
+			by_runner?: { [key: string]: string[] };
+			models?: { [key: string]: { [key: string]: string[] } };
 		}
 		/** Her name and face. */
 		interface Appearance {
@@ -33,6 +35,7 @@ declare namespace Protocol {
 			child?: string;
 			model?: string;
 			effort?: string;
+			reviewer?: string;
 			rewritten?: boolean;
 		}
 		/** What fills the conversation's context, with the tokens it gained since the measure before. */
@@ -108,6 +111,7 @@ declare namespace Protocol {
 			child?: string;
 			model?: string;
 			effort?: string;
+			reviewer?: string;
 		}
 		/** The paths of the items a client dropped into its page, which only the PC can tell. */
 		interface Located {
@@ -150,6 +154,14 @@ declare namespace Protocol {
 			kind: "runners";
 			runners: string[];
 		}
+		/** Transient instructions returned to the device which requested sign-in. */
+		interface SignInStatus {
+			kind: "sign_in_status";
+			request: string;
+			status: string;
+			url?: string;
+			code?: string;
+		}
 		/** The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. */
 		interface Switches {
 			revision: number;
@@ -181,7 +193,7 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error;
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error;
 	}
 	namespace FromClient {
 		/** The user opened what fills the conversation's context. */
@@ -220,6 +232,7 @@ declare namespace Protocol {
 			conversation: string;
 			model?: string;
 			effort?: string;
+			reviewer?: string;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {
@@ -252,11 +265,19 @@ declare namespace Protocol {
 			runner?: string;
 			model?: string;
 			effort?: string;
+			reviewer?: string;
 		}
 		interface Rename {
 			kind: "rename";
 			conversation: string;
 			title: string;
+		}
+		interface SignIn {
+			kind: "sign_in";
+			runner: string;
+			engine: string;
+			name: string;
+			code?: string;
 		}
 		/** The conversation whose replies the client says aloud, none when it is empty. */
 		interface Speak {
@@ -287,6 +308,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
 	}
 }

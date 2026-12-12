@@ -1,0 +1,60 @@
+""" The ChatGPT and Claude sign-in boundary, Codex catalogs, questions and token accounting. """
+import json
+from pathlib import Path
+
+import pytest
+
+from clairechan.claude_code import Choice, stream
+from clairechan.codex import protocol
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.engines.codex_process import account_list
+from clairechan.engines.sign_in import challenge, register
+
+
+def test_a_login_keeps_the_implicit_default_and_never_replaces_an_existing_account(tmp_path: Path) -> None:
+	path = tmp_path / "accounts.toml"
+	pool = Pool.load(path)
+	account = Account("plus", tmp_path / "plus", engine="codex")
+	register(pool, account, path)
+	assert Pool.load(path).accounts == pool.accounts == [Account("default"), account]
+	before = path.read_bytes()
+	with pytest.raises(ValueError):
+		register(pool, account, path)
+	assert path.read_bytes() == before
+
+
+def test_the_login_challenge_exposes_only_the_provider_link_and_device_code() -> None:
+	url = "https://auth.openai.com/codex/device"
+	assert challenge(f"Visit {url}\nABCD-EFGHJ\nprivate diagnostic", "codex") == (url, "ABCD-EFGHJ")
+	assert challenge("https://auth.openai.com.untrusted.example/ ABCD-EFGHJ", "codex") == ("", "")
+	assert challenge("Open https://claude.ai/oauth/authorize?state=hello", "claude") == (
+		"https://claude.ai/oauth/authorize?state=hello", "",
+	)
+
+
+def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tmp_path: Path) -> None:
+	pool = Pool([Account("claude"), Account("plus", tmp_path, engine="codex")])
+	assert account_list(pool).models == {"plus": []}
+	cache = tmp_path / "models_cache.json"
+	cache.write_text("{", encoding="utf-8")
+	assert account_list(pool).models == {"plus": []}
+	cache.write_text('{"models":[{"visibility":"list","slug":"gpt-6.3-astra"},{"visibility":"hide","slug":"x"}]}', encoding="utf-8")
+	assert account_list(pool).models == {"plus": ["gpt-6.3-astra"]}
+	assert pool.for_model("claude", "gpt-6.3-astra").name == "plus"
+	assert Choice.offered("gpt-6.3-astra", "", "never").options("opus") == ["--model", "opus"]
+
+
+def test_codex_questions_round_trip_the_hub_selection_by_id() -> None:
+	question = {"id": "colour", "question": "Choose", "header": "Colour", "options": [{"label": "Blue"}]}
+	request = {"id": 8, "method": "item/tool/requestUserInput", "params": {"questions": [question]}}
+	asked = protocol.read(json.dumps(request))[0]
+	assert isinstance(asked, stream.Asked) and asked.tool == "AskUserQuestion"
+	reply = protocol.answers(8, asked.input | {"answers": {"Choose": "Blue"}}, allowed=True)
+	assert json.loads(reply)["result"]["answers"] == {"colour": {"answers": ["Blue"]}}
+
+
+def test_codex_reports_the_context_and_step_usage_separately() -> None:
+	last = {"totalTokens": 120, "inputTokens": 100, "cachedInputTokens": 60, "outputTokens": 20}
+	events = protocol.notified("thread/tokenUsage/updated", {"tokenUsage": {"last": last, "modelContextWindow": 5000}})
+	assert events[-1] == protocol.Tokens(100, 60, 20)
+

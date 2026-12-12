@@ -7,7 +7,7 @@ import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, renderUsage } from "./usage.js";
 import { contextOpen, renderContext } from "./context.js";
-import { machineName, renderRunners, setRunners } from "./machines.js";
+import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { isChild, loadHistory, open, renderAll, renderBar, renderList } from "./conversations.js";
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
@@ -24,7 +24,7 @@ export function receive(message) {
 			setRunners(message.runners);
 			state.machines = message.machines || {};
 			state.limits = message.limits || {};
-			state.accounts = message.accounts;
+			state.accounts = { ...message.accounts, models: message.accounts.models || {} };
 			state.voice = message.voice || "";
 			state.speech = Boolean(message.speech);
 			state.queues = message.queues || {};
@@ -80,9 +80,14 @@ export function receive(message) {
 			if (state.current === message.conversation) open("");
 			else renderList();
 			break;
+		case "sign_in_status":
+			signInStatus(message);
+			break;
 		case "accounts":
-			state.accounts = { names: message.names, preferred: message.preferred };
+			if (message.preferred !== state.accounts.preferred) state.draft = { model: "", effort: "" };
+			state.accounts = message;
 			renderUsage();
+			renderBar();
 			break;
 		case "machines":
 			state.machines = message.machines;

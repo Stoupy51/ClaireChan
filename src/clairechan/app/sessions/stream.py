@@ -22,6 +22,7 @@ from clairechan.app.sessions.prompt import SYSTEM_PROMPT
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.permission import refusal
+from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import UNANSWERED, Told
 from clairechan.engines.process import Process
 from clairechan.hub_protocol import to_hub
@@ -74,6 +75,7 @@ class HeadlessProcess(Process):
 class StreamSession(session.Session):
 	""" The default engine: a headless `claude --print` in stream-json, its permission requests asked on its own pipes. """
 	intro = SYSTEM_PROMPT
+	process: HeadlessProcess | CodexProcess
 
 	@override
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
@@ -81,12 +83,19 @@ class StreamSession(session.Session):
 		""" Whether the running turn was told to stop, which ends it without its Stop hook. """
 		self.compacting = False
 		""" Whether a compaction asked for ended, which Claude Code then tells as an empty reply. """
-		self.process = HeadlessProcess(
-			self.conversation.id, self.conversation.session, self.account, loop.tell, options, variables, str(folder),
-		)
+		if self.account.engine == "codex":
+			self.process = CodexProcess(self.conversation.id, self.conversation.session, self.account, "pc", loop.tell, str(folder))
+			self.process.tools_url = self.tools_url
+			self.process.denied = list(session.DENIED)
+			self.process.instructions = self.prompt.read_text(encoding="utf-8")
+		else:
+			self.process = HeadlessProcess(
+				self.conversation.id, self.conversation.session, self.account, loop.tell, options, variables, str(folder),
+			)
 		self.process.choice, self.process.permission_wait_s = self.choice, self.permission_wait_s
 		# Running once this returns, so that a stop or a measure asked next reaches it
-		loop.submit(self.process.ensure_started()).result(START_WAIT_S)
+		if not isinstance(self.process, CodexProcess):
+			loop.submit(self.process.ensure_started()).result(START_WAIT_S)
 		self.started.set()
 
 	@override
@@ -120,7 +129,10 @@ class StreamSession(session.Session):
 	@override
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		self.taking = True
-		loop.submit(self.process.send(self.before_prompt(prompt), images))
+		if isinstance(self.process, CodexProcess):
+			loop.submit(self.process.desktop_turn(self.before_prompt(prompt), images))
+		else:
+			loop.submit(self.process.send(self.before_prompt(prompt), images))
 
 	@override
 	def stop(self) -> None:

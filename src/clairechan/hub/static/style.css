@@ -127,8 +127,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .model-button { background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
 .model-button:hover { border-color: var(--muted); color: var(--text); }
 .model-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
-.model-menu:popover-open { display: flex; align-items: flex-start; gap: 6px; }
-.menu-panel { display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
+.model-menu:popover-open { max-height: 75dvh; overflow-y: auto; display: flex; align-items: flex-start; gap: 6px; }
+.menu-panel { flex-shrink: 0; display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
 .menu-panel[hidden] { display: none; }
 .menu-panel.efforts { max-width: 19rem; }
 .menu-panel hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line); }
@@ -796,3 +796,7 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 
 /* Where a conversation went, between the messages of the thread */
 .moved { margin: 10px auto; max-width: 90%; font-size: 0.8rem; line-height: 1.5; color: var(--muted); text-align: center; }
+
+#sign-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 12px; }
+#sign-in input, #sign-in select { min-width: 0; max-width: 100%; padding: 6px; border: 1px solid var(--line); background: var(--panel); color: inherit; border-radius: 6px; }
+#sign-in code { user-select: all; }

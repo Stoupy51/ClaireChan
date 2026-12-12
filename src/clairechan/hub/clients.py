@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, assert_never
 
@@ -53,6 +54,7 @@ async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> No
 		pass
 	finally:
 		hub.clients.discard(socket)
+		hub.sign_ins.pop(socket, None)
 		hub.listening.pop(socket, None)
 
 
@@ -62,7 +64,7 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			if conversation_id in hub.busy or conversation_id in hub.waits:
 				await queues.enqueue(hub, conversation_id, text, images)
 			else:
-				await placement.prompt(hub, conversation_id, text, images, runner, Choice.offered(model, effort))
+				await placement.prompt(hub, conversation_id, text, images, runner, Choice.offered(model, effort, message.reviewer))
 		case from_client.Speak(conversation=conversation_id):
 			voice.listen(hub, socket, conversation_id)
 		case from_client.Unqueue(conversation=conversation_id, id=number):
@@ -76,6 +78,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			await locate(hub, message)
 		case from_client.MatrixSet():
 			await appearance.set_switch(hub, message)
+		case from_client.SignIn(runner=runner, engine=engine, name=name, code=code):
+			await sign_in(hub, socket, runner, engine, name, code)
 		case from_client.Prefer(account=account):
 			await accounts.prefer(hub, account)
 		case from_client.NameMachine(machine=machine, name=name):
@@ -209,4 +213,19 @@ def add_usage(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, s
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
 		days = min(max(days, 1), 366)
 		return JSONResponse(store.usage(time.time() - days * 86400) | {"days_shown": days, "heavy_context": runners.HEAVY_CONTEXT})
+
+
+
+async def sign_in(hub: Hub, socket: WebSocket, runner: str, engine: str, name: str, code: str) -> None:
+	if code:
+		target, request = hub.sign_ins.get(socket, ("", ""))
+		if target != runner or not request:
+			return
+	else:
+		request = uuid.uuid4().hex
+		hub.sign_ins[socket] = runner, request
+	sign_in = to_runner.SignIn(request=request, engine=engine, name=name, code=code)
+	if not await hub.send_runner(runner, sign_in):
+		hub.sign_ins.pop(socket, None)
+		await socket.send_text(to_client.encode(to_hub.SignInStatus(request=request, status="failed")))
 

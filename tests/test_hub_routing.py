@@ -544,3 +544,24 @@ def test_a_new_conversation_takes_the_model_and_effort_its_first_prompt_names(st
 		assert (sent["model"], sent["effort"]) == ("sonnet", "low")
 	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("sonnet", "low")]
 
+
+
+def test_only_the_requesting_phone_gets_the_login_challenge(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with (
+		client.websocket_connect(f"/ws/client?token={phone}") as user,
+		runner(client, pc) as on_pc,
+		client.websocket_connect(f"/ws/client?token={phone}") as other,
+	):
+		other.receive_json()
+		user.send_json({"kind": "sign_in", "runner": "pc", "engine": "codex", "name": "plus"})
+		request = receive_until(on_pc, "sign_in")["request"]
+		on_pc.send_json({"kind": "sign_in_status", "request": request, "status": "waiting", "code": "TEST-CODE"})
+		assert receive_until(user, "sign_in_status")["code"] == "TEST-CODE"
+		on_pc.send_json({"kind": "accounts", "names": ["plus"], "models": {"plus": ["gpt-6.3-astra"]}})
+		assert other.receive_json()["kind"] == "accounts"
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Hi", "runner": "pc", "reviewer": "auto_review",
+			"model": "gpt-6.3-astra", "effort": "high"})
+		assert receive_until(on_pc, "prompt")["reviewer"] == "auto_review"
+	assert store.conversations()[0].reviewer == "auto_review"
+

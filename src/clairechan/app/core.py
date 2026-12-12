@@ -23,19 +23,23 @@ from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
 from clairechan.app.quitting import shut_down
+from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.session import DENIED, Session
+from clairechan.app.sessions.sisters import Sisters
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.app.switches import Switches
-from clairechan.claude_code import hooks as claude_hooks, stream, transcripts
+from clairechan.claude_code import hooks as claude_hooks, stream
 from clairechan.config import USER_CONFIG, Config
-from clairechan.conversations.accounts import Account, Pool
+from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, name, title_of
+from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import STOPPED
+from clairechan.hub_protocol.handoff import handoff
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
 from clairechan.paths import ROOT
@@ -52,8 +56,6 @@ TIDY_MS: int = 2 * 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
 IDLE_CLOSE_S: float = 30 * 60.0
 """ How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
-CLAUDE_ONLY: tuple[str, ...] = ("claude",)
-""" The engines of her own sessions, whose hooks and tools are Claude Code's: a Codex account is for the runners. """
 CONTINUE: str = "Continue."
 """ What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 RESTART_DELAY_MS: int = 2500
@@ -79,7 +81,10 @@ class Core(QObject):
 		""" What runs her conversations: headless sessions, or the single one of the remote control mode. """
 		self.registry = Registry()
 		self.pool = Pool.load().share_config()
+		self.turns: dict[str, list[tuple[str, str]]] = {}
 		self.sessions: dict[str, Session] = {}
+		self.sisters = Sisters(self)
+		tools.sister = self.sisters.request_sister
 		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
@@ -223,39 +228,10 @@ class Core(QObject):
 		matrix.save(current.switched(path, on=on))
 
 	def session_of(self, conversation: Conversation) -> Session:
-		""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
-		live = self.sessions.get(conversation.id)
-		# A model or effort picked on the hub since it started applies once it runs nothing
-		if live and (live.occupied or live.choice == conversation.choice):
-			return live
-		if live:
-			self.drop(live)
-
-		wanted = conversation.account if conversation.session else self.pool.preferred or conversation.account
-		account = self.pool.choose(wanted, engines=CLAUDE_ONLY)
-		if account.name != conversation.account:
-			self.move(conversation, account)
-		session = self.engine(conversation, account, self.hooks.url, self.tools.urls["main"], self.listener.config)
-		session.hub_listens = self.hub is not None
-		session.happened.connect(self.on_happened)
-		session.stopped.connect(self.on_stopped)
-		session.stuck.connect(self.on_stuck)
-		self.sessions[conversation.id] = session
-		return session
+		return desktop.session_of(self, conversation)
 
 	def focused(self) -> Session:
 		return self.session_of(self.registry.current())
-
-	def move(self, conversation: Conversation, account: Account) -> None:
-		""" Has the conversation go on with another account, its transcript copied to that account's folder. """
-		LOG.info("Conversation %s moves from the account %s to %s", conversation.id[:8], conversation.account, account.name)
-		if conversation.session:
-			transcripts.carry(conversation.session, self.pool.find(conversation.account).projects, account.projects)
-		conversation.account = account.name
-		self.registry.save()
-		# One without a session yet is told with its first hook, once the hub adopted it
-		if self.hub and conversation.session:
-			self.hub.on_session(conversation)
 
 	def type(self, text: str, origin: str = "") -> None:
 		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one the user said.
@@ -290,6 +266,10 @@ class Core(QObject):
 		session.on_hook(event)
 		conversation = session.conversation
 		remote = self.hub.on_hook(conversation, event) if self.hub else False
+		if isinstance(event, claude_hooks.UserPromptSubmit):
+			self.turns.setdefault(conversation_id, []).append(("User", event.prompt))
+		elif isinstance(event, claude_hooks.Stop):
+			self.turns.setdefault(conversation_id, []).append(("Assistant", event.text))
 		# After the bridge, as the hook of a prompt has the hub adopt its conversation, without which it drops what it is told
 		if event.session_id != conversation.session:
 			conversation.session = event.session_id
@@ -302,6 +282,10 @@ class Core(QObject):
 			PEER.send(to_face.Hook(event=event))
 		if isinstance(event, claude_hooks.TurnEnd):
 			self.on_turn_end(session, event, focused=focused, remote=remote)
+			if conversation_id in self.sisters.waiting_sisters:
+				self.sisters.finish_sister(conversation, event.text)
+			if conversation_id in self.sisters.reports:
+				QTimer.singleShot(0, partial(self.sisters.deliver_reports, conversation_id))
 
 	def on_turn_end(self, session: Session, event: claude_hooks.TurnEnd, *, focused: bool, remote: bool) -> None:
 		""" A turn ended: a reply of the conversation her voice talks to is kept for the corrections of the next requests,
@@ -314,10 +298,8 @@ class Core(QObject):
 		if self.changes_waiting and not focused:
 			self.apply_when_free()
 
-	def on_told(self, engine: Engine[stream.Event], told: Told) -> None:
-		""" Hands what an engine told on the loop to its session, unless a restart or another account replaced it since. """
-		if isinstance(session := self.sessions.get(engine.conversation), StreamSession) and session.process is engine:
-			session.on_told(told)
+	def on_told(self, engine: Engine[stream.Event] | CodexProcess, told: Told) -> None:
+		desktop.on_told(self, engine, told)
 
 	def on_happened(self, session: Session, told: Told) -> None:
 		""" Follows what a session tells: its servers become known, her face asks its permission requests, the pool keeps what its
@@ -354,15 +336,17 @@ class Core(QObject):
 	def on_rate_limit(self, session: Session) -> None:
 		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
 		The remote control mode keeps each session on its account. """
-		if self.engine.terminal:
+		if session.conversation.parent or (self.engine.terminal and not any(a.engine == "codex" for a in self.pool.accounts)):
 			return
 		self.pool.exhaust(session.account.name)
-		account = self.pool.choose(session.account.name, engines=CLAUDE_ONLY)
+		account = self.pool.choose(session.account.name)
 		if account == session.account:
 			return
 		conversation = session.conversation
 		self.drop(session)
-		self.session_of(conversation).send(CONTINUE)
+		fresh = self.session_of(conversation)
+		history = handoff(self.turns.get(conversation.id, [])) if not conversation.session else ""
+		fresh.send(history + CONTINUE)
 		PEER.send(to_face.AccountSwitched(account=account.name))
 
 	def on_stopped(self, session: Session) -> None:
@@ -388,6 +372,9 @@ class Core(QObject):
 		if self.sessions.get(conversation.id) is not session:
 			return
 		self.lost(session)
+		self.tools.revoke(conversation.id)
+		if conversation.id in self.sisters.waiting_sisters:
+			self.sisters.finish_sister(conversation, "The session stopped unexpectedly.")
 		del self.sessions[conversation.id]
 		self.permissions.forget(session)
 		if conversation.id != self.registry.focused:
@@ -420,6 +407,7 @@ class Core(QObject):
 	def drop(self, session: Session) -> None:
 		""" Closes a session, whose conversation starts again on its next prompt. """
 		session.close()
+		self.tools.revoke(session.conversation.id)
 		del self.sessions[session.conversation.id]
 		self.let_go(session)
 
@@ -447,7 +435,7 @@ class Core(QObject):
 			if not session.busy:
 				continue
 			session.measure()
-			if turns.limits_due(session.account):
+			if session.account.engine == "claude" and turns.limits_due(session.account):
 				threading.Thread(target=turns.tell_limits, args=(session,), daemon=True, name="limits").start()
 
 	def close_idle(self) -> None:

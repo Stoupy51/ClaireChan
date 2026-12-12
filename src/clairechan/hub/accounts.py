@@ -22,7 +22,11 @@ def read_preferred(hub: Hub) -> str:
 
 def listed(hub: Hub) -> to_client.Accounts:
 	""" The accounts of the connected runners, each once, with the one the user picked. """
-	return to_client.Accounts(names=sorted({name for names in hub.accounts.values() for name in names}), preferred=hub.preferred)
+	return to_client.Accounts(
+		names=sorted({name for names in hub.accounts.values() for name in names}), preferred=hub.preferred,
+		by_runner={name: names for name, names in hub.accounts.items() if hub.models.get(name)},
+		models={runner: models for runner, models in hub.models.items() if models and runner in hub.runners},
+	)
 
 
 async def on_accounts(hub: Hub, runner: str, names: list[str]) -> None:

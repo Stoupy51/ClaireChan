@@ -58,11 +58,15 @@ export function machinePicker() {
 // The connected machines, the one picked for a new conversation kept while it stays connected
 export function setRunners(runners) {
 	state.runners = runners;
-	if (!runners.includes(state.picked)) state.picked = preferred() || "";
+	if (!runners.includes(state.picked)) {
+		state.picked = preferred() || "";
+		state.draft = { model: "", effort: "" };
+	}
 }
 
 function pick(machine) {
 	state.picked = machine;
+	state.draft = { model: "", effort: "" };
 	renderBar();
 	renderThread();
 }
@@ -103,12 +107,20 @@ const CHEVRON = "M9 5l7 7-7 7";
 // One button opens a menu of the models, whose Effort row opens the efforts beside it, as Claude Code's own picker does
 export function modelPickers(conversation) {
 	const place = state.places[conversation.id] || {};
-	// Codex takes neither
-	if (place.model && !place.model.startsWith("claude-")) return [element("span", "info", [place.model, place.effort].filter(Boolean).join(" · "))];
+	// A runner of a Codex account offers its own models: "gpt-6.3-astra" shown as "GPT-6.3 Astra"
+	const catalogs = state.accounts.models?.[conversation.runner || state.picked] || {};
+	const names = state.accounts.by_runner?.[conversation.runner || state.picked] || [];
+	const preferred = names.includes(state.accounts.preferred) ? state.accounts.preferred : names[0];
+	const account = names.includes(conversation.account) ? conversation.account : preferred;
+	const codex = Object.hasOwn(catalogs, account) ? catalogs[account] : undefined;
+	const offered = codex || MODELS;
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
-	const named = (model) => [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim();
-	const model = MODELS.includes(conversation.model || family) ? conversation.model || family : "";
+	const named = codex
+		? (model) => model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`)
+		: (model) => [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim();
+	const effective = offered.includes(conversation.model) ? conversation.model : (codex ? place.model : family);
+	const model = offered.includes(effective) ? effective : "";
 	const effort = (conversation.effort || place.effort) in EFFORTS ? conversation.effort || place.effort : "";
 	const modelLabel = model ? named(model) : t("defaultModel");
 	const effortLabel = effort ? t(EFFORTS[effort]) : t("defaultEffort");
@@ -116,8 +128,9 @@ export function modelPickers(conversation) {
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
 	const pick = (key, value) => () => {
-		menu.hidePopover();
+		if (menu.matches(":popover-open")) menu.hidePopover();
 		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
+		if (codex && key !== "reviewer") picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
 		if (!value) place[key] = "";
 		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
@@ -126,7 +139,7 @@ export function modelPickers(conversation) {
 		renderBar();
 	};
 	const models = element("div", "menu-panel");
-	models.append(...["", ...MODELS].map((value) => menuItem(value ? named(value) : t("defaultModel"), value === model, pick("model", value))));
+	models.append(...["", ...offered].map((value) => menuItem(value ? named(value) : t("defaultModel"), value === model, pick("model", value))));
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
 	efforts.append(
@@ -149,6 +162,7 @@ export function modelPickers(conversation) {
 	button.type = "button";
 	button.ariaLabel = button.title = `${t("modelName")}, ${t("effortName")}`;
 	button.popoverTargetElement = menu;
+	button.disabled = state.busy.has(conversation.id);
 	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
 	const placeMenu = () => {
 		const box = button.getBoundingClientRect();
@@ -158,7 +172,16 @@ export function modelPickers(conversation) {
 	menu.ontoggle = (event) => {
 		if (event.newState === "open") placeMenu();
 	};
-	return [button, menu];
+	if (!codex) return [button, menu];
+	const reviewer = element("select", "info");
+	reviewer.ariaLabel = reviewer.title = t("reviewer");
+	for (const [value, label] of [["", t("defaultReview")], ["auto_review", "Auto"], ["user", t("manualReview")]]) {
+		reviewer.append(new Option(label, value));
+	}
+	reviewer.value = conversation.reviewer || "";
+	reviewer.disabled = state.busy.has(conversation.id);
+	reviewer.onchange = () => pick("reviewer", reviewer.value)();
+	return [button, menu, reviewer];
 }
 
 function menuItem(label, checked, onClick) {
@@ -182,6 +205,7 @@ function svgIcon(path) {
 }
 
 export function renderRunners() {
+	renderSignIn();
 	const machines = [...new Set(["pc", "server", ...state.runners])];
 	const chips = () => machines.map((machine) => element("span", `chip${state.runners.includes(machine) ? " on" : ""}`, machineName(machine)));
 	$("runners").replaceChildren(...chips());
@@ -196,4 +220,78 @@ function nameField(machine) {
 	input.placeholder = input.ariaLabel = input.title = machine;
 	input.onchange = () => send({ kind: "name_machine", machine, name: input.value }) || notice(t("noConnection"));
 	return input;
+}
+
+
+/** @type {Protocol.FromClient.SignIn | null} */
+let login = null;
+
+function renderSignIn() {
+	const box = $("sign-in");
+	if (login) return;
+	const machine = element("select");
+	machine.ariaLabel = t("machineOf");
+	for (const runner of state.runners) machine.append(new Option(machineName(runner), runner));
+	const name = element("input");
+	name.placeholder = name.ariaLabel = t("loginName");
+	name.maxLength = 48;
+	const add = (engine, label) => {
+		const button = element("button", "link", t(label));
+		button.type = "button";
+		button.onclick = () => {
+			const account = name.value.trim() || (engine === "codex" ? "ChatGPT" : "Claude");
+			if (!machine.value) return notice(t("noMachine"));
+			login = { kind: "sign_in", engine, runner: machine.value, name: account };
+			if (!send(login)) {
+				login = null;
+				return notice(t("noConnection"));
+			}
+			box.replaceChildren(element("span", "", t("loginWait")), cancelLogin());
+		};
+		return button;
+	};
+	box.replaceChildren(machine, name, add("claude", "addClaude"), add("codex", "addChatGPT"));
+}
+
+function cancelLogin() {
+	const cancel = element("button", "link", t("close"));
+	cancel.type = "button";
+	cancel.onclick = () => {
+		login = null;
+		renderSignIn();
+	};
+	return cancel;
+}
+
+export function signInStatus(message) {
+	if (!login) return;
+	if (message.status !== "waiting") {
+		notice(t(message.status === "done" ? "loginDone" : message.status === "busy" ? "loginBusy" : "loginFailed"));
+		login = null;
+		renderSignIn();
+		return;
+	}
+	const url = new URL(message.url);
+	if (url.protocol !== "https:" || !["auth.openai.com", "chatgpt.com", "claude.ai", "console.anthropic.com", "platform.claude.com"].includes(url.host)) return;
+	const link = element("a", "link", t("openProvider"));
+	link.href = url.href;
+	link.target = "_blank";
+	link.rel = "noopener noreferrer";
+	const box = $("sign-in");
+	box.replaceChildren(link);
+	if (message.code) box.append(element("code", "", message.code));
+	else {
+		const code = element("input");
+		code.type = "password";
+		code.autocomplete = "off";
+		code.placeholder = code.ariaLabel = t("loginCode");
+		const submit = element("button", "link", t("send"));
+		submit.type = "button";
+		submit.onclick = () => {
+			if (code.value.trim()) send({ ...login, code: code.value.trim() });
+			code.value = "";
+		};
+		box.append(code, submit);
+	}
+	box.append(cancelLogin());
 }

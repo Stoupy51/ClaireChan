@@ -6,6 +6,7 @@ A Claude subscription works only in Claude Code and on claude.ai, so the app dri
 import json
 import logging
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +45,8 @@ NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PROBE_FLAGS: int = NO_WINDOW | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
 """ How the probes start `claude`: low priority, so that checking an update never slows the app or the user's games. """
 MODELS: tuple[str, ...] = ("opus", "sonnet", "fable", "haiku")
-""" The models the hub offers for a conversation, as `claude --model` takes them. """
+MODEL: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
+""" A model's name as `claude --model` or Codex take it, `opus` or `gpt-6.3-astra`, safe on a line cmd.exe reads. """
 EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 """ The levels `claude --effort` takes. """
 
@@ -55,19 +57,23 @@ class Choice:
 	""" The model and effort picked on the hub for a conversation, each empty for the default of the machine that runs it. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 
 	@classmethod
-	def offered(cls, model: str, effort: str) -> Choice:
-		""" A model and effort, each left out when it is not offered, as they reach a line cmd.exe reads.
+	def offered(cls, model: str, effort: str, reviewer: str = "") -> Choice:
+		""" A model and effort, each left out when it is not a valid one, as they reach a line cmd.exe reads.
 
-		>>> Choice.offered("opus", "turbo"), Choice.offered("sonnet", "high & del *")
-		(Choice(model='opus', effort=''), Choice(model='sonnet', effort=''))
+		>>> Choice.offered("gpt-6.3-astra", "high & del *"), Choice.offered("x & del *", "max")
+		(Choice(model='gpt-6.3-astra', effort='', reviewer=''), Choice(model='', effort='max', reviewer=''))
 		"""
-		return cls(model if model in MODELS else "", effort if effort in EFFORTS else "")
+		return cls(
+			model if MODEL.fullmatch(model) else "", effort if effort in EFFORTS else "",
+			reviewer if reviewer in ("auto_review", "user") else "",
+		)
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """
-		return ["--model", self.model or default_model, *(["--effort", self.effort] if self.effort else [])]
+		return ["--model", self.model if self.model in MODELS else default_model, *(["--effort", self.effort] if self.effort else [])]
 
 
 # Functions

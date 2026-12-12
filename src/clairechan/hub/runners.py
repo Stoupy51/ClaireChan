@@ -72,7 +72,10 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
 			if name == "pc":
 				await on_pc_message(hub, message)
-		case to_hub.Accounts(names=names):
+		case to_hub.SignInStatus():
+			await sign_in_status(hub, name, message)
+		case to_hub.Accounts(names=names, models=models):
+			hub.models[name] = models
 			await accounts.on_accounts(hub, name, names)
 		case to_hub.Focus(conversation=conversation):
 			hub.voice = conversation
@@ -99,6 +102,7 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 		case to_hub.Session(session=session, account=account):
 			conversation.session, conversation.account = session, account
 			hub.store.save(conversation)
+			await hub.broadcast(to_client.changed(conversation))
 			return
 		case to_hub.Usage(context=context):
 			hub.store.add_usage(conversation.id, runner, event)
@@ -190,6 +194,7 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	if hub.runners.get(name) is socket:
 		del hub.runners[name]
 		hub.accounts.pop(name, None)
+		hub.models.pop(name, None)
 		await hub.broadcast(accounts.listed(hub))
 		await queues.forget_turns(hub, name)
 		if name == "pc":
@@ -239,4 +244,17 @@ def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device 
 			offered = ", ".join(socket.scope["subprotocols"]) or "none"
 			await socket.accept()
 			await socket.close(security.UPGRADE_REQUIRED, f"The hub speaks {SUBPROTOCOL}, not {offered[:40]}")
+
+
+
+async def sign_in_status(hub: Hub, name: str, message: to_hub.SignInStatus) -> None:
+	request, status = message.request, message.status
+	for client, login in list(hub.sign_ins.items()):
+		if login == (name, request):
+			if status != "waiting":
+				hub.sign_ins.pop(client, None)
+			try:
+				await client.send_text(to_client.encode(message))
+			except (RuntimeError, OSError, WebSocketDisconnect):
+				hub.sign_ins.pop(client, None)
 

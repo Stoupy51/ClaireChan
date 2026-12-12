@@ -11,6 +11,7 @@ from concurrent.futures import Future
 from PySide6.QtCore import QObject, Signal
 
 from clairechan.claude_code import stream
+from clairechan.codex import protocol
 from clairechan.engines.engine import Engine, Told
 
 # Constants
@@ -46,7 +47,7 @@ def log_failure[T](future: Future[T]) -> None:
 		LOG.warning("The core's loop failed to do what it was asked: %r", error)
 
 
-async def tell(engine: Engine[stream.Event], told: Told) -> None:
+async def tell(engine: Engine[stream.Event] | Engine[protocol.Message], told: Told) -> None:
 	""" The listener of the engines, which posts what they tell to the Qt thread. """
 	RELAY.told.emit(engine, told)
 

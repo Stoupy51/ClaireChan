@@ -72,6 +72,8 @@ def main() -> None:
 		match method:
 			case "initialize":
 				write({"id": number, "result": {"userAgent": "fake"}})
+			case "thread/inject_items":
+				write({"id": number, "result": {}})
 			case "thread/start":
 				write({"id": number, "result": {"thread": {"id": THREAD}}})
 				write({"method": "thread/started", "params": {"thread": {"id": THREAD}}})

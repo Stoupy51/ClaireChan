@@ -4,6 +4,7 @@ import json
 import queue
 import secrets
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from typing import override
@@ -30,21 +31,24 @@ class ActionServer:
 
 	def __init__(self, link: Link) -> None:
 		self.link = link
+		self.sister: Callable[[str, dict[str, object]], str] | None = None
+		self.parents: dict[str, str] = {}
 		self.tools: dict[str, list[JsonDict]] = {}
 		""" The tools of each role: "main" for the hidden session, "child" for the sessions it starts. """
 		self.streams: list[tuple[str, queue.Queue[JsonDict]]] = []
 		""" The streams the sessions keep open to be told their tools changed. """
 		self.offered = threading.Event()
 		roles = {secrets.token_urlsafe(16): "main", secrets.token_urlsafe(16): "child"}
-		answer, stream = self.answer, self.stream
+		answer, stream, parents = self.answer, self.stream, self.parents
 
 		class Handler(BaseHTTPRequestHandler):
 			def do_POST(self) -> None:
-				role = roles.get(self.path.strip("/"))
+				token = self.path.strip("/")
+				role = "main" if token in parents else roles.get(token)
 				if not role or not is_local_request(self.headers):
 					self.send_error(403)
 					return
-				response = answer(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), role)
+				response = answer(json.loads(self.rfile.read(int(self.headers["Content-Length"]))), role, parents.get(token, ""))
 				body = b"" if response is None else json.dumps(response).encode()
 				self.send_response(202 if response is None else 200)
 				self.send_header("Content-Type", "application/json")
@@ -53,7 +57,8 @@ class ActionServer:
 				self.wfile.write(body)
 
 			def do_GET(self) -> None:
-				role = roles.get(self.path.strip("/"))
+				token = self.path.strip("/")
+				role = "main" if token in parents else roles.get(token)
 				if not role or not is_local_request(self.headers):
 					self.send_error(403)
 					return
@@ -70,6 +75,17 @@ class ActionServer:
 		self.urls = {role: f"http://127.0.0.1:{server.server_port}/{token}" for token, role in roles.items()}
 		""" The address of each role. """
 		threading.Thread(target=server.serve_forever, daemon=True).start()
+
+	def for_session(self, conversation: str) -> str:
+		""" Bind callbacks to the originating conversation, even if the user focuses another one. """
+		token = secrets.token_urlsafe(24)
+		self.parents[token] = conversation
+		return self.urls["main"].rsplit("/", 1)[0] + "/" + token
+
+	def revoke(self, conversation: str) -> None:
+		for token, name in list(self.parents.items()):
+			if name == conversation:
+				del self.parents[token]
 
 	def offer(self, tools: dict[str, list[JsonDict]]) -> list[str]:
 		""" Takes the tools of each role and tells the sessions holding a stream that theirs changed.
@@ -100,7 +116,7 @@ class ActionServer:
 		except OSError:
 			self.streams.remove((role, messages))
 
-	def answer(self, request: JsonDict, role: str) -> JsonDict | None:
+	def answer(self, request: JsonDict, role: str, parent: str = "") -> JsonDict | None:
 		""" The JSON-RPC response to a request, None for a notification. """
 		if "id" not in request:
 			return None
@@ -117,7 +133,18 @@ class ActionServer:
 				self.offered.wait(TOOLS_WAIT_S)
 				result = {"tools": self.tools.get(role, [])}
 			case "tools/call" if any(tool["name"] == request["params"]["name"] for tool in self.tools.get(role, [])):
-				result = self.call(request["params"])
+				params = request["params"]
+				args = params.get("arguments", {})
+				if params["name"] == "child_session" and args.get("engine") == "codex":
+					if not self.sister or not parent or role != "main":
+						return error(request, -32602, "Codex needs a parent session on the PC")
+					try:
+						text = self.sister(parent, args)
+					except (TimeoutError, ValueError, OSError) as exc:
+						return error(request, -32602, str(exc) or "The PC did not start the session")
+					result = {"content": [{"type": "text", "text": text}], "isError": False}
+				else:
+					result = self.call(params)
 			case "tools/call":
 				return error(request, -32602, f"Unknown tool {request['params']['name']}")
 			case "ping":

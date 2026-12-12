@@ -28,7 +28,8 @@ export const state = {
 	outdated: false,
 	machines: {},
 	limits: {},
-	accounts: { names: [], preferred: "" },
+	/** @type {Omit<Protocol.ToClient.Accounts, "kind">} */
+	accounts: { names: [], preferred: "", models: {} },
 	places: {},
 	events: new Map(),
 	loaded: new Set(),

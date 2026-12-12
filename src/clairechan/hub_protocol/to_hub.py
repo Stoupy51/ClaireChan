@@ -114,9 +114,19 @@ class Agents(ToHub, tag="agents"):
 	agents: list[Agent]
 
 
-class Accounts(ToHub, tag="accounts"):
+class SignInStatus(ToHub, tag="sign_in_status"):
+	""" Transient instructions returned to the device which requested sign-in. """
+	request: str
+	status: str
+	url: str = ""
+	code: str = ""
+
+
+class Accounts(ToHub, tag="accounts", omit_defaults=True):
 	""" The accounts the runner's new conversations may go to, told as it connects. """
 	names: list[str]
+	models: dict[str, list[str]] = {}
+	""" The models its Codex account offers, which the hub offers in place of Claude's, none when it runs Claude. """
 
 
 class Focus(ToHub, tag="focus"):
@@ -261,7 +271,7 @@ class Died(Happened, tag="died"):
 
 
 # Constants
-Message = Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Accounts | Focus
+Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Accounts | Focus
 """ Every message of a runner but its events. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died

@@ -1,17 +1,20 @@
 """ One conversation's Codex on a runner: `codex app-server` in JSON-RPC over its pipes, its thread resumed by id. """
 # Imports
 import asyncio
+import json
 import shutil
+import time
 from collections.abc import Sequence
+from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import environment, stream, usage
-from clairechan.codex import protocol
-from clairechan.conversations.accounts import Account
+from clairechan.claude_code import MODELS, environment, stream, usage
+from clairechan.codex import protocol, settings
+from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import STOPPED, asked_of, context_of, shortened
+from clairechan.hub_protocol.events import STOPPED, asked_of, context_of, place_of, shortened
 
 # Constants
 COMMAND: tuple[str, ...] = ("codex", "app-server")
@@ -20,6 +23,8 @@ HOME_VAR: str = "CODEX_HOME"
 """ The environment variable that gives Codex another folder of its own, and so another account. """
 CALL_WAIT_S: float = 60.0
 """ How long a request to Codex may take before the runner gives up on it. """
+MODELS_CACHE: str = "models_cache.json"
+""" Where Codex keeps, in its folder, the models the account's plan offers, as it last fetched them. """
 
 
 # Classes
@@ -34,10 +39,19 @@ class CodexProcess(Engine[protocol.Message]):
 		self.machine = machine
 		self.pending: dict[int, asyncio.Future[protocol.Answered]] = {}
 		self.counter = 0
+		self.model = self.effort = self.tools_url = self.instructions = ""
+		self.denied: list[str] = []
+		self.read_tokens = self.cached = self.written = self.context = 0
+		self.began = 0.0
+		self.steps = 0
 		self.turn = ""
 		""" The id of the running turn, which a stop interrupts, empty between turns. """
 
 	async def start(self) -> None:
+		await self.initialize()
+		await self.open_thread()
+
+	async def initialize(self) -> None:
 		variables = environment()
 		if self.account.config:
 			variables[HOME_VAR] = str(self.account.config)
@@ -46,23 +60,50 @@ class CodexProcess(Engine[protocol.Message]):
 		await self.launch([shutil.which(program) or program, *arguments], variables, errors=False)
 		await self.call("initialize", {"clientInfo": protocol.CLIENT, "capabilities": None})
 		await self.write(protocol.notification("initialized"))
-		await self.open_thread()
+
+	def parameters(self) -> dict[str, object]:
+		""" Settings of a new or resumed thread, keeping credentials local to its account. """
+		home = self.account.config or Path.home() / ".codex"
+		config = settings.overrides(home, self.tools_url, self.denied)
+		if self.choice.effort:
+			config["model_reasoning_effort"] = self.choice.effort
+
+		reviewer = self.choice.reviewer or self.account.reviewer
+		prompt = PROMPT.format(machine=self.machine) + settings.guidance(self.cwd, self.instructions)
+		params = protocol.thread(str(self.cwd), prompt, reviewer=reviewer)
+		if config:
+			params["config"] = config
+		if self.choice.model and self.choice.model not in MODELS:
+			params["model"] = self.choice.model
+		return params
 
 	async def open_thread(self) -> None:
-		""" Resumes the conversation's thread, or starts one when there is none or Codex has lost it. """
-		instructions = PROMPT.format(machine=self.machine)
-		self.resumed = False
-		if self.session:
-			resumed = await self.call("thread/resume", protocol.thread(str(self.cwd), instructions, self.session))
-			self.resumed = not resumed.error
-		if not self.resumed:
-			# No model: Codex picks the default of its own config, as the hub's pickers only know Claude's
-			started = await self.call("thread/start", protocol.thread(str(self.cwd), instructions))
-			thread: JsonDict = started.result.get("thread") or {}
+		""" Only a missing thread starts a new conversation. A locked one must not fork silently. """
+		params = await asyncio.to_thread(self.parameters)
+		response = await self.call("thread/resume", params | {"threadId": self.session}) if self.session else None
+		self.resumed = bool(response and not response.error)
+		if not response or response.error:
+			if response and not missing_thread(response.error):
+				raise ConnectionError(response.error)
+			response = await self.call("thread/start", params)
+			thread: JsonDict = response.result.get("thread") or {}
 			if not thread.get("id"):
-				raise ConnectionError(f"Codex started no thread: {started.error or started.result}")
+				raise ConnectionError(response.error or "Codex returned no thread")
 			self.session = str(thread["id"])
+
+		self.model = str(response.result.get("model") or params.get("model") or "")
+		self.effort = str(response.result.get("reasoningEffort") or self.choice.effort or "")
+		if self.model:
+			await self.identify()
 		await self.report(to_hub.Session(session=self.session, account=self.account.name))
+
+	async def identify(self) -> None:
+		""" Attach the server's actual selection to this thread, including after a model change. """
+		identity = f"Codex reports your current exact model ID as {self.model}. Give that ID when asked your model or version."
+		if self.effort:
+			identity += f" Your current reasoning effort is {self.effort}."
+		await self.call("thread/inject_items", protocol.identity(self.session, identity))
+		await self.report(place_of(self.cwd, "", self.model, self.effort))
 
 	async def call(self, method: str, params: JsonDict) -> protocol.Answered:
 		""" Sends a request and waits for its answer. """
@@ -76,9 +117,26 @@ class CodexProcess(Engine[protocol.Message]):
 		finally:
 			self.pending.pop(number, None)
 
+	async def desktop_turn(self, text: str, images: Sequence[stream.Image]) -> None:
+		""" Keep process startup off the UI thread, reporting a failed launch like any other failed turn. """
+		try:
+			await self.report(to_hub.Prompt(text=text))
+			await self.ensure_started()
+			await self.send(text, images)
+		except (OSError, ValueError, TimeoutError) as error:
+			if not self.closed:
+				await self.report(to_hub.Failed(text=str(error) or "Codex timed out"))
+				await self.close()
+				await self.listener(self, to_hub.Died())
+
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		await self.ensure_started()
-		await self.call("turn/start", protocol.turn(self.session, text, images))
+		params = protocol.turn(self.session, text, images)
+		self.steps = self.read_tokens = self.cached = self.written = 0
+		self.began = time.monotonic()
+		answer = await self.call("turn/start", params)
+		if answer.error:
+			await self.on_message(stream.Finished(failed=True, text=answer.error))
 
 	async def stop(self) -> None:
 		""" Interrupts the running turn, without waiting for Codex's answer: the turn then ends as failed. """
@@ -89,6 +147,8 @@ class CodexProcess(Engine[protocol.Message]):
 			await self.write(protocol.request(self.counter, "turn/interrupt", protocol.interrupt(self.session, self.turn)))
 
 	def verdict(self, request: str, tool_input: dict[str, object], *, allowed: bool, reason: str) -> str:
+		if "questions" in tool_input:
+			return protocol.answers(int(request), tool_input, allowed=allowed)
 		return protocol.answer(int(request), allowed=allowed)
 
 	def parse(self, line: str) -> list[protocol.Message]:
@@ -105,6 +165,7 @@ class CodexProcess(Engine[protocol.Message]):
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
 				await self.report(asked_of(request, tool, tool_input))
+				await self.report(message)
 			case stream.Limits(used, allowed):
 				self.limited = not allowed
 				if used or not allowed:
@@ -114,11 +175,45 @@ class CodexProcess(Engine[protocol.Message]):
 			case stream.Used(tool, tool_input):
 				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input)))
 			case usage.Measured(breakdown):
-				await self.report(context_of(breakdown))
+				self.context = int(breakdown["used"])
+				await self.report(context_of({**breakdown, "model": self.model}))
+			case protocol.Tokens(read, cached, written) if self.turn:
+				self.steps += 1
+				self.read_tokens += max(0, read - cached)
+				self.cached += cached
+				self.written += written
 			case stream.Finished(failed, text):
 				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
+				if self.steps:
+					await self.report(to_hub.Usage(
+						input=self.read_tokens, output=self.written, cache_read=self.cached, context=self.context, steps=self.steps,
+						model=self.model, account=self.account.name, duration_ms=int((time.monotonic() - self.began) * 1000),
+					))
 				ended = to_hub.Failed if failed else to_hub.Reply
 				await self.report(ended(text=text))
 			case _:
 				pass
+
+
+# Functions
+def missing_thread(error: str) -> bool:
+	return "no rollout" in error.lower() or "not found" in error.lower()
+
+
+def offered_models(account: Account) -> list[str]:
+	""" The models the plan of a Codex account offers, as Codex last listed them, none before its first run. """
+	cache = (account.config or Path.home() / ".codex") / MODELS_CACHE
+	try:
+		models: list[dict[str, str]] = json.loads(cache.read_text(encoding="utf-8")).get("models", [])
+		return [str(model["slug"]) for model in models if model.get("visibility") == "list" and model.get("slug")]
+	except (OSError, ValueError, AttributeError, TypeError):
+		return []
+
+
+def account_list(pool: Pool) -> to_hub.Accounts:
+	""" An empty list still identifies a Codex account before its first catalog download. """
+	return to_hub.Accounts(
+		names=[account.name for account in pool.accounts],
+		models={account.name: offered_models(account) for account in pool.accounts if account.engine == "codex"},
+	)
 

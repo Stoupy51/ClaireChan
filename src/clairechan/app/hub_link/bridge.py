@@ -9,14 +9,18 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.app import loop
 from clairechan.app.hub_link.link import MACHINE, HubLink
+from clairechan.app.hub_link.prompts import resumes, took_sent
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROJECTS, Choice, hooks, resume, transcripts
+from clairechan.claude_code import PROJECTS, Choice, hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
+from clairechan.engines.codex_process import account_list
+from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import STOPPED
@@ -81,6 +85,7 @@ class HubBridge(QObject):
 		self.numbers = 0
 		self.voice = ""
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
+		self.sign_ins = SignIns()
 		self.child_sessions: dict[str, to_hub.Child] = {}
 		""" What the hub was last told of each child session, by its conversation's id, told again when the connection opens. """
 		link.received.connect(self.on_message)
@@ -91,7 +96,9 @@ class HubBridge(QObject):
 			case to_runner.Prompt(conversation=conversation_id):
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
 				text = message.text
-				self.choose(conversation, Choice.offered(message.model, message.effort))
+				if message.account and message.session and conversation.account != message.account:
+					conversation.account = message.account
+				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer))
 				session = self.core.session_of(conversation)
 				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
 				if message.history and (message.moved or (not resumes(session) and conversation_id not in self.told)):
@@ -105,7 +112,7 @@ class HubBridge(QObject):
 				text = with_pictures(message.text, images_of(message.images))
 				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
-				self.choose(conversation, Choice.offered(message.model, message.effort))
+				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer))
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -135,6 +142,8 @@ class HubBridge(QObject):
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
 				held = self.held.get(conversation_id, [])
 				self.held[conversation_id] = [(number, text) for number, text in held if number != key]
+			case to_runner.SignIn():
+				loop.submit(self.sign_ins.handle(message, self.core.pool, self.signed_in))
 			case to_runner.Prefer(account=account):
 				self.core.pool.preferred = account
 			case (
@@ -187,6 +196,7 @@ class HubBridge(QObject):
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
 		if choice != conversation.choice:
 			conversation.model, conversation.effort = choice.model, choice.effort
+			conversation.reviewer = choice.reviewer
 			self.core.registry.save()
 
 	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
@@ -208,7 +218,7 @@ class HubBridge(QObject):
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
 		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
-		self.choose(conversation, Choice.offered(entry.model, entry.effort))
+		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer))
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:
@@ -245,8 +255,14 @@ class HubBridge(QObject):
 		self.tell_matrix()
 		self.tell_appearance()
 		self.tell_agent_usage()
-		self.link.send(to_hub.Accounts(names=[account.name for account in self.core.pool.accounts if account.engine == "claude"]))
+		self.tell_accounts()
 		self.on_focus()
+
+	def tell_accounts(self) -> None:
+		self.link.send(account_list(self.core.pool))
+
+	async def signed_in(self, message: to_hub.SignInStatus | to_hub.Accounts) -> None:
+		self.link.send(message)
 
 	def tell_agent_usage(self) -> None:
 		""" Sends the hub what each background agent used, which its consumption page shows with the turns of the conversations. """
@@ -370,29 +386,4 @@ class HubBridge(QObject):
 		self.from_hub.pop(conversation.id, None)
 		self.written.pop(conversation.id, None)
 		self.link.tell(conversation.id, to_hub.Died())
-
-
-# Functions
-def took_sent(sent: list[str], prompt: str) -> bool:
-	""" Whether the prompt that starts a turn is one of those the hub sent, then forgotten: the longest of them it starts with,
-	as the remote control mode types a prompt's pictures after it. A picture sent alone has an empty text, which still counts.
-
-	>>> sent = ["", "Et ça ?"]
-	>>> took_sent(sent, "Et ça ? (pictures: C:/captures/pasted-1.png)"), sent
-	(True, [''])
-	>>> took_sent(sent, ""), sent
-	(True, [])
-	>>> took_sent(sent, "Lance les tests.")
-	False
-	"""
-	if (found := max((text for text in sent if prompt.startswith(text)), key=len, default=None)) is None:
-		return False
-	sent.remove(found)
-	return True
-
-
-def resumes(session: Session) -> bool:
-	""" Whether the session resumes its conversation, as `Session.resume` decides, so that it needs no history of it. """
-	conversation = session.conversation
-	return bool(resume.resumed(conversation.session, conversation.id, session.account.projects))
 

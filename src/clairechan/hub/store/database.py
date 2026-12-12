@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS devices (
 CREATE TABLE IF NOT EXISTS conversations (
 	id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL,
 	account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0,
-	child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT ''
+	child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '', reviewer TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS events (
 	id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL
@@ -40,11 +40,13 @@ STEPS: list[tuple[str, ...]] = [
 		"ALTER TABLE conversations ADD COLUMN model TEXT NOT NULL DEFAULT ''",
 		"ALTER TABLE conversations ADD COLUMN effort TEXT NOT NULL DEFAULT ''",
 	),
+	("ALTER TABLE conversations ADD COLUMN reviewer TEXT NOT NULL DEFAULT ''",),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database is made from `SCHEMA`, which is what all of them lead to, at `len(STEPS)`. """
 STEP_COLUMNS: tuple[tuple[str, str], ...] = (
 	("devices", "issued"), ("conversations", "pinned"), ("conversations", "child"), ("conversations", "model"),
+	("conversations", "reviewer"),
 )
 """ The table and the column each step adds, which tell whether a database made before the numbering went through it. """
 BUSY_TIMEOUT_MS: int = 5000

@@ -31,6 +31,7 @@ class Prompt(FromClient, tag="prompt"):
 	runner: str = ""
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 
 
 class Speak(FromClient, tag="speak"):
@@ -94,6 +95,13 @@ class MatrixSet(FromClient, tag="matrix_set"):
 	revision: int = 0
 
 
+class SignIn(FromClient, tag="sign_in"):
+	runner: str
+	engine: str
+	name: str
+	code: str = ""
+
+
 class NameMachine(FromClient, tag="name_machine"):
 	""" The user named a machine, which an empty name gives its id back. """
 	machine: str
@@ -104,12 +112,13 @@ class Model(About, tag="model"):
 	""" The user picked the model and effort of the conversation's next turn. """
 	model: str = ""
 	effort: str = ""
+	reviewer: str = ""
 
 
 # Constants
 Known = Stop | Delete | Rename | Move | Context | Model
 """ The messages about a conversation the hub must have, and ignores otherwise. """
-Message = Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Known
+Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 

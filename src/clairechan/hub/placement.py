@@ -48,6 +48,7 @@ async def prompt(
 	if conversation is None:
 		conversation = hub.store.create(title_of(text))
 		conversation.model, conversation.effort = choice.model, choice.effort
+		conversation.reviewer = choice.reviewer
 		conversation.runner = picked
 		# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 		conversation.pinned = picked == "server" and "pc" in hub.runners
@@ -88,7 +89,7 @@ async def prompt(
 	sent = to_runner.Prompt(
 		conversation=conversation.id, session=conversation.session, account=conversation.account, cwd=conversation.cwd,
 		title=conversation.title, text=text, history=history, images=pictures, moved=moved,
-		model=conversation.model, effort=conversation.effort,
+		model=conversation.model, effort=conversation.effort, reviewer=conversation.reviewer,
 		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
 	)
 	if await hub.send_runner(runner, sent):
@@ -149,10 +150,13 @@ async def choose_model(hub: Hub, conversation: Conversation, message: from_clien
 	""" Keeps the model and effort the user picked for a conversation, which its next turn runs with.
 	A conversation that runs a turn keeps its own, the clients told so again. """
 	if conversation.id not in hub.busy:
-		choice = Choice.offered(message.model, message.effort)
+		choice = Choice.offered(message.model, message.effort, message.reviewer)
 		conversation.model, conversation.effort = choice.model, choice.effort
+		conversation.reviewer = choice.reviewer
 		hub.store.save(conversation)
-		await hub.tell_runner(conversation, to_runner.Model(conversation=conversation.id, model=choice.model, effort=choice.effort))
+		await hub.tell_runner(conversation, to_runner.Model(
+			conversation=conversation.id, model=choice.model, effort=choice.effort, reviewer=choice.reviewer,
+		))
 	await hub.broadcast(to_client.changed(conversation))
 
 

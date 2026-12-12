@@ -4,11 +4,9 @@ Its token, from `clairechan-hub pair <machine> --role runner`, is read from `CLA
 or from the file `runner.token` of `APP_DATA`.
 """
 # Imports
-import argparse
 import asyncio
 import concurrent.futures
 import logging
-import os
 from pathlib import Path
 from typing import Any, assert_never
 
@@ -19,14 +17,14 @@ from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
 from clairechan.conversations.registry import folder_of
-from clairechan.engines.codex_process import CodexProcess
+from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.engine import PROMPT, Engine, Told
 from clairechan.engines.process import Process
+from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
-from clairechan.hub_protocol.connection import Socket, images_of, serve
+from clairechan.hub_protocol.connection import Socket, images_of
 from clairechan.hub_protocol.copier import Copier, Sent
 from clairechan.hub_protocol.handoff import handoff
-from clairechan.hub_protocol.settings import RUNNER_TOKEN, SETTINGS, HubSettings, read_token
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -56,6 +54,7 @@ class Runner:
 		""" The conversations whose session here already knows their history. """
 		self.unsent: list[str] = []
 		""" The events told while the hub was out of reach, in order. """
+		self.sign_ins = SignIns()
 		self.copier = Copier(rules or Rules())
 		self.carried = Copies(carried)
 		self.known: dict[str, to_runner.Listed] = {}
@@ -71,7 +70,12 @@ class Runner:
 		unsent, self.unsent = self.unsent, []
 		for line in unsent:
 			await self.deliver(line)
-		await self.deliver(to_hub.ENCODER.encode(to_hub.Accounts(names=[account.name for account in self.pool.accounts])).decode())
+		accounts = account_list(self.pool)
+		await self.deliver(to_hub.ENCODER.encode(accounts).decode())
+
+	async def signed_in(self, message: to_hub.SignInStatus | to_hub.Accounts) -> None:
+		if self.socket:
+			await self.socket.send(to_hub.ENCODER.encode(message).decode())
 
 	async def deliver(self, line: str) -> None:
 		""" Sends the hub a line, or keeps it for when the hub is back, so that the agent's events are read on meanwhile. """
@@ -111,6 +115,8 @@ class Runner:
 				await asyncio.to_thread(self.carried.write, self.machine, message)
 			case to_runner.Carried():
 				await self.take_carried(message)
+			case to_runner.SignIn():
+				await self.sign_ins.handle(message, self.pool, self.signed_in)
 			case to_runner.Prefer(account=account):
 				self.pool.preferred = account
 			case (
@@ -133,13 +139,18 @@ class Runner:
 	async def prompt(self, message: to_runner.Prompt) -> None:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
 		conversation, text = message.conversation, message.text
-		choice = Choice.offered(message.model, message.effort)
+		choice = Choice.offered(message.model, message.effort, message.reviewer)
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		if (live := self.processes.get(conversation)) and live.choice != choice:
 			await live.close()
 			del self.processes[conversation]
 		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
-		await process.ensure_started()
+		try:
+			await process.ensure_started()
+		except (OSError, ValueError, TimeoutError):
+			self.processes.pop(conversation, None)
+			await process.close()
+			raise
 		self.turns.setdefault(conversation, []).append(("User", text))
 		if message.history and (message.moved or (not process.resumed and conversation not in self.told)):
 			text = message.history + text
@@ -153,9 +164,10 @@ class Runner:
 		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
 		if live := self.processes.get(conversation):
 			return live
-		chosen = self.pool.choose(account or self.pool.preferred or self.pool.accounts[0].name)
+		wanted = account or self.pool.preferred or self.pool.accounts[0].name
+		chosen = self.pool.choose(wanted) if session else self.pool.for_model(wanted, choice.model)
 		previous = self.pool.find(account) if account else chosen
-		if chosen.engine != previous.engine:
+		if chosen.engine != previous.engine or (chosen.engine == "codex" and chosen != previous):
 			session = ""
 		elif chosen != previous and session and chosen.engine == "claude":
 			transcripts.carry(session, previous.projects, chosen.projects)
@@ -178,6 +190,8 @@ class Runner:
 			case to_hub.Died():
 				# Before the await below, in which a prompt may start the conversation's agent again
 				self.processes.pop(engine.conversation, None)
+			case to_hub.Session() if engine.account.engine == "codex":
+				await self.signed_in(account_list(self.pool))
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(engine.account.name, used, allowed=allowed)
 			case to_hub.Reply(text=text):
@@ -278,21 +292,6 @@ class Runner:
 
 # Functions
 def main() -> None:
-	parser = argparse.ArgumentParser(prog="clairechan-runner", description=__doc__)
-	parser.add_argument("machine", help="The name its token was paired with: pc or server.")
-	parser.add_argument("--hub", help=f"The hub's URL, that of {SETTINGS} when not given.")
-	parser.add_argument("--model", default="opus")
-	arguments = parser.parse_args()
-	logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(message)s")
-	# Popped, so that neither the agents nor the commands they run inherit it
-	token = os.environ.pop("CLAIRECHAN_TOKEN", "") or read_token()
-	if not token:
-		raise SystemExit(f"No token: set CLAIRECHAN_TOKEN or write it in {RUNNER_TOKEN}")
-	settings = HubSettings(arguments.hub) if arguments.hub else HubSettings.load()
-	if not settings.url:
-		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
-	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
-	pool = Pool.load().share_config()
-	runner = Runner(arguments.machine, arguments.model, pool, rules, permission_wait_s=settings.permission_wait_s)
-	asyncio.run(serve(runner, settings.runners, token))
+	from clairechan.runner.cli import main as start
+	start()
 
