@@ -78,7 +78,11 @@ class FakeCore:
 		self.sessions: dict[str, FakeSession] = {}
 		self.permissions = Permissions(registry, None)
 		self.listener = FakeEars()
-		self.pool = Pool([Account("perso"), Account("pro"), Account("openai", engine="codex")])
+		home = registry.file.parent / "codex"
+		home.mkdir(exist_ok=True)
+		catalog = '{"models":[{"slug":"gpt-6.3-astra","visibility":"list"}]}'
+		(home / "models_cache.json").write_text(catalog, encoding="utf-8")
+		self.pool = Pool([Account("perso"), Account("pro"), Account("openai", home, engine="codex")])
 
 	def session_of(self, conversation: Conversation) -> Session:
 		return self.sessions.setdefault(conversation.id, FakeSession(conversation))  # type: ignore[return-value]
@@ -118,7 +122,7 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 	monkeypatch.setattr(HubLink, "send", send)
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
-	core =FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
+	core = FakeCore(Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	yield HubBridge(link, core), core, sent  # type: ignore[arg-type]
 
 
@@ -604,7 +608,7 @@ def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_
 	link_bridge.adopt_all()
 	accounts = next(entry for entry in sent if entry["kind"] == "accounts")
 	assert accounts["names"] == ["perso", "pro", "openai"]
-	assert "openai" in accounts["models"]
+	assert accounts["models"] == {"openai": ["gpt-6.3-astra"]}
 	link_bridge.on_message(decoded({"kind": "prefer", "account": "pro"}))
 	assert core.pool.preferred == "pro"
 
