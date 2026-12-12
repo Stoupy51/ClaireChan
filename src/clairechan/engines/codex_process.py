@@ -1,6 +1,7 @@
 """ One conversation's Codex on a runner: `codex app-server` in JSON-RPC over its pipes, its thread resumed by id. """
 # Imports
 import asyncio
+import shutil
 from collections.abc import Sequence
 
 from stouputils.typing import JsonDict
@@ -41,7 +42,9 @@ class CodexProcess(Engine[protocol.Message]):
 		variables = environment()
 		if self.account.config:
 			variables[HOME_VAR] = str(self.account.config)
-		await self.launch(COMMAND, variables, errors=False)
+		# On Windows npm installs codex.cmd, which a bare name does not reach
+		program, *arguments = COMMAND
+		await self.launch([shutil.which(program) or program, *arguments], variables, errors=False)
 		await self.call("initialize", {"clientInfo": protocol.CLIENT, "capabilities": None})
 		await self.write(protocol.notification("initialized"))
 		await self.open_thread()
