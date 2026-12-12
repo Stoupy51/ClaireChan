@@ -124,6 +124,24 @@ button:not(:disabled):active { transform: scale(0.97); }
 .where .info { font-size: 0.72rem; line-height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
 .where select { appearance: none; field-sizing: content; background: var(--panel); text-align: center; cursor: pointer; }
 .where select:disabled { cursor: default; opacity: 0.6; }
+.model-button { background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.model-button:hover { border-color: var(--muted); color: var(--text); }
+.model-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
+.model-menu:popover-open { display: flex; align-items: flex-start; gap: 6px; }
+.menu-panel { display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
+.menu-panel[hidden] { display: none; }
+.menu-panel.efforts { max-width: 19rem; }
+.menu-panel hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line); }
+.menu-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--panel); }
+.menu-item svg { flex: none; width: 16px; height: 16px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu-item[aria-checked="true"] svg { color: var(--accent); }
+.menu-value { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+.menu-value + svg { margin-left: 0; color: var(--muted); }
+.menu-hint { margin: 4px 10px 6px; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+@media (max-width: 600px) {
+	.model-menu:popover-open { flex-direction: column; }
+}
 /* One segmented pill: each machine a segment, the checked one in its colour */
 .machines { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 999px; background: var(--raised); }
 .machines input { position: absolute; opacity: 0; pointer-events: none; }

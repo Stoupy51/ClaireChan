@@ -94,10 +94,13 @@ export function machineMover(conversation) {
 }
 
 const MODELS = ["opus", "sonnet", "fable", "haiku"];
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const EFFORTS = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" };
+const CHECK = "M5 12l5 5 9-10";
+const CHEVRON = "M9 5l7 7-7 7";
 
 // The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
-// Without an id, it is the next new conversation, whose first prompt takes the pick along
+// Without an id, it is the next new conversation, whose first prompt takes the pick along.
+// One button opens a menu of the models, whose Effort row opens the efforts beside it, as Claude Code's own picker does
 export function modelPickers(conversation) {
 	const place = state.places[conversation.id] || {};
 	// Codex takes neither
@@ -105,24 +108,77 @@ export function modelPickers(conversation) {
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
 	const named = (model) => [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim();
-	const picker = (key, name, fallback, values, shown, label) => {
-		const select = element("select", "info");
-		select.ariaLabel = select.title = t(name);
-		select.append(new Option(t(fallback), ""), ...values.map((value) => new Option(label(value), value)));
-		select.value = values.includes(shown) ? shown : "";
-		select.onchange = () => {
-			const picked = { model: conversation.model, effort: conversation.effort, [key]: select.value };
-			// Back to the default, what the last turn ran with no longer says what the next one will
-			if (!select.value) place[key] = "";
-			if (!conversation.id) Object.assign(conversation, picked);
-			else if (!send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
-		};
-		return select;
+	const model = MODELS.includes(conversation.model || family) ? conversation.model || family : "";
+	const effort = (conversation.effort || place.effort) in EFFORTS ? conversation.effort || place.effort : "";
+	const modelLabel = model ? named(model) : t("defaultModel");
+	const effortLabel = effort ? t(EFFORTS[effort]) : t("defaultEffort");
+
+	const menu = element("div", "model-menu");
+	menu.popover = "auto";
+	const pick = (key, value) => () => {
+		menu.hidePopover();
+		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
+		// Back to the default, what the last turn ran with no longer says what the next one will
+		if (!value) place[key] = "";
+		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
+		if (conversation.id) return;
+		Object.assign(conversation, picked);
+		renderBar();
 	};
-	return [
-		picker("model", "modelName", "defaultModel", MODELS, conversation.model || family, named),
-		picker("effort", "effortName", "defaultEffort", EFFORTS, conversation.effort || place.effort, (level) => level),
-	];
+	const models = element("div", "menu-panel");
+	models.append(...["", ...MODELS].map((value) => menuItem(value ? named(value) : t("defaultModel"), value === model, pick("model", value))));
+	const efforts = element("div", "menu-panel efforts");
+	efforts.hidden = true;
+	efforts.append(
+		element("p", "menu-hint", t("effortHint")),
+		...["", ...Object.keys(EFFORTS)].map((value) => menuItem(value ? t(EFFORTS[value]) : t("defaultEffort"), value === effort, pick("effort", value))),
+	);
+	const effortRow = element("button", "menu-item", t("effortName"));
+	effortRow.type = "button";
+	effortRow.ariaExpanded = "false";
+	effortRow.append(element("span", "menu-value", effortLabel), svgIcon(CHEVRON));
+	effortRow.onclick = () => {
+		efforts.hidden = !efforts.hidden;
+		effortRow.ariaExpanded = String(!efforts.hidden);
+		placeMenu();
+	};
+	models.append(element("hr"), effortRow);
+	menu.append(models, efforts);
+
+	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
+	button.type = "button";
+	button.ariaLabel = button.title = `${t("modelName")}, ${t("effortName")}`;
+	button.popoverTargetElement = menu;
+	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
+	const placeMenu = () => {
+		const box = button.getBoundingClientRect();
+		menu.style.top = `${box.bottom + 6}px`;
+		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+	};
+	menu.ontoggle = (event) => {
+		if (event.newState === "open") placeMenu();
+	};
+	return [button, menu];
+}
+
+function menuItem(label, checked, onClick) {
+	const item = element("button", "menu-item", label);
+	item.type = "button";
+	item.setAttribute("role", "menuitemradio");
+	item.ariaChecked = String(checked);
+	if (checked) item.append(svgIcon(CHECK));
+	item.onclick = onClick;
+	return item;
+}
+
+function svgIcon(path) {
+	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	icon.setAttribute("viewBox", "0 0 24 24");
+	icon.setAttribute("aria-hidden", "true");
+	const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+	line.setAttribute("d", path);
+	icon.append(line);
+	return icon;
 }
 
 export function renderRunners() {
