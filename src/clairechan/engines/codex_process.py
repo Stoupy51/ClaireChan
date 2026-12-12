@@ -28,11 +28,10 @@ class CodexProcess(Engine[protocol.Message]):
 	name = "Codex"
 
 	def __init__(
-		self, conversation: str, session: str, account: Account, model: str, machine: str, listener: Listener[protocol.Message],
-		cwd: str = "",
+		self, conversation: str, session: str, account: Account, machine: str, listener: Listener[protocol.Message], cwd: str = "",
 	) -> None:
 		super().__init__(conversation, session, account, listener, cwd)
-		self.model, self.machine = model, machine
+		self.machine = machine
 		self.pending: dict[int, asyncio.Future[protocol.Answered]] = {}
 		self.counter = 0
 		self.turn = ""
@@ -57,7 +56,8 @@ class CodexProcess(Engine[protocol.Message]):
 			resumed = await self.call("thread/resume", protocol.thread(str(self.cwd), instructions, self.session))
 			self.resumed = not resumed.error
 		if not self.resumed:
-			started = await self.call("thread/start", {**protocol.thread(str(self.cwd), instructions), "model": self.model or None})
+			# No model: Codex picks the default of its own config, as the hub's pickers only know Claude's
+			started = await self.call("thread/start", protocol.thread(str(self.cwd), instructions))
 			thread: JsonDict = started.result.get("thread") or {}
 			if not thread.get("id"):
 				raise ConnectionError(f"Codex started no thread: {started.error or started.result}")
