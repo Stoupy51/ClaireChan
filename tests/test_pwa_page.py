@@ -77,7 +77,13 @@ if (location.search === "?search") after(250, () => {
 if (location.search === "?codex" || switching) after(1000, () => {
 	if (document.querySelector("#where .model-button").disabled) return;
 	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
-	models.find((item) => item.textContent === "GPT-6.3 Astra").click();
+	const target = models.find((item) => item.textContent === "ChatGPT · GPT-6.3 Astra");
+	if (switching) {
+		window.confirm = () => false;
+		target.click();
+		window.confirm = (question) => question.includes("ChatGPT") && question.includes("GPT-6.3 Astra");
+	}
+	target.click();
 	if (switching) return;
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";

@@ -50,6 +50,11 @@ class Type(ToCore, tag="type"):
 	origin: str
 
 
+class ConfirmModel(ToCore, tag="confirm_model"):
+	conversation: str
+	model: str
+
+
 class RestartSession(ToCore, tag="restart_session"):
 	""" Start her session again. """
 
@@ -149,8 +154,8 @@ class RestartApp(ToCore, tag="restart_app"):
 
 # Constants
 Message = (
-	Hello | Tools | Type | RestartSession | Interrupt | OpenSession | Compact | Converse | Say | Hush | Volume | Asking | Cancel
-	| Verdict | Meeting | Child | ChildRefused | AgentsLogged | Free | Quit | RestartApp
+	Hello | Tools | Type | ConfirmModel | RestartSession | Interrupt | OpenSession | Compact | Converse | Say | Hush | Volume | Asking
+	| Cancel | Verdict | Meeting | Child | ChildRefused | AgentsLogged | Free | Quit | RestartApp
 )
 """ Every message the core reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

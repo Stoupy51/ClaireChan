@@ -1,5 +1,5 @@
 [lines]
-"src/clairechan/app/core.py" = 483
+"src/clairechan/app/core.py" = 467
 "src/clairechan/app/hub_link/bridge.py" = 389
 "src/clairechan/claude_code/stream.py" = 310
 "src/clairechan/claude_code/transcripts.py" = 331

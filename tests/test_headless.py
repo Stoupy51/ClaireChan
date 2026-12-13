@@ -86,8 +86,8 @@ def headless(
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
 	peer = Peer()
-	monkeypatch.setattr(app_module, "PEER", peer)
-	monkeypatch.setattr(permissions_module, "PEER", peer)
+	for module in (app_module, app_module.desktop, permissions_module):
+		monkeypatch.setattr(module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	pool = Pool([Account("perso", tmp_path / "perso"), Account("pro", tmp_path / "pro")])
 	monkeypatch.setattr(app_module, "Pool", SimpleNamespace(load=lambda: pool))

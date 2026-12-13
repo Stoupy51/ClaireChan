@@ -121,8 +121,8 @@ class Stub(QObject):
 @pytest.fixture
 def core(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[app_module.Core, Peer]:
 	peer = Peer()
-	monkeypatch.setattr(app_module, "PEER", peer)
-	monkeypatch.setattr(permissions_module, "PEER", peer)
+	for module in (app_module, app_module.desktop, permissions_module):
+		monkeypatch.setattr(module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	pool = Pool([Account("perso"), Account("pro", tmp_path / "pro")])
 	monkeypatch.setattr(app_module, "Pool", SimpleNamespace(load=lambda: pool))
@@ -451,7 +451,7 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	assert second is not first
 	assert second.account.name == "pro"
 	assert conversation.account == "pro"
-	assert fake(second).sent == [app_module.CONTINUE]
+	assert fake(second).sent == ["Continue."]
 	assert to_face.AccountSwitched(account="pro") in peer.sent
 
 
@@ -583,6 +583,8 @@ def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
 	conversation = core_.registry.current()
 	conversation.cwd, conversation.session = str(tmp_path), "claude-thread"
 	core_.type("/model gpt-6.3-astra")
+	assert not conversation.model and to_face.ConfirmModel in peer.kinds()
+	core_.on_message(to_core.ConfirmModel(conversation=conversation.id, model="gpt-6.3-astra"))
 	agent = core_.focused()
 	try:
 		eventually(agent.started.is_set, "Codex to open its thread before the first prompt")

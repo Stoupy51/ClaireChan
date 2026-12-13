@@ -199,3 +199,15 @@ def structure(db: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
 	indexes = db.execute("SELECT name FROM sqlite_master WHERE type = 'index' ORDER BY name")
 	return columns | {"indexes": [tuple(row) for row in indexes]}
 
+
+def test_provider_transfer_keeps_early_messages_tool_results_and_pictures(store: Store) -> None:
+	conversation = store.create("Transfer")
+	name = store.keep_image("image/png", "YWJj")
+	store.add_event(conversation.id, "prompt", {"text": "a" * 2000, "images": [name]})
+	for i in range(25):
+		store.add_event(conversation.id, "result", {"text": f"result {i}"})
+
+	history, images = store.handoff(conversation.id, pictures=True)
+	assert history.index("a" * 2000) < history.index("result 0") < history.index("result 24")
+	assert [image.data for image in images] == ["YWJj"]
+

@@ -13,9 +13,13 @@ def took_sent(sent: list[str], prompt: str) -> bool:
 	(True, [''])
 	>>> took_sent(sent, ""), sent
 	(True, [])
+	>>> took_sent(["History"], '<pasted_content id="ce84">History</pasted_content>')
+	True
 	>>> took_sent(sent, "Lance les tests.")
 	False
 	"""
+	if prompt.startswith("<pasted_content ") and "</pasted_content>" in prompt:
+		prompt = prompt.partition(">")[2].replace("</pasted_content>", "", 1).lstrip("\n")
 	if (found := max((text for text in sent if prompt.startswith(text)), key=len, default=None)) is None:
 		return False
 	sent.remove(found)

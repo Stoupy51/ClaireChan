@@ -1,5 +1,6 @@
 """ The conversations the hub keeps, and what was said in each. """
 # Imports
+import base64
 import re
 import time
 import uuid
@@ -8,9 +9,9 @@ from dataclasses import asdict, dataclass, fields
 import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub.store.files import Files
+from clairechan.hub.store.files import IMAGE_TYPES, Files
 from clairechan.hub_protocol import to_runner
-from clairechan.hub_protocol.handoff import TURNS, handoff
+from clairechan.hub_protocol.handoff import handoff
 
 # Constants
 PAGE_TURNS: int = 15
@@ -150,17 +151,22 @@ class Conversations(Files):
 			for row in rows
 		]
 
-	def handoff(self, conversation_id: str) -> str:
-		""" What a session that takes the conversation over without resuming it is told: its last prompts and replies. """
-		rows = self.db.execute(
-			"SELECT kind, json_extract(data, '$.text') AS body FROM events "
-			"WHERE conversation = ? AND kind IN ('prompt','reply') AND body != '' ORDER BY id DESC LIMIT ?",
-			(conversation_id, TURNS),
-		).fetchall()
-		return handoff([(role_of(row["kind"]), row["body"]) for row in reversed(rows)])
+	def handoff(self, conversation_id: str, *, pictures: bool) -> tuple[str, list[to_runner.Picture]]:
+		roles = {"prompt": "User", "reply": "Claire", "said": "Claire"}
+		turns: list[tuple[str, str]] = []
+		images: list[to_runner.Picture] = []
+		for event in self.events(conversation_id):
+			kind = str(event["kind"])
+			body = event["text"] if kind in roles else msgspec.json.encode(event).decode()
+			turns.append((roles.get(kind, kind), body))
+			if not pictures:
+				continue
 
+			for name in event.get("images", []):
+				if path := self.image(name):
+					media = next(key for key, ext in IMAGE_TYPES.items() if name.endswith("." + ext))
+					images.append(to_runner.Picture(type=media, data=base64.b64encode(path.read_bytes()).decode()))
+					turns.append(("Image", f"{len(images)} ({name})"))
 
-# Functions
-def role_of(kind: str) -> str:
-	return "User" if kind == "prompt" else "Claire"
+		return handoff(turns), images
 

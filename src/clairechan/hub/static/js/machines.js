@@ -130,6 +130,10 @@ export function modelPickers(conversation) {
 	menu.popover = "auto";
 	const pick = (key, value) => () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
+		if (key === "model" && value && conversation.id && !MODELS.includes(value) !== chatgpt) {
+			const provider = chatgpt ? "Claude" : "ChatGPT";
+			if (!window.confirm(t("providerConfirm", provider, named(value)))) return;
+		}
 		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
 		if (key !== "reviewer" && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
@@ -141,7 +145,7 @@ export function modelPickers(conversation) {
 		renderBar();
 	};
 	const models = element("div", "menu-panel");
-	models.append(...["", ...offered].map((value) => menuItem(value ? named(value) : t("defaultModel"), value === model, pick("model", value))));
+	models.append(...["", ...offered].map((value) => menuItem(value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel"), value === model, pick("model", value))));
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
 	efforts.append(

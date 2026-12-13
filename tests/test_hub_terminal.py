@@ -94,7 +94,7 @@ def test_past_sessions_are_imported_once_with_their_history(store: Store, client
 	headers = {"Authorization": f"Bearer {terminal}"}
 	assert client.post("/api/import", json={"conversations": [entry]}, headers=headers).json() == {"added": 1}
 	assert client.post("/api/import", json={"conversations": [entry]}, headers=headers).json() == {"added": 0}
-	assert "User: Refais le menu.\nClaire: Refait." in store.handoff("old1")
+	assert "User: Refais le menu.\nClaire: Refait." in store.handoff("old1", pictures=False)[0]
 
 	more: list[JsonDict] = [*said, {"kind": "prompt", "text": "Et le pied ?"}, {"kind": "reply", "text": "Fait."}]
 	longer: JsonDict = {**entry, "events": more}

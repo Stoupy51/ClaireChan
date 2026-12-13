@@ -294,7 +294,7 @@ def test_a_turn_stopped_from_the_hub_ends_as_stopped(tmp_path: Path, monkeypatch
 	asyncio.run(scenario())
 
 
-def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_told_the_history(
+def test_a_conversation_whose_claude_account_hits_its_limits_waits_for_an_explicit_codex_choice(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	seen_claude, seen_codex = tmp_path / "claude.jsonl", tmp_path / "codex.jsonl"
@@ -310,21 +310,23 @@ def test_a_conversation_whose_claude_account_hits_its_limits_goes_on_with_codex_
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "bonjour"}))
 		await wait_for(hub, "reply")
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "limit"}))
-		await eventually_async(
-			lambda: [message for message in hub.events() if message.get("account") == "codex" and message["kind"] == "session"],
-			"the conversation to move to codex", WAIT_S,
-		)
+		await wait_for(hub, "failed")
+		assert runner.processes["c1"].account.name == "claude"
+		assert not seen_codex.exists()
+		await runner.handle(decoded({
+			"kind": "prompt", "conversation": "c1", "account": "claude", "model": "gpt-6.3-astra",
+			"history": "User: bonjour\nClaire: Done: bonjour\nUser: limit\n", "text": "Continue.",
+		}))
 		reply = await wait_for_text(hub, "Codex:")
-		assert reply.endswith("Continue.")
 		assert "User: bonjour\nClaire: Done: bonjour\nUser: limit" in reply
 		assert runner.processes["c1"].account.name == "codex"
 
-		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "push"}))
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "push", "model": "gpt-6.3-astra"}))
 		asked = await wait_for(hub, "asked")
 		assert asked["input"] == {"command": "git push"}
 		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": asked["request"], "allowed": False}))
 		assert await wait_for_text(hub, "Codex: push") == "Codex: push (decline)"
-		assert (await wait_for(hub, "limits"))["account"] == "codex"
+		assert any(event.get("account") == "codex" and event["kind"] == "limits" for event in hub.events())
 		context = await wait_for(hub, "context")
 		assert (context["used"], context["window"]) == (15985, 258400)
 		await runner.close()

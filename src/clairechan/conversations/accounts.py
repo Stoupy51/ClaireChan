@@ -186,12 +186,13 @@ class Pool:
 
 	def for_model(self, current: str, model: str) -> Account:
 		""" An explicit model selects its engine, keeping the preferred compatible account. """
-		engine = ("claude" if is_claude(model) else "codex") if model else ""
-		if engine and any(account.engine == engine for account in self.accounts):
-			chosen = self.choose(current, engines=(engine,))
-			if self.room(chosen.name) > 1.0 - SWITCH_AT:
-				return chosen
-		return self.choose(current)
+		account = self.find(current)
+		engine = ("claude" if is_claude(model) else "codex") if model else account.engine
+		if engine == "codex" and account.engine == engine:
+			return account
+		if not any(entry.engine == engine for entry in self.accounts):
+			raise ValueError(f"No {engine} account is available")
+		return self.choose(current, engines=(engine,))
 
 	def update(self, name: str, used: dict[str, float], *, allowed: bool, now: float | None = None) -> None:
 		""" Records what a session of the account told of its limits. """

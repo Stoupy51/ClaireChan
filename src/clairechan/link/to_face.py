@@ -74,6 +74,12 @@ class Focus(ToFace, tag="focus"):
 	busy: bool
 
 
+class ConfirmModel(ToFace, tag="confirm_model"):
+	conversation: str
+	provider: str
+	model: str
+
+
 class AccountSwitched(ToFace, tag="account_switched"):
 	""" The conversation goes on with another Claude account, whose limits had room. """
 	account: str
@@ -207,6 +213,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
+	| ConfirmModel
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

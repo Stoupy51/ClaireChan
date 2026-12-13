@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import msgspec
 
-from clairechan.claude_code import Choice
+from clairechan.claude_code import Choice, is_claude
 from clairechan.conversations.registry import title_of
 from clairechan.hub import children, from_client, queues, to_client
 from clairechan.hub.store import IMAGE_TYPES, Conversation
@@ -65,7 +65,9 @@ async def prompt(
 		await queues.wait_for_runner(hub, conversation, text, images)
 		return
 
-	history = hub.store.handoff(conversation.id)
+	accounts = hub.accounts.get(runner)
+	switching = bool(accounts and conversation.model and (conversation.account in accounts.models) == is_claude(conversation.model))
+	history, previous = hub.store.handoff(conversation.id, pictures=switching)
 	moved = await hand_over(hub, conversation, runner)
 	notice = hub.notices.pop(conversation.id, None)
 	conversation.runner = runner
@@ -88,7 +90,7 @@ async def prompt(
 	servers = [str(server) for server in notice["servers"]] if notice else []
 	sent = to_runner.Prompt(
 		conversation=conversation.id, session=conversation.session, account=conversation.account, cwd=conversation.cwd,
-		title=conversation.title, text=text, history=history, images=pictures, moved=moved,
+		title=conversation.title, text=text, history=history, images=previous + pictures, moved=moved,
 		model=conversation.model, effort=conversation.effort, reviewer=conversation.reviewer,
 		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
 	)

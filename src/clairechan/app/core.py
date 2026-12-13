@@ -56,8 +56,6 @@ TIDY_MS: int = 2 * 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
 IDLE_CLOSE_S: float = 30 * 60.0
 """ How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
-CONTINUE: str = "Continue."
-""" What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
@@ -133,6 +131,8 @@ class Core(QObject):
 				self.take_tools(offer, live=True)
 			case to_core.Type(text=text, origin=origin):
 				self.type(text, origin)
+			case to_core.ConfirmModel(conversation=conversation_id, model=model):
+				desktop.pick_model(self, self.registry.current(), model, confirmed=conversation_id)
 			case to_core.RestartSession():
 				self.restart_sessions()
 			case to_core.Interrupt():
@@ -332,23 +332,7 @@ class Core(QObject):
 		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
 			self.hub.link.tell(session.conversation.id, told)
 		if isinstance(told, to_hub.Failed) and told.text != STOPPED and self.pool.room(session.account.name) <= 0:
-			self.on_rate_limit(session)
-
-	def on_rate_limit(self, session: Session) -> None:
-		""" The account hit its limits: the conversation goes on with another account that has room, if there is one.
-		The remote control mode keeps each session on its account. """
-		if session.conversation.parent or (self.engine.terminal and not any(a.engine == "codex" for a in self.pool.accounts)):
-			return
-		self.pool.exhaust(session.account.name)
-		account = self.pool.choose(session.account.name)
-		if account == session.account:
-			return
-		conversation = session.conversation
-		self.drop(session)
-		fresh = self.session_of(conversation)
-		history = handoff(self.turns.get(conversation.id, [])) if not conversation.session else ""
-		fresh.send(history + CONTINUE)
-		PEER.send(to_face.AccountSwitched(account=account.name))
+			desktop.on_rate_limit(self, session)
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """

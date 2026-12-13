@@ -113,6 +113,8 @@ export const en = {
 	machineOf: "Machine of the conversation",
 	disconnected: "Disconnected",
 	noMachine: "No machine connected",
+	chooseProvider: "Choose provider and model",
+	providerConfirm: "Send the full history to {0} and continue with {1} on the next message?",
 	moveConfirm: "Move \"{0}\" to {1}? She resumes it there whole from its copy, which reads it all again without the cache, or with its history when there is no copy. Its folders, MCP tools and running tasks stay behind.",
 	moved: "Moved from {0} to {1}, resumed whole from its copy.",
 	movedHistory: "Moved from {0} to {1}, with its history only: no whole copy of it was on the hub.",

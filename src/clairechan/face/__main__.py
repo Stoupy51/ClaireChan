@@ -17,7 +17,7 @@ from typing import assert_never
 
 from PySide6.QtCore import QFileSystemWatcher, QMessageLogContext, QTimer, QtMsgType, qInstallMessageHandler
 from PySide6.QtNetwork import QLocalSocket
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from clairechan import garbage, i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
@@ -179,6 +179,14 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			notices.tell_background(assistant, title, reply, failed=failed)
 		case to_face.Focus(busy=busy):
 			assistant.turn.on_focus(busy=busy)
+		case to_face.ConfirmModel(conversation=conversation, provider=provider, model=model):
+			question = i18n.tr(
+				f"Send the conversation history to {provider} and continue with {model}?",
+				f"Transférer l'historique à {provider} et continuer avec {model} ?",
+			)
+			buttons = QMessageBox.StandardButton
+			if QMessageBox.question(None, "ClaireChan", question, buttons.Yes | buttons.No, buttons.No) == buttons.Yes:
+				PEER.send(to_core.ConfirmModel(conversation=conversation, model=model))
 		case to_face.AccountSwitched(account=account):
 			notices.tell_account_switched(assistant, account)
 		case to_face.Woke():

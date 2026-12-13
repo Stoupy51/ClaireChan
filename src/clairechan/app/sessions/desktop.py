@@ -5,12 +5,14 @@ from typing import TYPE_CHECKING
 
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import Choice, hooks as claude_hooks, stream, transcripts
+from clairechan.claude_code import Choice, hooks as claude_hooks, is_claude, stream, transcripts
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.handoff import handoff
+from clairechan.link import PEER, to_face
 
 if TYPE_CHECKING:
 	from clairechan.app.core import Core
@@ -18,13 +20,38 @@ if TYPE_CHECKING:
 LOG = logging.getLogger("clairechan")
 
 
-def pick_model(core: Core, conversation: Conversation, model: str) -> bool:
+def pick_model(core: Core, conversation: Conversation, model: str, *, confirmed: str = "") -> bool:
 	if not any(a.engine == "codex" for a in core.pool.accounts):
 		return False
+	if confirmed and confirmed != conversation.id:
+		return True
 	if choice := Choice.offered(model, "").model:
+		account = core.pool.find(conversation.account)
+		if not confirmed and (account.engine == "claude") != is_claude(choice):
+			provider = "Claude" if is_claude(choice) else "ChatGPT"
+			PEER.send(to_face.ConfirmModel(conversation=conversation.id, provider=provider, model=choice))
+			return True
+
 		conversation.model = choice
 		core.registry.save()
 	return True
+
+
+def on_rate_limit(core: Core, session: Session) -> None:
+	if session.conversation.parent or core.engine.terminal or session.account.engine != "claude":
+		return
+
+	core.pool.exhaust(session.account.name)
+	account = core.pool.for_model(session.account.name, "")
+	if account == session.account:
+		return
+
+	conversation = session.conversation
+	core.drop(session)
+	fresh = core.session_of(conversation)
+	history = handoff(core.turns.get(conversation.id, [])) if not conversation.session else ""
+	fresh.send(history + "Continue.")
+	PEER.send(to_face.AccountSwitched(account=account.name))
 
 
 def account_for(core: Core, conversation: Conversation) -> Account:

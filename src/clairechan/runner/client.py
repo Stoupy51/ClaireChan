@@ -24,7 +24,6 @@ from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of
 from clairechan.hub_protocol.copier import Copier, Sent
-from clairechan.hub_protocol.handoff import handoff
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -48,8 +47,6 @@ class Runner:
 		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
 		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
-		self.turns: dict[str, list[tuple[str, str]]] = {}
-		""" The prompts and replies of each conversation since this runner started, told to an engine that takes it over. """
 		self.told: set[str] = set()
 		""" The conversations whose session here already knows their history. """
 		self.unsent: list[str] = []
@@ -132,7 +129,6 @@ class Runner:
 	async def forget(self, conversation: str) -> None:
 		""" Drops what this runner keeps of a conversation, and stops its agent. """
 		self.told.discard(conversation)
-		self.turns.pop(conversation, None)
 		if process := self.processes.pop(conversation, None):
 			await process.close()
 
@@ -152,7 +148,6 @@ class Runner:
 			await process.close()
 			raise
 
-		self.turns.setdefault(conversation, []).append(("User", text))
 		switched = message.account and self.pool.find(message.account).engine != process.account.engine
 		if message.history and (message.moved or switched or (not process.resumed and conversation not in self.told)):
 			text = message.history + text
@@ -196,8 +191,6 @@ class Runner:
 				await self.signed_in(account_list(self.pool))
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(engine.account.name, used, allowed=allowed)
-			case to_hub.Reply(text=text):
-				self.turns.setdefault(engine.conversation, []).append(("Claire", text))
 			case _:
 				pass
 		await self.deliver(to_hub.ENCODER.encode(to_hub.Event(conversation=engine.conversation, event=told)).decode())
@@ -211,9 +204,11 @@ class Runner:
 				pass
 
 	async def switch_account(self, process: Agent) -> None:
-		""" Goes on with another account that has room, of the same engine when one does, telling a new session the history. """
+		if process.account.engine != "claude":
+			return
+
 		self.pool.exhaust(process.account.name)
-		account = self.pool.choose(process.account.name)
+		account = self.pool.for_model(process.account.name, "")
 		if account == process.account:
 			return
 		LOG.info("Conversation %s goes on with the account %s", process.conversation[:8], account.name)
@@ -221,7 +216,8 @@ class Runner:
 		del self.processes[process.conversation]
 		fresh = self.process_of(process.conversation, process.session, process.account.name, process.choice, str(process.cwd))
 		await fresh.start()
-		await fresh.send(CONTINUE if fresh.resumed else handoff(self.turns.get(process.conversation, [])) + CONTINUE)
+		if fresh.resumed:
+			await fresh.send(CONTINUE)
 
 	def copy_all(self) -> None:
 		""" Brings up to date the copies of every conversation this machine holds, once the hub told the sizes it has. """

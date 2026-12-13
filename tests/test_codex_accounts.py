@@ -48,6 +48,14 @@ def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tm
 	assert Choice.offered("gpt-6.3-astra", "", "never").options("opus") == ["--model", "opus"]
 
 
+def test_quota_never_overrides_the_current_or_explicit_provider() -> None:
+	pool = Pool([Account("claude"), Account("plus", engine="codex")])
+	for current, other, model in (("plus", "claude", "gpt-6.3-astra"), ("claude", "plus", "opus")):
+		pool.update(current, {"week": 1.0}, allowed=True)
+		assert pool.for_model(current, "").name == pool.for_model(other, model).name == current
+		pool.update(current, {}, allowed=True)
+
+
 def test_plan_labels_follow_the_local_login_without_renaming_accounts(tmp_path: Path) -> None:
 	pool = Pool([Account("default", tmp_path), Account("work", tmp_path, engine="codex")])
 	(tmp_path / ".credentials.json").write_text('{"claudeAiOauth":{"subscriptionType":"max"}}')
