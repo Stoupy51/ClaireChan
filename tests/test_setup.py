@@ -24,6 +24,20 @@ APP: tuple[str, ...] = ("--mode", "app")
 HUB: tuple[str, ...] = ("--mode", "both", "--url", "https://hub.test:8443")
 
 
+def own_bash() -> str:
+	""" A bash that runs in the test's environment, which on Windows is Git's.
+	The `bash.exe` of System32 or WindowsApps, often first on the PATH, runs WSL: it ignores the test's HOME and folders. """
+	found = shutil.which("bash") or ""
+	if sys.platform != "win32" or not found:
+		return found
+	git = shutil.which("git")
+	folders = Path(git).resolve().parents if git else ()
+	return next((str(bash) for folder in folders if (bash := folder / "bin" / "bash.exe").is_file()), "")
+
+
+BASH: str = own_bash()
+
+
 # Fixtures
 @pytest.fixture
 def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -224,7 +238,7 @@ def test_the_guide_adds_a_claude_account_signed_in_from_its_own_folder(data: Pat
 	]
 
 
-@pytest.mark.skipif(not shutil.which("bash"), reason="the server's commands run in bash")
+@pytest.mark.skipif(not BASH, reason="the server's commands run in bash")
 def test_a_claude_account_added_on_the_pc_is_signed_in_on_the_server_with_a_lasting_token(
 	data: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -238,8 +252,7 @@ def test_a_claude_account_added_on_the_pc_is_signed_in_on_the_server_with_a_last
 		if command[0] != "ssh":
 			return subprocess.CompletedProcess(command, 0)
 		server = os.environ | {"HOME": server_home.as_posix()}
-		# Bare, Windows finds the bash of WSL in System32 before Git's
-		return real_run([str(shutil.which("bash")), "-c", command[-1]], input=input, text=True, env=server, check=check)
+		return real_run([BASH, "-c", command[-1]], input=input, text=True, env=server, check=check)
 
 	monkeypatch.setattr(setup_accounts.subprocess, "run", run)
 	monkeypatch.setattr(setup_accounts.sys, "platform", "win32")
