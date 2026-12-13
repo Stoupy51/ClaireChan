@@ -118,13 +118,15 @@ def report_ready(session: Session, listener: Listener, face: Face) -> None:
 	""" Tells `main`, through stdout, how the session and Whisper started, once her face is there. """
 	if not face.ready.wait(STARTUP_S):
 		return
+	agent = "Codex" if session.account.engine == "codex" else "Claude Code"
 	if session.started.wait(STARTUP_S):
-		stp.info(f"Claude Code runs the conversation: {stp.CYAN}{name(session.conversation)}")
+		stp.info(f"{agent} runs the conversation: {stp.CYAN}{name(session.conversation)}")
 		if session.link:
 			stp.info(f"Remote Control: {stp.CYAN}{session.link}")
-		stp.info(f"Plan usage: {panels.plan_usage()}")
+		if session.account.engine == "claude":
+			stp.info(f"Plan usage: {panels.plan_usage()}")
 	else:
-		stp.warning("Claude Code did not start: run uv run clairechan-setup, then start the app again", file=sys.stdout)
+		stp.warning(f"{agent} did not start: run uv run clairechan-setup, then start the app again", file=sys.stdout)
 	if listener.loaded.wait(STARTUP_S):
 		stp.info("Whisper runs on the GPU" if GPU else "Whisper runs on the CPU, after the wake phrase only")
 	else:

@@ -93,9 +93,12 @@ class StreamSession(session.Session):
 				self.conversation.id, self.conversation.session, self.account, loop.tell, options, variables, str(folder),
 			)
 		self.process.choice, self.process.permission_wait_s = self.choice, self.permission_wait_s
-		# Running once this returns, so that a stop or a measure asked next reaches it
-		if not isinstance(self.process, CodexProcess):
-			loop.submit(self.process.ensure_started()).result(START_WAIT_S)
+		if isinstance(self.process, CodexProcess):
+			self.started.clear()
+			loop.submit(self.process.run_desktop())
+			return
+
+		loop.submit(self.process.ensure_started()).result(START_WAIT_S)
 		self.started.set()
 
 	@override
@@ -130,7 +133,7 @@ class StreamSession(session.Session):
 	def send(self, prompt: str, images: Sequence[stream.Image] = ()) -> None:
 		self.taking = True
 		if isinstance(self.process, CodexProcess):
-			loop.submit(self.process.desktop_turn(self.before_prompt(prompt), images))
+			loop.submit(self.process.run_desktop(self.before_prompt(prompt), images))
 		else:
 			loop.submit(self.process.send(self.before_prompt(prompt), images))
 

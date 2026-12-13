@@ -106,7 +106,7 @@ class Core(QObject):
 		self.follower = QTimer(self, interval=1000 * updater.CHECK_S)
 		self.follower.timeout.connect(self.follow_branch)
 		self.follower.start()
-		self.focused()
+		desktop.start_sessions(self)
 
 	def follow_branch(self) -> None:
 		""" Pulls the followed branch in a thread, as git may take seconds: `apply_changes` reloads the changed files. """
@@ -419,9 +419,9 @@ class Core(QObject):
 				self.hub.link.tell(session.conversation.id, to_hub.Expired(request=request))
 
 	def restart_sessions(self) -> None:
-		""" Starts again the session her voice talks to, and closes the others that run nothing. """
+		ready = desktop.ready_ids(self)
 		for conversation_id, session in list(self.sessions.items()):
-			if conversation_id == self.registry.focused:
+			if conversation_id == self.registry.focused or (conversation_id in ready and not session.occupied):
 				self.lost(session)
 				session.busy = session.taking = False
 				self.let_go(session)
@@ -439,10 +439,10 @@ class Core(QObject):
 				threading.Thread(target=turns.tell_limits, args=(session,), daemon=True, name="limits").start()
 
 	def close_idle(self) -> None:
-		""" Closes the sessions of the other conversations that ran nothing for `IDLE_CLOSE_S`, as each holds memory. """
+		ready = desktop.ready_ids(self)
 		for conversation_id, session in list(self.sessions.items()):
 			idle = time.monotonic() - session.active_at > IDLE_CLOSE_S
-			if conversation_id != self.registry.focused and not session.occupied and idle:
+			if conversation_id not in ready and not session.occupied and idle:
 				self.drop(session)
 
 	def close(self) -> None:

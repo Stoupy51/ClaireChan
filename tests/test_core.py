@@ -428,12 +428,16 @@ def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_mo
 def test_a_conversation_left_aside_closes_after_a_while_without_a_turn(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
 	left = core_.focused()
+	core_.pool.accounts.append(Account("plus", engine="codex"))
+	app_module.desktop.start_sessions(core_)
+	codex, = (s for s in core_.sessions.values() if s.account.engine == "codex")
+	assert core_.focused() is left
 	spoken_conversations.answer(core_, "new", "la météo")
 	core_.close_idle()
 	assert not fake(left).closed
-	left.active_at = time.monotonic() - app_module.IDLE_CLOSE_S - 1
+	left.active_at = codex.active_at = time.monotonic() - app_module.IDLE_CLOSE_S - 1
 	core_.close_idle()
-	assert fake(left).closed
+	assert fake(left).closed and not fake(codex).closed
 
 
 def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
@@ -580,10 +584,11 @@ def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
 	fresh.model = "gpt-6.3-astra"
 	agent = core_.session_of(fresh)
 	try:
+		eventually(agent.started.is_set, "Codex to open its thread before the first prompt")
+		assert fresh.session == "th1" and fresh.account == "plus"
 		agent.send("push")
 		eventually(lambda: core_.permissions.open, "the permission request to reach the PC")
 		assert agent.busy
-		assert fresh.session == "th1" and fresh.account == "plus"
 		core_.permissions.answer(next(iter(core_.permissions.open)), allowed=False)
 		eventually(lambda: not agent.occupied, "Codex's turn to end")
 		assert to_face.Permission in peer.kinds()

@@ -29,7 +29,7 @@ MODELS_CACHE: str = "models_cache.json"
 
 # Classes
 class CodexProcess(Engine[protocol.Message]):
-	""" Codex on one conversation and account, started on its first prompt. """
+	""" Codex on one conversation and account. """
 	name = "Codex"
 
 	def __init__(
@@ -122,11 +122,13 @@ class CodexProcess(Engine[protocol.Message]):
 		finally:
 			self.pending.pop(number, None)
 
-	async def desktop_turn(self, text: str, images: Sequence[stream.Image]) -> None:
-		""" Keep process startup off the UI thread, reporting a failed launch like any other failed turn. """
+	async def run_desktop(self, text: str | None = None, images: Sequence[stream.Image] = ()) -> None:
 		try:
+			if text is None:
+				await self.ensure_started()
+				return
+
 			await self.report(to_hub.Prompt(text=text))
-			await self.ensure_started()
 			await self.send(text, images)
 		except (OSError, ValueError, TimeoutError) as error:
 			if not self.closed:

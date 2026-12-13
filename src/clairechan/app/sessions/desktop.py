@@ -1,5 +1,6 @@
 """ Resolve desktop conversations to engines and relay their events to the avatar, voice and hub. """
 import logging
+import uuid
 from typing import TYPE_CHECKING
 
 from clairechan.app.sessions.session import Session
@@ -28,7 +29,35 @@ def account_for(core: Core, conversation: Conversation) -> Account:
 	return core.pool.for_model(core.pool.preferred or conversation.account, conversation.model)
 
 
-def session_of(core: Core, conversation: Conversation) -> Session:
+def start_sessions(core: Core) -> None:
+	focused = core.focused()
+	others = {a.name: a for a in core.pool.accounts if a.engine != focused.account.engine}
+	if not others:
+		return
+
+	for conversation in core.registry.conversations:
+		if not conversation.parent and conversation.account in others and conversation.session:
+			session_of(core, conversation, others[conversation.account])
+			return
+
+	account = others.get(core.pool.preferred) or next(iter(others.values()))
+	conversation = Conversation(str(uuid.uuid4()), account=account.name)
+	core.registry.conversations.append(conversation)
+	core.registry.save()
+	session_of(core, conversation, account)
+
+
+def ready_ids(core: Core) -> set[str]:
+	ready = {
+		s.account.engine: s.conversation.id
+		for s in sorted(core.sessions.values(), key=lambda s: s.active_at) if not s.conversation.parent
+	}
+	if focused := core.sessions.get(core.registry.focused):
+		ready[focused.account.engine] = focused.conversation.id
+	return set(ready.values())
+
+
+def session_of(core: Core, conversation: Conversation, account: Account | None = None) -> Session:
 	""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
 	live = core.sessions.get(conversation.id)
 	# A model or effort picked on the hub since it started applies once it runs nothing
@@ -37,7 +66,7 @@ def session_of(core: Core, conversation: Conversation) -> Session:
 	if live:
 		core.drop(live)
 
-	account = account_for(core, conversation)
+	account = account or account_for(core, conversation)
 	if account.name != conversation.account:
 		move(core, conversation, account)
 
@@ -77,6 +106,7 @@ def on_told(core: Core, engine: Engine[stream.Event] | CodexProcess, told: Told)
 		if isinstance(told, to_hub.Session):
 			session.model = engine.model
 			session.conversation.session = told.session
+			session.started.set()
 			core.registry.save()
 			if core.hub:
 				core.hub.tell_accounts()
