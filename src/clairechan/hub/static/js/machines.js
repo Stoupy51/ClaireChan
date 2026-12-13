@@ -107,20 +107,23 @@ const CHEVRON = "M9 5l7 7-7 7";
 // One button opens a menu of the models, whose Effort row opens the efforts beside it, as Claude Code's own picker does
 export function modelPickers(conversation) {
 	const place = state.places[conversation.id] || {};
-	// A runner of a Codex account offers its own models: "gpt-6.3-astra" shown as "GPT-6.3 Astra"
-	const catalogs = state.accounts.models?.[conversation.runner || state.picked] || {};
-	const names = state.accounts.by_runner?.[conversation.runner || state.picked] || [];
+	const runner = conversation.runner || state.picked;
+	const catalogs = state.accounts.models?.[runner] || {};
+	const names = state.accounts.by_runner?.[runner] || [];
 	const preferred = names.includes(state.accounts.preferred) ? state.accounts.preferred : names[0];
 	const account = names.includes(conversation.account) ? conversation.account : preferred;
-	const codex = Object.hasOwn(catalogs, account) ? catalogs[account] : undefined;
-	const offered = codex || MODELS;
+	const chatgpt = Object.hasOwn(catalogs, account);
+	const claude = !names.length || names.some((name) => !Object.hasOwn(catalogs, name));
+	const offered = conversation.id ? (chatgpt ? catalogs[account] : MODELS)
+		: [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
-	const named = codex
-		? (model) => model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`)
-		: (model) => [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim();
-	const effective = offered.includes(conversation.model) ? conversation.model : (codex ? place.model : family);
+	const named = (model) => MODELS.includes(model)
+		? [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim()
+		: model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`);
+	const effective = offered.includes(conversation.model) ? conversation.model : (chatgpt ? place.model : family);
 	const model = offered.includes(effective) ? effective : "";
+	const codex = model ? !MODELS.includes(model) : chatgpt;
 	const effort = (conversation.effort || place.effort) in EFFORTS ? conversation.effort || place.effort : "";
 	const modelLabel = model ? named(model) : t("defaultModel");
 	const effortLabel = effort ? t(EFFORTS[effort]) : t("defaultEffort");
@@ -136,6 +139,7 @@ export function modelPickers(conversation) {
 		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
 		if (conversation.id) return;
 		Object.assign(conversation, picked);
+		if (key === "model" && (value ? MODELS.includes(value) : !chatgpt)) delete conversation.reviewer;
 		renderBar();
 	};
 	const models = element("div", "menu-panel");

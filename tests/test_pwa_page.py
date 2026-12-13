@@ -36,7 +36,7 @@ const hello = {
 	],
 };
 if (location.search === "?codex") {
-	hello.accounts = { names: ["default", "plus"], preferred: "plus", by_runner: { pc: ["default", "plus"] },
+	hello.accounts = { names: ["default", "plus"], preferred: "default", by_runner: { pc: ["default", "plus"] },
 		models: { pc: { plus: ["gpt-6.3-astra", "gpt-6-luna"] } } };
 }
 const closing = { "?unreachable": 1006, "?refused": 4401 }[location.search];
@@ -68,10 +68,11 @@ if (location.search === "?search") after(250, () => {
 	});
 });
 if (location.search === "?codex") after(1000, () => {
+	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
+	models.find((item) => item.textContent === "GPT-6.3 Astra").click();
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";
 	reviewer.onchange();
-	document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")[1].click();
 	document.querySelectorAll("#where .efforts [role=menuitemradio]")[3].click();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
