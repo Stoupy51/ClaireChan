@@ -112,10 +112,11 @@ def instructions() -> str:
 
 def run(
 	*arguments: str, cwd: str | Path | None = None, timeout: int = 60, creationflags: int = NO_WINDOW,
+	env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
 	""" Runs `claude` to its end with the arguments, never waiting for input. """
 	return subprocess.run(
-		["claude", *arguments], cwd=cwd, env=environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+		["claude", *arguments], cwd=cwd, env=env or environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
 		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
 

@@ -79,7 +79,7 @@ class Core(QObject):
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		self.sessions: dict[str, Session] = {}
 		self.sisters = Sisters(self)
-		tools.sisters = self.sisters
+		tools.core = self
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.switches = Switches()
@@ -129,7 +129,7 @@ class Core(QObject):
 			case to_core.Type(text=text, origin=origin):
 				self.type(text, origin)
 			case to_core.ConfirmModel(conversation=conversation_id, model=model):
-				desktop.pick_model(self, self.registry.current(), model, confirmed=conversation_id)
+				desktop.confirm_model(self, conversation_id, model)
 			case to_core.RestartSession():
 				self.restart_sessions()
 			case to_core.Interrupt():
@@ -303,8 +303,8 @@ class Core(QObject):
 		desktop.on_told(self, engine, told)
 
 	def on_happened(self, session: Session, told: Told) -> None:
-		""" Follows what a session tells: its servers become known, her face asks its permission requests, the pool keeps what its
-		account used, the hub is told the rest, a death starts it again and a turn that failed on the limits changes the account. """
+		if session.conversation.parent:
+			self.sisters.observe(session.conversation, told)
 		match told:
 			case stream.Started() if self.switches.loaded(told):
 				if self.switches.deny():

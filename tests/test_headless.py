@@ -6,6 +6,7 @@ import json
 import sys
 import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ import recording
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from test_core import Peer, Stub
-from test_mcp import post
+from test_mcp import post, wait_for
 from test_session import kept_hook_server, kill
 from waiting import eventually
 
@@ -28,6 +29,7 @@ from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.stream import UNANSWERED, StreamSession
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
+from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
@@ -276,14 +278,72 @@ def test_a_compaction_the_phone_asked_for_ends_on_the_hub_without_a_prompt_and_f
 	assert [type(message.event) for message in hook_messages(headless)] == [hooks.PreCompact, hooks.PostCompact]
 
 
-def test_codex_compacts_the_calling_thread_after_answering(headless: Headless, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def codex(headless: Headless, monkeypatch: pytest.MonkeyPatch) -> Headless:
 	core = headless.core
 	core.tools = ActionServer(Link())
-	core.tools.offer({"main": [{"name": "compact"}], "child": []})
+	core.tools.core = core
+	names = ("compact", "context", "plan_usage", "model", "stop_all", "agent_progress")
+	core.tools.offer({"main": [{"name": name} for name in names], "child": []})
 	core.pool.accounts.append(Account("plus", headless.seen.parent, engine="codex"))
 	headless.conversation.model = "gpt-6.3-astra"
 	command = (sys.executable, str(Path(__file__).with_name("fake_codex.py")), str(headless.seen))
 	monkeypatch.setattr(codex_module, "COMMAND", command)
+	monkeypatch.setattr(usage_log, "USAGE_LOG", headless.seen.parent / "usage.jsonl")
+	return headless
+
+
+def session_call(session: StreamSession, name: str, **arguments: str) -> str:
+	with ThreadPoolExecutor() as pool:
+		params = {"name": name, "arguments": arguments}
+		reply = wait_for(pool.submit(post, session.tools_url, "tools/call", params))
+	return str(reply["result"]["content"][0]["text"])
+
+
+def test_codex_usage_stays_with_the_caller_after_a_focus_change(codex: Headless) -> None:
+	codex.core.type("Hello")
+	eventually(lambda: "reply Codex: Hello" in codex.told(), "the context measurement")
+	session = codex.session
+	codex.core.registry.add("Other")
+	assert "15985 / 258400" in session_call(session, "context")
+	assert "five_hour: 37%" in session_call(session, "plan_usage")
+
+
+def test_a_background_model_change_and_stop_only_affect_the_caller(codex: Headless) -> None:
+	codex.core.type("work")
+	session = codex.session
+	eventually(lambda: session.busy, "the running request")
+	other = codex.core.registry.add("Other")
+	assert "confirmation" in session_call(session, "model", model="opus")
+	codex.core.on_message(to_core.ConfirmModel(conversation=session.conversation.id, model="opus"))
+	assert session.conversation.model == "opus" and not other.model
+
+	session_call(session, "stop_all")
+	eventually(lambda: not session.occupied, "the caller to stop")
+	assert codex.core.registry.current() == other
+
+
+def test_a_codex_sister_reports_its_tools_and_cumulative_usage(codex: Headless) -> None:
+	parent = codex.conversation
+	codex.core.focused()
+	caller = codex.session
+	child = codex.core.registry.add("Review")
+	child.parent, child.model = parent.id, parent.model
+	session = codex.core.focused()
+	eventually(session.started.is_set, "the sister to start")
+	codex.core.on_happened(session, to_hub.Tool(tool="shell", input={}))
+	progress = session_call(caller, "agent_progress")
+	assert "Review" in progress and "shell" in progress
+	assert not codex.core.sisters.progress(child.id)
+
+	for size in (45, 28):
+		codex.core.on_happened(session, to_hub.Usage(model=child.model, context=size, input=8, cache_read=3, output=2))
+	row, = usage_log.for_hub()
+	assert (row["turns"], row["peak_context"], row["input"], row["cache_read"], row["output"]) == (2, 45, 16, 6, 4)
+
+
+def test_codex_compacts_the_calling_thread_after_answering(codex: Headless) -> None:
+	headless, core = codex, codex.core
 	core.type("push")
 	eventually(lambda: core.permissions.open, "Codex to pause for approval")
 

@@ -1,6 +1,5 @@
 """ What the session's tool calls and its background agents do, the agents read from the transcripts Claude Code keeps. """
 # Imports
-import json
 import re
 import time
 from collections import defaultdict
@@ -11,7 +10,7 @@ from urllib.parse import urlparse
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import SESSION_ID, transcripts
-from clairechan.conversations import registry
+from clairechan.conversations import registry, usage_log
 from clairechan.conversations.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.report import Report, Slice
@@ -31,16 +30,16 @@ PERIOD_UNITS: dict[str, float] = {"mois": 30, "month": 30, "semaine": 7, "week":
 
 
 # Functions
-def progress() -> str:
+def progress(session: str | None = None, sisters: str = "") -> str:
 	""" Where the background agents of the session stand: what each is, how long it runs, how many tool calls it made and the last. """
 	now = time.time()
 	recent = sorted(
-		(path for path in transcripts.agents_of(SESSION_ID.read_text()) if now - path.stat().st_mtime < RECENT_S),
+		(path for path in transcripts.agents_of(session or SESSION_ID.read_text()) if now - path.stat().st_mtime < RECENT_S),
 		key=lambda path: path.stat().st_mtime, reverse=True,
 	)[:MAX_AGENTS]
-	if not recent:
+	if not recent and not sisters:
 		return tr("No agent worked on this session lately.", "Aucun agent n'a travaillé récemment sur cette session.")
-	return "\n".join(describe_agent(path, now) for path in recent)
+	return "\n".join([*(describe_agent(path, now) for path in recent), sisters]).rstrip()
 
 
 def describe_agent(transcript: Path, now: float) -> str:
@@ -85,14 +84,12 @@ def log_transcript(transcript: Path, agent: str, description: str, session: str)
 	and the session it ran for: the conversation's own, or the child session's. """
 	replies = transcripts.replies(transcripts.read_rows(transcript))
 	usages = [reply["usage"] for reply in replies]
-	line = {
-		"time": datetime.now().isoformat(timespec="seconds"), "agent": agent, "description": description, "session": session,
+	usage_log.append(USAGE_LOG, {
+		"agent": agent, "description": description, "session": session,
 		"model": replies[-1]["model"] if replies else "", "turns": len(usages),
 		"peak_context": max(map(transcripts.context_size, usages), default=0),
 		**{kind: sum(usage.get(kind, 0) for usage in usages) for kind in KINDS},
-	}
-	with USAGE_LOG.open("a", encoding="utf-8") as log:
-		log.write(json.dumps(line) + "\n")
+	})
 	PEER.send(to_core.AgentsLogged())
 
 

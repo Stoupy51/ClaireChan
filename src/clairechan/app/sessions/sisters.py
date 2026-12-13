@@ -1,28 +1,26 @@
 """ Start a Codex sister in the project chosen by the parent and return its report to that conversation. """
-import concurrent.futures
+import time
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, Signal
-
 from clairechan.claude_code import Choice, is_claude
+from clairechan.conversations import usage_log
 from clairechan.conversations.registry import Conversation
+from clairechan.engines.engine import Told
+from clairechan.hub_protocol import to_hub
 
 if TYPE_CHECKING:
 	from clairechan.app.core import Core
 
 
-class Sisters(QObject):
-	requested = Signal(str, object, object)
-
+class Sisters:
 	def __init__(self, core: Core) -> None:
-		super().__init__(core)
 		self.core = core
-		self.requested.connect(self.start_sister)
 		self.waiting_sisters: set[str] = set()
 		self.reports: dict[str, list[str]] = {}
+		self.tools: dict[str, tuple[int, str]] = {}
 
 	def resolve(self, arguments: dict[str, object]) -> dict[str, object]:
 		""" An explicit provider without a matching default uses its own model. """
@@ -34,18 +32,6 @@ class Sisters(QObject):
 				raise ValueError("The model belongs to the other provider")
 			return arguments
 		return arguments | {"engine": engine, "model": model}
-
-	def request_sister(self, parent: str, arguments: Mapping[str, object]) -> str:
-		""" Called by the MCP server thread. Session and registry changes run on the Qt thread. """
-		result: concurrent.futures.Future[str] = concurrent.futures.Future()
-		self.requested.emit(parent, arguments, result)
-		return result.result(30)
-
-	def start_sister(self, parent: str, arguments: Mapping[str, object], result: concurrent.futures.Future[str]) -> None:
-		try:
-			result.set_result(self.launch_sister(parent, arguments))
-		except (OSError, ValueError, RuntimeError) as error:
-			result.set_exception(ValueError(str(error)))
 
 	def launch_sister(self, parent: str, arguments: Mapping[str, object]) -> str:
 		""" A headless Codex conversation with the child's tool set, without changing focus or the preferred account. """
@@ -71,6 +57,40 @@ class Sisters(QObject):
 			self.core.hub.expect(child, brief, "child")
 		self.core.session_of(child).send(brief)
 		return f"Started Codex sister {child.title} ({child.id}). Wait for its report before editing the same files."
+
+	def observe(self, child: Conversation, told: Told) -> None:
+		if isinstance(told, to_hub.Tool):
+			count, _ = self.tools.get(child.id, (0, ""))
+			self.tools[child.id] = (count + 1, told.tool)
+		elif isinstance(told, to_hub.Usage):
+			self.log_usage(child, told)
+			if self.core.hub:
+				self.core.hub.tell_agent_usage()
+
+	@staticmethod
+	def log_usage(child: Conversation, turn: to_hub.Usage) -> None:
+		previous = next((row for row in usage_log.last_lines() if row["agent"] == child.session), dict[str, int]())
+		usage_log.append(usage_log.USAGE_LOG, {
+			"agent": child.session, "description": child.title, "session": child.session, "model": turn.model,
+			"turns": previous.get("turns", 0) + 1, "peak_context": max(previous.get("peak_context", 0), turn.context),
+			"input_tokens": previous.get("input_tokens", 0) + turn.input,
+			"output_tokens": previous.get("output_tokens", 0) + turn.output,
+			"cache_read_input_tokens": previous.get("cache_read_input_tokens", 0) + turn.cache_read,
+			"cache_creation_input_tokens": previous.get("cache_creation_input_tokens", 0) + turn.cache_write,
+		})
+
+	def progress(self, parent: str) -> str:
+		lines: list[str] = []
+		for child in self.core.registry.conversations:
+			if child.parent != parent:
+				continue
+			live = self.core.sessions.get(child.id)
+			status = "running" if live and live.occupied else "finished"
+			count, last = self.tools.get(child.id, (0, ""))
+			age = f", {int(time.monotonic() - live.started_at)} s" if live and live.occupied else ""
+			detail = f", {count} tool calls, last: {last}" if last else ""
+			lines.append(f"{child.title} ({child.model}): {status}{age}{detail}")
+		return "\n".join(lines)
 
 	def finish_sister(self, child: Conversation, text: str) -> None:
 		self.waiting_sisters.discard(child.id)

@@ -2,7 +2,8 @@
 # Imports
 import re
 
-from clairechan.claude_code import SESSION_ID, panels
+from clairechan.claude_code import SESSION_ID, environment, panels
+from clairechan.conversations.accounts import Pool
 from clairechan.face.actions.report import Report, Slice
 from clairechan.i18n import tr
 
@@ -16,9 +17,16 @@ CATEGORIES: dict[str, str] = {
 
 
 # Functions
-def plan_usage() -> Report:
+def account_env(name: str | None) -> dict[str, str] | None:
+	if not name:
+		return None
+	account = Pool.load().find(name)
+	return environment(account.config, account.token)
+
+
+def plan_usage(account: str | None = None) -> Report:
 	""" How much of the 5-hour window and of the week the subscription has used, each on its own bar with its reset date. """
-	usage = panels.plan_usage()
+	usage = panels.plan_usage(env=account_env(account))
 	if not usage:
 		return Report(tr("I couldn't read your usage.", "Je n'ai pas réussi à lire ton usage."), ())
 	limits = (
@@ -35,11 +43,11 @@ def plan_usage() -> Report:
 	return Report(tr("Claude plan", "Forfait Claude"), slices, stacked=False)
 
 
-def context() -> Report:
+def context(session: str | None = None, account: str | None = None) -> Report:
 	""" How full the context of the hidden session is, then what fills it from the largest to the smallest, the free space last. """
-	if not SESSION_ID.exists():
+	if not session and not SESSION_ID.exists():
 		return Report(tr("There is no conversation yet.", "Il n'y a pas encore de conversation."), ())
-	usage = panels.context(SESSION_ID.read_text())
+	usage = panels.context(session or SESSION_ID.read_text(), env=account_env(account))
 	if not usage:
 		return Report(tr("I couldn't read the context.", "Je n'ai pas réussi à lire le contexte."), ())
 	slices = tuple(

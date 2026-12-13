@@ -20,21 +20,63 @@ if TYPE_CHECKING:
 LOG = logging.getLogger("clairechan")
 
 
-def pick_model(core: Core, conversation: Conversation, model: str, *, confirmed: str = "") -> bool:
+def session_tool(core: Core, session: Session, name: str, args: dict[str, object]) -> str | CodexProcess | None:
+	conversation = session.conversation
+	match name:
+		case "child_session":
+			return core.sisters.launch_sister(conversation.id, args)
+		case "model":
+			model = str(args.get("model", ""))
+			if model not in core.pool.models:
+				raise ValueError("Choose a model available on this PC")
+			return request_model(core, conversation, model)
+		case "stop_all":
+			core.tools.compactions.discard(conversation.id)
+			if core.hub:
+				core.hub.held.pop(conversation.id, None)
+			session.stop()
+			return "Stopping this conversation."
+		case "agent_progress":
+			progress = core.sisters.progress(conversation.id)
+			if session.account.engine == "codex":
+				return progress or "No sister sessions."
+			args["session"] = conversation.session
+			args["sisters"] = progress
+		case "context" | "plan_usage":
+			if isinstance(session, StreamSession) and isinstance(session.process, CodexProcess):
+				return session.process
+			args["session"] = conversation.session
+			args["account"] = session.account.name
+		case _:
+			raise ValueError(f"Unknown session tool: {name}")
+	return None
+
+
+def pick_model(core: Core, conversation: Conversation, model: str) -> bool:
 	if not any(a.engine == "codex" for a in core.pool.accounts):
 		return False
-	if confirmed and confirmed != conversation.id:
-		return True
-	if choice := Choice.offered(model, "").model:
-		account = core.pool.find(conversation.account)
-		if not confirmed and (account.engine == "claude") != is_claude(choice):
-			provider = "Claude" if is_claude(choice) else "ChatGPT"
-			PEER.send(to_face.ConfirmModel(conversation=conversation.id, provider=provider, model=choice))
-			return True
-
-		conversation.model = choice
-		core.registry.save()
+	request_model(core, conversation, model)
 	return True
+
+
+def request_model(core: Core, conversation: Conversation, model: str) -> str:
+	choice = Choice.offered(model, "").model
+	if not choice:
+		return "Invalid model"
+	account = core.pool.find(conversation.account)
+	if (account.engine == "claude") != is_claude(choice):
+		provider = "Claude" if is_claude(choice) else "ChatGPT"
+		PEER.send(to_face.ConfirmModel(conversation=conversation.id, provider=provider, model=choice))
+		return f"Waiting for confirmation to switch to {provider} ({choice})."
+
+	confirm_model(core, conversation.id, choice)
+	return f"Selected {choice} for the next turn."
+
+
+def confirm_model(core: Core, conversation_id: str, model: str) -> None:
+	if conversation := core.registry.get(conversation_id):
+		conversation.model = model
+		core.registry.save()
 
 
 def on_rate_limit(core: Core, session: Session) -> None:

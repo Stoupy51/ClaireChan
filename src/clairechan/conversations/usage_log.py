@@ -18,6 +18,11 @@ KINDS: tuple[str, ...] = (*transcripts.CONTEXT_KINDS, "output_tokens")
 
 
 # Functions
+def append(log: Path, row: dict[str, object]) -> None:
+	with log.open("a", encoding="utf-8") as file:
+		file.write(json.dumps({"time": datetime.now().isoformat(timespec="seconds"), **row}) + "\n")
+
+
 def last_lines(log: Path | None = None) -> list[JsonDict]:
 	""" The last line of each agent of the log, `USAGE_LOG` by default, which holds what it used in all. """
 	log = log or USAGE_LOG

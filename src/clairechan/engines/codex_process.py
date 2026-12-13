@@ -4,6 +4,7 @@ import asyncio
 import shutil
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 from stouputils.typing import JsonDict
@@ -38,7 +39,7 @@ class CodexProcess(Engine[protocol.Message]):
 		self.counter = 0
 		self.model = self.effort = self.tools_url = self.instructions = ""
 		self.denied: list[str] = []
-		self.read_tokens = self.cached = self.written = self.context = 0
+		self.read_tokens = self.cached = self.written = self.context = self.window = 0
 		self.began = 0.0
 		self.steps = 0
 		self.compacting = False
@@ -135,6 +136,7 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.listener(self, to_hub.Died())
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
+		self.stopping = False
 		await self.ensure_started()
 		self.steps = self.read_tokens = self.cached = self.written = 0
 		self.began = time.monotonic()
@@ -146,10 +148,27 @@ class CodexProcess(Engine[protocol.Message]):
 		if answer.error:
 			await self.on_message(stream.Finished(failed=True, text=answer.error))
 
+	async def usage_report(self, name: str) -> str:
+		if name == "context":
+			if not self.window:
+				return f"{self.model}: no context measurement yet."
+			return f"{self.model}: {self.context} / {self.window} tokens ({self.context / self.window:.1%})"
+
+		answer = await self.call("account/rateLimits/read", {})
+		if answer.error:
+			raise ValueError(answer.error)
+		limits = protocol.limits(answer.result["rateLimits"])
+		await self.on_message(limits)
+		lines = [f"ChatGPT ({self.account.name})"]
+		for period, share in limits.used.items():
+			reset = datetime.fromtimestamp(at).astimezone().isoformat() if (at := limits.resets.get(period)) else ""
+			lines.append(f"{period}: {share:.0%}" + (f", resets {reset}" if reset else ""))
+		return "\n".join(lines) if limits.used else "No ChatGPT limits reported for this account."
+
 	async def stop(self) -> None:
 		""" Interrupts the running turn, without waiting for Codex's answer: the turn then ends as failed. """
+		self.stopping = True
 		if self.process and self.process.returncode is None and self.turn:
-			self.stopping = True
 			await self.refuse_all()
 			self.counter += 1
 			await self.write(protocol.request(self.counter, "turn/interrupt", protocol.interrupt(self.session, self.turn)))
@@ -170,6 +189,8 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.write(protocol.answer(number, allowed=False))
 			case protocol.Begun(turn):
 				self.turn = turn
+				if self.stopping:
+					await self.stop()
 			case stream.Asked(request, tool, tool_input):
 				self.ask(request, tool_input)
 				await self.report(asked_of(request, tool, tool_input))
@@ -184,6 +205,7 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input)))
 			case usage.Measured(breakdown):
 				self.context = int(breakdown["used"])
+				self.window = int(breakdown["window"])
 				await self.report(context_of({**breakdown, "model": self.model}))
 			case protocol.Tokens(read, cached, written) if self.turn:
 				self.steps += 1
@@ -191,19 +213,22 @@ class CodexProcess(Engine[protocol.Message]):
 				self.cached += cached
 				self.written += written
 			case stream.Finished(failed, text):
-				text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
-				if self.steps:
-					await self.report(to_hub.Usage(
-						input=self.read_tokens, output=self.written, cache_read=self.cached, context=self.context, steps=self.steps,
-						model=self.model, account=self.account.name, duration_ms=int((time.monotonic() - self.began) * 1000),
-					))
-				if self.compacting and not failed:
-					text = COMPACTED
-				self.compacting = False
-				ended = to_hub.Failed if failed else to_hub.Reply
-				await self.report(ended(text=text))
+				await self.finish_turn(failed=failed, text=text)
 			case _:
 				pass
+
+	async def finish_turn(self, *, failed: bool, text: str) -> None:
+		text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
+		if self.steps:
+			await self.report(to_hub.Usage(
+				input=self.read_tokens, output=self.written, cache_read=self.cached, context=self.context, steps=self.steps,
+				model=self.model, account=self.account.name, duration_ms=int((time.monotonic() - self.began) * 1000),
+			))
+		if self.compacting and not failed:
+			text = COMPACTED
+		self.compacting = False
+		ended = to_hub.Failed if failed else to_hub.Reply
+		await self.report(ended(text=text))
 
 
 # Functions

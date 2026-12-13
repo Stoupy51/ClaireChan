@@ -46,14 +46,14 @@ ACTIONS: list[Action] = [
 		name="context",
 		description="How full the context window of this session is: its model and its tokens.",
 		phrases=r"(?:(?:quel est|montre-moi|donne-moi|affiche|what's|show me) )?(?:le |the )?contexte?(?: de la session| usage)?",
-		run=lambda _: claude.context(),
+		run=lambda args: claude.context(args.get("session"), args.get("account")),
 		threaded=True,
 	),
 	Action(
 		name="plan_usage",
-		description="How much of the Claude subscription's 5-hour window and weekly limit is used, and when they reset.",
+		description="How much of the calling account's 5-hour window and weekly limit is used, and when they reset.",
 		phrases=r"(?:(?:quel est|montre-moi|donne-moi|affiche|what's|show me) )?(?:mon |l'|my |the )?(?:plan )?usage(?: du forfait)?",
-		run=lambda _: claude.plan_usage(),
+		run=lambda args: claude.plan_usage(args.get("account")),
 		threaded=True,
 	),
 ]

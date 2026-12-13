@@ -4,16 +4,23 @@ import json
 import queue
 import secrets
 import threading
+from concurrent.futures import Future
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
-from typing import override
+from typing import TYPE_CHECKING, override
 
 import stouputils as stp
+from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan.app import loop
+from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import is_local_request
-from clairechan.app.sessions.sisters import Sisters
+from clairechan.engines.codex_process import CodexProcess
 from clairechan.link import Link, to_face
+
+if TYPE_CHECKING:
+	from clairechan.app.core import Core
 
 # Constants
 CALL_TIMEOUT_S: float = 90.0
@@ -26,12 +33,16 @@ KEEPALIVE_S: float = 15.0
 
 # Classes
 @stp.inheritable
-class ActionServer:
+class ActionServer(QObject):
 	""" Serves each role its tools at an address no other program knows, and relays its calls over the link. """
 
+	requested = Signal(str, str, object, object)
+
 	def __init__(self, link: Link) -> None:
+		super().__init__()
 		self.link = link
-		self.sisters: Sisters | None = None
+		self.core: Core | None = None
+		self.requested.connect(self.on_request)
 		self.parents: dict[str, str] = {}
 		self.compactions: set[str] = set()
 		self.tools: dict[str, list[JsonDict]] = {}
@@ -136,16 +147,10 @@ class ActionServer:
 				result = {"tools": self.tools.get(role, [])}
 			case "tools/call" if any(tool["name"] == request["params"]["name"] for tool in self.tools.get(role, [])):
 				params = request["params"]
-				if params["name"] == "compact" and parent:
-					self.compactions.add(parent)
-					result = {"content": [{"type": "text", "text": "Compaction queued after this reply."}], "isError": False}
-				elif params["name"] == "child_session" and self.sisters:
-					try:
-						result = self.start_sister(self.sisters, params.get("arguments", {}), parent if role == "main" else "")
-					except (TimeoutError, ValueError, OSError) as exc:
-						return error(request, -32602, str(exc) or "The PC did not start the session")
-				else:
-					result = self.call(params)
+				try:
+					result = self.dispatch(params["name"], params.get("arguments", {}), parent)
+				except (TimeoutError, ValueError, OSError) as exc:
+					return error(request, -32602, str(exc) or "The session did not answer")
 			case "tools/call":
 				return error(request, -32602, f"Unknown tool {request['params']['name']}")
 			case "ping":
@@ -154,25 +159,51 @@ class ActionServer:
 				return error(request, -32601, f"Unknown method {method}")
 		return {"jsonrpc": "2.0", "id": request["id"], "result": result}
 
-	def start_sister(self, sisters: Sisters, arguments: dict[str, object], parent: str) -> dict[str, object]:
-		args = sisters.resolve(arguments)
-		if args["engine"] == "claude":
-			return self.call({"name": "child_session", "arguments": args})
-		if not parent:
-			raise ValueError("Codex needs a parent session on the PC")
-		text = sisters.request_sister(parent, args)
-		return {"content": [{"type": "text", "text": text}], "isError": False}
+	def dispatch(self, name: str, args: dict[str, object], parent: str) -> dict[str, object]:
+		if name == "compact" and parent:
+			self.compactions.add(parent)
+			return text_result("Compaction queued after this reply.")
+		if not self.core:
+			return self.call(name, args)
 
-	def call(self, params: JsonDict) -> JsonDict:
+		if name == "child_session":
+			args = self.core.sisters.resolve(args)
+			if args["engine"] == "claude":
+				return self.call(name, args)
+			if not parent:
+				raise ValueError("Codex needs a parent session on the PC")
+		elif not parent or name not in ("model", "stop_all", "context", "plan_usage", "agent_progress"):
+			return self.call(name, args)
+
+		result: Future[str | CodexProcess | None] = Future()
+		self.requested.emit(parent, name, args, result)
+		answer = result.result(30)
+		if isinstance(answer, CodexProcess):
+			answer = loop.submit(answer.usage_report(name)).result(CALL_TIMEOUT_S)
+		return text_result(answer) if answer is not None else self.call(name, args)
+
+	def on_request(self, parent: str, name: str, args: dict[str, object], result: Future[str | CodexProcess | None]) -> None:
+		try:
+			if not self.core or not (session := self.core.sessions.get(parent)):
+				raise ValueError("The calling session has ended")
+			result.set_result(desktop.session_tool(self.core, session, name, args))
+		except (OSError, ValueError, RuntimeError) as error:
+			result.set_exception(ValueError(str(error)))
+
+	def call(self, name: str, args: dict[str, object]) -> dict[str, object]:
 		""" What the action answers, as the process that holds it writes it: its `content`, and `isError`. """
 		try:
-			reply = self.link.ask(to_face.Tool(name=params["name"], arguments=params.get("arguments", {}))).result(CALL_TIMEOUT_S)
+			reply = self.link.ask(to_face.Tool(name=name, arguments=args)).result(CALL_TIMEOUT_S)
 		except (TimeoutError, ConnectionError):
-			return {"content": [{"type": "text", "text": f"{params['name']} did not answer"}], "isError": True}
+			return {"content": [{"type": "text", "text": f"{name} did not answer"}], "isError": True}
 		return {"content": reply.content, "isError": reply.is_error}
 
 
 # Functions
+def text_result(text: str) -> dict[str, object]:
+	return {"content": [{"type": "text", "text": text}], "isError": False}
+
+
 def error(request: JsonDict, code: int, message: str) -> JsonDict:
 	return {"jsonrpc": "2.0", "id": request["id"], "error": {"code": code, "message": message}}
 

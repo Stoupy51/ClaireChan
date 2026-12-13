@@ -118,16 +118,20 @@ def tokens(amount: str) -> float:
 	return float(amount.rstrip("km")) * MAGNITUDES.get(amount[-1], 1)
 
 
-def plan_usage(creationflags: int = subprocess.CREATE_NO_WINDOW) -> PlanUsage | None:
-	return read_plan_usage(panel("/usage", creationflags=creationflags))
+def plan_usage(creationflags: int = subprocess.CREATE_NO_WINDOW, *, env: dict[str, str] | None = None) -> PlanUsage | None:
+	return read_plan_usage(panel("/usage", creationflags=creationflags, env=env))
 
 
-def context(session_id: str, creationflags: int = subprocess.CREATE_NO_WINDOW) -> ContextUsage | None:
+def context(
+	session_id: str, creationflags: int = subprocess.CREATE_NO_WINDOW, *, env: dict[str, str] | None = None,
+) -> ContextUsage | None:
 	""" The `/context` of a conversation. """
-	return read_context(panel("/context", "--resume", session_id, "--fork-session", creationflags=creationflags))
+	return read_context(panel("/context", "--resume", session_id, "--fork-session", creationflags=creationflags, env=env))
 
 
-def panel(command: str, *options: str, creationflags: int = subprocess.CREATE_NO_WINDOW) -> str:
+def panel(
+	command: str, *options: str, creationflags: int = subprocess.CREATE_NO_WINDOW, env: dict[str, str] | None = None,
+) -> str:
 	""" What `claude` prints for the slash command. """
-	return run("-p", command, "--no-session-persistence", *options, cwd=HOME, timeout=30, creationflags=creationflags).stdout
+	return run("-p", command, "--no-session-persistence", *options, cwd=HOME, timeout=30, creationflags=creationflags, env=env).stdout
 

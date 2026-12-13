@@ -13,7 +13,7 @@ ACTIONS: list[Action] = [
 		description="Where the background agents of this session stand: task, running time, tool calls and the last one.",
 		phrases=r"(?:il |elle )?(?:en est|est en) où(?: là)?|où en (?:est|sont)(?: l'agent| les agents| le travail)?"
 		r"|(?:agent )?progress|how(?:'s| is) the agent(?: doing)?",
-		run=lambda _: agents.progress(),
+		run=lambda args: agents.progress(args.get("session"), args.get("sisters") or ""),
 		threaded=True,
 	),
 	Action(

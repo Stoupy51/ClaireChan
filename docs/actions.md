@@ -34,11 +34,11 @@ Any other wording goes to the session, which has the same actions as tools (`mcp
 | `rename_conversation` | *"renomme la conversation en refonte du menu"* | Renames the one your voice talks to |
 | `stop_all` | *"stop everything"*, *"arrête tout"* | Drops the queued commands and stops the running request. With `remote_control = false` and no background agent, the session goes on. Otherwise the request and its agents are killed and the session starts again on the same conversation |
 | `restart_app` | *"restart yourself"*, *"relance-toi"* | Quits and starts the whole app again on the same conversation |
-| `model` | *"switch to Opus"*, *"passe en Sonnet"* | Types `/model` into the session once its current request is done |
+| `model` | *"switch to Opus"*, *"passe en Sonnet"* | Selects the calling conversation's next model. Changing providers requires confirmation |
 | `compact` | *"compacte la conversation"* | Compacts the conversation with Claude Code or Codex. An MCP request waits for the calling conversation's reply and is cancelled if the turn fails. |
-| `context` | *"show me the context"*, *"le contexte"*, or the tray menu | How full the session's context window is, as `/context` reports it |
-| `plan_usage` | *"my usage"*, *"mon usage"*, or the tray menu | Share of the 5-hour window and of the week used, as `/usage` reports it |
-| `agent_progress` | *"il en est où ?"*, *"agent progress"* | What each background agent works on: running or finished, its age, its tool calls and the last one |
+| `context` | *"show me the context"*, *"le contexte"*, or the tray menu | The calling session's context usage, from Claude Code or the latest Codex token count |
+| `plan_usage` | *"my usage"*, *"mon usage"*, or the tray menu | The calling account's quota windows and reset times |
+| `agent_progress` | *"il en est où ?"*, *"agent progress"* | What the calling conversation's agents and Codex sisters work on: running or finished, its age, its tool calls and the last one |
 | `child_session` | (tool only) | Starts a `claude --bg` sister session you read in your Code list on claude.ai, and tells the session when it has finished. The web app shows it and sends it your messages, which the PC types into it with `claude attach`. Never stop it with `claude stop`, which removes it from the list |
 | `agent_usage` | *"usage des agents"*, *"agent costs"* | What the background agents used over the last day, or the last N days, by model or by conversation: turns, largest context, tokens read from the cache, written to it, uncached and output. Each agent that stops adds a line to `usage.jsonl` next to the config |
 | `dream` | *"lance le rêve"*, *"start the dream"* | Starts a sister session that reads what every Claude Code session did since the last dream and proposes changes to the shared memory, `~/.claude/memory`, as commits on a branch `dream`. Its `rapport.md` is in `%APPDATA%\ClaireChan\dream`, a folder to list in `trusted_folders` |

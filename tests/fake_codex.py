@@ -79,6 +79,9 @@ def main() -> None:
 				write({"method": "thread/started", "params": {"thread": {"id": THREAD}}})
 			case "thread/resume":
 				write({"id": number, "error": {"code": -32600, "message": "no rollout found"}})
+			case "account/rateLimits/read":
+				window = {"usedPercent": 37, "windowDurationMins": 300, "resetsAt": 1800000000}
+				write({"id": number, "result": {"rateLimits": {"primary": window}}})
 			case "thread/compact/start":
 				write({"id": number, "result": {}})
 				item = {"type": "contextCompaction", "id": "compact"}
