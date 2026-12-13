@@ -170,10 +170,10 @@ class CodexProcess(Engine[protocol.Message]):
 				self.ask(request, tool_input)
 				await self.report(asked_of(request, tool, tool_input))
 				await self.report(message)
-			case stream.Limits(used, allowed):
+			case stream.Limits(used, allowed, resets):
 				self.limited = not allowed
 				if used or not allowed:
-					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name))
+					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name, resets=resets))
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input):

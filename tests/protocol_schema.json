@@ -956,6 +956,13 @@
 					"allowed": {
 						"type": "boolean"
 					},
+					"resets": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"default": {},
+						"type": "object"
+					},
 					"used": {
 						"additionalProperties": {
 							"type": "number"
@@ -2080,6 +2087,13 @@
 						"enum": [
 							"limits"
 						]
+					},
+					"resets": {
+						"additionalProperties": {
+							"type": "integer"
+						},
+						"default": {},
+						"type": "object"
 					},
 					"used": {
 						"additionalProperties": {

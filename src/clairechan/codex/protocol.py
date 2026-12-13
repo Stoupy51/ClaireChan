@@ -153,14 +153,15 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 	""" What a notification of the server tells: the start of a turn, an item of it, the limits, what fills the context,
 	or the end of a turn.
 
-	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": {"usedPercent": 2, "windowDurationMins": 300}}})
-	[Limits(used={'five_hour': 0.02}, allowed=True)]
+	>>> primary = {"usedPercent": 2, "windowDurationMins": 300, "resetsAt": 1800000000}
+	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": primary}})
+	[Limits(used={'five_hour': 0.02}, allowed=True, resets={'five_hour': 1800000000})]
 	>>> usage = {"last": {"totalTokens": 15985}, "total": {"totalTokens": 40210}, "modelContextWindow": 258400}
 	>>> notified("thread/tokenUsage/updated", {"tokenUsage": usage})[0].breakdown["categories"][0]
 	{'id': 'used', 'name': 'Used', 'tokens': 15985, 'kind': 'used'}
 	>>> quota = {"message": "Quota", "codexErrorInfo": "usageLimitExceeded"}
 	>>> notified("turn/completed", {"turn": {"status": "failed", "error": quota}})
-	[Limits(used={}, allowed=False), Finished(failed=True, text='Quota')]
+	[Limits(used={}, allowed=False, resets={}), Finished(failed=True, text='Quota')]
 	"""
 	match method:
 		case "turn/started":
@@ -198,11 +199,13 @@ def item(entry: JsonDict) -> list[Message]:
 
 def limits(snapshot: JsonDict) -> Limits:
 	""" What the account used of each window of its limits, and whether its calls still pass. """
-	used = {
-		WINDOWS.get(window.get("windowDurationMins") or 0, key): float(window["usedPercent"]) / 100
+	windows = {
+		WINDOWS.get(window.get("windowDurationMins") or 0, key): window
 		for key in ("primary", "secondary") if (window := snapshot.get(key))
 	}
-	return Limits(used, not snapshot.get("rateLimitReachedType") and not snapshot.get("spendControlReached"))
+	used = {name: float(window["usedPercent"]) / 100 for name, window in windows.items()}
+	resets = {name: int(at) for name, window in windows.items() if (at := window.get("resetsAt"))}
+	return Limits(used, not snapshot.get("rateLimitReachedType") and not snapshot.get("spendControlReached"), resets)
 
 
 def measured(used: int, window: int) -> Measured:

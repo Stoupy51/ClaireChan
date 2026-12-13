@@ -15,7 +15,9 @@ from PySide6.QtCore import QObject, Signal
 
 from clairechan.app import loop
 from clairechan.app.hub_link.explorer import locate_shown
-from clairechan.claude_code import PROJECTS, transcripts
+from clairechan.app.sessions.remote import turns
+from clairechan.claude_code import PROBE_FLAGS, PROJECTS, panels, transcripts
+from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
 from clairechan.hub_protocol import to_hub, to_runner
@@ -152,6 +154,15 @@ class HubLink(QObject):
 		""" Tells the hub what ended while it was out of reach. """
 		while self.missed:
 			self.send(self.missed.popleft())
+
+	def refresh_limits(self, pool: Pool) -> None:
+		def tell_limits(account: str) -> None:
+			if plan := panels.plan_usage(PROBE_FLAGS):
+				self.tell("", turns.plan_limits(plan, account))
+
+		for account in pool.accounts:
+			if account.engine == "claude" and not account.config and not account.token:
+				threading.Thread(target=tell_limits, args=(account.name,), daemon=True, name="limits").start()
 
 	def tell(self, conversation: str, event: to_hub.Events) -> None:
 		""" Tells the hub what happened in a conversation. """

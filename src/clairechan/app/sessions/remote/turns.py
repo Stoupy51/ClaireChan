@@ -5,6 +5,7 @@ the Qt thread, which owns the session, applies what it posts. """
 import math
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from clairechan.app.sessions.session import Session
@@ -36,8 +37,8 @@ class Read:
 	model: str
 	effort: str
 	""" What the turn ran with, empty when Claude Code did not write it. """
-	limits: dict[str, float] | None = None
-	""" What the plan used of each window of its limits, from 0 to 1, when `/usage` was read. """
+	limits: panels.PlanUsage | None = None
+	""" The plan's limits when `/usage` was read. """
 
 
 # Functions
@@ -86,20 +87,21 @@ def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
 			break
 		time.sleep(TRANSCRIPT_POLL_S)
 
-	return Read(folder, branch_of(folder), spent, context, model, effort, plan_limits() if limits_due else None)
+	return Read(folder, branch_of(folder), spent, context, model, effort, panels.plan_usage(PROBE_FLAGS) if limits_due else None)
 
 
 def tell_limits(session: Session) -> None:
 	""" Has a session tell the plan's limits, read from `/usage`, during a turn that has not ended yet. """
-	if used := plan_limits():
-		session.happened.emit(session, to_hub.Limits(used=used, allowed=max(used.values()) < 1, account=session.account.name))
-
-
-def plan_limits() -> dict[str, float] | None:
-	""" What the plan used of each window of its limits, from 0 to 1, read from `/usage`, None when it cannot be read. """
 	if plan := panels.plan_usage(PROBE_FLAGS):
-		return {"five_hour": plan.window.percent / 100, "seven_day": plan.week.percent / 100}
-	return None
+		session.happened.emit(session, plan_limits(plan, session.account.name))
+
+
+def plan_limits(plan: panels.PlanUsage, account: str) -> to_hub.Limits:
+	windows = {"five_hour": plan.window, "seven_day": plan.week}
+	used = {name: limit.percent / 100 for name, limit in windows.items()}
+	now = datetime.now()
+	resets = {name: at for name, limit in windows.items() if (at := limit.reset_at(now))}
+	return to_hub.Limits(used=used, allowed=max(used.values()) < 1, account=account, resets=resets)
 
 
 def told_after(read: Read, context: int, model: str, level: str, account: str) -> list[Told]:
@@ -107,6 +109,6 @@ def told_after(read: Read, context: int, model: str, level: str, account: str) -
 	`context` is what the conversation holds now, `model` and `level` what the session runs with. """
 	told: list[Told] = [usage_of(read.spent, context, model, account), place_of(read.folder, read.branch, model, level)]
 	if read.limits:
-		told.append(to_hub.Limits(used=read.limits, allowed=max(read.limits.values()) < 1, account=account))
+		told.append(plan_limits(read.limits, account))
 	return told
 

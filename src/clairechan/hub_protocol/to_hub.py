@@ -201,11 +201,13 @@ class Context(Happened, tag="context"):
 	""" Set when the hub worked it out from a terminal session's copy, which cannot be asked. """
 
 
-class Limits(Happened, tag="limits"):
+class Limits(Happened, tag="limits", omit_defaults=True):
 	""" How much of its windows the account used, and whether its calls still pass. """
 	used: dict[str, float]
 	allowed: bool
 	account: str
+	resets: dict[str, int] = {}
+	""" Unix seconds by window. """
 
 
 class Waiting(Happened, tag="waiting"):

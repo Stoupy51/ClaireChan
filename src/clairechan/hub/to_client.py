@@ -31,11 +31,16 @@ class Queued(msgspec.Struct, frozen=True):
 	""" Whether a runner holds it for its session, rather than the hub for a turn. """
 
 
-class Limit(msgspec.Struct, frozen=True):
+class Limit(msgspec.Struct, frozen=True, omit_defaults=True):
 	""" How much of its windows an account used, and whether its calls still pass, as its runner last told. """
 	used: dict[str, float]
 	allowed: bool
 	account: str
+	resets: dict[str, int] = {}
+
+	@classmethod
+	def of(cls, event: to_hub.Limits) -> Limit:
+		return cls(used=event.used, allowed=event.allowed, account=event.account, resets=event.resets)
 
 
 class Switches(msgspec.Struct, frozen=True):

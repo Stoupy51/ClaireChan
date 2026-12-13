@@ -133,7 +133,8 @@ if (location.search === "?accounts") {
 	after(1500, () => tell(""));
 	after(1600, () => {
 		for (const used of [{ five_hour: 0.25 }, { seven_day: 0.42 }]) {
-			const event = { kind: "limits", account: "Pro", used };
+			const resets = { five_hour: Math.floor(Date.now() / 1000) + 3600 };
+			const event = { kind: "limits", account: "Pro", used, resets };
 			window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "c1", event }) });
 		}
 	});
@@ -188,6 +189,7 @@ after(3000, () => {
 		placeholder: document.getElementById("text").placeholder,
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
+		countdowns: [...document.querySelectorAll("#usage time[datetime]")].map((node) => node.textContent),
 		meters: [...document.querySelectorAll("#usage .meter > span:last-child")].map((node) => node.textContent),
 		rename: (window.__sent || []).filter((message) => message.kind === "name_machine"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
@@ -351,6 +353,7 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 	assert report["meters"] == ["?", "?", "25 %", "42 %"]
+	assert report["countdowns"] == ["1 h 00"]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

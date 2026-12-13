@@ -30,6 +30,17 @@ def test_the_phone_names_each_machine_as_the_hubs_own_file_says(
 		assert user.receive_json()["machines"] == named
 
 
+def test_the_phone_gets_plan_limits_before_any_conversation(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	used = {"five_hour": 0.0, "seven_day": 1.0}
+	limits = {"kind": "limits", "account": "default", "used": used, "allowed": False, "resets": {"seven_day": 1800000000}}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({"kind": "event", "conversation": "", "event": limits})
+		assert receive_until(user, "event")["event"]["used"] == used
+		with client.websocket_connect(f"/ws/client?token={phone}") as other:
+			assert other.receive_json()["limits"]["default"]["resets"] == limits["resets"]
+
+
 def test_the_phone_sees_which_conversation_the_pcs_voice_talks_to_while_the_pc_is_on(store: Store, client: TestClient) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:

@@ -2,7 +2,7 @@
 # Imports
 import json
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import msgspec
@@ -66,9 +66,9 @@ class Asked:
 
 @dataclass(frozen=True)
 class Limits:
-	""" How much of each window of the plan's limits is used, from 0 to 1, by the window's name, and whether calls still pass. """
 	used: dict[str, float]
 	allowed: bool
+	resets: dict[str, int] = field(default_factory=dict[str, int])
 
 
 @dataclass(frozen=True)
@@ -178,15 +178,14 @@ def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "
 
 
 def read(line: str) -> list[Event]:
-	""" What a line the session wrote tells the app, nothing for the many it does not read.
-	Of the messages of an agent the model started, only its tool calls and their results: its texts and its context are its own.
+	""" Of the messages of an agent the model started, only its tool calls and their results: its texts and its context are its own.
 
 	>>> asked = {"subtype": "can_use_tool", "tool_name": "Write", "input": {}}
 	>>> read(json.dumps({"type": "control_request", "request_id": "r1", "request": asked}))
 	[Asked(request='r1', tool='Write', input={})]
-	>>> info = {"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.08}, "seven_day": {"utilization": 0.5}}}
+	>>> info = {"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.08, "resetsAt": 1800000000}}}
 	>>> read(json.dumps({"type": "rate_limit_event", "rate_limit_info": info}))
-	[Limits(used={'five_hour': 0.08, 'seven_day': 0.5}, allowed=True)]
+	[Limits(used={'five_hour': 0.08}, allowed=True, resets={'five_hour': 1800000000})]
 	>>> blocks = [{"type": "text", "text": "Je regarde."}, {"type": "tool_use", "name": "Read", "input": {"file_path": "a.py"}}]
 	>>> read(json.dumps({"type": "assistant", "message": {"content": blocks}}))
 	[Said(text='Je regarde.'), Used(tool='Read', input={'file_path': 'a.py'}, id='')]
@@ -205,7 +204,8 @@ def read(line: str) -> list[Event]:
 			info: JsonDict = row["rate_limit_info"]
 			windows: dict[str, JsonDict] = info.get("unifiedWindows", {})
 			used = {name: float(window["utilization"]) for name, window in windows.items() if "utilization" in window}
-			return [Limits(used, info.get("status") != "rejected")]
+			resets = {name: int(at) for name in used if (at := windows[name].get("resetsAt"))}
+			return [Limits(used, info.get("status") != "rejected", resets)]
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
 			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])

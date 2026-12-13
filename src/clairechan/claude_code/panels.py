@@ -3,15 +3,16 @@
 import re
 import subprocess
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from clairechan.claude_code import HOME, run
 
 # Constants
 PLAN_USAGE: re.Pattern[str] = re.compile(
-	r"Current session: (?P<window>\d+)% used\W+resets (?P<window_reset>[^\n]*)\n"
-	r"Current week \(all models\): (?P<week>\d+)% used\W+resets (?P<week_reset>[^\n]*)",
+	r"Current session: (?P<window>\d+)% used(?:[^\w\n]+resets (?P<window_reset>[^\n]*))?\n"
+	r"Current week \(all models\): (?P<week>\d+)% used(?:[^\w\n]+resets (?P<week_reset>[^\n]*))?",
 )
-""" The two limits `/usage` prints, each followed by when it resets, such as "Oct 19, 12am (Europe/Paris)". """
+""" The two limits `/usage` prints, with optional reset dates, such as "Oct 19, 12am (Europe/Paris)". """
 CONTEXT: re.Pattern[str] = re.compile(r"\*\*Model:\*\* (?P<model>\S+)\s+\*\*Tokens:\*\* (?P<tokens>[^\n]*?)\s*\n")
 """ The model and the size of the conversation `/context` prints, such as "107.6k / 1m (11%)". """
 SHARES: re.Pattern[str] = re.compile(r"^\| (?P<name>[^|]+?) \| (?P<tokens>\d\S*) \| (?P<share>\S+) \|$", re.MULTILINE)
@@ -27,6 +28,32 @@ class Limit:
 	percent: int
 	resets: str
 	""" When it resets, with its time zone, such as "Oct 19, 12am (Europe/Paris)". """
+
+	def reset_at(self, now: datetime) -> int | None:
+		""" Claude prints local times without the year, and sometimes without the date.
+
+		>>> now = datetime(2026, 12, 31, 23)
+		>>> Limit(90, "12:30am (Europe/Paris)").reset_at(now) == Limit(90, "Jan 1, 12:30am").reset_at(now)
+		True
+		"""
+		clock = self.resets.split(" (")[0]
+		if not clock:
+			return None
+		if ":" not in clock:
+			clock = re.sub(r"(am|pm)$", r":00\1", clock)
+
+		try:
+			if "," in clock:
+				reset = datetime.strptime(f"{now.year} {clock}", "%Y %b %d, %I:%M%p")
+				if reset < now:
+					reset = reset.replace(year=now.year + 1)
+			else:
+				reset = datetime.combine(now.date(), datetime.strptime(clock, "%I:%M%p").time())
+				if reset < now:
+					reset += timedelta(days=1)
+		except ValueError:
+			return None
+		return int(reset.timestamp())
 
 
 @dataclass(frozen=True)
@@ -56,16 +83,18 @@ class ContextUsage:
 
 # Functions
 def read_plan_usage(panel_text: str) -> PlanUsage | None:
-	""" The limits of a `/usage` panel, None when it does not show them the way it did.
+	""" The limits of a `/usage` panel. Idle windows have no reset date.
 
 	>>> read_plan_usage("Current session: 22% used, resets Oct 14\\nCurrent week (all models): 27% used, resets Oct 19")
 	PlanUsage(window=Limit(percent=22, resets='Oct 14'), week=Limit(percent=27, resets='Oct 19'))
+	>>> read_plan_usage("Current session: 0% used\\nCurrent week (all models): 100% used, resets Dec 13")
+	PlanUsage(window=Limit(percent=0, resets=''), week=Limit(percent=100, resets='Dec 13'))
 	>>> read_plan_usage("Usage is now shown on the web") is None
 	True
 	"""
 	if not (match := PLAN_USAGE.search(panel_text)):
 		return None
-	return PlanUsage(Limit(int(match["window"]), match["window_reset"]), Limit(int(match["week"]), match["week_reset"]))
+	return PlanUsage(Limit(int(match["window"]), match["window_reset"] or ""), Limit(int(match["week"]), match["week_reset"] or ""))
 
 
 def read_context(panel_text: str) -> ContextUsage | None:

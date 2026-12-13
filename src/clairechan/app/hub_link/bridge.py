@@ -1,5 +1,4 @@
-""" What the hub asks of the PC app's core, while `runner.token` exists: the conversations the phone sends run in her own
-sessions, with her tools, her avatar and her voice, and what every conversation does, spoken ones included, is told to the hub. """
+""" The PC runs the phone's conversations in its own sessions and shares spoken and typed turns with the hub. """
 # Imports
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, assert_never
@@ -257,6 +256,7 @@ class HubBridge(QObject):
 		self.tell_agent_usage()
 		self.tell_accounts()
 		self.on_focus()
+		self.link.refresh_limits(self.core.pool)
 
 	def tell_accounts(self) -> None:
 		self.link.send(account_list(self.core.pool))

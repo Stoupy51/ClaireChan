@@ -99,6 +99,7 @@ declare namespace Protocol {
 			used: { [key: string]: number };
 			allowed: boolean;
 			account: string;
+			resets?: { [key: string]: number };
 		}
 		/** A conversation as the hub lists it, the same record its clients are told. */
 		interface Listed {

@@ -27,7 +27,7 @@ def plan_usage() -> Report:
 	)
 	slices = tuple(
 		Slice(
-			key=key, label=label, amount=tr("resets ", "renouvelée ") + without_zone(limit.resets),
+			key=key, label=label, amount=tr("resets ", "renouvelée ") + without_zone(limit.resets) if limit.resets else "",
 			share=tr(f"{limit.percent}%", french(f"{limit.percent}%")), fraction=limit.percent / 100,
 		)
 		for key, label, limit in limits

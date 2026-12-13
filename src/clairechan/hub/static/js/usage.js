@@ -197,9 +197,20 @@ function quotaKey(name, plan = state.accounts.labels?.[name]) {
 
 export function rememberLimits(name, limit) {
 	const key = quotaKey(name);
-	state.limits[key] = { ...state.limits[key], used: { ...state.limits[key]?.used, ...limit.used } };
+	const entry = state.limits[key];
+	const resets = { ...entry?.resets };
+	for (const period of Object.keys(limit.used)) resets[period] = limit.resets?.[period];
+	state.limits[key] = { ...entry, used: { ...entry?.used, ...limit.used }, resets };
 	save(LIMITS_KEY, JSON.stringify(state.limits));
 }
+
+function updateCountdowns() {
+	for (const clock of document.querySelectorAll("#usage time[datetime]")) {
+		const remaining = Date.parse(clock.getAttribute("datetime")) - Date.now();
+		clock.textContent = remaining > 0 ? hours(remaining) : "";
+	}
+}
+setInterval(updateCountdowns, 60000);
 
 export function renderUsage() {
 	const box = $("usage");
@@ -239,11 +250,21 @@ export function renderUsage() {
 			title.onclick = () => send({ kind: "prefer", account: name }) || notice(t("noConnection"));
 		}
 		block.append(title);
-		const windows = { five_hour: null, seven_day: null, ...state.limits[quotaKey(name, plan)]?.used };
+		const entry = state.limits[quotaKey(name, plan)];
+		const windows = { five_hour: null, seven_day: null, ...entry?.used };
 		for (const [period, used] of Object.entries(windows)) {
 			const percent = element("span", "", used == null ? "?" : `${Math.round(used * 100)} %`);
-			block.append(gauge("meter", element("span", "", windowName(period)), used ?? 0, percent, used >= 0.9));
+			const meter = gauge("meter", element("span", "", windowName(period)), used ?? 0, percent, used >= 0.9);
+			const clock = document.createElement("time");
+			if (entry?.resets?.[period]) {
+				const reset = new Date(entry.resets[period] * 1000);
+				clock.dateTime = reset.toISOString();
+				meter.title = reset.toLocaleString(LOCALE);
+			}
+			percent.before(clock);
+			block.append(meter);
 		}
 		return block;
 	}));
+	updateCountdowns();
 }
