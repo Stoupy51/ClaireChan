@@ -1,6 +1,6 @@
 // @ts-check
 
-import { TOKEN_KEY, load, save, state } from "./state.js";
+import { LIMITS_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { receive } from "./messages.js";
@@ -86,6 +86,8 @@ export function reloadIfIdle() {
 // The token is dropped, and the pairing dialog opens, saying why when the hub refused it
 function forget(why = "") {
 	save(TOKEN_KEY, "");
+	save(LIMITS_KEY, "");
+	state.limits = {};
 	state.token = "";
 	dropSocket();
 	$("pairing-error").textContent = why;

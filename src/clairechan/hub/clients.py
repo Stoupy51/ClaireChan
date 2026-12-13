@@ -137,6 +137,7 @@ async def locate(hub: Hub, message: from_client.Locate) -> None:
 def drop(hub: Hub, conversation_id: str) -> None:
 	""" Forgets the turn, queues and held prompts of a deleted conversation, so that no waiting queue brings it back. """
 	hub.busy.pop(conversation_id, None)
+	hub.changed_choice.discard(conversation_id)
 	hub.queues.pop(conversation_id, None)
 	hub.held.pop(conversation_id, None)
 	hub.sent_pictures.pop(conversation_id, None)

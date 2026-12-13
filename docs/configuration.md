@@ -87,7 +87,7 @@ The app runs as two processes: her core (her conversations, her ears and her voi
 Once the session has nothing running, a change to her face, her actions or a sprite starts her face again alone, in 1.5 s, while the session goes on.
 A change to the core starts the whole app again on the same conversation.
 A change that stops her from starting is put aside in git (stashed, or her commits reverted), and she tells you which.
-She leaves her changes for you to review and commit, unless `commit_changes = true` in the config.
+By default, she commits only when you explicitly ask for a commit, then pushes unless you say otherwise. Set `commit_changes = true` to commit each change automatically.
 
 ## The config file
 

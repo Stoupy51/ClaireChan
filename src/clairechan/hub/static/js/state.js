@@ -4,6 +4,7 @@ export const TOKEN_KEY = "claire.token";
 export const SPEAK_KEY = "claire.speak";
 export const CURRENT_KEY = "claire.current";
 export const PLACES_KEY = "claire.places";
+export const LIMITS_KEY = "claire.limits";
 export const ZONE_KEY = "claire.zone";
 export const SECONDS_KEY = "claire.seconds";
 export const MEASURE_KEY = "claire.measure";
@@ -27,7 +28,7 @@ export const state = {
 	draft: { model: "", effort: "" },
 	outdated: false,
 	machines: {},
-	limits: {},
+	limits: JSON.parse(load(LIMITS_KEY) || "{}"),
 	/** @type {Omit<Protocol.ToClient.Accounts, "kind">} */
 	accounts: { names: [], preferred: "", models: {} },
 	places: {},

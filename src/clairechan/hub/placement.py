@@ -147,13 +147,14 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 
 
 async def choose_model(hub: Hub, conversation: Conversation, message: from_client.Model) -> None:
-	""" Keeps the model and effort the user picked for a conversation, which its next turn runs with.
-	A conversation that runs a turn keeps its own, the clients told so again. """
-	if conversation.id not in hub.busy:
-		choice = Choice.offered(message.model, message.effort, message.reviewer)
-		conversation.model, conversation.effort = choice.model, choice.effort
-		conversation.reviewer = choice.reviewer
-		hub.store.save(conversation)
+	""" Each prompt carries the saved choice. Only an idle runner can apply it immediately. """
+	choice = Choice.offered(message.model, message.effort, message.reviewer)
+	conversation.model, conversation.effort = choice.model, choice.effort
+	conversation.reviewer = choice.reviewer
+	hub.store.save(conversation)
+	if conversation.id in hub.busy:
+		hub.changed_choice.add(conversation.id)
+	else:
 		await hub.tell_runner(conversation, to_runner.Model(
 			conversation=conversation.id, model=choice.model, effort=choice.effort, reviewer=choice.reviewer,
 		))

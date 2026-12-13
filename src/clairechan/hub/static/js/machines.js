@@ -165,7 +165,6 @@ export function modelPickers(conversation) {
 	button.type = "button";
 	button.ariaLabel = button.title = `${t("modelName")}, ${t("effortName")}`;
 	button.popoverTargetElement = menu;
-	button.disabled = state.busy.has(conversation.id);
 	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
 	const placeMenu = () => {
 		const box = button.getBoundingClientRect();
@@ -182,7 +181,6 @@ export function modelPickers(conversation) {
 		reviewer.append(new Option(label, value));
 	}
 	reviewer.value = conversation.reviewer || "";
-	reviewer.disabled = state.busy.has(conversation.id);
 	reviewer.onchange = () => pick("reviewer", reviewer.value)();
 	return [button, menu, reviewer];
 }
@@ -245,6 +243,14 @@ function machineRow(machine) {
 		add.ariaLabel = t("addOn", name);
 		add.onclick = () => addAccount(machine);
 		row.append(add);
+	} else if (machine !== "pc" && machine !== "server") {
+		const forget = element("button", "new", t("forgetMachine"));
+		forget.onclick = () => {
+			if (window.confirm(t("confirmForget", name))) {
+				send({ kind: "name_machine", machine, name: "" }) || notice(t("noConnection"));
+			}
+		};
+		row.append(forget);
 	}
 	return row;
 }
@@ -279,7 +285,7 @@ function addAccount(runner) {
 		choices.append(button);
 	}
 	$("login-steps").replaceChildren(name, choices);
-	$("login-status").textContent = "";
+	$("login-status").textContent = t("loginScope", machineName(runner));
 	dialog.onclose = () => finishLogin("");
 	dialog.showModal();
 }

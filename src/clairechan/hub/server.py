@@ -77,6 +77,8 @@ class Hub:
 		""" The conversation the PC's voice talks to, which its push to talk goes to, while the PC is connected. """
 		self.busy: dict[str, str] = {}
 		""" The runner that runs each conversation's turn, between a prompt and its reply, even once it went elsewhere. """
+		self.changed_choice: set[str] = set()
+		""" Conversations whose queued prompts need the next turn's settings. """
 		self.grace = GRACE
 		self.waits: dict[str, asyncio.Task[None]] = {}
 		""" The queues waiting for their runner to come back, by conversation. """

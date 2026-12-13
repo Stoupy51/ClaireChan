@@ -531,8 +531,17 @@ def test_the_model_and_effort_picked_for_a_conversation_reach_its_runner_but_nev
 		receive_until(user, "conversation")
 
 		user.send_json({"kind": "model", "conversation": "c1", "model": "opus", "effort": "max"})
-		assert receive_until(user, "conversation")["model"] == "haiku"
-	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("haiku", "")]
+		assert receive_until(user, "conversation")["model"] == "opus"
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Encore."})
+		receive_until(user, "queue")
+		on_pc.send_json({"kind": "event", "conversation": "c1", "event": {"kind": "said", "text": "Patiente."}})
+		on_pc.send_json({"kind": "event", "conversation": "c1", "event": {"kind": "reply", "text": "OK"}})
+		receive_until(user, "event", "said")
+		assert receive_until(user, "event")["event"]["kind"] == "reply"
+		sent = on_pc.receive_json()
+		while sent["kind"] == "conversation":
+			sent = on_pc.receive_json()
+		assert (sent["kind"], sent["model"], sent["effort"]) == ("prompt", "opus", "max")
 
 
 def test_a_new_conversation_takes_the_model_and_effort_its_first_prompt_names(store: Store, client: TestClient) -> None:

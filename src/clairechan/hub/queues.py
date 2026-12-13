@@ -130,9 +130,10 @@ async def follow_turn(hub: Hub, conversation_id: str, kind: str, runner: str) ->
 		hub.busy[conversation_id] = runner
 	elif kind in ("reply", "failed", "died"):
 		hub.busy.pop(conversation_id, None)
+		hub.changed_choice.discard(conversation_id)
 		hub.stopping.discard(conversation_id)
 	await took(hub, conversation_id, kind)
-	if kind in ("said", "tool", "reply", "failed", "died"):
+	if kind in ("said", "tool", "reply", "failed", "died") and conversation_id not in hub.changed_choice:
 		await release(hub, conversation_id)
 
 
@@ -141,6 +142,7 @@ async def forget_turns(hub: Hub, runner: str) -> None:
 	takes the conversations now if it does not within `grace`. """
 	for conversation_id in [conversation for conversation, by in hub.busy.items() if by == runner]:
 		del hub.busy[conversation_id]
+		hub.changed_choice.discard(conversation_id)
 		await took(hub, conversation_id, "died")
 		if hub.queues.get(conversation_id) and conversation_id not in hub.waits:
 			hub.waits[conversation_id] = asyncio.create_task(release_later(hub, conversation_id))

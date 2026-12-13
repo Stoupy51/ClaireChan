@@ -36,6 +36,12 @@ const hello = {
 	],
 };
 const switching = location.search === "?switch";
+if (switching) hello.busy = ["c1"];
+if (location.search === "?forget") {
+	hello.machines.spare = "Spare";
+	window.confirm = () => true;
+	after(800, () => [...document.querySelectorAll("#machines button")].find((node) => node.textContent === "Forget").click());
+}
 if (location.search === "?codex" || switching) {
 	hello.accounts = { names: ["default", "plus"], preferred: "default", by_runner: { pc: ["default", "plus"] },
 		models: { pc: { plus: ["gpt-6.3-astra", "gpt-6-luna"] } } };
@@ -69,6 +75,7 @@ if (location.search === "?search") after(250, () => {
 	});
 });
 if (location.search === "?codex" || switching) after(1000, () => {
+	if (document.querySelector("#where .model-button").disabled) return;
 	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
 	models.find((item) => item.textContent === "GPT-6.3 Astra").click();
 	if (switching) return;
@@ -118,15 +125,25 @@ if (location.search === "?expired") {
 // Two accounts told by the runners, one of them clicked, then marked once the hub says it is the one picked
 const preferred = [];
 if (location.search === "?accounts") {
-	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro"], preferred: picked,
-		labels: { perso: "Claude Pro", pro: "ChatGPT Plus" } });
+	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro", "Pro"], preferred: picked,
+		by_runner: { pc: ["perso", "pro"], server: ["Pro"] },
+		labels: { perso: "Claude Pro", pro: "ChatGPT Plus", Pro: "ChatGPT Plus" } });
 	const tell = (picked) => window.__socket.onmessage({ data: JSON.stringify(told(picked)) });
 	const marked = () => [...document.querySelectorAll("#usage .preferred .account-name")].map((node) => node.textContent);
 	after(1500, () => tell(""));
+	after(1600, () => {
+		for (const used of [{ five_hour: 0.25 }, { seven_day: 0.42 }]) {
+			const event = { kind: "limits", account: "Pro", used };
+			window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "c1", event }) });
+		}
+	});
 	after(1700, () => [...document.querySelectorAll("#usage button")].find((node) => node.textContent === "ChatGPT Plus").click());
 	after(1900, () => preferred.push(marked()));
 	after(2000, () => tell("pro"));
 	after(2200, () => preferred.push(marked()));
+	after(2300, () => window.__socket.onmessage({ data: JSON.stringify({
+		kind: "accounts", names: [], preferred: "pro", by_runner: {},
+	}) }));
 }
 // A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
 const dictated = {};
@@ -171,6 +188,8 @@ after(3000, () => {
 		placeholder: document.getElementById("text").placeholder,
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
+		meters: [...document.querySelectorAll("#usage .meter > span:last-child")].map((node) => node.textContent),
+		rename: (window.__sent || []).filter((message) => message.kind === "name_machine"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
 			node.querySelectorAll(".pictures > *").length,
 			node.querySelector("p")?.textContent,
@@ -319,6 +338,11 @@ def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(c
 		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review"}]
 
 
+def test_forgetting_a_disconnected_machine_clears_its_hub_name(chrome: Devtools, tmp_path: Path) -> None:
+	report = report_of(chrome, tmp_path, "?forget")
+	assert report["rename"] == [{"kind": "name_machine", "machine": "spare", "name": ""}]
+
+
 def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_once_the_hub_agrees(
 	chrome: Devtools, tmp_path: Path,
 ) -> None:
@@ -326,6 +350,7 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["errors"] == []
 	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
+	assert report["meters"] == ["?", "?", "25 %", "42 %"]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

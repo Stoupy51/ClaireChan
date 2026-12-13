@@ -7,15 +7,19 @@ Each conversation has its own Claude Code session or Codex thread, resumed by it
 With both accounts configured, the PC starts Claude Code and Codex together. Your voice stays on the selected conversation.
 The app resumes the latest saved conversation for the other engine or starts a new one. It keeps one session per engine ready and closes extra sessions after 30 minutes of inactivity.
 
-## Add an account from the hub
+## Machines and accounts
+
+Choose **Forget** beside a disconnected custom machine to remove its name from the hub. Its conversations stay available and it reappears if it reconnects.
+
+The sidebar keeps the last five-hour and weekly usage each browser received, even when a machine disconnects. It shows `?` until the first reading. Names differing only in case share a row when their plan labels match.
 
 In **Settings**, find **Machines and accounts** and choose **Add account** next to the PC, server or other connected machine. Optionally name the account, choose **Claude** or **ChatGPT**, then follow the sign-in link. For ChatGPT, enter the device code on the provider's page. If Claude gives you a code, paste it into the waiting form. An attempt expires after ten minutes. The machine needs its provider CLI on PATH and device sign-in must be available on the account.
 
-Each machine keeps its own login. Repeat the sign-in on your other machines using the same account name. The hub relays the short-lived challenge only to the requesting device. The account files and refresh tokens stay on the machine that signed in.
+The hub signs in one machine at a time. Repeat the sign-in on your other machines using the same account name. The account files and refresh tokens stay on the machine that signed in. For a one-year Claude token, use [manual setup](#manual-setup). That token cannot start Remote Control sessions.
 
 Select a machine and choose from its Claude and Codex models, including in an open conversation. Changing engines starts a session with recent conversation history on the next prompt. **Default model** uses the preferred account from **Usage** for new conversations when available. Codex models come from the local catalog of each ChatGPT account.
 
-The header shows the selected model, effort and, for Codex, the approval setting. **Auto** routes approval requests to Codex for review. **Manual** sends them to you. Both request workspace write access with network restrictions.
+The header shows the selected model, effort and, for Codex, the approval setting. During a response, changes apply to the next turn. **Auto** routes approval requests to Codex for review. **Manual** sends them to you. Both request workspace write access with network restrictions.
 
 The usage bars show the plan reported by the local login, such as **ChatGPT Plus** or **Claude Pro**. Accounts with the same plan also show their names. If the plan is unavailable, the account name stays visible.
 

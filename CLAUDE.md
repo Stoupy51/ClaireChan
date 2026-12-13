@@ -83,5 +83,5 @@ All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run 
 
 Before writing or reviewing code, read `CODING.md`: its rules apply to every change, whoever writes it. Then tabs, and a `.py` file ends with two newlines.
 
-Do not commit or push: suggest a short conventional commit message with a gitmoji, and the user commits.
+By default, suggest a short conventional commit message with a gitmoji. When the user explicitly asks for a commit, commit and push unless they say otherwise.
 

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { state } from "./state.js";
+import { LIMITS_KEY, save, state } from "./state.js";
 import { $, element } from "./dom.js";
 import { LOCALE, t } from "./i18n.js";
 import { api, reason, send } from "./hub.js";
@@ -191,25 +191,58 @@ function windowName(period) {
 	return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
+function quotaKey(name, plan = state.accounts.labels?.[name]) {
+	return plan ? JSON.stringify([plan, name.toLowerCase()]) : name;
+}
+
+export function rememberLimits(name, limit) {
+	const key = quotaKey(name);
+	state.limits[key] = { ...state.limits[key], used: { ...state.limits[key]?.used, ...limit.used } };
+	save(LIMITS_KEY, JSON.stringify(state.limits));
+}
+
 export function renderUsage() {
 	const box = $("usage");
-	const { names, preferred, labels = {} } = state.accounts;
-	const accounts = [...new Set([...names, ...Object.keys(state.limits).filter((name) => state.limits[name].used)])];
+	const { names, preferred, by_runner = {} } = state.accounts;
+	const labels = { ...state.accounts.labels };
+	const grouped = new Map();
+	for (const name of names) {
+		const key = quotaKey(name);
+		if (!grouped.has(key) || name === preferred) grouped.set(key, name);
+	}
+	const online = grouped.size;
+	for (const [key, name] of grouped) {
+		const runners = Object.keys(by_runner).filter((runner) => by_runner[runner].some((alias) => quotaKey(alias) === key));
+		state.limits[key] = { ...state.limits[key], name, plan: labels[name], runners };
+	}
+	for (const [key, entry] of Object.entries(state.limits)) {
+		if (!entry.name || grouped.has(key)) continue;
+		if (names.includes(entry.name) || entry.runners.every((runner) => Object.hasOwn(by_runner, runner))) {
+			delete state.limits[key];
+			continue;
+		}
+		grouped.set(key, entry.name);
+		labels[entry.name] = entry.plan;
+	}
+	save(LIMITS_KEY, JSON.stringify(state.limits));
+	const accounts = [...grouped.values()];
 	box.replaceChildren(...accounts.map((name) => {
 		const block = element("div", name === preferred ? "account preferred" : "account");
 		// With several accounts, a click on one sends the next new conversations there
 		const plan = Object.hasOwn(labels, name) && labels[name];
-		const shared = plan && names.some((other) => other !== name && labels[other] === plan);
+		const shared = plan && accounts.some((other) => other !== name && labels[other] === plan);
 		const label = shared ? `${plan} (${name})` : plan || name || t("account");
-		const title = element(names.length > 1 ? "button" : "div", "account-name", label);
-		if (names.length > 1) {
+		const selectable = online > 1 && names.includes(name);
+		const title = element(selectable ? "button" : "div", "account-name", label);
+		if (selectable) {
 			title.title = t(name === preferred ? "preferredAccount" : "preferAccount");
 			title.onclick = () => send({ kind: "prefer", account: name }) || notice(t("noConnection"));
 		}
 		block.append(title);
-		for (const [period, used] of Object.entries(state.limits[name]?.used || {})) {
-			const percent = element("span", "", `${Math.round(used * 100)} %`);
-			block.append(gauge("meter", element("span", "", windowName(period)), used, percent, used >= 0.9));
+		const windows = { five_hour: null, seven_day: null, ...state.limits[quotaKey(name, plan)]?.used };
+		for (const [period, used] of Object.entries(windows)) {
+			const percent = element("span", "", used == null ? "?" : `${Math.round(used * 100)} %`);
+			block.append(gauge("meter", element("span", "", windowName(period)), used ?? 0, percent, used >= 0.9));
 		}
 		return block;
 	}));

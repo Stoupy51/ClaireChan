@@ -5,7 +5,7 @@ import { applyAppearance, hubText, t } from "./i18n.js";
 import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
-import { onUsage, renderUsage } from "./usage.js";
+import { onUsage, rememberLimits, renderUsage } from "./usage.js";
 import { contextOpen, renderContext } from "./context.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
@@ -23,8 +23,8 @@ export function receive(message) {
 			state.conversations = new Map(message.conversations.map((conversation) => [conversation.id, conversation]));
 			setRunners(message.runners);
 			state.machines = message.machines || {};
-			state.limits = message.limits || {};
 			state.accounts = { ...message.accounts, models: message.accounts.models || {} };
+			for (const [name, limit] of Object.entries(message.limits || {})) rememberLimits(name, limit);
 			state.voice = message.voice || "";
 			state.speech = Boolean(message.speech);
 			state.queues = message.queues || {};
@@ -161,7 +161,7 @@ function onEvent({ conversation: id, event }) {
 		listen();
 	}
 	if (event.kind === "limits") {
-		state.limits[event.account || ""] = event;
+		rememberLimits(event.account || "", event);
 		renderUsage();
 		return;
 	}

@@ -10,7 +10,7 @@ from clairechan.hub_protocol.events import PICTURES
 from clairechan.paths import CAPTURES, ROOT
 
 # Constants
-REVIEW_CHANGES: str = "Never commit your changes to ClaireChan's own code: the user reviews and commits them.\n"
+REVIEW_CHANGES: str = "Commit ClaireChan changes only on explicit user request, then push unless told otherwise.\n"
 """ What the session does with its changes to the app's code while `commit_changes` is off. """
 COMMIT_CHANGES: str = (
 	"Commit each change you make to ClaireChan's own code, on the branch checked out, with a short conventional commit message: "
