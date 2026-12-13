@@ -130,7 +130,7 @@ if (location.search === "?expired") {
 }
 // Two accounts told by the runners, one of them clicked, then marked once the hub says it is the one picked
 const preferred = [];
-if (location.search === "?accounts") {
+if (["?accounts", "?reset"].includes(location.search)) {
 	const told = (picked) => ({ kind: "accounts", names: ["perso", "pro", "Pro"], preferred: picked,
 		by_runner: { pc: ["perso", "pro"], server: ["Pro"] },
 		labels: { perso: "Claude Pro", pro: "ChatGPT Plus", Pro: "ChatGPT Plus" } });
@@ -141,6 +141,10 @@ if (location.search === "?accounts") {
 		for (const used of [{ five_hour: 0.25 }, { seven_day: 0.42 }]) {
 			const now = Math.floor(Date.now() / 1000);
 			const resets = { five_hour: now + 3600, seven_day: now + 144 * 3600 + 34 * 60 };
+			if (location.search === "?reset" && used.five_hour) {
+				used.five_hour = 1;
+				resets.five_hour = Date.now() / 1000 + 1;
+			}
 			const event = { kind: "limits", account: "Pro", used, resets };
 			window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "c1", event }) });
 		}
@@ -361,6 +365,13 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 	assert report["meters"] == ["?", "?", "25 %", "42 %"]
 	assert report["countdowns"] == ["1h00", "6d 0h34"]
+
+
+def test_a_quota_resets_without_a_new_message_and_keeps_the_week(chrome: Devtools) -> None:
+	report = shown(chrome, serve({**EVENTS}, MOCK), "?reset")
+	assert report["errors"] == []
+	assert report["meters"] == ["?", "?", "0 %", "42 %"]
+	assert report["countdowns"] == ["6d 0h34"]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

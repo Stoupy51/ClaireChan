@@ -132,7 +132,7 @@ function renderEvent(event, next, last, expired, brief) {
 			const alert = element("div", "alert", t("failed", hubText(event.text)));
 			if (/rate[_ ]limit|usage limit|quota/i.test(event.text)) {
 				const choose = element("button", "info", t("chooseProvider"));
-				choose.onclick = () => document.querySelector("#where .model-button")?.click();
+				choose.onclick = () => /** @type {HTMLButtonElement | null} */ (document.querySelector("#where .model-button"))?.click();
 				alert.append(" ", choose);
 			}
 			return alert;

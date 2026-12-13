@@ -207,13 +207,19 @@ export function rememberLimits(name, limit) {
 	save(LIMITS_KEY, JSON.stringify(state.limits));
 }
 
+let countdownTimer;
 function updateCountdowns() {
+	clearTimeout(countdownTimer);
+	let next = Infinity;
 	for (const clock of document.querySelectorAll("#usage time[datetime]")) {
 		const remaining = Date.parse(clock.getAttribute("datetime")) - Date.now();
-		clock.textContent = remaining > 0 ? duration(remaining) : "";
+		if (remaining <= 0) return renderUsage();
+		clock.textContent = duration(Math.ceil(remaining / 60000) * 60000);
+		next = Math.min(next, remaining % 60000 || 60000);
 	}
+	if (Number.isFinite(next)) countdownTimer = setTimeout(updateCountdowns, next);
 }
-setInterval(updateCountdowns, 60000);
+document.addEventListener("visibilitychange", updateCountdowns);
 
 export function renderUsage() {
 	const box = $("usage");
@@ -230,6 +236,12 @@ export function renderUsage() {
 		state.limits[key] = { ...state.limits[key], name, plan: labels[name], runners };
 	}
 	for (const [key, entry] of Object.entries(state.limits)) {
+		for (const [period, reset] of Object.entries(entry.resets || {})) {
+			if (reset * 1000 <= Date.now()) {
+				entry.used[period] = 0;
+				delete entry.resets[period];
+			}
+		}
 		if (!entry.name || grouped.has(key)) continue;
 		if (names.includes(entry.name) || entry.runners.every((runner) => Object.hasOwn(by_runner, runner))) {
 			delete state.limits[key];
