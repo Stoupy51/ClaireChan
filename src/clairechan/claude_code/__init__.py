@@ -73,10 +73,14 @@ class Choice:
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """
-		return ["--model", self.model if self.model in MODELS else default_model, *(["--effort", self.effort] if self.effort else [])]
+		return ["--model", self.model if is_claude(self.model) else default_model, *(["--effort", self.effort] if self.effort else [])]
 
 
 # Functions
+def is_claude(model: str) -> bool:
+	return model in MODELS or model.startswith("claude-")
+
+
 def effort(model: str, config: Path | None = None) -> str:
 	""" The effort Claude Code answers `model` with on the account of `config`, empty for its default one: the settings'
 	`modelSettings` entry of that model wins over their `effortLevel`. """

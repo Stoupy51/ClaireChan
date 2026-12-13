@@ -237,16 +237,23 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 		menu.unfold(None)
 	assert set(rows) - set(menu.hints) == set()
 
+	agent = rows["Agent model"]
+	assert isinstance(agent, Choice)
 	match rows["Microphones"], rows["Session model"], rows["Wake gate"], rows["Pause"]:
 		case Checklist() as microphones, Choice() as model, Switch() as gate, Slider() as pause:
 			assert microphones.options == ("Microphone (RODE)", "Headset")
 			microphones.changed((1,))
+			assert agent.options == model.options
 			model.picked(model.options.index("Opus"))
+			agent.picked(agent.options.index("Fable"))
 			gate.toggled(not gate.on)
 			pause.changed(0.0)
 		case _:
 			raise AssertionError(rows)
-	assert saved == [("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("wake_gate", "true"), ("pause_s", "3.0")]
+	assert saved == [
+		("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("agent_model", '"fable"'),
+		("wake_gate", "true"), ("pause_s", "3.0"),
+	]
 	eventually(lambda: len(tray.voice_style.options) > 1, "the voice styles to be listed")
 	assert tray.voice_style.options[tray.voice_style.index] == "Mai (Calm)"
 

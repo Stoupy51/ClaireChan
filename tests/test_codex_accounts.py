@@ -41,6 +41,9 @@ def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tm
 	assert account_list(pool).models == {"plus": []}
 	cache.write_text('{"models":[{"visibility":"list","slug":"gpt-6.3-astra"},{"visibility":"hide","slug":"x"}]}', encoding="utf-8")
 	assert account_list(pool).models == {"plus": ["gpt-6.3-astra"]}
+	assert pool.models == ("opus", "sonnet", "fable", "haiku", "gpt-6.3-astra")
+	assert Pool([pool.accounts[1]]).models == ("gpt-6.3-astra",)
+	assert pool.for_model("plus", "claude-fable-5-2").name == "claude"
 	assert pool.for_model("claude", "gpt-6.3-astra").name == "plus"
 	assert Choice.offered("gpt-6.3-astra", "", "never").options("opus") == ["--model", "opus"]
 

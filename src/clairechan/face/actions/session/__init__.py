@@ -3,15 +3,16 @@
 `Assistant.run_action` carries out what touches the session itself; these actions only say what she does.
 """
 # Imports
+import re
 from collections.abc import Mapping
 
+from clairechan.conversations.accounts import Pool
 from clairechan.face.actions.base import Action, Group, Parameter
 from clairechan.face.actions.session import claude
 from clairechan.i18n import tr
 
 # Constants
-MODELS: tuple[str, ...] = ("opus", "sonnet", "haiku")
-""" The models of `/model` she switches to by name. """
+MODELS = Pool.load().models
 GROUP: Group = Group("session", "Her session", vital=True)
 ACTIONS: list[Action] = [
 	Action(
@@ -30,7 +31,7 @@ ACTIONS: list[Action] = [
 	Action(
 		name="model",
 		description="Switches the model this session answers with, once the current request is done.",
-		phrases=r"(?:passe|bascule|switch|mets-toi)(?: en| sur| to)?(?: mode)? (?P<model>" + "|".join(MODELS) + ")",
+		phrases=r"(?:passe|bascule|switch|mets-toi)(?: en| sur| to)?(?: mode)? (?P<model>" + "|".join(map(re.escape, MODELS)) + ")",
 		run=lambda arguments: tr(f"Switching to {model}.", f"Je passe en {model}.") if (model := chosen_model(arguments))
 		else tr(f"Pick {', '.join(MODELS)}.", f"Choisis {', '.join(MODELS)}."),
 		parameters={"model": Parameter("The model to switch to.", required=True, choices=MODELS)},

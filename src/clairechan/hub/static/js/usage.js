@@ -14,9 +14,12 @@ export const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maxi
 const dollars = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const read = (row) => row.input + row.cache_read + row.cache_write;
 
-function hours(ms) {
+function duration(ms) {
 	const minutes = Math.round(ms / 60000);
-	return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+	if (minutes < 60) return `${minutes} min`;
+	const hours = Math.floor(minutes / 60);
+	const days = hours >= 24 ? t("shortDays", Math.floor(hours / 24)) + " " : "";
+	return `${days}${hours % 24}h${String(minutes % 60).padStart(2, "0")}`;
 }
 
 export async function showConsumption() {
@@ -115,7 +118,7 @@ function turnCards(data) {
 			figure(t("readFromCache"), `${Math.round((100 * total.cache_read) / Math.max(1, read(total)))} %`),
 			figure(t("tokensWritten"), compact.format(total.output)),
 			figure(t("apiCost"), dollars.format(total.cost), t("apiCostNote")),
-			figure(t("workTime"), hours(total.duration_ms)),
+			figure(t("workTime"), duration(total.duration_ms)),
 			element("p", "card-note", t("apiCostNote")),
 		), card(t("byModel"), ...models)],
 		days: [card(t("byDay"), ...dayChart(data.days, data.days_shown))],
@@ -207,7 +210,7 @@ export function rememberLimits(name, limit) {
 function updateCountdowns() {
 	for (const clock of document.querySelectorAll("#usage time[datetime]")) {
 		const remaining = Date.parse(clock.getAttribute("datetime")) - Date.now();
-		clock.textContent = remaining > 0 ? hours(remaining) : "";
+		clock.textContent = remaining > 0 ? duration(remaining) : "";
 	}
 }
 setInterval(updateCountdowns, 60000);

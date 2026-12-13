@@ -1,5 +1,6 @@
 """ The dream of the shared memory: started, its digest and proposals for the dream session, and the user's word on them. """
 # Imports
+from clairechan.claude_code import EFFORTS, MODELS
 from clairechan.face.actions.base import Action, Group, Parameter
 from clairechan.face.actions.dream import proposals, service as dream
 
@@ -13,8 +14,8 @@ ACTIONS: list[Action] = [
 		phrases=r"(?:lance|démarre|commence|start|run) (?:le |un |the |a )?(?:rêve|dream)",
 		run=lambda arguments: dream.launch(arguments.get("model") or "", arguments.get("effort") or ""),
 		parameters={
-			"model": Parameter("opus, sonnet, haiku, or a full id such as claude-fable-5-2. The user's default when left out."),
-			"effort": Parameter("The user's default when left out.", choices=("low", "medium", "high", "xhigh", "max")),
+			"model": Parameter(f"{', '.join(MODELS)}, or a full Claude id. The user's default when left out."),
+			"effort": Parameter("The user's default when left out.", choices=EFFORTS),
 		},
 		threaded=True,
 	),

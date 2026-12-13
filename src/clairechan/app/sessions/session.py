@@ -19,7 +19,7 @@ from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
-from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, resume, stream, transcripts, trust
+from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, is_claude, resume, stream, transcripts, trust
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
@@ -121,17 +121,23 @@ class Session(QObject):
 		""" Starts Claude Code with the config's models and prompt, which it reads only then, resuming the conversation if any. """
 		self.permission_wait_s = config.permission_wait_s
 		self.settings.parent.mkdir(parents=True, exist_ok=True)
+
 		prompt = self.prompt
 		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
 		intro = self.intro.replace(CLAIRE, opening(config.name, config.intro), 1)
+		if not is_claude(config.agent_model):
+			intro += f"\nDefault background agent: child_session with engine=codex and model={config.agent_model}.\n"
 		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=intro), encoding="utf-8")
+
 		for folder in (HOME, CAPTURES, SCREENSHOTS):
 			folder.mkdir(parents=True, exist_ok=True)
+
+		self.choice = self.conversation.choice
 		if self.account.engine == "codex":
-			self.choice = self.conversation.choice
 			self.started_at = time.monotonic()
 			self.launch([], folder_of(self.conversation.cwd), {})
 			return
+
 		self.write_settings(config)
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here
 		for folder in (ROOT, CAPTURES, SCREENSHOTS):
@@ -141,14 +147,13 @@ class Session(QObject):
 		}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
-		self.choice = self.conversation.choice
-		""" The model and effort picked on the hub that Claude Code runs with. """
-		picked = self.choice.options("sonnet" if config.model.startswith("gpt-") else config.model)
+		picked = self.choice.options(config.model if is_claude(config.model) else "sonnet")
 		if picked[1] == "opus" and not self.choice.effort and self.account.effort:
 			picked.extend(["--effort", self.account.effort])
 		self.options = [
 			"--permission-mode", "auto", *picked,
-			"--agents", json.dumps({"worker": worker}), "--mcp-config", tools, "--allowedTools", "mcp__clairechan",
+			*(["--agents", json.dumps({"worker": worker})] if is_claude(config.agent_model) else []),
+			"--mcp-config", tools, "--allowedTools", "mcp__clairechan",
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
 			*self.extra_arguments(config),

@@ -71,10 +71,10 @@ permission_voice_s = 15
 # A runner reads its own from hub.toml.
 permission_wait_s = 0
 
-# Model of the hidden Claude session, which answers quick requests: "sonnet", "opus", "haiku", or a full model name
+# Session model, a Claude alias, full Claude id or Codex model id
 model = "sonnet"
 
-# Model of the agent the session hands complicated requests to, such as code, research or several steps, in the background
+# Default sister model. A Claude model also enables the Claude background worker.
 agent_model = "opus"
 
 # How she runs Claude Code, read when she starts. true: an interactive `claude --remote-control` per conversation in a hidden terminal,

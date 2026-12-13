@@ -83,7 +83,7 @@ class Core(QObject):
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		self.sessions: dict[str, Session] = {}
 		self.sisters = Sisters(self)
-		tools.sister = self.sisters.request_sister
+		tools.sisters = self.sisters
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.switches = Switches()

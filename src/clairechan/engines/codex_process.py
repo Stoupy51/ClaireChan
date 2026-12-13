@@ -8,7 +8,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import MODELS, environment, stream, usage
+from clairechan.claude_code import environment, is_claude, stream, usage
 from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener
@@ -70,7 +70,7 @@ class CodexProcess(Engine[protocol.Message]):
 		params = protocol.thread(str(self.cwd), prompt, reviewer=reviewer)
 		if config:
 			params["config"] = config
-		if self.choice.model and self.choice.model not in MODELS:
+		if self.choice.model and not is_claude(self.choice.model):
 			params["model"] = self.choice.model
 		return params
 
@@ -205,10 +205,9 @@ def missing_thread(error: str) -> bool:
 
 
 def account_list(pool: Pool) -> to_hub.Accounts:
-	""" An empty list still identifies a Codex account before its first catalog download. """
 	return to_hub.Accounts(
 		names=[account.name for account in pool.accounts],
 		labels={account.name: label for account in pool.accounts if (label := account.plan_label)},
-		models={account.name: account.codex_models for account in pool.accounts if account.engine == "codex"},
+		models=pool.catalogs,
 	)
 

@@ -1,6 +1,6 @@
 """ Her background agents and sister sessions: how far they are, starting one, and what they used. """
 # Imports
-from clairechan.claude_code import REPORTS
+from clairechan.claude_code import EFFORTS, REPORTS
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import Action, Group, Parameter
@@ -32,9 +32,9 @@ ACTIONS: list[Action] = [
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
 			"brief": Parameter("What the session must do, with the rules and the report path.", required=True),
 			"folder": Parameter("Project folder the session works in.", required=True),
-			"engine": Parameter("Choose the provider. Claude by default.", choices=("claude", "codex")),
-			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to the engine's model."),
-			"effort": Parameter("The user's default when left out.", choices=("low", "medium", "high", "xhigh", "max")),
+			"engine": Parameter("Defaults to the selected model's provider.", choices=("claude", "codex")),
+			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to Agent model when compatible."),
+			"effort": Parameter("The user's default when left out.", choices=EFFORTS),
 			"context": Parameter(
 				"Tokens before the session compacts, the user's setting when left out. 1000000 only for a very long job, "
 				"such as rendering a video or a big refactor: ask the user first when in doubt.",

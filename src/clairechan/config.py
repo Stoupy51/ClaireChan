@@ -107,9 +107,9 @@ class Config:
 	prompt: str
 	""" The user's additions to the system prompt of the hidden session. """
 	model: str
-	""" Model of the hidden session, as `claude --model` takes it. """
+	""" Claude or Codex model of the session. """
 	agent_model: str
-	""" Model of the agent the session hands complicated requests to. """
+	""" Default sister model and, for Claude, the background worker model. """
 	commit_changes: bool
 	""" Whether the session commits its changes to the app's code itself, rather than leaving them for the user to review. """
 	update_branch: str

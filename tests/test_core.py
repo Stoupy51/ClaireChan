@@ -553,15 +553,16 @@ def test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_
 	assert all(theme["id"] != "session" for theme in tree["themes"])
 
 
-
 def test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
 	core_, _peer = core
 	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
 	parent = core_.focused()
-	task = {"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "model": "gpt-6.3-astra", "effort": "high"}
+	core_.listener.config = replace(core_.listener.config, agent_model="gpt-6.3-astra")
+	task = core_.sisters.resolve({"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "effort": "high"})
+	assert task["engine"] == "codex"
 	core_.sisters.launch_sister(parent.conversation.id, task)
 	child = next(entry for entry in core_.registry.conversations if entry.parent)
-	assert child.cwd == str(tmp_path.resolve())
+	assert child.cwd == str(tmp_path.resolve()) and child.model == "gpt-6.3-astra"
 	assert child.reviewer == "auto_review" and child.account == "plus"
 	assert fake(core_.sessions[child.id]).sent == ["Check the change"]
 	assert core_.registry.focused == parent.conversation.id

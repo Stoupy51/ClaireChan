@@ -108,6 +108,12 @@ def test_a_character_without_a_name_is_told_and_leaves_her_claire(config_file: P
 	assert modules.told() == ["The character nobody (user) is left out: its character.toml gives no name"]
 
 
+def test_a_codex_agent_uses_a_sister_instead_of_a_claude_worker(started_session: Callable[[Config], StreamSession]) -> None:
+	started = started_session(replace(Config.load(), agent_model="gpt-6.3-astra"))
+	assert "--agents" not in started.options
+	assert "child_session with engine=codex and model=gpt-6.3-astra" in started.prompt.read_text(encoding="utf-8")
+
+
 def test_her_name_and_who_she_is_reach_the_prompts_of_her_session_her_worker_and_her_translator(
 	started_session: Callable[[Config], StreamSession], monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, Signal
 
-from clairechan.claude_code import MODELS, Choice
+from clairechan.claude_code import Choice, is_claude
 from clairechan.conversations.registry import Conversation
 
 if TYPE_CHECKING:
@@ -23,6 +23,17 @@ class Sisters(QObject):
 		self.requested.connect(self.start_sister)
 		self.waiting_sisters: set[str] = set()
 		self.reports: dict[str, list[str]] = {}
+
+	def resolve(self, arguments: dict[str, object]) -> dict[str, object]:
+		""" An explicit provider without a matching default uses its own model. """
+		default = self.core.listener.config.agent_model
+		model = str(arguments.get("model") or default)
+		engine = "claude" if is_claude(model) else "codex"
+		if arguments.get("engine", engine) != engine:
+			if arguments.get("model"):
+				raise ValueError("The model belongs to the other provider")
+			return arguments
+		return arguments | {"engine": engine, "model": model}
 
 	def request_sister(self, parent: str, arguments: Mapping[str, object]) -> str:
 		""" Called by the MCP server thread. Session and registry changes run on the Qt thread. """
@@ -47,7 +58,7 @@ class Sisters(QObject):
 		choice = Choice.offered(model, effort, "auto_review")
 		if not folder.is_absolute() or not folder.is_dir() or not brief or not title:
 			raise ValueError("Supply the name, brief and absolute path of an existing project")
-		if choice.model != model or model in MODELS or choice.effort != effort:
+		if choice.model != model or is_claude(model) or choice.effort != effort:
 			raise ValueError("Invalid Codex model or effort")
 
 		child = self.core.registry.adopt(str(uuid.uuid4()), title, "", str(folder.resolve()))

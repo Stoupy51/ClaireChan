@@ -301,11 +301,12 @@ button:not(:disabled):active { transform: scale(0.97); }
 .account-name { color: var(--text); font-weight: 600; font-size: 0.8rem; }
 button.account-name { background: none; border: 0; padding: 0; font-family: inherit; text-align: left; cursor: pointer; }
 .account.preferred .account-name { color: var(--accent-strong); }
-.meter { display: grid; grid-template-columns: 5em 1fr 5em 3.4em; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
-.meter > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.meter time { text-align: right; white-space: nowrap; }
-.meter > span:last-child { text-align: right; color: var(--text); }
-.meter .track { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.meter { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.meter > span { width: 4.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meter time { white-space: nowrap; }
+.meter time:empty { display: none; }
+.meter > span:last-child { width: 3.2em; text-align: right; color: var(--text); }
+.meter .track { flex: 1; height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .meter .fill { height: 100%; border-radius: 3px; background: var(--accent); }
 .meter .fill.high { background: var(--danger); }
 

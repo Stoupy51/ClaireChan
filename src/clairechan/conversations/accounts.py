@@ -9,11 +9,12 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
+from itertools import chain
 from pathlib import Path
 
 import msgspec
 
-from clairechan.claude_code import CONFIG, EFFORTS, MODELS
+from clairechan.claude_code import CONFIG, EFFORTS, MODELS, is_claude
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -173,9 +174,19 @@ class Pool:
 		""" The account called `name`, or the first one when there is none of that name any more. """
 		return next((account for account in self.accounts if account.name == name), self.accounts[0])
 
+	@property
+	def catalogs(self) -> dict[str, list[str]]:
+		""" An empty catalog still identifies a Codex account before its first download. """
+		return {a.name: a.codex_models for a in self.accounts if a.engine == "codex"}
+
+	@property
+	def models(self) -> tuple[str, ...]:
+		claude = MODELS if any(a.engine == "claude" for a in self.accounts) else ()
+		return tuple(dict.fromkeys(chain(claude, *self.catalogs.values())))
+
 	def for_model(self, current: str, model: str) -> Account:
 		""" An explicit model selects its engine, keeping the preferred compatible account. """
-		engine = ("claude" if model in MODELS else "codex") if model else ""
+		engine = ("claude" if is_claude(model) else "codex") if model else ""
 		if engine and any(account.engine == engine for account in self.accounts):
 			chosen = self.choose(current, engines=(engine,))
 			if self.room(chosen.name) > 1.0 - SWITCH_AT:

@@ -4,7 +4,6 @@ import json
 import queue
 import secrets
 import threading
-from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
 from typing import override
@@ -13,6 +12,7 @@ import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.hook_server import is_local_request
+from clairechan.app.sessions.sisters import Sisters
 from clairechan.link import Link, to_face
 
 # Constants
@@ -31,7 +31,7 @@ class ActionServer:
 
 	def __init__(self, link: Link) -> None:
 		self.link = link
-		self.sister: Callable[[str, dict[str, object]], str] | None = None
+		self.sisters: Sisters | None = None
 		self.parents: dict[str, str] = {}
 		self.tools: dict[str, list[JsonDict]] = {}
 		""" The tools of each role: "main" for the hidden session, "child" for the sessions it starts. """
@@ -134,15 +134,11 @@ class ActionServer:
 				result = {"tools": self.tools.get(role, [])}
 			case "tools/call" if any(tool["name"] == request["params"]["name"] for tool in self.tools.get(role, [])):
 				params = request["params"]
-				args = params.get("arguments", {})
-				if params["name"] == "child_session" and args.get("engine") == "codex":
-					if not self.sister or not parent or role != "main":
-						return error(request, -32602, "Codex needs a parent session on the PC")
+				if params["name"] == "child_session" and self.sisters:
 					try:
-						text = self.sister(parent, args)
+						result = self.start_sister(self.sisters, params.get("arguments", {}), parent if role == "main" else "")
 					except (TimeoutError, ValueError, OSError) as exc:
 						return error(request, -32602, str(exc) or "The PC did not start the session")
-					result = {"content": [{"type": "text", "text": text}], "isError": False}
 				else:
 					result = self.call(params)
 			case "tools/call":
@@ -152,6 +148,15 @@ class ActionServer:
 			case method:
 				return error(request, -32601, f"Unknown method {method}")
 		return {"jsonrpc": "2.0", "id": request["id"], "result": result}
+
+	def start_sister(self, sisters: Sisters, arguments: dict[str, object], parent: str) -> dict[str, object]:
+		args = sisters.resolve(arguments)
+		if args["engine"] == "claude":
+			return self.call({"name": "child_session", "arguments": args})
+		if not parent:
+			raise ValueError("Codex needs a parent session on the PC")
+		text = sisters.request_sister(parent, args)
+		return {"content": [{"type": "text", "text": text}], "isError": False}
 
 	def call(self, params: JsonDict) -> JsonDict:
 		""" What the action answers, as the process that holds it writes it: its `content`, and `isError`. """

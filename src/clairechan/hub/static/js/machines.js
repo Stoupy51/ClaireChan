@@ -1,5 +1,6 @@
 // @ts-check
 
+import { EFFORTS, MODELS } from "./models.js";
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { t } from "./i18n.js";
@@ -97,8 +98,6 @@ export function machineMover(conversation) {
 	}, state.busy.has(conversation.id));
 }
 
-const MODELS = ["opus", "sonnet", "fable", "haiku"];
-const EFFORTS = { low: "effortLow", medium: "effortMedium", high: "effortHigh", xhigh: "effortXhigh", max: "effortMax" };
 const CHECK = "M5 12l5 5 9-10";
 const CHEVRON = "M9 5l7 7-7 7";
 
