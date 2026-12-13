@@ -82,7 +82,7 @@ class StreamSession(session.Session):
 		self.stopping = False
 		""" Whether the running turn was told to stop, which ends it without its Stop hook. """
 		self.compacting = False
-		""" Whether a compaction asked for ended, which Claude Code then tells as an empty reply. """
+		""" Whether the next reply ends a manual compaction. """
 		if self.account.engine == "codex":
 			self.process = CodexProcess(self.conversation.id, self.conversation.session, self.account, "pc", loop.tell, str(folder))
 			self.process.tools_url = self.tools_url
@@ -115,6 +115,8 @@ class StreamSession(session.Session):
 			case to_hub.Reply() if self.compacting:
 				self.compacting = False
 				told = to_hub.Reply(text=COMPACTED)
+			case to_hub.Failed():
+				self.compacting = False
 			case _:
 				pass
 		self.happened.emit(self, told)
@@ -126,7 +128,7 @@ class StreamSession(session.Session):
 	@override
 	def on_hook(self, event: hooks.Event) -> None:
 		super().on_hook(event)
-		if isinstance(event, hooks.PostCompact) and event.trigger != "auto":
+		if isinstance(event, hooks.PreCompact | hooks.PostCompact) and event.trigger != "auto":
 			self.compacting = True
 
 	@override

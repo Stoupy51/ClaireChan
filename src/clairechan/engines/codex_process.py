@@ -13,7 +13,7 @@ from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import STOPPED, asked_of, context_of, place_of, shortened
+from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of, shortened
 
 # Constants
 COMMAND: tuple[str, ...] = ("codex", "app-server")
@@ -41,6 +41,7 @@ class CodexProcess(Engine[protocol.Message]):
 		self.read_tokens = self.cached = self.written = self.context = 0
 		self.began = 0.0
 		self.steps = 0
+		self.compacting = False
 		self.turn = ""
 		""" The id of the running turn, which a stop interrupts, empty between turns. """
 
@@ -135,10 +136,13 @@ class CodexProcess(Engine[protocol.Message]):
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		await self.ensure_started()
-		params = protocol.turn(self.session, text, images)
 		self.steps = self.read_tokens = self.cached = self.written = 0
 		self.began = time.monotonic()
-		answer = await self.call("turn/start", params)
+		self.compacting = text == "/compact"
+		if self.compacting:
+			answer = await self.call("thread/compact/start", {"threadId": self.session})
+		else:
+			answer = await self.call("turn/start", protocol.turn(self.session, text, images))
 		if answer.error:
 			await self.on_message(stream.Finished(failed=True, text=answer.error))
 
@@ -193,6 +197,9 @@ class CodexProcess(Engine[protocol.Message]):
 						input=self.read_tokens, output=self.written, cache_read=self.cached, context=self.context, steps=self.steps,
 						model=self.model, account=self.account.name, duration_ms=int((time.monotonic() - self.began) * 1000),
 					))
+				if self.compacting and not failed:
+					text = COMPACTED
+				self.compacting = False
 				ended = to_hub.Failed if failed else to_hub.Reply
 				await self.report(ended(text=text))
 			case _:

@@ -38,7 +38,7 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="compact",
-		description="Types /compact into this session once its current request is done, to free its context.",
+		description="Compacts this conversation after its current request succeeds, to free context.",
 		phrases=r"(?:compacte|compact)(?: (?:la conversation|le contexte|la session|toi|the conversation|the session))?",
 		run=lambda _: tr("Compacting the conversation.", "Je compacte la conversation."),
 	),

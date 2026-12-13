@@ -79,6 +79,11 @@ def main() -> None:
 				write({"method": "thread/started", "params": {"thread": {"id": THREAD}}})
 			case "thread/resume":
 				write({"id": number, "error": {"code": -32600, "message": "no rollout found"}})
+			case "thread/compact/start":
+				write({"id": number, "result": {}})
+				item = {"type": "contextCompaction", "id": "compact"}
+				done = {"id": "tu2", "status": "completed", "items": [item]}
+				write({"method": "turn/completed", "params": {"threadId": THREAD, "turn": done}})
 			case "turn/start":
 				turn(number, msgspec.convert(row.get("params"), TurnStart).input[0].text)
 			case _:

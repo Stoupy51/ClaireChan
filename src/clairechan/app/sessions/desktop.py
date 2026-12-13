@@ -145,7 +145,7 @@ def on_told(core: Core, engine: Engine[stream.Event] | CodexProcess, told: Told)
 			core.registry.save()
 			if core.hub:
 				core.hub.tell_accounts()
-		if event := desktop_event(engine, told):
+		if event := desktop_event(engine, told, compacting=session.compacting):
 			core.on_hook(engine.conversation, event)
 			if isinstance(event, claude_hooks.Stop):
 				told = to_hub.Reply(text=event.text)
@@ -154,10 +154,14 @@ def on_told(core: Core, engine: Engine[stream.Event] | CodexProcess, told: Told)
 	session.on_told(told)
 
 
-def desktop_event(engine: CodexProcess, told: Told) -> claude_hooks.Event | None:
+def desktop_event(engine: CodexProcess, told: Told, *, compacting: bool) -> claude_hooks.Event | None:
 	""" Drive the same turn, avatar and voice events for a Codex session, without a Claude transcript. """
 	fields = {"session_id": engine.session, "transcript_path": "", "cwd": str(engine.cwd)}
 	match told:
+		case to_hub.Prompt(text="/compact"):
+			return claude_hooks.PreCompact(trigger="manual", **fields)
+		case to_hub.Reply() if compacting:
+			return claude_hooks.PostCompact(trigger="manual", **fields)
 		case to_hub.Prompt(text=text):
 			return claude_hooks.UserPromptSubmit(prompt=text, **fields)
 		case to_hub.Tool(tool=tool, input=data):

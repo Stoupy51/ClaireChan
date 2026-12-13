@@ -67,8 +67,6 @@ CLAUDE_CODE_WEB: str = "https://claude.ai/code"
 # Classes
 @stp.inheritable
 class Core(QObject):
-	""" Carries out what her face asks of her conversations, her ears and her voice. """
-
 	def __init__(
 		self, face: Face, hooks: HookServer, tools: ActionServer, listener: Listener, voice: Voice, hub: link.HubLink | None = None,
 		engine: type[Session] = StreamSession,
@@ -85,7 +83,6 @@ class Core(QObject):
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.switches = Switches()
-		""" The tool matrix as it applies to the sessions, with the servers they load and the rules that deny them. """
 		self.hub = parts.part("hub_bridge", bridge.HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
@@ -289,9 +286,12 @@ class Core(QObject):
 				QTimer.singleShot(0, partial(self.sisters.deliver_reports, conversation_id))
 
 	def on_turn_end(self, session: Session, event: claude_hooks.TurnEnd, *, focused: bool, remote: bool) -> None:
-		""" A turn ended: a reply of the conversation her voice talks to is kept for the corrections of the next requests,
-		and another conversation's is told to her face unless the hub told its user. """
 		self.permissions.forget(session)
+		if session.conversation.id in self.tools.compactions:
+			self.tools.compactions.remove(session.conversation.id)
+			if not event.failed:
+				session.send("/compact")
+
 		if focused and not event.failed:
 			self.listener.corrector.remember(self.listener.config.name, event.text)
 		elif not focused and not remote:

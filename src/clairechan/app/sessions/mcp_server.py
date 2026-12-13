@@ -33,6 +33,7 @@ class ActionServer:
 		self.link = link
 		self.sisters: Sisters | None = None
 		self.parents: dict[str, str] = {}
+		self.compactions: set[str] = set()
 		self.tools: dict[str, list[JsonDict]] = {}
 		""" The tools of each role: "main" for the hidden session, "child" for the sessions it starts. """
 		self.streams: list[tuple[str, queue.Queue[JsonDict]]] = []
@@ -83,6 +84,7 @@ class ActionServer:
 		return self.urls["main"].rsplit("/", 1)[0] + "/" + token
 
 	def revoke(self, conversation: str) -> None:
+		self.compactions.discard(conversation)
 		for token, name in list(self.parents.items()):
 			if name == conversation:
 				del self.parents[token]
@@ -134,7 +136,10 @@ class ActionServer:
 				result = {"tools": self.tools.get(role, [])}
 			case "tools/call" if any(tool["name"] == request["params"]["name"] for tool in self.tools.get(role, [])):
 				params = request["params"]
-				if params["name"] == "child_session" and self.sisters:
+				if params["name"] == "compact" and parent:
+					self.compactions.add(parent)
+					result = {"content": [{"type": "text", "text": "Compaction queued after this reply."}], "isError": False}
+				elif params["name"] == "child_session" and self.sisters:
 					try:
 						result = self.start_sister(self.sisters, params.get("arguments", {}), parent if role == "main" else "")
 					except (TimeoutError, ValueError, OSError) as exc:

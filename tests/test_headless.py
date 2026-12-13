@@ -15,20 +15,23 @@ import recording
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from test_core import Peer, Stub
+from test_mcp import post
 from test_session import kept_hook_server, kill
 from waiting import eventually
 
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
+import clairechan.engines.codex_process as codex_module
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session as session_module
+from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.stream import UNANSWERED, StreamSession
 from clairechan.claude_code import hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
-from clairechan.link import to_core, to_face
+from clairechan.link import Link, to_core, to_face
 from clairechan.voice.correction import Corrector
 
 # Constants
@@ -271,6 +274,28 @@ def test_a_compaction_the_phone_asked_for_ends_on_the_hub_without_a_prompt_and_f
 	assert headless.core.hub.from_hub[headless.conversation.id] == []
 	assert not headless.session.occupied
 	assert [type(message.event) for message in hook_messages(headless)] == [hooks.PreCompact, hooks.PostCompact]
+
+
+def test_codex_compacts_the_calling_thread_after_answering(headless: Headless, monkeypatch: pytest.MonkeyPatch) -> None:
+	core = headless.core
+	core.tools = ActionServer(Link())
+	core.tools.offer({"main": [{"name": "compact"}], "child": []})
+	core.pool.accounts.append(Account("plus", headless.seen.parent, engine="codex"))
+	headless.conversation.model = "gpt-6.3-astra"
+	command = (sys.executable, str(Path(__file__).with_name("fake_codex.py")), str(headless.seen))
+	monkeypatch.setattr(codex_module, "COMMAND", command)
+	core.type("push")
+	eventually(lambda: core.permissions.open, "Codex to pause for approval")
+
+	for _ in range(2):
+		reply = post(headless.session.tools_url, "tools/call", {"name": "compact"})
+		assert not reply["result"]["isError"]
+	core.permissions.answer(next(iter(core.permissions.open)), allowed=False)
+	eventually(lambda: "reply Conversation compacted." in headless.told(), "the compaction to finish")
+
+	assert [type(frame.event) for frame in hook_messages(headless)][-3:] == [hooks.Stop, hooks.PreCompact, hooks.PostCompact]
+	assert [row["params"] for row in headless.sent() if row.get("method") == "thread/compact/start"] == [{"threadId": "th1"}]
+	assert not headless.session.occupied
 
 
 def test_a_turn_that_fails_on_the_limits_goes_on_with_the_next_account(headless: Headless) -> None:

@@ -35,7 +35,7 @@ Any other wording goes to the session, which has the same actions as tools (`mcp
 | `stop_all` | *"stop everything"*, *"arrête tout"* | Drops the queued commands and stops the running request. With `remote_control = false` and no background agent, the session goes on. Otherwise the request and its agents are killed and the session starts again on the same conversation |
 | `restart_app` | *"restart yourself"*, *"relance-toi"* | Quits and starts the whole app again on the same conversation |
 | `model` | *"switch to Opus"*, *"passe en Sonnet"* | Types `/model` into the session once its current request is done |
-| `compact` | *"compacte la conversation"* | Types `/compact` into the session once its current request is done |
+| `compact` | *"compacte la conversation"* | Compacts the conversation with Claude Code or Codex. An MCP request waits for the calling conversation's reply and is cancelled if the turn fails. |
 | `context` | *"show me the context"*, *"le contexte"*, or the tray menu | How full the session's context window is, as `/context` reports it |
 | `plan_usage` | *"my usage"*, *"mon usage"*, or the tray menu | Share of the 5-hour window and of the week used, as `/usage` reports it |
 | `agent_progress` | *"il en est où ?"*, *"agent progress"* | What each background agent works on: running or finished, its age, its tool calls and the last one |

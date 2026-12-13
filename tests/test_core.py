@@ -101,6 +101,7 @@ class Stub(QObject):
 		super().__init__()
 		self.config = Config.load()
 		self.applied = 0
+		self.compactions: set[str] = set()
 
 	def apply_changes(self) -> None:
 		self.applied += 1
@@ -114,7 +115,6 @@ class Stub(QObject):
 	def offer(self, _tools: JsonDict) -> list[str]:
 		""" Every session holds a stream, told its tools changed. """
 		return []
-
 
 
 # Functions
