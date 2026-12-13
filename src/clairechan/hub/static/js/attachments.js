@@ -136,6 +136,7 @@ export function renderAttachments() {
 
 // A picture of the thread, fetched with the token since an <img> cannot send it, then kept for the page's life
 function source(name) {
+	if (name.startsWith("data:image/")) return Promise.resolve(name);
 	if (!pictures.has(name)) {
 		const loading = api(`/api/images/${encodeURIComponent(name)}`)
 			.then((response) => response.blob())
@@ -164,6 +165,7 @@ const viewer = { names: [], index: 0 };
 function view(name) {
 	const events = state.events.get(state.current) || [];
 	viewer.names = events.flatMap((event) => (["prompt", "result"].includes(event.kind) ? event.images || [] : []));
+	for (const draft of state.childDrafts.get(state.current) || []) viewer.names.push(...draft.images);
 	viewer.index = Math.max(0, viewer.names.indexOf(name));
 	if (!viewer.names.length) viewer.names = [name];
 	showPicture();

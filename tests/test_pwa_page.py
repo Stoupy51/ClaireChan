@@ -99,13 +99,32 @@ if (location.search === "?new") after(1000, () => {
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 });
-if (location.search === "?pictured") after(1500, () => {
+if (location.search === "?pictured") after(1500, async () => {
+	const { state } = await import("/static/js/state.js");
+	const canvas = document.createElement("canvas");
+	state.attachments.push({ type: "image/jpeg", data: canvas.toDataURL("image/jpeg").split(",")[1], url: "" });
+	submitChild("Regarde.");
 	const text = "Regarde. (pictures: C:\\\\captures\\\\pasted-1.png)";
 	const event = { kind: "prompt", id: 2, images: ["a.png"], at: 2, text };
 	window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "child-1", event }) });
 });
 // A step of the sister session arrives while its brief is read, then again after the user closed and reopened it
 const card = [];
+const copies = [];
+function submitChild(text) {
+	document.getElementById("text").value = text;
+	document.getElementById("composer").requestSubmit();
+	copies.push(document.querySelectorAll(".child-prompt[open] .pictures img").length);
+	copies.push(countCopies(text));
+}
+const countCopies = (text) => [...document.querySelectorAll(".child-prompt p")].filter((node) => node.textContent === text).length;
+if (location.search === "?child") after(2400, () => {
+	const text = "Continue";
+	submitChild(text);
+	const event = { kind: "prompt", id: 4, at: 4, text };
+	window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "child-1", event }) });
+	copies.push(countCopies(text));
+});
 const step = (id) => {
 	const event = { kind: "tool", id, tool: "Bash", input: { command: "ls" } };
 	window.__socket.onmessage({ data: JSON.stringify({ kind: "event", conversation: "child-1", event }) });
@@ -195,7 +214,7 @@ after(3000, () => {
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
 		matched: document.querySelector("#thread .match")?.dataset.event,
 		voice: (window.__sent || []).filter((message) => message.kind === "voice"),
-		banner: text("offline"), pairing: text("pairing-error"), card, dictated, expiry,
+		banner: text("offline"), pairing: text("pairing-error"), card, copies, dictated, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
@@ -328,6 +347,8 @@ def test_a_sister_session_takes_text_and_pictures_and_its_brief_stays_open_while
 	report = report_of(chrome, tmp_path, "?child#conversation=child-1")
 	assert report["errors"] == []
 	assert report["card"] == [True, True]
+	assert report["copies"] == [0, 1, 1]
+	assert len(report["sent"]) == 1
 	assert (report["composer"], report["placeholder"]) == ([False, False], "Write to the sister session")
 
 
@@ -377,6 +398,7 @@ def test_a_quota_resets_without_a_new_message_and_keeps_the_week(chrome: Devtool
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:
 	report = report_of(chrome, tmp_path, "?pictured#conversation=child-1")
 	assert report["errors"] == []
+	assert report["copies"] == [1, 1]
 	assert report["pictured"] == [1, "Regarde."]
 
 

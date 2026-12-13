@@ -102,7 +102,12 @@ export async function loadHistory(id, through = 0) {
 		if (response.headers.get("X-Earlier") === "1") state.earlier.add(id);
 		else state.earlier.delete(id);
 		const known = new Set(events.map((event) => event.id));
-		state.events.set(id, [...events, ...arrived.filter((event) => !event.id || !known.has(event.id))]);
+		const history = [...events, ...arrived.filter((event) => !event.id || !known.has(event.id))];
+		if (state.childDrafts.has(id)) {
+			const previous = new Set(state.events.get(id)?.map((event) => event.id));
+			for (const event of history) if (!previous.has(event.id)) confirmChildPrompt(id, event);
+		}
+		state.events.set(id, history);
 		state.loaded.add(id);
 	} catch (error) {
 		if (state.loading.get(id) !== arrived) return;
@@ -173,6 +178,16 @@ export function search() {
 	}, 180);
 }
 
+export function confirmChildPrompt(id, event) {
+	const drafts = state.childDrafts.get(id);
+	if (!drafts || event.kind !== "prompt") return;
+	const index = drafts.findIndex(({ text, images }) => images.length
+		? event.text?.startsWith((text + " (pictures: ").trimStart())
+		: text === event.text);
+	if (index >= 0) drafts.splice(index, 1);
+	if (!drafts.length) state.childDrafts.delete(id);
+}
+
 export function prompt(text) {
 	text = text.trim();
 	const images = state.attachments.map(({ type, data }) => ({ type, data }));
@@ -183,6 +198,13 @@ export function prompt(text) {
 		return false;
 	}
 	if (!state.current) state.pending = text;
+	if (isChild(state.current)) {
+		const drafts = state.childDrafts.get(state.current) || [];
+		const previews = images.map(({ type, data }) => `data:${type};base64,${data}`);
+		drafts.push({ text, images: previews, at: Date.now() / 1000 });
+		state.childDrafts.set(state.current, drafts);
+		renderThread(true);
+	}
 	if (images.length) clearAttachments();
 	toBottom();
 	return true;

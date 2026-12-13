@@ -22,7 +22,8 @@ export function renderThread(append = false) {
 	const kept = resume ? tail.kept : 0;
 	const events = history.slice(start);
 	tail = null;
-	if (!events.length && !isBusy(state.current)) {
+	const drafts = state.childDrafts.get(state.current) || [];
+	if (!events.length && !drafts.length && !isBusy(state.current)) {
 		const empty = element("div", "empty");
 		const face = faceImage("face");
 		const waiting = state.loaded.has(state.current) ? t("noMessages") : t("loading");
@@ -70,6 +71,7 @@ export function renderThread(append = false) {
 		nodes.push(steps(tools, results, isBusy(state.current)));
 	}
 	if (state.conversations.get(state.current)?.child === "failed") nodes.push(element("div", "alert", t("childFailedNote")));
+	for (const draft of drafts) nodes.push(childPrompt(draft, true, false));
 	if (isBusy(state.current)) {
 		const typing = element("div", "typing");
 		typing.append(element("span"), element("span"), element("span"));

@@ -8,7 +8,7 @@ import { onLocated } from "./attachments.js";
 import { onUsage, rememberLimits, renderUsage } from "./usage.js";
 import { contextOpen, renderContext } from "./context.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
-import { isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
+import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
 
@@ -123,9 +123,10 @@ export function receive(message) {
 			if (message.conversation === state.current && contextOpen()) renderContext();
 			break;
 		case "error":
-			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
+			state.childDrafts.get(message.conversation)?.shift();
 			if (message.conversation) state.busy.delete(message.conversation);
 			renderThread();
+			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
 			break;
 		default: {
 			/** @type {never} */
@@ -175,6 +176,7 @@ function onEvent({ conversation: id, event }) {
 	if (["prompt", "said", "tool", "asked"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
 	if (state.loaded.has(id)) {
+		confirmChildPrompt(id, event);
 		if (!state.events.has(id)) state.events.set(id, []);
 		state.events.get(id).push(event);
 	} else state.loading.get(id)?.push(event);

@@ -45,6 +45,7 @@ export const state = {
 	drafts: new Map(),
 	// The text of the prompt this page sent from the new conversation's page, whose echo opens the conversation it created
 	pending: null,
+	childDrafts: new Map(),
 	voice: "",
 	speech: false,
 	said: 0,
