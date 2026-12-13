@@ -78,14 +78,12 @@ class Core(QObject):
 		super().__init__()
 		self.face, self.hooks, self.tools, self.listener, self.voice = face, hooks, tools, listener, voice
 		self.engine = engine
-		""" What runs her conversations: headless sessions, or the single one of the remote control mode. """
 		self.registry = Registry()
 		self.pool = Pool.load().share_config()
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		self.sessions: dict[str, Session] = {}
 		self.sisters = Sisters(self)
 		tools.sister = self.sisters.request_sister
-		""" The conversations whose Claude Code runs, by their id. The others start again on their next prompt. """
 		self.changes_waiting = False
 		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
 		self.switches = Switches()
@@ -234,9 +232,9 @@ class Core(QObject):
 		return self.session_of(self.registry.current())
 
 	def type(self, text: str, origin: str = "") -> None:
-		""" Sends a prompt to the conversation her voice talks to, which takes its title from its first one the user said.
-		`origin` names who wrote it when the app did, which the hub shows apart from the user's prompts. """
 		conversation = self.registry.current()
+		if text.startswith("/model ") and desktop.pick_model(self, conversation, text.removeprefix("/model ")):
+			return
 		if not conversation.title and not origin and not text.startswith("/"):
 			conversation.title = title_of(text)
 		self.registry.touch(conversation)
@@ -245,11 +243,14 @@ class Core(QObject):
 			self.hub.take_back(conversation)
 		if origin and self.hub:
 			self.hub.expect(conversation, text, origin)
+
+		previous = self.pool.find(conversation.account).engine
 		session = self.focused()
 		if session.busy and self.hub:
 			self.hub.hold(conversation, text)
 		else:
-			session.send(text)
+			history = handoff(self.turns.get(conversation.id, [])) if previous != session.account.engine else ""
+			session.send(history + text)
 
 	def refocus(self) -> None:
 		""" Tells her face whether the conversation her voice now talks to runs a turn, starting its Claude Code if need be,
@@ -388,7 +389,6 @@ class Core(QObject):
 		PEER.send(to_face.SessionLost())
 
 	def listen_to(self, conversation: Conversation) -> None:
-		""" Has her voice talk to a conversation, as asked from the phone. """
 		self.registry.focus(conversation)
 		self.refocus()
 

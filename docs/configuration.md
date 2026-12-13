@@ -95,7 +95,7 @@ She leaves her changes for you to review and commit, unless `commit_changes = tr
 A change applies as soon as you save the file, and she tells you what changed.
 The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
-- **The models**: `model` is the hidden session's, `sonnet` by default, and `agent_model` the model of the agent it hands complicated requests to, `opus` by default. Sonnet answers quick requests faster, which suits the session that is always on. Opus takes the complicated ones.
+- In **Agent**, **Session model** (`model`, default `sonnet`) offers Claude and the models listed by local Codex accounts. **Agent model** (`agent_model`, default `opus`) selects the background worker within Claude Code.
 - **Her ears**: the speech recognition language, the wake phrase, the pause and the phrases that end a spoken request.
 - **Her place**: her size, and the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls).
 - **What she may do**: `apps`, the applications she may use, and `commit_changes`.

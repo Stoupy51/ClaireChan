@@ -99,8 +99,8 @@ class HubBridge(QObject):
 				choice = Choice.offered(message.model, message.effort, message.reviewer)
 				self.choose(conversation, choice, message.account if message.session else "")
 				session = self.core.session_of(conversation)
-				# One back from another machine, or that its session does not resume, such as a phone's, is told what was said
-				if message.history and (message.moved or (not resumes(session) and conversation_id not in self.told)):
+				switched = message.account and self.core.pool.find(message.account).engine != session.account.engine
+				if message.history and (message.moved or switched or (not resumes(session) and conversation_id not in self.told)):
 					text = message.history + text
 				elif resumes(session) and (notice := message.notice):
 					text = notice + text

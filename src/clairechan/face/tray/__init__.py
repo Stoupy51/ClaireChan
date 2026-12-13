@@ -10,6 +10,7 @@ from PySide6.QtCore import QRect, QSize, Signal
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 
+from clairechan.claude_code import MODELS as CLAUDE_MODELS
 from clairechan.config import (
 	BUBBLE_HEIGHT_CHOICES,
 	BUBBLE_WIDTH_CHOICES,
@@ -19,6 +20,7 @@ from clairechan.config import (
 	ZOOM_CHOICES,
 	Config,
 )
+from clairechan.conversations.accounts import Pool
 from clairechan.face import actions, sounds
 from clairechan.face.avatar import face
 from clairechan.face.menu import Menu
@@ -47,7 +49,7 @@ PAUSES: tuple[float, ...] = (3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 60.0)
 """ Seconds of silence that send a spoken request, as the slider lists them. """
 LANGUAGES: tuple[tuple[str, str], ...] = (("auto", "Detect"), ("en", "English"), ("fr", "French"))
 """ The values of `language` the menu offers, with their texts. """
-MODELS: tuple[tuple[str, str], ...] = (("sonnet", "Sonnet"), ("opus", "Opus"), ("haiku", "Haiku"))
+MODELS = tuple((name, name.title()) for name in CLAUDE_MODELS)
 ENGINE_LABELS: dict[str, str] = {"aivisspeech": "AivisSpeech", "voicevox": "VOICEVOX", "windows": "Windows", "sapi": "Windows (SAPI)"}
 VOICE_LANGUAGES: tuple[tuple[str, str], ...] = (("ja", "Japanese"), ("same", "As written"))
 WHISPER_MODELS: tuple[tuple[str, str], ...] = (
@@ -55,7 +57,6 @@ WHISPER_MODELS: tuple[tuple[str, str], ...] = (
 	("large-v3-turbo", "Large v3 turbo"), ("large-v3", "Large v3"),
 )
 """ Whisper's models the Listening menu offers, read when she starts. """
-""" The models of the session and of its agent the menu offers, with their texts. """
 HINTS: dict[str, str] = {
 	"Open the session": "Opens the conversation your voice talks to.",
 	"Session": "Your conversations, the context of the current one, and the usage of your plan and of the agents.",
@@ -252,7 +253,8 @@ class Tray(QSystemTrayIcon):
 
 	@stp.overridable
 	def agent(self, config: Config) -> list[list[Row]]:
-		model_values, model_labels, model_index = offered(config.model, MODELS)
+		codex = dict.fromkeys(model for a in Pool.load().accounts if a.engine == "codex" for model in a.codex_models)
+		model_values, model_labels, model_index = offered(config.model, MODELS + tuple((m, m) for m in codex))
 		agent_values, agent_labels, agent_index = offered(config.agent_model, MODELS)
 		return [[
 			Choice("Session model", "\ue99a", model_labels, model_index, lambda picked: self.save("model", model_values[picked])),
@@ -424,10 +426,8 @@ def offered(current: str, known: tuple[tuple[str, str], ...]) -> tuple[tuple[str
 	""" The values a choice offers, their texts, and the index of `current`, added at the end when the menu does not list it,
 	as a full model name written in the config.
 
-	>>> offered("opus", MODELS)
-	(('sonnet', 'opus', 'haiku'), ('Sonnet', 'Opus', 'Haiku'), 1)
 	>>> offered("claude-opus-5-5", MODELS)[1:]
-	(('Sonnet', 'Opus', 'Haiku', 'claude-opus-5-5'), 3)
+	(('Opus', 'Sonnet', 'Fable', 'Haiku', 'claude-opus-5-5'), 4)
 	"""
 	values, labels = (tuple(value for value, _ in known), tuple(label for _, label in known))
 	if current not in values:

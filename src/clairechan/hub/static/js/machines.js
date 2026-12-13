@@ -114,8 +114,7 @@ export function modelPickers(conversation) {
 	const account = names.includes(conversation.account) ? conversation.account : preferred;
 	const chatgpt = Object.hasOwn(catalogs, account);
 	const claude = !names.length || names.some((name) => !Object.hasOwn(catalogs, name));
-	const offered = conversation.id ? (chatgpt ? catalogs[account] : MODELS)
-		: [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
+	const offered = [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
 	const named = (model) => MODELS.includes(model)
@@ -133,13 +132,13 @@ export function modelPickers(conversation) {
 	const pick = (key, value) => () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
 		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
-		if (codex && key !== "reviewer") picked.reviewer = conversation.reviewer || "";
+		if (key !== "reviewer" && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
 		if (!value) place[key] = "";
 		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
 		if (conversation.id) return;
 		Object.assign(conversation, picked);
-		if (key === "model" && (value ? MODELS.includes(value) : !chatgpt)) delete conversation.reviewer;
+		if (!("reviewer" in picked)) delete conversation.reviewer;
 		renderBar();
 	};
 	const models = element("div", "menu-panel");

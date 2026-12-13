@@ -69,6 +69,15 @@ class Account:
 	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
 
 	@property
+	def codex_models(self) -> list[str]:
+		cache = (self.config or Path.home() / ".codex") / "models_cache.json"
+		try:
+			models: list[dict[str, str]] = json.loads(cache.read_text(encoding="utf-8")).get("models", [])
+			return [model["slug"] for model in models if model.get("visibility") == "list" and model.get("slug")]
+		except (OSError, ValueError, AttributeError, TypeError):
+			return []
+
+	@property
 	def projects(self) -> Path:
 		return (self.config or CONFIG) / "projects"
 
@@ -165,10 +174,12 @@ class Pool:
 		return next((account for account in self.accounts if account.name == name), self.accounts[0])
 
 	def for_model(self, current: str, model: str) -> Account:
-		""" An explicit model selects its engine for a fresh conversation, keeping the preferred compatible account. """
+		""" An explicit model selects its engine, keeping the preferred compatible account. """
 		engine = ("claude" if model in MODELS else "codex") if model else ""
 		if engine and any(account.engine == engine for account in self.accounts):
-			return self.choose(current, engines=(engine,))
+			chosen = self.choose(current, engines=(engine,))
+			if self.room(chosen.name) > 1.0 - SWITCH_AT:
+				return chosen
 		return self.choose(current)
 
 	def update(self, name: str, used: dict[str, float], *, allowed: bool, now: float | None = None) -> None:

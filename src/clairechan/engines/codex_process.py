@@ -1,7 +1,6 @@
 """ One conversation's Codex on a runner: `codex app-server` in JSON-RPC over its pipes, its thread resumed by id. """
 # Imports
 import asyncio
-import json
 import shutil
 import time
 from collections.abc import Sequence
@@ -23,8 +22,6 @@ HOME_VAR: str = "CODEX_HOME"
 """ The environment variable that gives Codex another folder of its own, and so another account. """
 CALL_WAIT_S: float = 60.0
 """ How long a request to Codex may take before the runner gives up on it. """
-MODELS_CACHE: str = "models_cache.json"
-""" Where Codex keeps, in its folder, the models the account's plan offers, as it last fetched them. """
 
 
 # Classes
@@ -207,21 +204,11 @@ def missing_thread(error: str) -> bool:
 	return "no rollout" in error.lower() or "not found" in error.lower()
 
 
-def offered_models(account: Account) -> list[str]:
-	""" The models the plan of a Codex account offers, as Codex last listed them, none before its first run. """
-	cache = (account.config or Path.home() / ".codex") / MODELS_CACHE
-	try:
-		models: list[dict[str, str]] = json.loads(cache.read_text(encoding="utf-8")).get("models", [])
-		return [str(model["slug"]) for model in models if model.get("visibility") == "list" and model.get("slug")]
-	except (OSError, ValueError, AttributeError, TypeError):
-		return []
-
-
 def account_list(pool: Pool) -> to_hub.Accounts:
 	""" An empty list still identifies a Codex account before its first catalog download. """
 	return to_hub.Accounts(
 		names=[account.name for account in pool.accounts],
 		labels={account.name: label for account in pool.accounts if (label := account.plan_label)},
-		models={account.name: offered_models(account) for account in pool.accounts if account.engine == "codex"},
+		models={account.name: account.codex_models for account in pool.accounts if account.engine == "codex"},
 	)
 

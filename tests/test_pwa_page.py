@@ -35,7 +35,8 @@ const hello = {
 		{ id: "c2", title: "Reports", runner: "pc", account: "", updated: 0, cwd: "", session: "s3", child: "" },
 	],
 };
-if (location.search === "?codex") {
+const switching = location.search === "?switch";
+if (location.search === "?codex" || switching) {
 	hello.accounts = { names: ["default", "plus"], preferred: "default", by_runner: { pc: ["default", "plus"] },
 		models: { pc: { plus: ["gpt-6.3-astra", "gpt-6-luna"] } } };
 }
@@ -52,7 +53,7 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?codex", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
+if (!["?new", "?codex", "?switch", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
 if (location.search === "?search") after(250, () => {
@@ -67,9 +68,10 @@ if (location.search === "?search") after(250, () => {
 		assistant.click();
 	});
 });
-if (location.search === "?codex") after(1000, () => {
+if (location.search === "?codex" || switching) after(1000, () => {
 	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
 	models.find((item) => item.textContent === "GPT-6.3 Astra").click();
+	if (switching) return;
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";
 	reviewer.onchange();
@@ -167,7 +169,7 @@ after(3000, () => {
 		banner: text("offline"), pairing: text("pairing-error"), card, dictated, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
-		sent: (window.__sent || []).filter((message) => message.kind === "prompt"),
+		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
 			node.querySelectorAll(".pictures > *").length,
@@ -302,6 +304,12 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
 		"model": "haiku", "effort": "high"}]
+
+
+def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> None:
+	report = shown(chrome, serve({**EVENTS}, MOCK), "?switch#conversation=c1")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "model", "conversation": "c1", "model": "gpt-6.3-astra", "reviewer": ""}]
 
 
 def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(chrome: Devtools, tmp_path: Path) -> None:

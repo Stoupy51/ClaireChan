@@ -13,7 +13,7 @@ In **Settings**, find **Machines and accounts** and choose **Add account** next 
 
 Each machine keeps its own login. Repeat the sign-in on your other machines using the same account name. The hub relays the short-lived challenge only to the requesting device. The account files and refresh tokens stay on the machine that signed in.
 
-For a new conversation, select a machine and choose from its Claude and Codex models. **Default model** uses the preferred account from **Usage** when available. An existing session offers its account's models. Codex models come from the local catalog of each ChatGPT account.
+Select a machine and choose from its Claude and Codex models, including in an open conversation. Changing engines starts a session with recent conversation history on the next prompt. **Default model** uses the preferred account from **Usage** for new conversations when available. Codex models come from the local catalog of each ChatGPT account.
 
 The header shows the selected model, effort and, for Codex, the approval setting. **Auto** routes approval requests to Codex for review. **Manual** sends them to you. Both request workspace write access with network restrictions.
 

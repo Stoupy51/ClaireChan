@@ -143,7 +143,7 @@ class Session(QObject):
 		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
 		self.choice = self.conversation.choice
 		""" The model and effort picked on the hub that Claude Code runs with. """
-		picked = self.choice.options(config.model)
+		picked = self.choice.options("sonnet" if config.model.startswith("gpt-") else config.model)
 		if picked[1] == "opus" and not self.choice.effort and self.account.effort:
 			picked.extend(["--effort", self.account.effort])
 		self.options = [

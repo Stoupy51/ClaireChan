@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import hooks as claude_hooks, stream, transcripts
+from clairechan.claude_code import Choice, hooks as claude_hooks, stream, transcripts
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.codex_process import CodexProcess
@@ -18,15 +18,23 @@ if TYPE_CHECKING:
 LOG = logging.getLogger("clairechan")
 
 
+def pick_model(core: Core, conversation: Conversation, model: str) -> bool:
+	if not any(a.engine == "codex" for a in core.pool.accounts):
+		return False
+	if choice := Choice.offered(model, "").model:
+		conversation.model = choice
+		core.registry.save()
+	return True
+
+
 def account_for(core: Core, conversation: Conversation) -> Account:
 	""" A sister stays on Codex. Ordinary conversations can change accounts at their limits. """
 	if conversation.parent:
 		if not any(entry.engine == "codex" for entry in core.pool.accounts):
 			raise ValueError("This sister needs a ChatGPT account")
 		return core.pool.choose(conversation.account, engines=("codex",))
-	if conversation.session:
-		return core.pool.choose(conversation.account)
-	return core.pool.for_model(core.pool.preferred or conversation.account, conversation.model)
+	preferred = conversation.account if conversation.session else core.pool.preferred or conversation.account
+	return core.pool.for_model(preferred, conversation.model)
 
 
 def start_sessions(core: Core) -> None:

@@ -13,7 +13,7 @@ import msgspec
 from clairechan.claude_code import NO_WINDOW, environment
 from clairechan.codex import protocol
 from clairechan.conversations.accounts import DEFAULT, FILE, Account, AccountsFile, Pool
-from clairechan.engines.codex_process import CodexProcess, account_list, offered_models
+from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.engine import Engine, Told
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -135,7 +135,7 @@ class SignIns:
 		await self.send_challenge(process, request, notify)
 		if await process.wait():
 			return False
-		if account.engine == "codex" and not offered_models(account):
+		if account.engine == "codex" and not account.codex_models:
 			await warm_catalog(account)
 		account.share_config()
 		register(pool, account)

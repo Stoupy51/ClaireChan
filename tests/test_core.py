@@ -575,17 +575,17 @@ def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
 ) -> None:
 	core_, peer = core
 	core_.engine = app_module.StreamSession
-	core_.pool = Pool([Account("plus", tmp_path, engine="codex")], preferred="plus")
+	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
 	core_.listener.corrector = SimpleNamespace(remember=lambda *_args: None)  # type: ignore[attr-defined]
 	fake_codex = Path(__file__).with_name("fake_codex.py")
 	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(fake_codex), str(tmp_path / "log")))
-	fresh = core_.registry.add("ChatGPT")
-	fresh.cwd = str(tmp_path)
-	fresh.model = "gpt-6.3-astra"
-	agent = core_.session_of(fresh)
+	conversation = core_.registry.current()
+	conversation.cwd, conversation.session = str(tmp_path), "claude-thread"
+	core_.type("/model gpt-6.3-astra")
+	agent = core_.focused()
 	try:
 		eventually(agent.started.is_set, "Codex to open its thread before the first prompt")
-		assert fresh.session == "th1" and fresh.account == "plus"
+		assert conversation.session == "th1" and conversation.account == "plus"
 		agent.send("push")
 		eventually(lambda: core_.permissions.open, "the permission request to reach the PC")
 		assert agent.busy

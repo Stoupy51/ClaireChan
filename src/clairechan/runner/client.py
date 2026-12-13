@@ -151,8 +151,10 @@ class Runner:
 			self.processes.pop(conversation, None)
 			await process.close()
 			raise
+
 		self.turns.setdefault(conversation, []).append(("User", text))
-		if message.history and (message.moved or (not process.resumed and conversation not in self.told)):
+		switched = message.account and self.pool.find(message.account).engine != process.account.engine
+		if message.history and (message.moved or switched or (not process.resumed and conversation not in self.told)):
 			text = message.history + text
 		elif process.resumed and (notice := message.notice):
 			text = notice + text
@@ -165,7 +167,7 @@ class Runner:
 		if live := self.processes.get(conversation):
 			return live
 		wanted = account or self.pool.preferred or self.pool.accounts[0].name
-		chosen = self.pool.choose(wanted) if session else self.pool.for_model(wanted, choice.model)
+		chosen = self.pool.for_model(wanted, choice.model)
 		previous = self.pool.find(account) if account else chosen
 		if chosen.engine != previous.engine or (chosen.engine == "codex" and chosen != previous):
 			session = ""

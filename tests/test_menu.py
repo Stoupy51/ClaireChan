@@ -241,7 +241,7 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 		case Checklist() as microphones, Choice() as model, Switch() as gate, Slider() as pause:
 			assert microphones.options == ("Microphone (RODE)", "Headset")
 			microphones.changed((1,))
-			model.picked(1)
+			model.picked(model.options.index("Opus"))
 			gate.toggled(not gate.on)
 			pause.changed(0.0)
 		case _:
