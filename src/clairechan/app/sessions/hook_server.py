@@ -3,6 +3,7 @@
 import logging
 import re
 import threading
+import urllib.parse
 from collections.abc import Callable
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,14 +14,40 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
-from clairechan.app.sessions.session import Session
+from clairechan.app.sessions.prompt import HAND_OFF_AFTER, HAND_OFF_REFUSAL
+from clairechan.app.sessions.session import HAND_OFF_QUERY, Session
 from clairechan.claude_code import hooks
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+LONG_WORK: frozenset[str] = frozenset({"Edit", "Write", "NotebookEdit", "Bash", "PowerShell"})
+""" The tools that change a file or run a command, which her conversations may not call past `HAND_OFF_AFTER` tool calls of a turn. """
 
 
 # Classes
+class TurnTools:
+	""" The tool calls each conversation made in its running turn, counted from the threads the hook server answers on.
+	Its agents' calls are not counted: a background agent does long work by design. """
+
+	def __init__(self) -> None:
+		self.lock = threading.Lock()
+		self.counts: dict[str, int] = {}
+
+	def refuses(self, conversation_id: str, event: hooks.Event) -> bool:
+		""" Counts the event, and says whether it is a file edit or a command past `HAND_OFF_AFTER` tool calls of its turn. """
+		match event:
+			case hooks.UserPromptSubmit():
+				with self.lock:
+					self.counts[conversation_id] = 0
+				return False
+			case hooks.PreToolUse(agent_id="", tool_name=tool):
+				with self.lock:
+					count = self.counts[conversation_id] = self.counts.get(conversation_id, 0) + 1
+				return tool in LONG_WORK and count > HAND_OFF_AFTER
+			case _:
+				return False
+
+
 @stp.inheritable
 class HookServer(QObject):
 	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
@@ -36,6 +63,7 @@ class HookServer(QObject):
 		"""
 		super().__init__()
 		relay = self.posted
+		turn_tools = TurnTools()
 
 		class Handler(BaseHTTPRequestHandler):
 			def do_POST(self) -> None:
@@ -43,7 +71,9 @@ class HookServer(QObject):
 					self.send_error(403)
 					return
 				payload = self.rfile.read(int(self.headers["Content-Length"]))
-				body = reply(relay, self.path.strip("/"), payload, ask_first, engine)
+				address = urllib.parse.urlsplit(self.path)
+				counted = turn_tools if address.query == HAND_OFF_QUERY else None
+				body = reply(relay, address.path.strip("/"), payload, ask_first, engine, counted)
 				self.send_response(200)
 				self.send_header("Content-Length", str(len(body)))
 				self.end_headers()
@@ -62,10 +92,14 @@ class HookServer(QObject):
 # Functions
 def reply(
 	relay: SignalInstance, conversation_id: str, payload: bytes,
-	ask_first: Callable[[str, JsonDict], str | None], engine: type[Session],
+	ask_first: Callable[[str, JsonDict], str | None], engine: type[Session], turn_tools: TurnTools | None,
 ) -> bytes:
 	""" Relays a hook's event to the Qt thread, and returns what the hook gets back: nothing for a payload the app does not follow,
-	which is logged, as Claude Code must never see a hook fail because the app reads it more strictly. """
+	which is logged, as Claude Code must never see a hook fail because the app reads it more strictly.
+
+	Args:
+		turn_tools: What refuses the edits of a long turn, None for a conversation whose edits are never refused.
+	"""
 	hooks.record(payload)
 	try:
 		event = hooks.decode(payload)
@@ -76,9 +110,11 @@ def reply(
 	if (waited := engine.wait(relay, conversation_id, event)) is not None:
 		return waited
 	relay.emit(conversation_id, event)
+	if turn_tools and turn_tools.refuses(conversation_id, event):
+		return hooks.tool_decision("deny", HAND_OFF_REFUSAL)
 	match event:
 		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input) if reason := ask_first(tool, tool_input):
-			return hooks.ask_decision(reason)
+			return hooks.tool_decision("ask", reason)
 		case _:
 			# Only a tool call can be asked about first
 			return b""

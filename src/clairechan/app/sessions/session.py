@@ -30,7 +30,11 @@ COMMAND: tuple[str, ...] = ("claude",)
 """ What starts Claude Code, which the tests replace with a script that plays its part. """
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
+ASSISTANT_COMPACT_WINDOW: int = 150_000
+""" Tokens her own conversations fill before Claude Code compacts them, any other session keeping the user's `autoCompactWindow`. """
 HOOK_TIMEOUT_S: int = 5
+HAND_OFF_QUERY: str = "hand_off"
+""" The query of the address her own conversations' hooks post to, whose edits and commands the hook server refuses in a long turn. """
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
@@ -105,7 +109,7 @@ class Session(QObject):
 	def write_settings(self, config: Config) -> None:
 		""" Writes the session's `--settings`: its hooks posting to the address of its conversation, and RTK's when it is on. """
 		self.settings.parent.mkdir(parents=True, exist_ok=True)
-		url = f"{self.hooks_url}/{self.conversation.id}"
+		url = f"{self.hooks_url}/{self.conversation.id}" + ("" if self.conversation.parent else f"?{HAND_OFF_QUERY}")
 		timeouts = self.hook_timeouts()
 		events: dict[str, list[JsonDict]] = {
 			name: [{"hooks": [{"type": "http", "url": url, "timeout": timeouts.get(name, HOOK_TIMEOUT_S)}]}]
@@ -117,6 +121,8 @@ class Session(QObject):
 			events["PreToolUse"].append(RTK_HOOK)
 		# Without the skill, Claude Code never offers its auto mode setup, a dialog that would take a prompt's Enter
 		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}} | self.engine_settings
+		if not self.conversation.parent:
+			settings["autoCompactWindow"] = ASSISTANT_COMPACT_WINDOW
 		if DENIED:
 			settings["permissions"] = {"deny": list(DENIED)}
 		with stp.super_open(self.settings, "w") as file:

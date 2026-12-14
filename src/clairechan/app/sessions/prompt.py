@@ -65,12 +65,21 @@ SESSION_RULES: str = (
 	"use them rather than writing scripts.\n"
 )
 """ What the app tells a session about itself after what its engine adds. """
+HAND_OFF_AFTER: int = 5
+""" Tool calls of a turn of her own conversations past which a file edit or a shell command is refused. """
 HAND_OFF: str = (
 	"Keep this conversation for quick requests. A request that needs more than a few tool calls, such as writing or changing code, "
 	"research, tests or a job with several steps, goes to a sister session with child_session before you start it: "
-	"never begin it here to hand it over later, since everything you read stays in this conversation and is reread at every reply.\n"
+	"never begin it here to hand it over later, since everything you read stays in this conversation and is reread at every reply. "
+	f"Past {HAND_OFF_AFTER} tool calls in a turn, your file edits and shell commands are refused.\n"
 )
 """ What her own conversations are told, never their sisters, which do the long work. """
+HAND_OFF_REFUSAL: str = (
+	f"Refused: this turn already made {HAND_OFF_AFTER} tool calls, so the job is too long for this conversation. "
+	"Hand it to a sister session with child_session now, with a brief that holds what you found so far, "
+	"and tell the user in one sentence. Do not edit files or run commands another way."
+)
+""" Why an edit or a command of her own conversations is refused, which the model reads. """
 SYSTEM_PROMPT: str = CLAIRE + (
 	"ClaireChan runs this session headless, as one of the user's conversations, "
 	"which they start, name and switch between by voice. It resumes the conversation each time it starts, "

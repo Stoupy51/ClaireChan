@@ -277,6 +277,46 @@ def test_her_conversations_hand_long_work_to_a_sister_and_a_sister_is_not_told_t
 	assert prompt_module.HAND_OFF not in told
 
 
+def test_a_long_turn_of_her_conversation_is_refused_its_edits_and_commands_for_a_sister_unlike_a_quick_one_a_sister_or_an_agent(
+	session: StreamSession, tmp_path: Path,
+) -> None:
+	account = Account("test", tmp_path / "config")
+	sister = StreamSession(Conversation("c2", parent="c1"), account, session.hooks_url, "http://127.0.0.1:2", Config.load())
+	hers, sisters = (
+		json.loads(s.settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["url"] for s in (session, sister)
+	)
+	sister.close().result(WAIT_S)
+
+	def turn(address: str, *tools: str, agent: str = "") -> list[str]:
+		""" The decision on each tool call of a new turn, `deny <reason>` for a refusal. """
+		calls = [body("PreToolUse", tool_name=tool, tool_input={}, agent_id=agent) for tool in tools]
+		decisions: list[str] = []
+		for payload in [body("UserPromptSubmit", prompt="go"), *calls]:
+			with urllib.request.urlopen(urllib.request.Request(address, payload)) as response:
+				answer = response.read()
+			decided = json.loads(answer)["hookSpecificOutput"] if answer else {"permissionDecision": "allow"}
+			decisions.append(" ".join([decided["permissionDecision"], decided.get("permissionDecisionReason", "")]).strip())
+		return decisions[1:]
+
+	reads = ["Read"] * prompt_module.HAND_OFF_AFTER
+	assert turn(hers, "Read", "Grep", "Edit") == ["allow"] * 3
+	assert turn(hers, *reads, "Write", "Bash", "mcp__clairechan__child_session") == [
+		*["allow"] * len(reads), *[f"deny {prompt_module.HAND_OFF_REFUSAL}"] * 2, "allow",
+	]
+	assert turn(sisters, *reads, "Edit") == ["allow"] * (len(reads) + 1)
+	assert turn(hers, *reads, "Edit", agent="a1") == ["allow"] * (len(reads) + 1)
+
+
+def test_her_conversations_compact_at_150k_and_a_sister_keeps_the_users_window(session: StreamSession, tmp_path: Path) -> None:
+	account = Account("test", tmp_path / "config")
+	sister = StreamSession(Conversation("c2", parent="c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
+	sister_settings = json.loads(sister.settings.read_text(encoding="utf-8"))
+	sister.close().result(WAIT_S)
+
+	assert json.loads(session.settings.read_text(encoding="utf-8"))["autoCompactWindow"] == 150_000
+	assert "autoCompactWindow" not in sister_settings
+
+
 def test_a_closed_session_leaves_its_claude_code_waited_for(session: StreamSession) -> None:
 	process = session.process.process
 	assert process

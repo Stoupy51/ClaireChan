@@ -11,7 +11,7 @@ Claude Code also compacts by itself during a turn, with `trigger: auto`.
 import json
 import threading
 from pathlib import Path
-from typing import ClassVar, dataclass_transform, get_args, override
+from typing import ClassVar, Literal, dataclass_transform, get_args, override
 
 import msgspec
 import stouputils as stp
@@ -26,8 +26,9 @@ SEEN: Path = APP_DATA / "hook_payloads.json"
 PERMISSION_REQUEST: str = "PermissionRequest"
 """ A tool call waits for the user's permission: posted only by the remote control mode, whose dialogs nobody sees,
 its reply being the user's spoken answer. """
-APP_OWN: frozenset[str] = frozenset({"request"})
-""" The fields of an event the app sets itself, which no payload of Claude Code holds. """
+SOMETIMES_ABSENT: frozenset[str] = frozenset({"request", "agent_id"})
+""" The fields a payload may lack whatever Claude Code's version: `request`, which the app sets itself,
+and `agent_id`, sent only for a tool call of one of the session's agents. """
 RECORDING: threading.Lock = threading.Lock()
 """ Held while `SEEN` is read and written, as the hook server records from one thread per request. """
 
@@ -57,6 +58,8 @@ class ToolEvent(HookEvent):
 class PreToolUse(ToolEvent, tag="PreToolUse"):
 	""" A tool call is about to run. """
 	tool_use_id: str = ""
+	agent_id: str = ""
+	""" The agent of the session that makes the call, empty for the session's own. """
 
 
 class PostToolUse(ToolEvent, tag="PostToolUse"):
@@ -210,7 +213,7 @@ def missing_fields(event: JsonDict) -> list[str]:
 	['trigger']
 	"""
 	kind = KINDS.get(event.get("hook_event_name", ""), HookEvent)
-	return [field.encode_name for field in msgspec.structs.fields(kind) if field.encode_name not in {*event, *APP_OWN}]
+	return [field.encode_name for field in msgspec.structs.fields(kind) if field.encode_name not in {*event, *SOMETIMES_ABSENT}]
 
 
 def result_of(event: PostToolUse | PostToolUseFailure) -> Result | None:
@@ -230,14 +233,15 @@ def result_of(event: PostToolUse | PostToolUseFailure) -> Result | None:
 			return Result(use, failed=False, text="", images=images) if images else None
 
 
-def ask_decision(reason: str) -> bytes:
-	""" The reply to a `PreToolUse` hook that has Claude Code ask the user before the tool runs.
+def tool_decision(decision: Literal["ask", "deny"], reason: str) -> bytes:
+	""" The reply to a `PreToolUse` hook that has Claude Code ask the user before the tool runs, or refuse it.
+	The model reads the reason of a refusal.
 
-	>>> ask_decision("Sends mail.")
+	>>> tool_decision("ask", "Sends mail.")
 	b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "Sends mail."}}'
 	"""
-	decision = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
-	return json.dumps({"hookSpecificOutput": decision}).encode()
+	output = {"hookEventName": "PreToolUse", "permissionDecision": decision, "permissionDecisionReason": reason}
+	return json.dumps({"hookSpecificOutput": output}).encode()
 
 
 def permission_decision(*, allowed: bool | None, reason: str, tool_input: JsonDict) -> bytes:
