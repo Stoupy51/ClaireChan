@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import msgspec
+import psutil
 import pyte
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -78,7 +79,13 @@ class Children(QObject):
 		if any(path.is_relative_to(root) for root in Config.load().trusted_folders):
 			trust.trust(path)
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
-		options += ["--settings", msgspec.json.encode({"autoCompactWindow": context}).decode()] if context else []
+		# The daemon that runs the child ignores this process's environment, which its settings give it
+		variables = environment(folder=folder)
+		settings: dict[str, object] = {
+			"env": {key: variables[key] for key in ("PATH", "UV_NO_SYNC") if key in variables},
+			**({"autoCompactWindow": context} if context else {}),
+		}
+		options += ["--settings", msgspec.json.encode(settings).decode()]
 		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
 		tools = msgspec.json.encode(
 			{"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}},
@@ -87,6 +94,7 @@ class Children(QObject):
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
 			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")
+		lower_priority(child_id)
 		self.follow(child_id, name)
 		return tr(
 			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
@@ -243,6 +251,14 @@ class News:
 
 
 # Functions
+def lower_priority(child_id: str) -> None:
+	""" Puts the child's `claude` at idle priority, which the daemon that started it left at normal, and so what it runs. """
+	for process in psutil.process_iter(["cmdline"]):
+		cmdline: list[str] = process.info["cmdline"] or []
+		if "--session-id" in cmdline and cmdline[cmdline.index("--session-id") + 1].startswith(child_id):
+			process.nice(psutil.IDLE_PRIORITY_CLASS)
+
+
 def type_into(child_id: str, text: str) -> bool:
 	""" Types the text into the child through a terminal nobody sees, closed once sent, and says whether it could. """
 	screen = pyte.Screen(200, 50)

@@ -183,9 +183,25 @@ def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_
 	assert len(proposals.proposals()) == 1
 
 
+def test_a_markdown_file_of_a_proposal_ends_with_exactly_two_newlines_and_other_files_are_written_as_given(memory: Path) -> None:
+	find("dream_digest").run({})
+	files: list[JsonDict] = [
+		{"path": "memory/none.md", "content": "No newline"}, {"path": "memory/three.md", "content": "Three\n\n\n"},
+		{"path": "memory/MEMORY.md", "content": INDEX + "- [Tests](tests.md) - how to run them\n"},
+		{"path": "skills/video/run.py", "content": "print()\n"},
+	]
+	propose("Add files", files)
+
+	written = {change["path"]: (proposals.PROPOSALS / change["path"]).read_text(encoding="utf-8") for change in files}
+	assert written["memory/none.md"] == "No newline\n\n"
+	assert written["memory/three.md"] == "Three\n\n"
+	assert written["memory/MEMORY.md"].endswith("how to run them\n\n")
+	assert written["skills/video/run.py"] == "print()\n"
+
+
 def test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides(memory: Path) -> None:
 	find("dream_digest").run({})
-	skill: JsonDict = {"path": "skills/video/SKILL.md", "content": "---\nname: video\n---\nUpload with gh image.\n"}
+	skill: JsonDict = {"path": "skills/video/SKILL.md", "content": "---\nname: video\n---\nUpload with gh image.\n\n"}
 	assert propose("Add the video skill", [skill]) == "Proposal 1 recorded."
 	in_place = dream_memory.REPO / "skills" / "video" / "SKILL.md"
 	assert in_place.read_text(encoding="utf-8") == skill["content"]
@@ -219,7 +235,7 @@ def test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_ac
 		find("dream_reject").run({"number": "1", "reason": "no"})
 	assert str(find("dream_apply").run({"number": "2"})) == "Proposal 2 is in the memory."
 	tests = "- [Tests](tests.md) - how to run them\n" if first_accepted else ""
-	assert (memory / "MEMORY.md").read_text(encoding="utf-8") == INDEX + tests + ward
+	assert (memory / "MEMORY.md").read_text(encoding="utf-8") == INDEX + tests + ward + "\n"
 
 
 def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside(memory: Path) -> None:
@@ -232,8 +248,8 @@ def test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_me
 	action, arguments = route("Applique la proposition 1.") or (None, {})
 	assert action
 	assert action.run(arguments) == "Proposal 1 is in the memory."
-	assert (memory / "tests.md").read_text(encoding="utf-8") == "Run the tests with uv.\n"
-	assert set((memory / "MEMORY.md").read_text(encoding="utf-8").splitlines()) == {
+	assert (memory / "tests.md").read_text(encoding="utf-8") == "Run the tests with uv.\n\n"
+	assert set((memory / "MEMORY.md").read_text(encoding="utf-8").strip().splitlines()) == {
 		"- [Cache](cache.md) - where the cache lives", "- [Ward](ward.md) - what 26.3 lacks", "- [Tests](tests.md) - how to run them",
 	}
 

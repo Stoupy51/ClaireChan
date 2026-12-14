@@ -95,6 +95,7 @@ class StreamSession(session.Session):
 				self.conversation.id, self.conversation.session, self.account, loop.tell, options, variables, str(folder),
 			)
 		self.process.choice, self.process.permission_wait_s = self.choice, self.permission_wait_s
+		self.process.idle = bool(self.conversation.parent)
 		if isinstance(self.process, CodexProcess):
 			self.started.clear()
 			loop.submit(self.process.run_desktop())

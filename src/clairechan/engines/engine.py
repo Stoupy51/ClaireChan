@@ -12,7 +12,7 @@ from pathlib import Path
 
 import stouputils as stp
 
-from clairechan.claude_code import HOME, NO_WINDOW, Choice, stream
+from clairechan.claude_code import HOME, NO_WINDOW, PROBE_FLAGS, Choice, stream
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
@@ -55,6 +55,8 @@ class Engine[Message]:
 		self.conversation, self.session, self.account, self.listener = conversation, session, account, listener
 		self.choice = Choice()
 		""" The model and effort picked on the hub, set by the runner before the agent starts. """
+		self.idle = False
+		""" Whether the agent starts at idle priority, which what it runs inherits: set for a child session. """
 		self.cwd: Path = folder_of(cwd)
 		self.limited = False
 		""" Whether the account's last word on its limits was that its calls do not pass. """
@@ -151,7 +153,7 @@ class Engine[Message]:
 		self.process = process = await asyncio.create_subprocess_exec(
 			*argv, cwd=self.cwd, env=variables, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE if errors else subprocess.DEVNULL,
-			limit=LINE_LIMIT, creationflags=NO_WINDOW, start_new_session=sys.platform != "win32",
+			limit=LINE_LIMIT, creationflags=PROBE_FLAGS if self.idle else NO_WINDOW, start_new_session=sys.platform != "win32",
 		)
 		readers = [asyncio.create_task(self.read(process))]
 		if errors:

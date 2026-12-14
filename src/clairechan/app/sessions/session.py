@@ -165,8 +165,9 @@ class Session(QObject):
 		]
 		""" The options Claude Code runs with, but the conversation it resumes. """
 		self.started_at = time.monotonic()
-		variables = environment(self.account.config, self.account.token) | RTK_QUIET
-		self.launch([*self.options, *self.resume()], folder_of(self.conversation.cwd), variables)
+		folder = folder_of(self.conversation.cwd)
+		variables = environment(self.account.config, self.account.token, folder) | RTK_QUIET
+		self.launch([*self.options, *self.resume()], folder, variables)
 
 	@stp.hook
 	def extra_arguments(self, config: Config) -> list[str]:

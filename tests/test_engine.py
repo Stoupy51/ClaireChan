@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 
+import psutil
 import pytest
 from hub_clients import decoded
 from test_runner import FAKE_CLAUDE, WAIT_S, Hub
@@ -73,6 +74,31 @@ def test_a_process_starts_claude_code_with_the_options_and_environment_its_host_
 
 	asyncio.run(scenario())
 	assert replies == ["given " + " ".join([*stream.OPTIONS, "--mine", "value", "--session-id", "c1"])]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="idle priority is a Windows process class")
+def test_an_idle_agent_and_the_programs_it_starts_run_at_idle_priority(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+	child = "import psutil; print(int(psutil.Process().nice()))"
+	program = (
+		f"import subprocess, sys; run = subprocess.run([sys.executable, '-c', {child!r}], capture_output=True, text=True); "
+		"print(run.stdout.strip(), flush=True); sys.stdin.read()"
+	)
+	said: list[str] = []
+
+	async def listener(_engine: engine_module.Engine[str], event: engine_module.Told) -> None:
+		assert isinstance(event, to_hub.Said)
+		said.append(event.text)
+
+	async def scenario() -> None:
+		agent = Echo("c1", "", Account("perso"), listener)
+		agent.idle = True
+		await agent.launch((sys.executable, "-c", program), dict(os.environ), errors=False)
+		await eventually_async(lambda: said, "the priority", WAIT_S)
+		await agent.close()
+
+	asyncio.run(scenario())
+	assert said == [str(int(psutil.IDLE_PRIORITY_CLASS))]
 
 
 def test_a_closed_agent_tells_its_listener_nothing_of_the_lines_it_already_wrote(

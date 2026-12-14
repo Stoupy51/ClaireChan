@@ -39,8 +39,7 @@ def propose(summary: str, reason: str, sessions: str, files: str) -> str:
 			(PROPOSALS / change["path"]).unlink(missing_ok=True)
 		else:
 			content = change["content"] if change["path"] != INDEX else with_index_change(change["content"])
-			(PROPOSALS / change["path"]).parent.mkdir(parents=True, exist_ok=True)
-			(PROPOSALS / change["path"]).write_text(content, encoding="utf-8", newline="\n")
+			write(PROPOSALS / change["path"], content)
 
 	git(PROPOSALS, "add", "--all", ".")
 	commit = git(PROPOSALS, "commit", "-m", f"{summary}\n\n{reason}\n\nSessions: {sessions}")
@@ -51,9 +50,15 @@ def propose(summary: str, reason: str, sessions: str, files: str) -> str:
 	for change in changes:
 		target = REPO / change["path"]
 		if change.get("content") is not None and not change["path"].startswith("memory/") and not target.exists():
-			target.parent.mkdir(parents=True, exist_ok=True)
-			target.write_text(change["content"], encoding="utf-8", newline="\n")
+			write(target, change["content"])
 	return f"Proposal {len(proposals())} recorded."
+
+
+def write(path: Path, content: str) -> None:
+	""" Writes a file of the memory, a `.md` one ending with exactly two newlines. """
+	path.parent.mkdir(parents=True, exist_ok=True)
+	text = content.rstrip("\n") + "\n\n" if path.suffix == ".md" else content
+	path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def with_index_change(content: str) -> str:
@@ -132,7 +137,7 @@ def picked(commit: str) -> bool:
 	changes_index = bool(git(REPO, "diff", "--name-only", f"{commit}^", commit, "--", INDEX).stdout.strip())
 	if changes_index and (not picking.returncode or conflicts == [INDEX]):
 		before, after = (git(REPO, "show", f"{revision}:{INDEX}").stdout for revision in (f"{commit}^", commit))
-		(REPO / INDEX).write_text(changed_index(index, before=before, after=after), encoding="utf-8", newline="\n")
+		write(REPO / INDEX, changed_index(index, before=before, after=after))
 		git(REPO, "add", INDEX)
 	elif picking.returncode:
 		return False

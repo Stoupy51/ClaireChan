@@ -56,7 +56,7 @@ class CodexProcess(Engine[protocol.Message]):
 		await self.open_thread()
 
 	async def initialize(self) -> None:
-		variables = environment()
+		variables = environment(folder=self.cwd)
 		if self.account.config:
 			variables[HOME_VAR] = str(self.account.config)
 		# On Windows npm installs codex.cmd, which a bare name does not reach

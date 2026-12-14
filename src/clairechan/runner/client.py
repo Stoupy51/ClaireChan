@@ -179,7 +179,7 @@ class Runner:
 			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
 			options = [*self.relay.options(), "--permission-mode", "auto", *choice.options(self.model)]
 			options += ["--append-system-prompt", prompt]
-			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token), cwd)
+			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token, cwd), cwd)
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)
 

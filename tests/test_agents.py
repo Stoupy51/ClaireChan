@@ -14,6 +14,7 @@ from clairechan.conversations import accounts as accounts_module
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face.actions.everyday import alarms
+from clairechan.paths import ROOT
 
 
 # Functions
@@ -52,6 +53,16 @@ def test_the_accounts_are_read_from_their_file_or_default_to_the_one_of_claude_c
 	token.write_text("sk-ant-oat-test\n", encoding="utf-8")
 	assert claude_code.environment(Path("C:/claude-pro"), token)[claude_code.TOKEN_VAR] == "sk-ant-oat-test"
 	assert claude_code.environment(Path("C:/claude-pro"))[claude_code.CONFIG_VAR] == str(Path("C:/claude-pro"))
+
+
+def test_an_agent_gets_gits_bash_before_wsl_and_uv_never_syncs_the_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(claude_code, "GIT_BIN", Path("C:/Git/bin"))
+	monkeypatch.delenv("UV_NO_SYNC", raising=False)
+
+	in_the_app = claude_code.environment(folder=ROOT / "tests")
+	assert in_the_app["PATH"].startswith(f"{Path('C:/Git/bin')}{os.pathsep}")
+	assert in_the_app["UV_NO_SYNC"] == "1"
+	assert "UV_NO_SYNC" not in claude_code.environment(folder=tmp_path)
 
 
 def test_a_key_a_newer_version_wrote_does_not_set_the_conversations_aside(tmp_path: Path) -> None:

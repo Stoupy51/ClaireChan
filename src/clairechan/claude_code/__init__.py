@@ -7,11 +7,12 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.paths import APP_DATA
+from clairechan.paths import APP_DATA, ROOT
 
 # Constants
 CONFIG: Path = Path.home() / ".claude"
@@ -43,7 +44,12 @@ or joins that session's Remote Control instead of starting its own. """
 NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 """ How a `claude` the app starts on Windows opens no console window, nothing elsewhere. """
 PROBE_FLAGS: int = NO_WINDOW | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
-""" How the probes start `claude`: low priority, so that checking an update never slows the app or the user's games. """
+""" How the probes and the child sessions start their program: low priority, so that checking an update or a long job
+never slows the app or the user's games, nor what the program starts. """
+GIT_BIN: Path | None = next(
+	(root / "bin" for root in Path(shutil.which("git") or "").parents if (root / "bin" / "bash.exe").exists()), None,
+)
+""" The `bin` folder of Git for Windows, whose `bash.exe` an agent needs ahead of the WSL launcher that `System32` holds. """
 MODELS: tuple[str, ...] = ("opus", "sonnet", "fable", "haiku")
 MODEL: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
 """ A model's name as `claude --model` or Codex take it, `opus` or `gpt-6.3-astra`, safe on a line cmd.exe reads. """
@@ -92,10 +98,15 @@ def effort(model: str, config: Path | None = None) -> str:
 	return str(per_model.get("effortLevel") or settings.get("effortLevel") or "")
 
 
-def environment(config: Path | None = None, token: Path | None = None) -> dict[str, str]:
-	""" The environment of a `claude` the app starts, without `NESTED_SESSION_VARS`, on the account of `config` when given,
-	signed in with the token of `claude setup-token` that the file `token` holds, when given. """
+def environment(config: Path | None = None, token: Path | None = None, folder: str | Path | None = None) -> dict[str, str]:
+	""" The environment of an agent the app starts, with Git's `bash` first on its `PATH`, without `NESTED_SESSION_VARS`,
+	on the account of `config` when given, signed in with the token of `claude setup-token` that the file `token` holds,
+	when given. An agent working in `folder` inside this repository never has `uv` sync it, which the running app lives in. """
 	variables = {name: value for name, value in os.environ.items() if name not in NESTED_SESSION_VARS}
+	if GIT_BIN:
+		variables["PATH"] = f"{GIT_BIN}{os.pathsep}{variables['PATH']}"
+	if folder and Path(folder).resolve().is_relative_to(ROOT):
+		variables["UV_NO_SYNC"] = "1"
 	if config:
 		variables[CONFIG_VAR] = str(config)
 	if token and token.exists():
@@ -116,7 +127,7 @@ def run(
 ) -> subprocess.CompletedProcess[str]:
 	""" Runs `claude` to its end with the arguments, never waiting for input. """
 	return subprocess.run(
-		["claude", *arguments], cwd=cwd, env=env or environment(), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+		["claude", *arguments], cwd=cwd, env=env or environment(folder=cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True,
 		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
 

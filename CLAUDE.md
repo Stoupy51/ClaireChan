@@ -3,6 +3,8 @@
 
 A voice assistant with an anime overlay (PySide6), driving a hidden Claude Code session. `README.md` says how to run it, and the issues what is planned.
 
+The repository is public on GitHub: its issues, pull requests and their attachments never carry the user's private content, such as their MindMeister maps, screenshots of their screen or tools, or personal data.
+
 ## Layout
 
 - `src/clairechan/app/`: `__init__.py` is the `clairechan` command, which starts the app in the background. `__main__.py` and `process.py` are the core process, which lasts as long as the app: they build her ears, her voice and the servers, and start her face. `core.py`: `Core`, her conversations' sessions, which relays what each side tells the other, the hooks of the conversation her voice talks to as they come, and only the end of a turn of the others. `loop.py`: the core's one asyncio loop, on a thread of its own, which her headless sessions' engines and the hub link run on (nothing there may block it), and `RELAY`, which brings what the engines tell to the Qt thread. `quitting.py`: how the app quits, after compacting a large conversation. `permissions.py`: `Permissions`, the requests her sessions wait on, the number her face is given for each and what becomes of it. `switches.py`: `Switches`, the tool matrix as it applies to the sessions, the MCP servers of the user they load and the rules that deny them. `face_process.py`: her face's process as the core runs it, started again to apply a change to its code. `changes.py`: what the session changed since the code was loaded, and whether it reaches the core. `hub_service.py`: the hub this PC serves beside the app, in a process of its own.
@@ -78,6 +80,8 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 ## Checks
 
 All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests --numprocesses auto`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`.
+
+While the app runs, write each `uv run` as `uv run --no-sync`: a plain one syncs the venv the app lives in and half-uninstalls it.
 
 `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_ratchets.py` writes `tests/ratchets.toml` again after a count went down: the diff shows which ones moved.
 

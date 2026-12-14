@@ -8,12 +8,14 @@ from types import SimpleNamespace
 
 import pytest
 
+from clairechan import claude_code
 from clairechan.app.sessions import session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import mcp_servers, stream, trust
 from clairechan.config import Config
 from clairechan.face.actions.agents import children
 from clairechan.face.actions.agents.children import Children
+from clairechan.paths import ROOT
 
 # Constants
 INIT: str = json.dumps({
@@ -65,4 +67,25 @@ def test_her_sister_sessions_get_the_rules(tmp_path: Path, monkeypatch: pytest.M
 	sisters.denied = ["mcp__bot", "mcp__blender__look"]
 	sisters.start("tests", "Run them.", str(tmp_path))
 	assert ran[0][ran[0].index("--disallowedTools") + 1] == "mcp__bot,mcp__blender__look"
+
+
+def test_a_sister_session_gets_its_environment_in_its_settings_and_uv_never_syncs_the_app(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	ran: list[tuple[str, ...]] = []
+
+	def run(*arguments: str, cwd: str) -> SimpleNamespace:
+		ran.append(arguments)
+		return SimpleNamespace(stdout="", stderr="no")
+
+	monkeypatch.setattr(children, "run", run)
+	monkeypatch.delenv("UV_NO_SYNC", raising=False)
+	sisters = Children()
+	sisters.start("app", "Run them.", str(ROOT))
+	sisters.start("other", "Run them.", str(tmp_path))
+
+	environments = [json.loads(arguments[arguments.index("--settings") + 1])["env"] for arguments in ran]
+	assert environments[0]["UV_NO_SYNC"] == "1"
+	assert "UV_NO_SYNC" not in environments[1]
+	assert environments[1]["PATH"].startswith(str(claude_code.GIT_BIN or ""))
 
