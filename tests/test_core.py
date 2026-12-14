@@ -55,6 +55,24 @@ def test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_ano
 	assert core_.registry.current() is first
 
 
+def test_handing_off_long_work_follows_the_assistant_badge_without_interrupting_a_turn(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	core_.type("Continue.")
+	first = core_.focused()
+	other = core_.registry.adopt("project", "Bunpro")
+	assert first.hand_off and not core_.session_of(other).hand_off
+
+	core_.listen_to(other)
+	assert core_.focused().hand_off
+	assert core_.session_of(first.conversation) is first
+	core_.on_hook(first.conversation.id, event("Stop", last_assistant_message="Done."))
+	assert not core_.session_of(first.conversation).hand_off
+
+	core_.detach()
+	assert not core_.focused().hand_off
+	assert not core_.session_of(other).hand_off
+
+
 def test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_prompt(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
 	conversation = core_.registry.current()

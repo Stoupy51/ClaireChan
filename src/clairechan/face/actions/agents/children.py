@@ -1,7 +1,6 @@
 """ The child sessions she starts with `claude --bg`, which the user reads in their Code list and writes to from the hub,
 and the end of their work. """
 # Imports
-import json
 import logging
 import threading
 import time
@@ -15,12 +14,11 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from winpty import PtyProcess
 
-from clairechan.claude_code import PROBE_FLAGS, background, environment, run, stream, terminal, transcripts, trust
+from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, trust
 from clairechan.config import Config
-from clairechan.face.actions.agents import service as agents
-from clairechan.hub_protocol.events import outcome_of, tool_of
+from clairechan.face.actions.agents import ending, service as agents
+from clairechan.face.actions.agents.news import News
 from clairechan.i18n import tr
-from clairechan.link import to_core
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -41,14 +39,15 @@ An older file gives the name alone. """
 
 # Classes
 class Followed(msgspec.Struct, frozen=True):
-	""" A child not done yet: its name, and whether it is followed quietly. """
+	""" A child not done yet: its name, whether the user drives it, and whether its end wakes her. """
 	name: str
 	quiet: bool = False
+	wake: bool = False
 
 
 class Children(QObject):
-	finished = Signal(str, str)
-	""" A child's turn ended, with its name and id. """
+	finished = Signal(object)
+	""" A child's turn ended: its `Ending`. """
 	changed = Signal(object)
 	""" What a child did since it was last told, as `News` tells it in a `to_core.Child`: the hub shows it among the conversations. """
 	refused = Signal(str, str)
@@ -59,21 +58,26 @@ class Children(QObject):
 		self.waiting: dict[str, str] = {}
 		""" The children not done yet, by id, with their name. """
 		self.quiet: set[str] = set()
-		""" The children followed again because they work while nobody watched them, such as one she woke with a message:
-		the hub shows their turn, and she is not told its end, the child answering her message itself. """
+		""" The children the user drives, such as one followed again because it works while nobody watched or one they wrote to:
+		their end is not announced, and she learns it with her next turn. The hub shows their turn all the same. """
+		self.waking: set[str] = set()
+		""" The children she asked to be woken for. """
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
 		self.denied: list[str] = []
 		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
-	def start(self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0) -> str:
+	def start(
+		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *, wake: bool = False,
+	) -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
 
 		Args:
 			model:   As `claude --model` takes it, empty for the default one.
 			effort:  As `claude --effort` takes it, empty for the default one.
 			context: Tokens the child fills before it compacts, 0 for the user's `autoCompactWindow`.
+			wake:    Whether its end starts a turn of hers. The user is told it either way, and she learns it at her next turn.
 		"""
 		path = Path(folder).resolve()
 		if any(path.is_relative_to(root) for root in Config.load().trusted_folders):
@@ -95,10 +99,14 @@ class Children(QObject):
 			failure = f"{result.stdout} {result.stderr}"
 			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")
 		lower_priority(child_id)
-		self.follow(child_id, name)
+		self.follow(child_id, name, wake=wake)
+		told = (
+			tr("Its end wakes you with its report.", "Sa fin te réveillera avec son rapport.") if wake
+			else tr("The user is told its end, you at your next turn.", "L'utilisateur est prévenu, toi à ton prochain tour.")
+		)
 		return tr(
-			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. You are told when it has finished.",
-			f"Session sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. Tu seras prévenue à la fin.",
+			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. {told}",
+			f"Session sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. {told}",
 		)
 
 	def tell(self, child_id: str, text: str) -> None:
@@ -123,7 +131,7 @@ class Children(QObject):
 			if isinstance(entry, str):
 				self.follow(child_id, entry)
 			else:
-				self.follow(child_id, entry.name, quiet=entry.quiet)
+				self.follow(child_id, entry.name, quiet=entry.quiet, wake=entry.wake)
 
 	def keep_rescanning(self) -> None:
 		""" Rescans now, then every `RESCAN_S`, on a thread of its own. """
@@ -148,7 +156,7 @@ class Children(QObject):
 			self.follow(child_id, str(listed[child_id].get("name") or child_id), quiet=True)
 		return found
 
-	def follow(self, child_id: str, name: str, *, quiet: bool = False) -> None:
+	def follow(self, child_id: str, name: str, *, quiet: bool = False, wake: bool = False) -> None:
 		""" Has the child watched, once: a child she starts herself is never quiet, even when a rescan found it first. """
 		with self.lock:
 			watched = child_id in self.waiting
@@ -156,6 +164,8 @@ class Children(QObject):
 				self.quiet.discard(child_id)
 			elif not watched:
 				self.quiet.add(child_id)
+			if wake:
+				self.waking.add(child_id)
 			self.waiting.setdefault(child_id, name)
 			self.save()
 		if not watched:
@@ -168,7 +178,10 @@ class Children(QObject):
 
 	def save(self) -> None:
 		""" Writes `WAITING`, the lock held. """
-		saved = {child_id: Followed(name, quiet=child_id in self.quiet) for child_id, name in self.waiting.items()}
+		saved = {
+			child_id: Followed(name, quiet=child_id in self.quiet, wake=child_id in self.waking)
+			for child_id, name in self.waiting.items()
+		}
 		with stp.super_open(WAITING, "wb") as file:
 			file.write(msgspec.json.encode(saved))
 
@@ -193,61 +206,18 @@ class Children(QObject):
 			except Exception:
 				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
-		self.watched(child_id, name, news.session)
+		self.watched(child_id, name, news.session, failed=news.state == "failed")
 
-	def watched(self, child_id: str, name: str, session: str) -> None:
-		""" Stops waiting for the child, logs what it used, and tells her it ended unless it is quiet. """
+	def watched(self, child_id: str, name: str, session: str, *, failed: bool) -> None:
+		""" Stops waiting for the child, logs what it used, and tells what its end says. """
 		with self.lock:
 			self.waiting.pop(child_id, None)
-			quiet = child_id in self.quiet
+			quiet, wake = child_id in self.quiet, child_id in self.waking
 			self.quiet.discard(child_id)
+			self.waking.discard(child_id)
 			self.save()
 		agents.log_child_usage(session, name)
-		if not quiet:
-			self.finished.emit(name, child_id)
-
-
-class News:
-	""" What the hub is told of a child, each time something changed: its `state` ("running", "done" or "failed"),
-	and once its session is known, its folder and the `events` its transcript gained, `start` being how many came before. """
-
-	def __init__(self, child_id: str, name: str) -> None:
-		self.child_id, self.name = child_id, name
-		self.session = self.cwd = self.state = ""
-		self.tail: transcripts.Tail | None = None
-		self.progress = transcripts.Progress()
-		self.sent = 0
-		""" How many events the hub was told. """
-
-	def of(self, session: str, state: str) -> to_core.Child | None:
-		""" What changed since the last poll, None when nothing did. """
-		before = (self.session, self.cwd, self.state)
-		self.session, self.state = session or self.session, state
-		if self.tail is None and self.session and (paths := transcripts.sessions(self.session)):
-			self.tail = transcripts.Tail(paths[0], self.session)
-		rows = self.tail.read() if self.tail else []
-		self.cwd = self.cwd or transcripts.folder_of_session(rows)
-		# Each entry's steps, then the outcomes of the tool calls it answers that failed or returned pictures
-		events = [
-			event for row in rows for event in [
-				*self.progress.steps([row]),
-				*(
-					msgspec.to_builtins(outcome_of(result)) for result in stream.read(json.dumps(row))
-					if isinstance(result, stream.Result)
-				),
-			]
-		] + (self.progress.end() if state != "running" else [])
-		if not events and before == (self.session, self.cwd, self.state):
-			return None
-		shown = [
-			msgspec.to_builtins(tool_of(event["tool"], event["input"], event["use"])) if event["kind"] == "tool" else event
-			for event in events
-		]
-		told = to_core.Child(
-			id=self.child_id, name=self.name, state=state, session=self.session, cwd=self.cwd, start=self.sent, events=shown,
-		)
-		self.sent += len(events)
-		return told
+		self.finished.emit(ending.read(name, child_id, session, failed=failed, quiet=quiet, wake=wake))
 
 
 # Functions

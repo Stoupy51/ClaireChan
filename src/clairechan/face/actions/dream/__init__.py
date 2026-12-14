@@ -2,7 +2,7 @@
 # Imports
 from clairechan.claude_code import EFFORTS, MODELS
 from clairechan.face.actions.base import Action, Group, Parameter
-from clairechan.face.actions.dream import proposals, service as dream
+from clairechan.face.actions.dream import proposals, replay, service as dream
 
 # Constants
 GROUP: Group = Group("dream", "Dream of the shared memory")
@@ -31,6 +31,15 @@ ACTIONS: list[Action] = [
 		name="dream_done",
 		description="For the dream session only, called last: the next dream starts where this one stopped reading the transcripts.",
 		run=lambda _: dream.done(),
+		threaded=True,
+		child=True,
+	),
+	Action(
+		name="dream_replay",
+		description="For the dream session only: replays at most 5 recorded past errors on a fresh Sonnet session, each without "
+		"and with the memory that should prevent it, and answers per memory: works, ignored, or not reproduced. "
+		"Takes minutes, and costs two sessions a case.",
+		run=lambda _: replay.replay(),
 		threaded=True,
 		child=True,
 	),

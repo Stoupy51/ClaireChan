@@ -3,6 +3,7 @@
 import logging
 
 from clairechan.face import avatar as avatar_module
+from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.assistant import Assistant
 from clairechan.face.presence import HEARD_MS, reading_ms
 from clairechan.i18n import tr
@@ -38,6 +39,17 @@ def tell_background(assistant: Assistant, title: str, reply: str, *, failed: boo
 	assistant.appear("sad" if failed else "present", bubble=f"{title}\n{reply}")
 	assistant.presence.stay(reading_ms(reply))
 	assistant.say_aloud(tr(f"{title} is done.", f"{title} : c'est fini."))
+
+
+def tell_sister_ended(assistant: Assistant, ending: Ending) -> None:
+	""" A sister session ended: she tells the user its report, read without her session, unless the user drove it themselves. """
+	assistant.turn.on_sister_ended(ending)
+	if ending.quiet or assistant.asking:
+		return
+	avatar_module.chime("done")
+	assistant.appear("sad" if ending.failed else "present", bubble=ending.shown)
+	assistant.presence.stay(reading_ms(ending.shown))
+	assistant.say_aloud(ending.spoken)
 
 
 def tell_account_switched(assistant: Assistant, account: str) -> None:

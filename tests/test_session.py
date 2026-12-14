@@ -130,7 +130,7 @@ def session(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, 
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	account = Account("test", tmp_path / "config")
-	session = StreamSession(Conversation("c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
+	session = StreamSession(Conversation("c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load(), hand_off=True)
 	follower = Follower(session)
 	loop.RELAY.told.connect(follower.on_told)
 	yield session
@@ -267,44 +267,45 @@ def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(ses
 	assert not session.settings.exists()
 
 
-def test_her_conversations_hand_long_work_to_a_sister_and_a_sister_is_not_told_to(session: StreamSession, tmp_path: Path) -> None:
+@pytest.mark.parametrize("parent", ["", "c1"], ids=["ordinary", "sister"])
+def test_only_the_assistant_is_told_to_hand_off_long_work(session: StreamSession, tmp_path: Path, parent: str) -> None:
 	account = Account("test", tmp_path / "config")
-	sister = StreamSession(Conversation("c2", parent="c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
-	told = sister.prompt.read_text(encoding="utf-8")
-	sister.close().result(WAIT_S)
+	other = StreamSession(Conversation("c2", parent=parent), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
+	told = other.prompt.read_text(encoding="utf-8")
+	other.close().result(WAIT_S)
 
 	assert prompt_module.HAND_OFF in session.prompt.read_text(encoding="utf-8")
 	assert prompt_module.HAND_OFF not in told
 
 
-def test_a_long_turn_of_her_conversation_is_refused_its_edits_and_commands_for_a_sister_unlike_a_quick_one_a_sister_or_an_agent(
-	session: StreamSession, tmp_path: Path,
-) -> None:
-	account = Account("test", tmp_path / "config")
-	sister = StreamSession(Conversation("c2", parent="c1"), account, session.hooks_url, "http://127.0.0.1:2", Config.load())
-	hers, sisters = (
-		json.loads(s.settings.read_text(encoding="utf-8"))["hooks"]["PreToolUse"][0]["hooks"][0]["url"] for s in (session, sister)
-	)
-	sister.close().result(WAIT_S)
+def test_only_long_assistant_turns_are_refused_edits_and_commands(app: QApplication, session_files: None) -> None:
+	server = kept_hook_server()
+	server.assistant = "c1"
+	hers, theirs = f"{server.url}/c1", f"{server.url}/c2"
+
+	def post(address: str, payload: bytes) -> str:
+		with urllib.request.urlopen(urllib.request.Request(address, payload)) as response:
+			answer = response.read()
+		if not answer:
+			return "allow"
+		decision = json.loads(answer)["hookSpecificOutput"]
+		return f"{decision['permissionDecision']} {decision.get('permissionDecisionReason', '')}".strip()
 
 	def turn(address: str, *tools: str, agent: str = "") -> list[str]:
 		""" The decision on each tool call of a new turn, `deny <reason>` for a refusal. """
-		calls = [body("PreToolUse", tool_name=tool, tool_input={}, agent_id=agent) for tool in tools]
-		decisions: list[str] = []
-		for payload in [body("UserPromptSubmit", prompt="go"), *calls]:
-			with urllib.request.urlopen(urllib.request.Request(address, payload)) as response:
-				answer = response.read()
-			decided = json.loads(answer)["hookSpecificOutput"] if answer else {"permissionDecision": "allow"}
-			decisions.append(" ".join([decided["permissionDecision"], decided.get("permissionDecisionReason", "")]).strip())
-		return decisions[1:]
+		post(address, body("UserPromptSubmit", prompt="go"))
+		return [post(address, body("PreToolUse", tool_name=tool, tool_input={}, agent_id=agent)) for tool in tools]
 
 	reads = ["Read"] * prompt_module.HAND_OFF_AFTER
 	assert turn(hers, "Read", "Grep", "Edit") == ["allow"] * 3
+	assert turn(hers, *reads, "Edit", agent="a1") == ["allow"] * (len(reads) + 1)
 	assert turn(hers, *reads, "Write", "Bash", "mcp__clairechan__child_session") == [
 		*["allow"] * len(reads), *[f"deny {prompt_module.HAND_OFF_REFUSAL}"] * 2, "allow",
 	]
-	assert turn(sisters, *reads, "Edit") == ["allow"] * (len(reads) + 1)
-	assert turn(hers, *reads, "Edit", agent="a1") == ["allow"] * (len(reads) + 1)
+	assert turn(theirs, *reads, "Edit", "Bash") == ["allow"] * (len(reads) + 2)
+	server.assistant = "c2"
+	assert post(hers, body("PreToolUse", tool_name="Edit", tool_input={})) == "allow"
+	assert turn(theirs, *reads, "Edit")[-1] == f"deny {prompt_module.HAND_OFF_REFUSAL}"
 
 
 def test_her_conversations_compact_at_150k_and_a_sister_keeps_the_users_window(session: StreamSession, tmp_path: Path) -> None:

@@ -51,6 +51,7 @@ class Line(msgspec.Struct, frozen=True, rename="camel"):
 	""" A line of a Claude Code transcript, as far as its measures read it. """
 	type: str = ""
 	timestamp: str = ""
+	cwd: str = ""
 	is_meta: bool | None = None
 	is_compact_summary: bool | None = None
 	tool_denial_kind: str = ""
@@ -120,8 +121,10 @@ def measure_transcript(path: Path, begin: int, end: int) -> Session:
 	with path.open("rb") as file:
 		file.seek(begin)
 		data = file.read(end - begin)
+	cwd = ""
 	for line in filter(None, map(decoded, data.splitlines())):
 		spans[0].start = spans[0].start or line.timestamp
+		cwd = cwd or line.cwd
 		if line.message is None:
 			continue
 		content = line.message.content
@@ -130,7 +133,7 @@ def measure_transcript(path: Path, begin: int, end: int) -> Session:
 			asked(spans, line, blocks, agent=agent)
 		elif line.type == "assistant":
 			replied(spans[-1], line.message, blocks, seen)
-	return Session(CLAUDE, path.stem, path.parents[1].name if agent else "", spans)
+	return Session(CLAUDE, path.stem, path.parents[1].name if agent else "", spans, cwd)
 
 
 def asked(spans: list[Span], line: Line, blocks: list[Block], *, agent: bool) -> None:

@@ -33,8 +33,6 @@ COMPACT_ABOVE_TOKENS: int = 100_000
 ASSISTANT_COMPACT_WINDOW: int = 150_000
 """ Tokens her own conversations fill before Claude Code compacts them, any other session keeping the user's `autoCompactWindow`. """
 HOOK_TIMEOUT_S: int = 5
-HAND_OFF_QUERY: str = "hand_off"
-""" The query of the address her own conversations' hooks post to, whose edits and commands the hook server refuses in a long turn. """
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
@@ -73,10 +71,11 @@ class Session(QObject):
 
 	def __init__(
 		self, conversation: Conversation, account: Account, hooks_url: str, tools_url: str, config: Config,
-		hub_servers: dict[str, dict[str, str]] | None = None,
+		hub_servers: dict[str, dict[str, str]] | None = None, *, hand_off: bool = False,
 	) -> None:
 		super().__init__()
 		self.conversation, self.account, self.hooks_url, self.tools_url = conversation, account, hooks_url, tools_url
+		self.hand_off = hand_off
 		self.hub_servers = hub_servers or {}
 		""" The MCP servers of the hub's tools, the mind maps, while the PC is the hub's runner. """
 		self.settings = APP_DATA / "sessions" / f"{conversation.id}.json"
@@ -109,7 +108,7 @@ class Session(QObject):
 	def write_settings(self, config: Config) -> None:
 		""" Writes the session's `--settings`: its hooks posting to the address of its conversation, and RTK's when it is on. """
 		self.settings.parent.mkdir(parents=True, exist_ok=True)
-		url = f"{self.hooks_url}/{self.conversation.id}" + ("" if self.conversation.parent else f"?{HAND_OFF_QUERY}")
+		url = f"{self.hooks_url}/{self.conversation.id}"
 		timeouts = self.hook_timeouts()
 		events: dict[str, list[JsonDict]] = {
 			name: [{"hooks": [{"type": "http", "url": url, "timeout": timeouts.get(name, HOOK_TIMEOUT_S)}]}]
@@ -136,7 +135,7 @@ class Session(QObject):
 		prompt = self.prompt
 		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
 		intro = self.intro.replace(CLAIRE, opening(config.name, config.intro), 1)
-		if not self.conversation.parent:
+		if self.hand_off:
 			intro += HAND_OFF
 		if not is_claude(config.agent_model):
 			intro += f"\nDefault background agent: child_session with engine=codex and model={config.agent_model}.\n"

@@ -39,6 +39,9 @@
 	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_handing_off_long_work_follows_the_assistant_badge_without_interrupting_a_turn": [
+		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_another_ends": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

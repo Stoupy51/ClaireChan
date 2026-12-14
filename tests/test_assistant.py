@@ -58,20 +58,6 @@ def test_a_command_joins_the_running_turn_but_waits_for_a_permission_she_asks(as
 	assert sent == ["ouvre Spotify", "mets de la musique", "monte le son"]
 
 
-def test_a_child_sessions_report_is_sent_as_written_by_the_app_and_what_the_user_says_as_theirs(assistant: Assistant) -> None:
-	sent: list[tuple[str, str]] = []
-
-	def keep(text: str, origin: str) -> None:
-		sent.append((text, origin))
-
-	assistant.turn.send.connect(keep)
-	assistant.turn.on_child_finished("tests", "c-1")
-	assistant.turn.on_hook(event("UserPromptSubmit", prompt=sent[0][0]))
-	assistant.on_command("ouvre Spotify")
-	assert [origin for _text, origin in sent] == ["child", ""]
-	assert "tests (c-1)" in sent[0][0]
-
-
 def test_commands_wait_for_a_compaction_between_turns(assistant: Assistant) -> None:
 	sent = sent_by(assistant)
 	assistant.turn.on_hook(event("PreCompact", trigger="manual", custom_instructions=None))

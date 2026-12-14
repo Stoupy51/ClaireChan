@@ -1,0 +1,142 @@
+""" Starting a sister session, and what its end tells her and the user. """
+# Imports
+import json
+import subprocess
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from pc_app import sent_by
+from stouputils.typing import JsonDict
+
+from clairechan.claude_code import background, transcripts
+from clairechan.face import notices
+from clairechan.face.actions.agents import children, ending, service as agents
+from clairechan.face.assistant import Assistant
+
+
+# Functions
+def sister_ending(**changes: object) -> ending.Ending:
+	told = ending.Ending(
+		name="tests", id="c-1", asked="Lance les tests.", status="🟢 Ils passent.", to_do=("🔴 Patch : à appliquer.",),
+		decisions=("Garder ?",), failed=False, quiet=False, wake=False,
+	)
+	return replace(told, **changes)
+
+
+def started(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
+	return subprocess.CompletedProcess([], 0, "backgrounded - ab12 - Reticle", "")
+
+
+def listed_done(*_: object) -> dict[str, JsonDict]:
+	return {"ab12": {"state": "done", "sessionId": "ab12-0000"}}
+
+
+def never_watched(*_: object) -> None:
+	return None
+
+
+@pytest.mark.parametrize("wake", [True, False])
+def test_whether_a_sister_wakes_her_survives_her_face_starting_again(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, wake: bool,
+) -> None:
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "run", started)
+	monkeypatch.setattr(children, "lower_priority", never_watched)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	monkeypatch.setattr(children.Children, "start_watching", never_watched)
+	children.Children().start("Reticle", "Fais le point.", str(tmp_path), wake=wake)
+
+	# Her face starts again and reads the file it left
+	monkeypatch.setattr(background, "sessions", listed_done)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
+	restarted = children.Children()
+	done: list[ending.Ending] = []
+	restarted.finished.connect(done.append)
+	restarted.resume()
+
+	assert [(told.name, told.wake, told.quiet) for told in done] == [("Reticle", wake, False)]
+
+
+def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_it(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	report = tmp_path / "rapport.md"
+	report.write_text(
+		"# Lot\n\n🟢 Les tests passent.\n\n## À toi\n\n- 🔴 **Patch** : à appliquer.\n  - Quand : ce soir.\n"
+		"- 🟡 **Pages** : plus lentes.\n\n## Décisions\n\n1. **Garder le seuil ?**\n   - A. Oui.\n\n## Ce qui change\n\n- Rien.\n",
+		encoding="utf-8",
+	)
+	rows = [
+		{"type": "user", "message": {"content": f"Fais le lot. Le rapport est dans {report}."}},
+		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Fini."}]}},
+		{"type": "user", "message": {"content": "Et les pages ?"}},
+		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Voilà."}]}},
+	]
+	(tmp_path / "project").mkdir()
+	(tmp_path / "project" / "ab12-0000.jsonl").write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+
+	told = ending.read("Lot", "ab12", "ab12-0000", failed=False, quiet=True, wake=False)
+
+	assert told.status == "🟢 Les tests passent."
+	assert told.to_do == ("🔴 Patch : à appliquer.", "🟡 Pages : plus lentes.")
+	assert told.decisions == ("Garder le seuil ?",)
+	assert told.asked == "Et les pages ?"
+	assert "Et les pages ?" in told.note and "Les tests passent." in told.note
+	assert "Fais le lot" not in told.shown
+
+
+def test_a_sister_that_wrote_no_report_is_summed_up_by_its_last_reply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	rows = [
+		{"type": "user", "message": {"content": "Range."}},
+		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Rangé.\nTrois fichiers."}]}},
+	]
+	(tmp_path / "project").mkdir()
+	(tmp_path / "project" / "ab12-0000.jsonl").write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+
+	told = ending.read("Range", "ab12", "ab12-0000", failed=False, quiet=False, wake=False)
+
+	assert (told.status, told.to_do, told.decisions) == ("Rangé.", (), ())
+
+
+def test_a_sister_that_ends_is_told_to_the_user_without_a_turn_of_hers_and_learned_with_her_next_one(assistant: Assistant) -> None:
+	sent = sent_by(assistant)
+
+	notices.tell_sister_ended(assistant, sister_ending())
+
+	assert sent == []
+	for line in ("Ils passent.", "🔴 Patch : à appliquer.", "Garder ?"):
+		assert line in assistant.avatar.bubble.text
+
+	assistant.on_command("ouvre Spotify")
+	assistant.on_command("/compact")
+	assert sent[0].startswith("ouvre Spotify") and "tests (c-1)" in sent[0] and "🟢 Ils passent." in sent[0]
+	assert sent[1] == "/compact"
+
+
+def test_a_sister_she_asked_to_be_woken_for_starts_a_turn_with_its_report_already_read(assistant: Assistant) -> None:
+	sent: list[tuple[str, str]] = []
+
+	def keep(text: str, origin: str) -> None:
+		sent.append((text, origin))
+
+	assistant.turn.send.connect(keep)
+
+	notices.tell_sister_ended(assistant, sister_ending(wake=True))
+
+	assert [origin for _text, origin in sent] == ["child"]
+	assert "Patch : à appliquer." in sent[0][0]
+
+
+def test_what_the_user_asked_a_sister_themselves_reaches_her_next_turn_and_is_not_announced(assistant: Assistant) -> None:
+	sent = sent_by(assistant)
+
+	notices.tell_sister_ended(assistant, sister_ending(quiet=True))
+	assistant.on_command("ouvre Spotify")
+
+	assert "Ils passent" not in assistant.avatar.bubble.text
+	assert "Lance les tests." in sent[0] and "🟢 Ils passent." in sent[0]
+

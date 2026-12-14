@@ -86,7 +86,7 @@ def run(core: str) -> None:
 	PEER.received.connect(partial(on_message, assistant, windows))
 	ALARMS.rang.connect(partial(notices.tell_alarm, assistant))
 	ALARMS.resume()
-	CHILDREN.finished.connect(assistant.turn.on_child_finished)
+	CHILDREN.finished.connect(partial(notices.tell_sister_ended, assistant))
 	CHILDREN.changed.connect(PEER.send)
 	CHILDREN.refused.connect(tell_refused)
 	CHILDREN.resume()

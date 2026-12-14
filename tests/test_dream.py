@@ -51,6 +51,13 @@ def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 			if hasattr(module, name):
 				monkeypatch.setattr(module, name, folder)
 	shutil.copytree(committed, dream_memory.REPO)
+	hooks = tmp_path / "hooks"
+	hooks.mkdir()
+	(hooks / "project_memory.py").write_text(
+		"def project_tags(start):\n\treturn {'python'} if (start / 'pyproject.toml').is_file() else set()\n", encoding="utf-8",
+	)
+	monkeypatch.setattr(dream_memory, "HOOKS", hooks)
+	dream_memory.hook.cache_clear()
 	return dream_memory.REPO / "memory"
 
 

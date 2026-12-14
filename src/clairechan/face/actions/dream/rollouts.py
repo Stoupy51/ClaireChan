@@ -175,7 +175,7 @@ def measure_rollout(path: Path, begin: int, end: int) -> Session:
 			if marker.kind == "token_count" and (info := marker.payload.info):
 				spans[-1].reply(model, tokens(info) - used)
 				used = tokens(info)
-	return Session(CODEX, meta.id, meta.parent_thread_id, spans)
+	return Session(CODEX, meta.id, meta.parent_thread_id, spans, meta.cwd)
 
 
 def progress(line: bytes) -> Marker | None:

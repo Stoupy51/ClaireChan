@@ -93,6 +93,8 @@ class Session:
 	parent: str
 	""" The session that started it as an agent, whose task it works for, empty for one the user talks to. """
 	spans: list[Span]
+	cwd: str = ""
+	""" The folder it worked in, whose files tell the kind of project. """
 
 
 class Figures(msgspec.Struct, frozen=True, kw_only=True):
@@ -100,6 +102,8 @@ class Figures(msgspec.Struct, frozen=True, kw_only=True):
 	engine: str
 	scope: str
 	""" A model's id, `ASSISTANT`, or `EVERY_SESSION` for the whole engine. """
+	kind: str = ""
+	""" The kind of project, for the figures of `Pass.kinds`. """
 	tasks: int
 	done: int
 	corrections: int
@@ -121,6 +125,8 @@ class Figures(msgspec.Struct, frozen=True, kw_only=True):
 class Pass(msgspec.Struct, frozen=True):
 	day: str
 	figures: list[Figures]
+	kinds: list[Figures] = []
+	""" The same figures of each model and kind of project. """
 
 
 @dataclass(frozen=True)
@@ -208,11 +214,11 @@ def scope(session: Session, span: Span, parent: Session | None, assistant: str) 
 	return working[-1].model or span.model or "?"
 
 
-def summed(engine: str, scope: str, counted: list[tuple[Span, bool]]) -> Figures:
+def summed(engine: str, scope: str, counted: list[tuple[Span, bool]], kind: str = "") -> Figures:
 	""" The figures of spans, each with whether the next task typed corrects it. """
 	spans = [span for span, _ in counted]
 	return Figures(
-		engine=engine, scope=scope, tasks=sum(span.task for span in spans),
+		engine=engine, scope=scope, kind=kind, tasks=sum(span.task for span in spans),
 		done=sum(span.task and not again for span, again in counted), corrections=sum(again for _, again in counted),
 		replies=sum(span.replies for span in spans), tool_calls=sum(span.tool_calls for span in spans),
 		errors=sum(span.errors for span in spans), shell_edits=sum(span.shell_edits for span in spans),

@@ -1,7 +1,4 @@
 {
-	"test_a_long_turn_of_her_conversation_is_refused_its_edits_and_commands_for_a_sister_unlike_a_quick_one_a_sister_or_an_agent": [
-		"file hook_payloads: {*: [str]}"
-	],
 	"test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code": [
 		"file hook_payloads: {*: [str]}",
 		"file stream_lines: {*: [str]}"
@@ -9,6 +6,9 @@
 	"test_lines_that_are_not_events_are_skipped_and_the_session_goes_on": [
 		"file hook_payloads: {*: [str]}",
 		"file stream_lines: {*: [str]}"
+	],
+	"test_only_long_assistant_turns_are_refused_edits_and_commands": [
+		"file hook_payloads: {*: [str]}"
 	],
 	"test_stopping_a_turn_interrupts_it_and_keeps_the_session": [
 		"file hook_payloads: {*: [str]}",

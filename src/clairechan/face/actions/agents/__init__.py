@@ -22,11 +22,12 @@ ACTIONS: list[Action] = [
 			"Starts a sister session in the same project folder. Use engine=codex for ChatGPT or claude for Claude Code, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
 			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
-			"You are told when it has finished. Never run claude stop on it."
+			"The user is told when it has finished. Never run claude stop on it."
 		),
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
 			arguments.get("model") or "", arguments.get("effort") or "", int(arguments.get("context") or 0),
+				wake=arguments.get("wake") == "true",
 		),
 		parameters={
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
@@ -35,6 +36,11 @@ ACTIONS: list[Action] = [
 			"engine": Parameter("Defaults to the selected model's provider.", choices=("claude", "codex")),
 			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to Agent model when compatible."),
 			"effort": Parameter("The user's default when left out.", choices=EFFORTS),
+			"wake": Parameter(
+				"False by default: the user is told its end from its report, and you learn it at your next turn at no cost. "
+				"True only when you must act on its result as soon as it ends.",
+				choices=("true", "false"),
+			),
 			"context": Parameter(
 				"Tokens before the session compacts, the user's setting when left out. 1000000 only for a very long job, "
 				"such as rendering a video or a big refactor: ask the user first when in doubt.",

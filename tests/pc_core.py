@@ -41,9 +41,10 @@ class FakeSession(QObject):
 	stuck = Signal(object, str)
 	terminal: bool = False
 
-	def __init__(self, conversation: Conversation, account: Account, *_args: object) -> None:
+	def __init__(self, conversation: Conversation, account: Account, *_args: object, hand_off: bool) -> None:
 		super().__init__()
 		self.conversation, self.account = conversation, account
+		self.hand_off = hand_off
 		self.choice = conversation.choice
 		self.busy = self.taking = False
 		self.sent: list[str] = []

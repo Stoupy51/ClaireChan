@@ -137,10 +137,15 @@ def ready_ids(core: Core) -> set[str]:
 def session_of(core: Core, conversation: Conversation, account: Account | None = None) -> Session:
 	""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
 	live = core.sessions.get(conversation.id)
-	# A model or effort picked on the hub since it started applies once it runs nothing
-	if live and (live.occupied or (live.choice == conversation.choice and live.account.name == conversation.account)):
-		return live
+	if conversation.id == core.registry.focused:
+		core.hooks.assistant = "" if conversation.parent or conversation.blank else conversation.id
+	hand_off = conversation.id == core.hooks.assistant
+	# Model and assistant changes must leave a running turn intact.
 	if live:
+		if live.occupied or (
+			live.choice == conversation.choice and live.account.name == conversation.account and live.hand_off == hand_off
+		):
+			return live
 		core.drop(live)
 
 	account = account or account_for(core, conversation)
@@ -150,7 +155,7 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 	url = core.tools.urls["child"] if conversation.parent else core.tools.for_session(conversation.id)
 	engine = StreamSession if core.engine.terminal and account.engine == "codex" else core.engine
 	hub_servers = core.hub.link.relay.servers if core.hub else None
-	session = engine(conversation, account, core.hooks.url, url, core.listener.config, hub_servers)
+	session = engine(conversation, account, core.hooks.url, url, core.listener.config, hub_servers, hand_off=hand_off)
 	session.hub_listens = core.hub is not None
 	session.happened.connect(core.on_happened)
 	session.stopped.connect(core.on_stopped)

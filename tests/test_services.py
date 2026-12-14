@@ -20,6 +20,7 @@ from clairechan.claude_code import background, panels, terminal, transcripts
 from clairechan.conversations import registry
 from clairechan.face.actions import find, route
 from clairechan.face.actions.agents import children, service as agents
+from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.desktop import programs
 from clairechan.face.actions.everyday import alarms, weather
 from clairechan.face.actions.everyday.alarms import ALARMS
@@ -32,11 +33,12 @@ from clairechan.link import to_core
 
 # Functions
 def finished_by(sisters: children.Children) -> list[tuple[str, str]]:
-	""" What `sisters` tells finished from now on, each child's name and id. """
+	""" What `sisters` announces finished from now on, each child's name and id: the ones the user drives are not. """
 	done: list[tuple[str, str]] = []
 
-	def record(name: str, child_id: str) -> None:
-		done.append((name, child_id))
+	def record(ending: Ending) -> None:
+		if not ending.quiet:
+			done.append((ending.name, ending.id))
 
 	sisters.finished.connect(record)
 	return done
@@ -518,7 +520,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
 	]
 	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
-	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True}
+	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True, "wake": False}
 	# Once followed, a later rescan leaves them to their watcher
 	assert sisters.rescan() == []
 

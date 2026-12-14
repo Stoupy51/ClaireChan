@@ -11,11 +11,11 @@ from enum import Enum, auto
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from clairechan.claude_code import REPORTS, hooks
+from clairechan.claude_code import hooks
+from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.permission.asker import Asker
 from clairechan.face.presence import Presence
-from clairechan.i18n import tr
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -23,6 +23,8 @@ LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
+NOTES_OPEN: str = "\n\n(Since your last turn:\n"
+""" Opens what a command carries of the sister sessions that ended, after the words of whoever wrote it. """
 DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
 """ Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
 
@@ -70,6 +72,8 @@ class Turn(QObject):
 		self.phase = Phase.FREE
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
+		self.notes: list[str] = []
+		""" What sister sessions that ended did since her last turn, which the next command carries to her. """
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.agents: set[str] = set()
@@ -164,14 +168,13 @@ class Turn(QObject):
 		if (request := self.asker.on_expired(number, left_open=left_open)) and left_open:
 			self.dialog = request.tool
 
-	def on_child_finished(self, name: str, child_id: str) -> None:
-		LOG.info("Child session finished: %s", name)
-		self.queue(tr(
-			f"The sister session {name} ({child_id}) has finished its turn: "
-			f"read its rapport.md and sum it up for me as {REPORTS} says.",
-			f"La session sœur {name} ({child_id}) a fini son tour : "
-			f"lis son rapport.md et résume-le-moi comme le dit {REPORTS}.",
-		), "child")
+	def on_sister_ended(self, ending: Ending) -> None:
+		""" A sister session ended: it starts a turn when she asked to be woken, else she learns it with her next one. """
+		LOG.info("Child session finished: %s", ending.name)
+		if ending.wake:
+			self.queue(ending.wake_prompt, "child")
+		else:
+			self.notes.append(ending.note)
 
 	def queue(self, command: str, origin: str = "") -> None:
 		""" Sends a command to the session as soon as it may be typed, at once when nothing holds it back. """
@@ -182,6 +185,9 @@ class Turn(QObject):
 		""" Sends the waiting commands, even during a turn: Claude Code takes each at its next step, within the turn. """
 		while self.commands and not self.held:
 			command, origin = self.commands.popleft()
+			if self.notes and not command.startswith("/"):
+				command += NOTES_OPEN + "\n".join(self.notes) + ")"
+				self.notes.clear()
 			self.typed.append(command)
 			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
 			self.own_turn = self.own_turn or self.busy
@@ -231,7 +237,7 @@ class Turn(QObject):
 		self.own_turn = prompt in self.typed
 		if self.own_turn:
 			self.typed.remove(prompt)
-			self.prompted.emit(prompt)
+			self.prompted.emit(prompt.split(NOTES_OPEN)[0])
 
 	def on_tool(self, activity: str) -> None:
 		LOG.info("Action: %s", activity)

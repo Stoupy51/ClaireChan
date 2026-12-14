@@ -15,13 +15,13 @@ from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import HAND_OFF_AFTER, HAND_OFF_REFUSAL
-from clairechan.app.sessions.session import HAND_OFF_QUERY, Session
+from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
 LONG_WORK: frozenset[str] = frozenset({"Edit", "Write", "NotebookEdit", "Bash", "PowerShell"})
-""" The tools that change a file or run a command, which her conversations may not call past `HAND_OFF_AFTER` tool calls of a turn. """
+""" Tools the assistant hands off past `HAND_OFF_AFTER` calls in a turn. """
 
 
 # Classes
@@ -53,6 +53,8 @@ class HookServer(QObject):
 	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
 	the last part of the address its session posts to. """
 	posted = Signal(str, object)
+	assistant: str = ""
+	""" The voice can move to another conversation while a tool is running. """
 
 	def __init__(self, ask_first: Callable[[str, JsonDict], str | None], engine: type[Session]) -> None:
 		""" Starts the endpoint.
@@ -62,7 +64,7 @@ class HookServer(QObject):
 			engine: The sessions' engine, which answers the hooks that wait for the user.
 		"""
 		super().__init__()
-		relay = self.posted
+		hooks_server = self
 		turn_tools = TurnTools()
 
 		class Handler(BaseHTTPRequestHandler):
@@ -71,9 +73,9 @@ class HookServer(QObject):
 					self.send_error(403)
 					return
 				payload = self.rfile.read(int(self.headers["Content-Length"]))
-				address = urllib.parse.urlsplit(self.path)
-				counted = turn_tools if address.query == HAND_OFF_QUERY else None
-				body = reply(relay, address.path.strip("/"), payload, ask_first, engine, counted)
+				conversation = urllib.parse.urlsplit(self.path).path.strip("/")
+				counted = turn_tools if conversation == hooks_server.assistant else None
+				body = reply(hooks_server.posted, conversation, payload, ask_first, engine, counted)
 				self.send_response(200)
 				self.send_header("Content-Length", str(len(body)))
 				self.end_headers()

@@ -1,44 +1,44 @@
 {
 	"test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_code_keeps_for_itself": [
-		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}, offsets: {*: number}, passes: [{day: str, figures: []}, {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}], read: {*: number}}"
+		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, offsets: {*: number}, passes: [{day: str, figures: [], kinds: []}, {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}], read: {*: number}}"
 	],
 	"test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one": [
-		"file dream: {offsets: {*: number}, passes: [{day: str, figures: []}, {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}]}"
+		"file dream: {offsets: {*: number}, passes: [{day: str, figures: [], kinds: []}, {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}]}"
 	],
 	"test_a_dream_without_an_index_still_digests_and_proposes_one_and_without_a_memory_repository_says_so": [
-		"file dream: {measures: {day: str, figures: []}, read: {}}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}}"
 	],
 	"test_a_markdown_file_of_a_proposal_ends_with_exactly_two_newlines_and_other_files_are_written_as_given": [
-		"file dream: {measures: {day: str, figures: []}, read: {}}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}}"
 	],
 	"test_a_new_skill_is_left_in_place_uncommitted_until_the_user_decides": [
-		"file dream: {measures: {day: str, figures: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],
 	"test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder": [
-		"file dream: {measures: {day: str, figures: []}, read: {}}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}}"
 	],
 	"test_a_proposal_waits_while_a_session_has_staged_a_memory": [
-		"file dream: {measures: {day: str, figures: []}, read: {}}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}}"
 	],
 	"test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dream": [
-		"file dream: {measures: {day: str, figures: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],
 	"test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside": [
-		"file dream: {measures: {day: str, figures: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],
 	"test_each_pass_measures_the_tasks_corrections_and_errors_of_each_engine_against_the_pass_before": [
-		"file dream: {offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}], rejected: [{commit: str, reason: str, summary: str}]}"
+		"file dream: {offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}], rejected: [{commit: str, reason: str, summary: str}]}"
 	],
 	"test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts[False]": [
-		"file dream: {measures: {day: str, figures: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],
 	"test_each_proposal_keeps_the_index_lines_of_the_others_whichever_the_user_accepts[True]": [
-		"file dream: {measures: {day: str, figures: []}, read: {}}"
+		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}}"
 	],
 	"test_the_codex_sessions_are_read_from_their_own_first_dream_on_without_the_reviews_of_an_action": [
-		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}, offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}], read: {*: number}}"
+		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}], read: {*: number}}"
 	],
 	"test_the_first_dream_reads_the_transcripts_written_in_its_last_days": [
-		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}]}, read: {*: number}}"
+		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, read: {*: number}}"
 	]
 }
