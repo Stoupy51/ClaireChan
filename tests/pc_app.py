@@ -14,7 +14,7 @@ from stouputils.typing import JsonDict
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
-from clairechan.face import avatar, sounds
+from clairechan.face import avatar, sounds, turn
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import pill
 from clairechan.face.permission import asker as asker_module
@@ -36,6 +36,12 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 	monkeypatch.setattr(avatar, "QSettings", settings)
 	monkeypatch.setattr(pill, "QSettings", settings)
+
+
+@pytest.fixture(autouse=True)
+def own_sister_notes(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" What her next turn learns of the sister sessions, in a file of the test: the user's would reach a test's commands. """
+	monkeypatch.setattr(turn, "NOTES", tmp_path / "sister_notes.json")
 
 
 @pytest.fixture(autouse=True)

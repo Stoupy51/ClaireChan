@@ -8,7 +8,10 @@ import logging
 import threading
 from collections import deque
 from enum import Enum, auto
+from pathlib import Path
 
+import msgspec
+import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from clairechan.claude_code import hooks
@@ -16,9 +19,12 @@ from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.permission.asker import Asker
 from clairechan.face.presence import Presence
+from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+NOTES: Path = APP_DATA / "sister_notes.json"
+""" What `Turn.notes` holds, for the face that starts again. """
 LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
 COMPACT_IDLE_MS: int = 55 * 60_000
@@ -72,7 +78,7 @@ class Turn(QObject):
 		self.phase = Phase.FREE
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
-		self.notes: list[str] = []
+		self.notes: list[str] = msgspec.json.decode(NOTES.read_bytes(), type=list[str]) if NOTES.exists() else []
 		""" What sister sessions that ended did since her last turn, which the next command carries to her. """
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
@@ -175,6 +181,7 @@ class Turn(QObject):
 			self.queue(ending.wake_prompt, "child")
 		else:
 			self.notes.append(ending.note)
+			self.save_notes()
 
 	def queue(self, command: str, origin: str = "") -> None:
 		""" Sends a command to the session as soon as it may be typed, at once when nothing holds it back. """
@@ -188,10 +195,15 @@ class Turn(QObject):
 			if self.notes and not command.startswith("/"):
 				command += NOTES_OPEN + "\n".join(self.notes) + ")"
 				self.notes.clear()
+				self.save_notes()
 			self.typed.append(command)
 			# Joined to the running turn, the command gets its answer there, so the turn reaches the bubble from now on
 			self.own_turn = self.own_turn or self.busy
 			self.send.emit(command, origin)
+
+	def save_notes(self) -> None:
+		with stp.super_open(NOTES, "wb") as file:
+			file.write(msgspec.json.encode(self.notes))
 
 	def end(self) -> None:
 		""" The turn is over, or was stopped: nothing runs and no dialog shows any more. Safe to call again. """

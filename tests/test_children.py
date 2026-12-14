@@ -117,6 +117,23 @@ def test_a_sister_that_ends_is_told_to_the_user_without_a_turn_of_hers_and_learn
 	assert sent[1] == "/compact"
 
 
+def test_a_sister_end_she_has_not_learned_yet_survives_her_face_starting_again(assistant: Assistant) -> None:
+	def restarted() -> Assistant:
+		return Assistant(assistant.avatar, assistant.pill, assistant.config)
+
+	notices.tell_sister_ended(assistant, sister_ending())
+
+	after = restarted()
+	sent = sent_by(after)
+	after.on_command("ouvre Spotify")
+	assert "tests (c-1)" in sent[0]
+
+	later = restarted()
+	sent = sent_by(later)
+	later.on_command("ouvre Spotify")
+	assert sent == ["ouvre Spotify"]
+
+
 def test_a_sister_she_asked_to_be_woken_for_starts_a_turn_with_its_report_already_read(assistant: Assistant) -> None:
 	sent: list[tuple[str, str]] = []
 
