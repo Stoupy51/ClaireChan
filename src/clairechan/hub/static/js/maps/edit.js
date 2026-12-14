@@ -49,6 +49,7 @@ function updateTools() {
 // Editing
 
 export function editIdea(id, field) {
+	if (map.past) return;
 	if (field === "note") editNote(id);
 	else editTitle(id, null, false);
 }
@@ -195,7 +196,7 @@ const KEYS = {
 
 /** @param {KeyboardEvent} event */
 export function onKey(event) {
-	if (editing || !map.id || $("maps").hidden || event.isComposing) return;
+	if (editing || !map.id || map.past || $("maps").hidden || event.isComposing) return;
 	const target = /** @type {HTMLElement} */ (event.target);
 	if (target.closest("input, textarea, select, dialog")) return;
 	const letter = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -352,6 +353,7 @@ export function wireTools() {
 
 function toggleStyle() {
 	$("map-style").hidden = !$("map-style").hidden;
+	placeTools();
 }
 
 // Search

@@ -57,6 +57,7 @@ class Waiting:
 
 	def __init__(self) -> None:
 		self.socket: Socket | None = None
+		self.loop = None
 		self.opened = 0
 
 	async def handle(self, message: to_runner.Message) -> None:
@@ -420,6 +421,7 @@ def test_a_frame_of_the_hub_of_an_unknown_kind_or_missing_a_field_is_logged_and_
 		def __init__(self) -> None:
 			self.machine = "pc"
 			self.socket: Socket | None = None
+			self.loop = None
 			self.handled: list[to_runner.Message] = []
 
 		async def handle(self, message: to_runner.Message) -> None:

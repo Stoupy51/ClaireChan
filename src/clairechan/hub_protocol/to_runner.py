@@ -168,6 +168,13 @@ class Locate(ToRunner, tag="locate"):
 	items: list[Dropped]
 
 
+class McpAnswer(ToRunner, tag="mcp_answer"):
+	""" The hub's answer to the `mcp` request of the same `call`. """
+	call: str
+	answer: msgspec.Raw
+	""" The JSON-RPC response, `null` for a notification. """
+
+
 class Conversations(ToRunner, tag="conversations"):
 	""" Every conversation of the hub, told when a runner connects and when conversations were imported. """
 	conversations: list[Listed]
@@ -218,7 +225,7 @@ class Carried(About, tag="carried"):
 # Constants
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
-	| Limits | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
+	| Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
 )
 """ Every message a runner reads. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)

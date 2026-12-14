@@ -149,7 +149,8 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 
 	url = core.tools.urls["child"] if conversation.parent else core.tools.for_session(conversation.id)
 	engine = StreamSession if core.engine.terminal and account.engine == "codex" else core.engine
-	session = engine(conversation, account, core.hooks.url, url, core.listener.config)
+	hub_servers = core.hub.link.relay.servers if core.hub else None
+	session = engine(conversation, account, core.hooks.url, url, core.listener.config, hub_servers)
 	session.hub_listens = core.hub is not None
 	session.happened.connect(core.on_happened)
 	session.stopped.connect(core.on_stopped)

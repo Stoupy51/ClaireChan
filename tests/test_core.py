@@ -476,7 +476,7 @@ def test_a_session_is_told_whether_the_hub_listens_as_it_starts(core: tuple[app_
 	core_, _peer = core
 	assert not core_.focused().hub_listens
 	core_.sessions.clear()
-	core_.hub = SimpleNamespace()  # type: ignore[assignment]
+	core_.hub = SimpleNamespace(link=SimpleNamespace(relay=SimpleNamespace(servers={})))  # type: ignore[assignment]
 	assert core_.focused().hub_listens
 
 

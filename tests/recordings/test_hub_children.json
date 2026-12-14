@@ -24,6 +24,8 @@
 		"sqlite table devices: CREATE TABLE devices ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0 )",
 		"sqlite table events: CREATE TABLE events ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL )",
 		"sqlite table ideas: CREATE TABLE ideas (map TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, rank INTEGER NOT NULL, title TEXT NOT NULL, collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
+		"sqlite table map_changes: CREATE TABLE map_changes (map TEXT NOT NULL, revision INTEGER NOT NULL, at REAL NOT NULL, device TEXT NOT NULL, changes TEXT NOT NULL, PRIMARY KEY (map, revision))",
+		"sqlite table map_starts: CREATE TABLE map_starts (map TEXT PRIMARY KEY, revision INTEGER NOT NULL, at REAL NOT NULL, ideas TEXT NOT NULL)",
 		"sqlite table maps: CREATE TABLE maps (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated REAL NOT NULL)",
 		"sqlite table messages: CREATE VIRTUAL TABLE messages USING fts5(body, tokenize='unicode61 remove_diacritics 2')",
 		"sqlite table messages_config: CREATE TABLE 'messages_config'(k PRIMARY KEY, v) WITHOUT ROWID",
@@ -35,7 +37,7 @@
 		"sqlite table usage: CREATE TABLE usage ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL )",
 		"sqlite trigger forget_message: CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN DELETE FROM messages WHERE rowid = old.id; END",
 		"sqlite trigger index_message: CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
-		"sqlite user_version: 7"
+		"sqlite user_version: 8"
 	],
 	"test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_once": [
 		"hub hub>client conversation: {account: str, child: str, cwd: str, effort: str, id: str, kind: str, model: str, reviewer: str, rewritten: bool, runner: str, session: str, title: str, updated: number}",
@@ -58,6 +60,8 @@
 		"sqlite table devices: CREATE TABLE devices ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0 )",
 		"sqlite table events: CREATE TABLE events ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL )",
 		"sqlite table ideas: CREATE TABLE ideas (map TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, rank INTEGER NOT NULL, title TEXT NOT NULL, collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
+		"sqlite table map_changes: CREATE TABLE map_changes (map TEXT NOT NULL, revision INTEGER NOT NULL, at REAL NOT NULL, device TEXT NOT NULL, changes TEXT NOT NULL, PRIMARY KEY (map, revision))",
+		"sqlite table map_starts: CREATE TABLE map_starts (map TEXT PRIMARY KEY, revision INTEGER NOT NULL, at REAL NOT NULL, ideas TEXT NOT NULL)",
 		"sqlite table maps: CREATE TABLE maps (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated REAL NOT NULL)",
 		"sqlite table messages: CREATE VIRTUAL TABLE messages USING fts5(body, tokenize='unicode61 remove_diacritics 2')",
 		"sqlite table messages_config: CREATE TABLE 'messages_config'(k PRIMARY KEY, v) WITHOUT ROWID",
@@ -69,7 +73,7 @@
 		"sqlite table usage: CREATE TABLE usage ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL )",
 		"sqlite trigger forget_message: CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN DELETE FROM messages WHERE rowid = old.id; END",
 		"sqlite trigger index_message: CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
-		"sqlite user_version: 7"
+		"sqlite user_version: 8"
 	],
 	"test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_again": [
 		"hub client>hub prompt: {conversation: str, images: [{data: str, type: str}], kind: str, text: str}",
@@ -92,6 +96,8 @@
 		"sqlite table devices: CREATE TABLE devices ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0 )",
 		"sqlite table events: CREATE TABLE events ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL )",
 		"sqlite table ideas: CREATE TABLE ideas (map TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, rank INTEGER NOT NULL, title TEXT NOT NULL, collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
+		"sqlite table map_changes: CREATE TABLE map_changes (map TEXT NOT NULL, revision INTEGER NOT NULL, at REAL NOT NULL, device TEXT NOT NULL, changes TEXT NOT NULL, PRIMARY KEY (map, revision))",
+		"sqlite table map_starts: CREATE TABLE map_starts (map TEXT PRIMARY KEY, revision INTEGER NOT NULL, at REAL NOT NULL, ideas TEXT NOT NULL)",
 		"sqlite table maps: CREATE TABLE maps (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated REAL NOT NULL)",
 		"sqlite table messages: CREATE VIRTUAL TABLE messages USING fts5(body, tokenize='unicode61 remove_diacritics 2')",
 		"sqlite table messages_config: CREATE TABLE 'messages_config'(k PRIMARY KEY, v) WITHOUT ROWID",
@@ -103,7 +109,7 @@
 		"sqlite table usage: CREATE TABLE usage ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL )",
 		"sqlite trigger forget_message: CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN DELETE FROM messages WHERE rowid = old.id; END",
 		"sqlite trigger index_message: CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
-		"sqlite user_version: 7"
+		"sqlite user_version: 8"
 	],
 	"test_a_sister_session_s_tool_pictures_are_kept_and_its_context_is_asked_again_once_its_turn_ends": [
 		"hub hub>client event/result: {conversation: str, event: {at: number, failed: bool, id: number, images: [str], kind: str, text: str, use: str}, kind: str}",
@@ -125,6 +131,8 @@
 		"sqlite table devices: CREATE TABLE devices ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0 )",
 		"sqlite table events: CREATE TABLE events ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL )",
 		"sqlite table ideas: CREATE TABLE ideas (map TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, rank INTEGER NOT NULL, title TEXT NOT NULL, collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
+		"sqlite table map_changes: CREATE TABLE map_changes (map TEXT NOT NULL, revision INTEGER NOT NULL, at REAL NOT NULL, device TEXT NOT NULL, changes TEXT NOT NULL, PRIMARY KEY (map, revision))",
+		"sqlite table map_starts: CREATE TABLE map_starts (map TEXT PRIMARY KEY, revision INTEGER NOT NULL, at REAL NOT NULL, ideas TEXT NOT NULL)",
 		"sqlite table maps: CREATE TABLE maps (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated REAL NOT NULL)",
 		"sqlite table messages: CREATE VIRTUAL TABLE messages USING fts5(body, tokenize='unicode61 remove_diacritics 2')",
 		"sqlite table messages_config: CREATE TABLE 'messages_config'(k PRIMARY KEY, v) WITHOUT ROWID",
@@ -136,6 +144,6 @@
 		"sqlite table usage: CREATE TABLE usage ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, runner TEXT NOT NULL, account TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, cost REAL NOT NULL, duration_ms INTEGER NOT NULL, steps INTEGER NOT NULL, context INTEGER NOT NULL, at REAL NOT NULL )",
 		"sqlite trigger forget_message: CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN DELETE FROM messages WHERE rowid = old.id; END",
 		"sqlite trigger index_message: CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
-		"sqlite user_version: 7"
+		"sqlite user_version: 8"
 	]
 }

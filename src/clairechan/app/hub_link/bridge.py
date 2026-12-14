@@ -152,9 +152,9 @@ class HubBridge(QObject):
 			case (
 				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
 				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Context()
+				| to_runner.McpAnswer()
 			):
-				# Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
-				pass
+				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 			case _:
 				assert_never(message)
 

@@ -149,9 +149,10 @@ The page's mind map button lists the maps the hub keeps and opens one, edited at
 **Import a MindMeister export** takes the `.json` of a map MindMeister exported, with its order, folded branches and notes.
 
 - **Keys**: those of MindMeister. Tab adds a child, Enter a sibling, F2 or typing edits, Delete removes a branch, Space folds it, the arrows move, Ctrl+Z undoes, Ctrl+F finds, Ctrl+0 shows the whole map, Alt+1, Alt+2 and Alt+0 show one level, two or all.
-- **Mouse and fingers**: drag the board to move it, the wheel or two fingers to zoom, an idea to put it elsewhere (a finger rests on it first). The square on the selected idea's corner sets its width, a double click on it gives the automatic width back.
+- **Mouse and fingers**: drag the board to move it, the wheel or two fingers to zoom toward the pointer, an idea to put it elsewhere (a finger rests on it first). Shift with the wheel, or a trackpad's two fingers going sideways, move the map. The square on the selected idea's corner sets its width, a double click on it gives the automatic width back.
 - **Text**: an idea's title takes Markdown on several lines (Shift+Enter), its links open. Ctrl+V of a picture puts it on the selected idea, Ctrl+V of indented lines adds them as a branch, Ctrl+C copies a branch as such lines.
-- **Sessions**: a conversation's agent reads and edits the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create` once its machine holds a token of `clairechan-hub pair <machine> --role maps` in `maps.token` of its data folder. Only a runner's Claude sessions get them for now.
+- **History**: the clock button lists every change kept, with its time and the device or machine that made it. A moment shows the map as it was then, read only, and **Restore this version** makes the map so again in one step that Ctrl+Z takes back.
+- **Sessions**: the Claude sessions of the PC and of the runners read and edit the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create`, with nothing to pair: each machine serves them on its loopback and relays the calls over its own connection to the hub.
 
 ## `claire` in a terminal
 

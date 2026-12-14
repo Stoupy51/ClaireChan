@@ -36,7 +36,6 @@ from clairechan.hub import (
 )
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears, Transcriber, add_ears
-from clairechan.hub.maps import tools
 from clairechan.hub.notifications import Notifications, Notifier
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub.voice import Speaker
@@ -226,7 +225,6 @@ def create_app(
 	clients.add_usage(app, store, authorize)
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
-	tools.add_tools(app, authorize, hub)
 	security.add_tokens(app, store, authorize)
 	runners.add_runners(app, authorize, hub)
 	return app

@@ -32,6 +32,8 @@ export const map = {
 	// The batches this page sent, whose echo from the hub it already shows
 	sent: new Set(),
 	sending: false,
+	// Whether the page shows a version of the map's history, read only, rather than the map as it is
+	past: false,
 	// Called after every change the page shows, its own or another device's
 	changed: () => {},
 	// Called when the hub refused a change, or the page missed one: the map is read again
@@ -76,7 +78,7 @@ export function newId() {
 // Makes changes as one step of the undo history, and sends them
 /** @param {Change[]} changes */
 export function commit(changes) {
-	if (!changes.length) return;
+	if (!changes.length || map.past) return;
 	const step = run(changes);
 	map.undo.push(step);
 	map.redo = [];
@@ -114,7 +116,7 @@ function run(changes) {
 // A change of another device, which brought the map to `revision`
 /** @param {Protocol.ToClient.MapChanged} message */
 export function received(message) {
-	if (message.map !== map.id) return;
+	if (message.map !== map.id || map.past) return;
 	if (map.sent.delete(message.batch)) {
 		map.revision = message.revision;
 		return;
@@ -126,6 +128,37 @@ export function received(message) {
 	map.revision = message.revision;
 	for (const change of message.changes) apply(change);
 	map.changed();
+}
+
+// The changes that make the open map `ideas`, given parents first and siblings in their order, as a version of its history
+// is: each idea goes to its place in turn, so the siblings placed before it already hold the places before its own
+/** @param {Idea[]} ideas @returns {Change[]} */
+export function changesTo(ideas) {
+	const children = new Map([...map.children].map(([id, list]) => [id, [...list]]));
+	const parents = new Map([...map.ideas.values()].map((each) => [each.id, each.parent]));
+	const placed = new Map();
+	/** @type {Change[]} */
+	const changes = [];
+	for (const wanted of ideas) {
+		const now = idea(wanted.id);
+		if (wanted.parent) {
+			const index = placed.get(wanted.parent) ?? 0;
+			placed.set(wanted.parent, index + 1);
+			const list = children.get(wanted.parent) ?? children.set(wanted.parent, []).get(wanted.parent);
+			const inPlace = now && parents.get(wanted.id) === wanted.parent && list[index] === wanted.id;
+			if (!inPlace && now) {
+				const old = children.get(parents.get(wanted.id));
+				old.splice(old.indexOf(wanted.id), 1);
+				changes.push({ op: "move", id: wanted.id, parent: wanted.parent, index });
+			} else if (!inPlace) changes.push({ op: "add", idea: wanted, index });
+			if (!inPlace) list.splice(index, 0, wanted.id);
+			parents.set(wanted.id, wanted.parent);
+		}
+		const fields = FIELDS.filter((field) => now && (wanted[field] ?? BLANK[field]) !== (now[field] ?? BLANK[field]));
+		if (fields.length) changes.push({ op: "edit", id: wanted.id, ...Object.fromEntries(fields.map((field) => [field, wanted[field] ?? BLANK[field]])) });
+	}
+	const kept = new Set(ideas.map((each) => each.id));
+	return [...changes, ...[...map.ideas.keys()].filter((id) => !kept.has(id) && kept.has(parents.get(id))).map((id) => ({ op: /** @type {const} */ ("remove"), id }))];
 }
 
 // What takes a change back, read before it is made

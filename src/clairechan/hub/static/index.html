@@ -162,6 +162,9 @@
 				<button class="icon small" id="map-redo" type="button" aria-label="Redo" title="Redo (Ctrl+Y)" data-i18n-aria-label="mapRedo" data-i18n-title="mapRedo" disabled>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>
 				</button>
+				<button class="icon small" id="map-history" type="button" aria-label="History" title="History" data-i18n-aria-label="mapHistory" data-i18n-title="mapHistory">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2"/></svg>
+				</button>
 			</header>
 			<div class="page-body" id="maps-list">
 				<div class="map-actions">
@@ -212,6 +215,15 @@
 					</button>
 				</div>
 				<div class="map-style" id="map-style" hidden></div>
+				<aside class="map-versions" id="map-versions" aria-labelledby="map-versions-title" hidden>
+					<h4 id="map-versions-title" data-i18n="mapHistory">History</h4>
+					<div class="map-versions-list" id="map-versions-list"></div>
+				</aside>
+				<div class="map-past" id="map-past" role="status" hidden>
+					<span id="map-past-when"></span>
+					<button type="button" id="map-restore" data-i18n="mapRestore">Restore this version</button>
+					<button type="button" id="map-now" data-i18n="mapNow">Back to now</button>
+				</div>
 				<div class="map-zoom">
 					<button type="button" id="map-zoom-out" aria-label="Zoom out" data-i18n-aria-label="mapZoomOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
 					<span id="map-zoom-level">100%</span>

@@ -2,7 +2,7 @@
 every page told each change as it is made, so that a map is the same on every device. """
 # Imports
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import msgspec
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
@@ -37,14 +37,15 @@ class Batch(msgspec.Struct, frozen=True):
 
 
 # Functions
-async def change(hub: Hub, map_id: str, changes: list[AnyChange], batch: str = "") -> tuple[int, list[AnyChange]]:
-	""" Makes changes to a map and tells every page, with the list of maps, whose titles and sizes they may change.
+async def change(hub: Hub, map_id: str, changes: list[AnyChange], device: str, batch: str = "") -> tuple[int, list[AnyChange]]:
+	""" Makes changes to a map, kept in its history as `device`'s, and tells every page, with the list of maps,
+	whose titles and sizes they may change.
 
 	Raises:
 		KeyError: The hub has no such map.
 		ValueError: A change cannot be made, none of them being kept then.
 	"""
-	revision, made = hub.store.change_map(map_id, changes)
+	revision, made = hub.store.change_map(map_id, changes, device)
 	await hub.broadcast(to_client.MapChanged(map=map_id, revision=revision, changes=made, batch=batch))
 	await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
 	return revision, made
@@ -57,17 +58,18 @@ async def create(hub: Hub, ideas: list[Idea]) -> str:
 	return mind_map.id
 
 
-def clients_only(authorize: Callable[[HTTPConnection, str], Device | None]) -> APIRouter:
-	""" Routes that answer a client's token only, 401 to any other. """
-	def check(request: Request) -> None:
-		if not authorize(request, "client"):
-			raise HTTPException(401, "unauthorized")
-	return APIRouter(dependencies=[Depends(check)])
+def client_of(authorize: Callable[[HTTPConnection, str], Device | None]) -> Callable[[Request], Device]:
+	""" The dependency that gives the client a request comes from, answering 401 to any other token. """
+	def client(request: Request) -> Device:
+		if device := authorize(request, "client"):
+			return device
+		raise HTTPException(401, "unauthorized")
+	return client
 
 
 def add_maps(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
 	""" Where the PWA lists, creates, imports and deletes the maps. """
-	router = clients_only(authorize)
+	router = APIRouter(dependencies=[Depends(client_of(authorize))])
 
 	@router.get("/api/maps")
 	async def listing() -> Response:
@@ -101,24 +103,30 @@ def add_maps(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | N
 
 
 def add_edits(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
-	""" Where the PWA reads a map, changes it and keeps the pictures of its ideas. A change answers 409 with the reason
-	when it cannot be made, and the page then reads the map again. """
-	router = clients_only(authorize)
+	""" Where the PWA reads a map, now or at a revision of its history, changes it and keeps the pictures of its ideas.
+	A change answers 409 with the reason when it cannot be made, and the page then reads the map again. """
+	client = client_of(authorize)
+	router = APIRouter(dependencies=[Depends(client)])
 
 	@router.get("/api/maps/{map_id}")
-	async def read(map_id: str) -> Response:
-		mind_map = hub.store.mind_map(map_id)
+	async def read(map_id: str, revision: int | None = None) -> Response:
+		mind_map = hub.store.mind_map(map_id) if revision is None else hub.store.past_map(map_id, revision)
 		if mind_map is None:
-			return JSONResponse({"error": "no such map"}, status_code=404)
+			return JSONResponse({"error": "no such map or revision"}, status_code=404)
 		return Response(msgspec.json.encode(mind_map), media_type="application/json", headers={"Cache-Control": "no-store"})
 
+	@router.get("/api/maps/{map_id}/history")
+	async def history(map_id: str) -> Response:
+		versions = msgspec.json.encode(hub.store.history(map_id))
+		return Response(versions, media_type="application/json", headers={"Cache-Control": "no-store"})
+
 	@router.post("/api/maps/{map_id}/changes")
-	async def changes(map_id: str, request: Request) -> Response:
+	async def changes(map_id: str, request: Request, device: Annotated[Device, Depends(client)]) -> Response:
 		batch = await security.decoded(request, CHANGES_BYTES, Batch)
 		if isinstance(batch, Response):
 			return batch
 		try:
-			revision, _made = await change(hub, map_id, batch.changes, batch.batch)
+			revision, _made = await change(hub, map_id, batch.changes, device.name, batch.batch)
 		except KeyError:
 			return JSONResponse({"error": "no such map"}, status_code=404)
 		except ValueError as error:

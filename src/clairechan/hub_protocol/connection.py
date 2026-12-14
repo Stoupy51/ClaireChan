@@ -35,6 +35,11 @@ class Handler(Protocol):
 	machine: str
 	socket: Socket | None
 
+	@property
+	def loop(self) -> asyncio.AbstractEventLoop | None:
+		""" The loop the connection runs on, None before it first opened. """
+		...
+
 	async def handle(self, message: to_runner.Message) -> None: ...
 
 	async def connected(self) -> None:

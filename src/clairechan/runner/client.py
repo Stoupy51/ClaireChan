@@ -24,6 +24,7 @@ from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of
 from clairechan.hub_protocol.copier import Copier, Sent
+from clairechan.hub_protocol.mcp_relay import Relay
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -42,11 +43,9 @@ class Runner:
 
 	def __init__(
 		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = APP_DATA / "carried",
-		permission_wait_s: float = 0, maps: tuple[str, ...] = (),
+		permission_wait_s: float = 0,
 	) -> None:
 		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
-		self.maps = maps
-		""" The options that give its Claude sessions the hub's mind map tools, `settings.maps_options`. """
 		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
 		self.told: set[str] = set()
@@ -61,6 +60,7 @@ class Runner:
 		self.copying: set[str] = set()
 		""" The conversations whose copy is being brought up to date. """
 		self.loop: asyncio.AbstractEventLoop | None = None
+		self.relay = Relay(self)
 
 	async def connected(self) -> None:
 		""" Sends the hub what it missed while it was out of reach. """
@@ -118,6 +118,8 @@ class Runner:
 				await self.sign_ins.handle(message, self.pool, self.signed_in)
 			case to_runner.Prefer(account=account):
 				self.pool.preferred = account
+			case to_runner.McpAnswer():
+				self.relay.answered(message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
@@ -175,7 +177,8 @@ class Runner:
 			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd)
 		else:
 			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
-			options = [*self.maps, "--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", prompt]
+			options = [*self.relay.options(), "--permission-mode", "auto", *choice.options(self.model)]
+			options += ["--append-system-prompt", prompt]
 			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token), cwd)
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)

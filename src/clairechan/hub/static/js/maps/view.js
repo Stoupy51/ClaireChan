@@ -20,12 +20,19 @@ const SLOP = 6;
 const HOLD_MS = 380;
 const MIN_WIDTH = 40;
 const MAX_WIDTH = 800;
+const MIN_SCALE = 0.15;
+const MAX_SCALE = 3;
+// How fast the view glides to where a zoom sends it: it covers 63% of the way in this time, 95% in three times it
+const GLIDE_MS = 70;
+const PHONE = "(max-width: 760px)";
 
 export const board = {
 	selected: "",
+	// What the screen shows, and where it glides to
 	scale: 1,
 	x: 0,
 	y: 0,
+	aim: { x: 0, y: 0, scale: 1 },
 	/** @type {Map<string, HTMLElement>} */
 	nodes: new Map(),
 	/** @type {Map<string, { w: number, h: number }>} */
@@ -184,17 +191,46 @@ function elbow(sx, sy, ex, ey, side) {
 
 function applyView() {
 	$("sheet").style.transform = `translate(${board.x}px, ${board.y}px) scale(${board.scale})`;
-	$("map-zoom-level").textContent = `${Math.round(board.scale * 100)}%`;
+	$("map-zoom-level").textContent = `${Math.round(board.aim.scale * 100)}%`;
 	placeTools();
+}
+
+let frame = 0;
+let lastFrame = 0;
+
+// Every zoom glides: x, y and the scale each cover the same share of their way per frame, which keeps the point
+// a zoom was aimed at still on the screen all along
+function glide() {
+	frame ||= requestAnimationFrame(step);
+}
+
+function step(now) {
+	const share = 1 - Math.exp(-(lastFrame ? now - lastFrame : 16) / GLIDE_MS);
+	const { aim } = board;
+	const arrived = Math.abs(aim.scale - board.scale) < 0.001 && Math.abs(aim.x - board.x) < 0.5 && Math.abs(aim.y - board.y) < 0.5;
+	for (const key of /** @type {const} */ (["x", "y", "scale"])) board[key] = arrived ? aim[key] : board[key] + (aim[key] - board[key]) * share;
+	applyView();
+	lastFrame = arrived ? 0 : now;
+	frame = arrived ? 0 : requestAnimationFrame(step);
+}
+
+// Puts the view at once where a finger or the mouse holds it, stopping a glide
+/** @param {{ x: number, y: number, scale: number }} view */
+export function hold(view = board) {
+	cancelAnimationFrame(frame);
+	frame = lastFrame = 0;
+	board.aim = { x: view.x, y: view.y, scale: view.scale };
+	Object.assign(board, board.aim);
+	applyView();
 }
 
 export function center(id) {
 	const place = board.places.get(id);
 	if (!place) return;
 	const { width, height } = $("board").getBoundingClientRect();
-	board.x = width / 2 - (place.x + place.w / 2) * board.scale;
-	board.y = height / 2 - (place.y + place.h / 2) * board.scale;
-	applyView();
+	const { scale } = board.aim;
+	board.aim = { x: width / 2 - (place.x + place.w / 2) * scale, y: height / 2 - (place.y + place.h / 2) * scale, scale };
+	glide();
 }
 
 // Shows a selected idea that went out of the screen, moving the map as little as it takes
@@ -203,11 +239,13 @@ export function reveal(id) {
 	if (!place) return;
 	const { width, height } = $("board").getBoundingClientRect();
 	const margin = 40;
-	const [left, top] = [place.x * board.scale + board.x, place.y * board.scale + board.y];
-	const [right, bottom] = [left + place.w * board.scale, top + place.h * board.scale];
-	board.x += Math.max(0, margin - left) - Math.max(0, right - width + margin);
-	board.y += Math.max(0, margin - top) - Math.max(0, bottom - height + margin);
-	applyView();
+	const { x, y, scale } = board.aim;
+	const [left, top] = [place.x * scale + x, place.y * scale + y];
+	const [right, bottom] = [left + place.w * scale, top + place.h * scale];
+	const [dx, dy] = [Math.max(0, margin - left) - Math.max(0, right - width + margin), Math.max(0, margin - top) - Math.max(0, bottom - height + margin)];
+	if (!dx && !dy) return;
+	board.aim = { x: x + dx, y: y + dy, scale };
+	glide();
 }
 
 export function fit() {
@@ -216,29 +254,41 @@ export function fit() {
 	const [left, top] = [Math.min(...places.map((p) => p.x)), Math.min(...places.map((p) => p.y))];
 	const [right, bottom] = [Math.max(...places.map((p) => p.x + p.w)), Math.max(...places.map((p) => p.y + p.h))];
 	const { width, height } = $("board").getBoundingClientRect();
-	board.scale = Math.min(1, Math.max(0.15, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
-	board.x = width / 2 - ((left + right) / 2) * board.scale;
-	board.y = height / 2 - ((top + bottom) / 2) * board.scale;
-	applyView();
+	const scale = Math.min(1, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
+	board.aim = { x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale, scale };
+	glide();
+}
+
+// The view scaled by `factor` around a point of the board, which stays where it is on the screen
+function scaled(view, factor, cx, cy) {
+	const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
+	return { x: cx - (cx - view.x) * (scale / view.scale), y: cy - (cy - view.y) * (scale / view.scale), scale };
 }
 
 export function zoom(factor, cx = $("board").clientWidth / 2, cy = $("board").clientHeight / 2) {
-	const scale = Math.min(3, Math.max(0.15, board.scale * factor));
-	board.x = cx - (cx - board.x) * (scale / board.scale);
-	board.y = cy - (cy - board.y) * (scale / board.scale);
-	board.scale = scale;
-	applyView();
+	board.aim = scaled(board.aim, factor, cx, cy);
+	glide();
 }
 
 // The toolbar of the selected idea floats above it on a wide screen; a phone docks it at the bottom, as its stylesheet says
 export function placeTools() {
 	const tools = $("map-tools");
 	const place = board.places.get(board.selected);
-	tools.hidden = !place && !matchMedia("(max-width: 760px)").matches;
+	const phone = matchMedia(PHONE).matches;
+	tools.hidden = !place && !phone;
 	if (!place) return;
-	const x = (place.x + place.w / 2) * board.scale + board.x;
+	const [x, top, bottom] = [(place.x + place.w / 2) * board.scale + board.x, place.y * board.scale + board.y, (place.y + place.h) * board.scale + board.y];
 	tools.style.setProperty("--x", `${Math.round(x)}px`);
-	tools.style.setProperty("--y", `${Math.round(place.y * board.scale + board.y)}px`);
+	tools.style.setProperty("--y", `${Math.round(top)}px`);
+
+	// The color and shape popover opens above the idea and its toolbar, or under the idea when the screen has no room above
+	const style = $("map-style");
+	if (style.hidden) return;
+	const { clientWidth: width, clientHeight: height } = $("board");
+	const above = top - 12 - (phone ? 0 : tools.offsetHeight + 14) - style.offsetHeight;
+	const lowest = height - style.offsetHeight - (phone ? tools.offsetHeight + 26 : 8);
+	style.style.left = `${Math.round(Math.min(Math.max(8, x - style.offsetWidth / 2), width - style.offsetWidth - 8))}px`;
+	style.style.top = `${Math.round(above >= 8 ? above : Math.min(bottom + 12, lowest))}px`;
 }
 
 // Gestures: one pointer pans the map or, from an idea, selects it, drags it with the mouse, or drags it after a finger rests;
@@ -260,15 +310,14 @@ export function wireBoard() {
 		if (target.classList.contains("resize")) commit([{ op: "edit", id: node.dataset.id, width: 0 }]);
 		else editIdea(node.dataset.id, "title");
 	});
+	// The wheel zooms toward the pointer, a pinch of a trackpad too (Ctrl); a trackpad's two fingers scrolling sideways,
+	// or Shift with the wheel, move the map
 	surface.addEventListener("wheel", (event) => {
 		event.preventDefault();
+		if (event.deltaX && !event.ctrlKey) return hold({ x: board.aim.x - event.deltaX, y: board.aim.y - event.deltaY, scale: board.aim.scale });
 		const rect = surface.getBoundingClientRect();
-		if (event.ctrlKey) zoom(Math.exp(-event.deltaY / 300), event.clientX - rect.left, event.clientY - rect.top);
-		else {
-			board.x -= event.deltaX;
-			board.y -= event.deltaY;
-			applyView();
-		}
+		const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 40 : event.deltaY;
+		zoom(Math.exp(-pixels / 400), event.clientX - rect.left, event.clientY - rect.top);
 	}, { passive: false });
 }
 
@@ -276,6 +325,7 @@ function down(event) {
 	const target = /** @type {HTMLElement} */ (event.target);
 	if (target.closest("button, a, textarea")) return;
 	$("board").setPointerCapture(event.pointerId);
+	hold();
 	pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 	clearTimeout(gesture?.timer);
 	if (pointers.size === 2) {
@@ -300,7 +350,7 @@ function move(event) {
 	if (gesture.kind === "pinch" && pointers.size === 2) {
 		const [a, b] = [...pointers.values()];
 		const distance = Math.hypot(a.x - b.x, a.y - b.y);
-		zoom(distance / gesture.distance, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top);
+		hold(scaled(board, distance / gesture.distance, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top));
 		gesture.distance = distance;
 		return;
 	}
@@ -313,9 +363,7 @@ function move(event) {
 	if (gesture.kind === "drag") drag(event, dx, dy, rect);
 	else if (gesture.kind !== "pinch") {
 		gesture.kind = "pan";
-		board.x = gesture.viewX + dx;
-		board.y = gesture.viewY + dy;
-		applyView();
+		hold({ x: gesture.viewX + dx, y: gesture.viewY + dy, scale: board.scale });
 	}
 }
 

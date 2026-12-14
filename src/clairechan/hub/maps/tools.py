@@ -1,22 +1,15 @@
-""" The hub's MCP server, at /mcp: the tools through which a session reads and changes the mind maps.
+""" The hub's MCP tools, through which a session reads and changes the mind maps.
 
-A machine's sessions reach it with a token of the `maps` role, which `clairechan-hub pair <machine> --role maps` gives
-and the machine keeps in `maps.token` (`hub_protocol.settings.MAPS_TOKEN`). It answers JSON-RPC over plain HTTP posts,
-which Claude Code's `http` transport speaks, and keeps no stream open.
+A runner, or the PC's core, serves them to its sessions on its own loopback (`hub_protocol/mcp_relay.py`) and relays each
+JSON-RPC request over its connection to the hub, which answers it here: a session needs no token of its own.
 """
 # Imports
 import time
-from collections.abc import Callable
 from typing import TYPE_CHECKING, assert_never
 
 import msgspec
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
-from starlette.requests import HTTPConnection
 
-from clairechan.hub import security
-from clairechan.hub.maps import CHANGES_BYTES, change, create
-from clairechan.hub.store import Device
+from clairechan.hub.maps import change, create
 from clairechan.hub.store.maps import Add, AnyChange, Idea, MindMap, Tree
 
 if TYPE_CHECKING:
@@ -84,8 +77,8 @@ def tool_list() -> list[dict[str, object]]:
 	return tools
 
 
-async def call(hub: Hub, name: str, raw: dict[str, object]) -> str:
-	""" What a tool answers.
+async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str:
+	""" What a tool answers to a session of `machine`.
 
 	Raises:
 		KeyError: The tool or the map does not exist.
@@ -104,7 +97,7 @@ async def call(hub: Hub, name: str, raw: dict[str, object]) -> str:
 				raise KeyError(map_id)
 			return outline(mind_map, arguments.idea, arguments.depth)
 		case MapChange(map=map_id, changes=changes):
-			revision, made = await change(hub, map_id, changes)
+			revision, made = await change(hub, map_id, changes, machine)
 			added = [done.idea.id for done in made if isinstance(done, Add)]
 			return f"Done, revision {revision}." + (f" Added: {', '.join(added)}." if added else "")
 		case MapCreate(title=title):
@@ -143,7 +136,16 @@ def outline(mind_map: MindMap, start: str, depth: int) -> str:
 	return "\n".join(lines)
 
 
-async def answer(hub: Hub, request: Rpc) -> dict[str, object]:
+async def relayed(hub: Hub, machine: str, request: msgspec.Raw) -> msgspec.Raw:
+	""" The answer to a JSON-RPC request a session of `machine` sent through its runner, `null` for a notification. """
+	try:
+		rpc = msgspec.json.decode(request, type=Rpc)
+	except msgspec.DecodeError as error:
+		return msgspec.Raw(msgspec.json.encode({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": str(error)}}))
+	return msgspec.Raw(msgspec.json.encode(None if rpc.id is None else await answer(hub, rpc, machine)))
+
+
+async def answer(hub: Hub, request: Rpc, machine: str) -> dict[str, object]:
 	""" The JSON-RPC answer to a request that has an id. """
 	result: dict[str, object]
 	match request.method:
@@ -156,7 +158,7 @@ async def answer(hub: Hub, request: Rpc) -> dict[str, object]:
 			result = {"tools": tool_list()}
 		case "tools/call":
 			try:
-				text, failed = await call(hub, request.params.name, request.params.arguments), False
+				text, failed = await call(hub, request.params.name, request.params.arguments, machine), False
 			except (KeyError, ValueError) as error:
 				text, failed = f"Failed: {type(error).__name__} {error}", True
 			result = {"content": [{"type": "text", "text": text}], "isError": failed}
@@ -165,19 +167,4 @@ async def answer(hub: Hub, request: Rpc) -> dict[str, object]:
 		case method:
 			return {"jsonrpc": "2.0", "id": request.id, "error": {"code": -32601, "message": f"Unknown method {method}"}}
 	return {"jsonrpc": "2.0", "id": request.id, "result": result}
-
-
-def add_tools(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
-	@app.post("/mcp")
-	async def mcp(request: Request) -> Response:
-		if not authorize(request, "maps"):
-			return JSONResponse({"error": "unauthorized"}, status_code=401)
-		rpc = await security.decoded(request, CHANGES_BYTES, Rpc)
-		if isinstance(rpc, Response):
-			return rpc
-		return Response(status_code=202) if rpc.id is None else JSONResponse(await answer(hub, rpc))
-
-	@app.get("/mcp")
-	async def no_stream() -> Response:
-		return Response(status_code=405)
 

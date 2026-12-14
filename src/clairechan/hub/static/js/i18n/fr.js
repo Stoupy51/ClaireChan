@@ -321,4 +321,13 @@ export const fr = {
 	mapShape_rounded: "Arrondie",
 	mapShape_pill: "Pilule",
 	mapReloaded: "La carte a changé ailleurs : elle a été relue.",
+	mapHistory: "Historique",
+	mapVersionStart: "Début de l'historique",
+	mapOneChange: "1 changement par {0}",
+	mapChanges: "{1} changements par {0}",
+	mapPast: "Version de {0}",
+	mapRestore: "Rétablir cette version",
+	mapNow: "Revenir à maintenant",
+	mapRestored: "La carte est revenue à cette version. Ctrl+Z l'annule.",
+	mapSame: "Cette version est la carte telle qu'elle est.",
 };

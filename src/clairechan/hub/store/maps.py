@@ -1,18 +1,15 @@
-""" The mind maps the hub keeps: a tree of ideas per map, and the changes the page and the sessions make to it.
+""" The format of a mind map, a tree of ideas, and of the changes the page and the sessions make to it, which `map_history.py` keeps.
 
 A map is sent as its ideas in depth-first order, so that a parent always comes before its children, and siblings in their order.
 A change names ideas by their id, which whoever adds an idea gives it, so that a page shows its own change before the hub answers.
 """
 # Imports
-import time
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import assert_never, dataclass_transform
 
 import msgspec
-
-from clairechan.hub.store.files import Files
 
 # Constants
 BRANCH_COLORS: tuple[str, ...] = ("blue", "purple", "pink", "red", "orange", "yellow", "lime", "green", "teal", "sky")
@@ -189,73 +186,4 @@ class Tree:
 	def ordered(self) -> list[Idea]:
 		root = self.children[""][0]
 		return [self.ideas[idea_id] for idea_id in self.branch(root)]
-
-
-class Maps(Files):
-	def maps(self) -> list[MapEntry]:
-		""" The maps, the last changed first. """
-		rows = self.db.execute(
-			"SELECT maps.id, root.title, maps.revision, maps.updated, (SELECT COUNT(*) FROM ideas WHERE map = maps.id) AS ideas "
-			"FROM maps JOIN ideas AS root ON root.map = maps.id AND root.parent = '' ORDER BY maps.updated DESC",
-		).fetchall()
-		return [msgspec.convert(dict(row), MapEntry) for row in rows]
-
-	def mind_map(self, map_id: str) -> MindMap | None:
-		row = self.db.execute("SELECT revision FROM maps WHERE id = ?", (map_id,)).fetchone()
-		if row is None:
-			return None
-		rows = self.db.execute(f"SELECT id, parent, {', '.join(EDITABLE)} FROM ideas WHERE map = ? ORDER BY rank", (map_id,))
-		ideas = [msgspec.convert({key: value for key, value in dict(row).items() if value}, Idea, strict=False) for row in rows]
-		return MindMap(id=map_id, revision=row["revision"], ideas=Tree.of(ideas).ordered())
-
-	def create_map(self, ideas: list[Idea]) -> MindMap:
-		""" A new map of these ideas, one of them the root, siblings in the order of the list.
-		The branches of the root that have no color take one. """
-		tree = Tree.of(ideas)
-		for branch in tree.children.get(tree.children[""][0], []):
-			tree.paint(branch)
-		mind_map = MindMap(id=uuid.uuid4().hex, revision=0, ideas=tree.ordered())
-		self.write(mind_map, time.time())
-		return mind_map
-
-	def change_map(self, map_id: str, changes: list[AnyChange]) -> tuple[int, list[AnyChange]]:
-		""" Makes changes to a map, all or none, and gives back its new revision and the changes as they were made.
-
-		Raises:
-			KeyError: The hub has no such map.
-			ValueError: A change cannot be made, as `Tree.apply` says.
-		"""
-		mind_map = self.mind_map(map_id)
-		if mind_map is None:
-			raise KeyError(map_id)
-		tree = Tree.of(mind_map.ideas)
-		made = [tree.apply(change) for change in changes]
-		self.write(MindMap(id=map_id, revision=mind_map.revision + 1, ideas=tree.ordered()), time.time())
-		return mind_map.revision + 1, made
-
-	def delete_map(self, map_id: str) -> bool:
-		""" Forgets a map and the pictures of its ideas, and says whether there was one. """
-		pictures = [row["image"] for row in self.db.execute("SELECT image FROM ideas WHERE map = ? AND image != ''", (map_id,))]
-		with self.db:
-			self.db.execute("DELETE FROM ideas WHERE map = ?", (map_id,))
-			found = self.db.execute("DELETE FROM maps WHERE id = ?", (map_id,)).rowcount > 0
-		for name in pictures:
-			if path := self.image(name):
-				path.unlink(missing_ok=True)
-		return found
-
-	def write(self, mind_map: MindMap, now: float) -> None:
-		""" Keeps a map whole, its ideas numbered in the order given, which is their order among their siblings. """
-		rows = [msgspec.structs.asdict(idea) | {"map": mind_map.id, "rank": rank} for rank, idea in enumerate(mind_map.ideas)]
-		columns = ("map", "id", "parent", "rank", *EDITABLE)
-		with self.db:
-			self.db.execute(
-				"INSERT INTO maps (id, revision, updated) VALUES (?, ?, ?) "
-				"ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, updated = excluded.updated",
-				(mind_map.id, mind_map.revision, now),
-			)
-			self.db.execute("DELETE FROM ideas WHERE map = ?", (mind_map.id,))
-			self.db.executemany(
-				f"INSERT INTO ideas ({', '.join(columns)}) VALUES ({', '.join(f':{name}' for name in columns)})", rows,
-			)
 

@@ -67,9 +67,14 @@ class Session(QObject):
 	hub_listens: bool = False
 	""" Whether the hub follows the conversation, which the core sets: what only the hub needs is not read when it does not. """
 
-	def __init__(self, conversation: Conversation, account: Account, hooks_url: str, tools_url: str, config: Config) -> None:
+	def __init__(
+		self, conversation: Conversation, account: Account, hooks_url: str, tools_url: str, config: Config,
+		hub_servers: dict[str, dict[str, str]] | None = None,
+	) -> None:
 		super().__init__()
 		self.conversation, self.account, self.hooks_url, self.tools_url = conversation, account, hooks_url, tools_url
+		self.hub_servers = hub_servers or {}
+		""" The MCP servers of the hub's tools, the mind maps, while the PC is the hub's runner. """
 		self.settings = APP_DATA / "sessions" / f"{conversation.id}.json"
 		self.prompt = self.settings.with_suffix(".md")
 		""" What `--append-system-prompt-file` reads, one per session as each may start with another config. """
@@ -146,14 +151,14 @@ class Session(QObject):
 			"description": WORKER_DESCRIPTION, "prompt": worker_prompt(config.name), "model": config.agent_model, "background": True,
 		}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
-		tools = json.dumps({"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}})
+		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
 		picked = self.choice.options(config.model if is_claude(config.model) else "sonnet")
 		if picked[1] == "opus" and not self.choice.effort and self.account.effort:
 			picked.extend(["--effort", self.account.effort])
 		self.options = [
 			"--permission-mode", "auto", *picked,
 			*(["--agents", json.dumps({"worker": worker})] if is_claude(config.agent_model) else []),
-			"--mcp-config", tools, "--allowedTools", "mcp__clairechan",
+			"--mcp-config", json.dumps({"mcpServers": servers}), "--allowedTools", ",".join(f"mcp__{name}" for name in servers),
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),
 			*self.extra_arguments(config),

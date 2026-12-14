@@ -2,6 +2,7 @@
 # Imports
 import asyncio
 import concurrent.futures
+import functools
 import logging
 import os
 import queue
@@ -23,6 +24,7 @@ from clairechan.conversations.disk import lower_priority
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.hub_protocol.copier import Copier, Sent
+from clairechan.hub_protocol.mcp_relay import Relay
 from clairechan.link import PEER, to_face
 from clairechan.paths import APP_DATA
 
@@ -88,8 +90,15 @@ class HubLink(QObject):
 				# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
 				paths = await asyncio.to_thread(locate_shown, items)
 				await self.socket.send(to_hub.ENCODER.encode(to_hub.Located(request=request, paths=paths)).decode())
+			case to_runner.McpAnswer():
+				self.relay.answered(message)
 			case _:
 				self.received.emit(message)
+
+	@functools.cached_property
+	def relay(self) -> Relay:
+		""" The hub's mind map tools for the PC's Claude sessions, served once the first one starts. """
+		return Relay(self)
 
 	async def keep(self, message: to_runner.Copy | to_runner.Uncopy | to_runner.Carry | to_runner.Carried) -> None:
 		""" Keeps here, off the Qt thread, the copies the hub sends: of a conversation another machine holds (`copy`, `uncopy`),

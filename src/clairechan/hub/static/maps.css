@@ -127,9 +127,9 @@
 }
 #map-zoom-level { min-width: 44px; font-size: 0.8rem; text-align: center; font-variant-numeric: tabular-nums; }
 
-/* The color and the shape of the selected idea */
+/* The color and the shape of the selected idea, placed by `placeTools` next to it */
 .map-style {
-	position: absolute; top: 12px; right: 12px; z-index: 6; width: 268px; padding: 12px;
+	position: absolute; left: 0; top: 0; z-index: 6; width: min(268px, calc(100% - 16px)); padding: 12px;
 	border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow);
 }
 .map-style h4 { margin: 0 0 8px; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -140,6 +140,29 @@
 .shapes { display: flex; flex-wrap: wrap; gap: 6px; }
 .shape { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 0.8rem; cursor: pointer; }
 .shape:hover { background: var(--raised); }
+
+/* The history: its moments on the right, or at the bottom of a phone, and a bar over the map as it was, which no one edits */
+.map-versions {
+	position: absolute; top: 12px; right: 12px; bottom: 76px; z-index: 6; display: flex; flex-direction: column; width: 290px; padding: 12px 6px 6px;
+	border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow);
+}
+.map-versions h4 { margin: 0 10px 8px; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.map-versions-list { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; }
+.map-version {
+	display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border: 0; border-radius: 9px;
+	background: none; color: var(--text); font-size: 0.85rem; text-align: left; cursor: pointer;
+}
+.map-version:hover { background: var(--raised); }
+.map-version[aria-current] { background: var(--accent); color: var(--on-accent); }
+.map-version time { flex: none; min-width: 92px; color: inherit; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.map-past {
+	position: absolute; top: 12px; left: 50%; z-index: 6; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+	padding: 6px 6px 6px 14px; transform: translateX(-50%); border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: var(--shadow);
+}
+.map-past span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.map-past button { flex: none; padding: 7px 12px; border: 0; border-radius: 8px; background: oklch(0.5 0 0 / 0.25); color: inherit; cursor: pointer; }
+#map-restore { background: var(--accent); color: var(--on-accent); }
+.map-area.past .map-tools, .map-area.past .resize { display: none !important; }
 
 .map-status {
 	position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 20; max-width: calc(100vw - 32px);
@@ -168,7 +191,8 @@
 	}
 	.map-tools button { width: 44px; height: 44px; padding: 10px; flex: none; }
 	.map-zoom { top: 12px; bottom: auto; }
-	.map-style { top: auto; bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; right: 12px; width: auto; }
-	.swatches { grid-template-columns: repeat(auto-fill, 32px); }
+	.map-versions { top: auto; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-height: 42%; }
+	.map-past { top: 64px; left: 12px; transform: none; flex-wrap: wrap; }
+	.map-past span { flex-basis: 100%; }
 	.map-find input { width: 110px; }
 }

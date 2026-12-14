@@ -1,15 +1,25 @@
-""" The hub's mind maps: a MindMeister export imported whole, the changes of a page told to the others, and the MCP tools. """
+""" The hub's mind maps: a MindMeister export imported whole, the changes of a page told to the others, their history,
+and the MCP tools the sessions reach through their runner. """
 # Imports
+import asyncio
 import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
 
 import msgspec
 import pytest
 from fastapi.testclient import TestClient
-from hub_clients import receive_until
+from hub_clients import decoded, receive_until, runner, send
 
 from clairechan.hub.maps import mindmeister
 from clairechan.hub.store import Store
+from clairechan.hub.store.database import STEPS
 from clairechan.hub.store.maps import Add, Edit, Idea, Move, Remove, Tree
+from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.connection import Socket
+from clairechan.hub_protocol.mcp_relay import Relay
 
 # Constants
 EXPORT: bytes = json.dumps({
@@ -90,22 +100,106 @@ def test_an_export_of_another_shape_is_refused() -> None:
 		mindmeister.ideas_of(b'{"ideas": [{"id": "x"}]}')
 
 
-def test_the_sessions_read_and_change_a_map_through_the_mcp_tools_with_a_maps_token_only(client: TestClient, store: Store) -> None:
+def test_a_map_reads_as_it_was_at_each_revision_of_its_history(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]
+	for changes in ([{"op": "edit", "id": "4", "title": "Buy two suitcases"}], [{"op": "remove", "id": "2"}]):
+		client.post(f"/api/maps/{map_id}/changes", json={"changes": changes}, headers=auth)
+
+	history = client.get(f"/api/maps/{map_id}/history", headers=auth).json()
+	assert [(version["revision"], version["device"], version["changes"]) for version in history] == [
+		(0, "", 0), (1, "client", 1), (2, "client", 1),
+	]
+	titles = [idea["title"] for idea in client.get(f"/api/maps/{map_id}?revision=1", headers=auth).json()["ideas"]]
+	assert titles == ["TODO", "Priority 1\nJapan", "Buy two suitcases", "Switch 2.0", "Maps"]
+	assert client.get(f"/api/maps/{map_id}?revision=3", headers=auth).status_code == 404
+
+
+def test_a_map_made_before_the_history_starts_it_as_it_is(tmp_path: Path) -> None:
+	store = Store(tmp_path / "hub.db")
+	made = store.create_map([Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\nlines", collapsed=True, width=200)])
+	with store.db:
+		store.db.execute("DROP TABLE map_starts")
+		store.db.execute("DROP TABLE map_changes")
+		store.db.execute(f"PRAGMA user_version = {len(STEPS) - 1}")
+	store.db.close()
+
+	migrated = Store(tmp_path / "hub.db")
+	assert migrated.past_map(made.id, 0) == made
+	migrated.db.close()
+
+
+def test_the_sessions_read_and_change_a_map_through_their_runners_connection(client: TestClient, store: Store) -> None:
 	map_id = client.post("/api/maps/import", content=EXPORT, headers=headers(store)).json()["id"]
-	maps = headers(store, "maps")
 
-	def rpc(method: str, params: dict[str, object]) -> Result:
-		answer = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, headers=maps)
-		return msgspec.convert(answer.json()["result"], Result)
-
-	assert client.post("/mcp", json={"id": 1, "method": "tools/list"}, headers=headers(store, "runner")).status_code == 401
-	assert [tool["name"] for tool in rpc("tools/list", {}).tools] == ["map_list", "map_read", "map_change", "map_create"]
 	added = {"map": map_id, "changes": [{"op": "add", "idea": {"parent": "3", "title": "Infected"}, "index": 0}]}
-	assert "Added: " in rpc("tools/call", {"name": "map_change", "arguments": added}).content[0]["text"]
-	lines = rpc("tools/call", {"name": "map_read", "arguments": {"map": map_id, "idea": "3"}}).content[0]["text"].splitlines()
+	requests: list[dict[str, object]] = [
+		{"method": "notifications/initialized"},
+		{"id": 1, "method": "tools/list"},
+		{"id": 2, "method": "tools/call", "params": {"name": "map_change", "arguments": added}},
+		{"id": 3, "method": "tools/call", "params": {"name": "map_read", "arguments": {"map": map_id, "idea": "3"}}},
+		{"id": 4, "method": "tools/call", "params": {"name": "map_read", "arguments": {"map": "nope"}}},
+	]
+	answers: list[Result | None] = []
+	with runner(client, store.pair("server", "runner")) as socket:
+		for number, request in enumerate(requests):
+			send(socket, to_hub.Mcp(call=str(number), request=msgspec.Raw(json.dumps({"jsonrpc": "2.0"} | request).encode())))
+			answer = decoded(receive_until(socket, "mcp_answer"))
+			assert isinstance(answer, to_runner.McpAnswer) and answer.call == str(number)
+			reply = json.loads(bytes(answer.answer))
+			answers.append(reply and msgspec.convert(reply["result"], Result))
 
-	assert lines[1] == "- [3] Switch 2.0  (color: purple, collapsed)"
+	initialized, tools, change, read, missing = answers
+	assert initialized is None
+	assert tools and [tool["name"] for tool in tools.tools] == ["map_list", "map_read", "map_change", "map_create"]
+	assert change and "Added: " in change.content[0]["text"]
+	lines = read.content[0]["text"].splitlines() if read else []
+	assert (lines[1], lines[3]) == ("- [3] Switch 2.0  (color: purple, collapsed)", "  - [5] Maps")
 	assert lines[2].endswith("] Infected")
-	assert lines[3] == "  - [5] Maps"
-	assert rpc("tools/call", {"name": "map_read", "arguments": {"map": "nope"}}).is_error
+	assert missing and missing.is_error
+	assert store.history(map_id)[-1].device == "server"
+
+
+class Machine:
+	""" A runner as the relay reads it, whose connection to the hub runs on a loop of its own thread. """
+	machine: str = "server"
+
+	def __init__(self) -> None:
+		self.socket: Socket | None = None
+		self.loop = asyncio.new_event_loop()
+		threading.Thread(target=self.loop.run_forever, daemon=True).start()
+
+	async def handle(self, message: to_runner.Message) -> None: ...
+
+	async def connected(self) -> None: ...
+
+
+class Hub:
+	""" The hub at the other end of the connection, answering each request with the request it got. """
+
+	def __init__(self, relay: Relay) -> None:
+		self.relay = relay
+
+	async def send(self, message: str) -> None:
+		frame = to_hub.DECODER.decode(message)
+		assert isinstance(frame, to_hub.Mcp)
+		self.relay.answered(to_runner.McpAnswer(call=frame.call, answer=msgspec.Raw(b'{"echo": ' + bytes(frame.request) + b"}")))
+
+
+def test_the_relay_hands_a_sessions_request_to_the_hub_and_its_answer_back() -> None:
+	machine = Machine()
+	relay = Relay(machine)
+
+	def post(body: bytes) -> tuple[int, bytes]:
+		try:
+			with urllib.request.urlopen(urllib.request.Request(relay.servers["maps"]["url"], data=body, method="POST")) as answer:
+				return answer.status, answer.read()
+		except urllib.error.HTTPError as error:
+			error.close()
+			return error.code, b""
+
+	away = post(b'{"id": 1}')
+	machine.socket = Hub(relay)
+	assert (away, post(b'{"id": 1}')) == ((503, b""), (200, b'{"echo": {"id": 1}}'))
+	machine.loop.call_soon_threadsafe(machine.loop.stop)
 

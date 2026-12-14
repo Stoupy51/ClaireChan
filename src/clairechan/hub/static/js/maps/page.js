@@ -6,8 +6,9 @@ import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
 import { map, received, redo, show, undo } from "./model.js";
-import { board, center, fit, render, wireBoard, zoom } from "./view.js";
+import { board, center, fit, hold, render, wireBoard, zoom } from "./view.js";
 import { onClipboard, onKey, select, status, wireSearch, wireTools } from "./edit.js";
+import { hideHistory, wireHistory } from "./history.js";
 
 // The maps page: the list of maps, and the open map, which every change of another device reaches as the hub tells it
 
@@ -31,6 +32,7 @@ export function wireMaps() {
 	wireBoard();
 	wireTools();
 	wireSearch();
+	wireHistory(openMap);
 	document.addEventListener("keydown", onKey);
 	for (const kind of ["copy", "cut", "paste"]) document.addEventListener(kind, onClipboard);
 	$("map-undo").onclick = undo;
@@ -132,12 +134,15 @@ async function openMap(id) {
 	$("map-title").textContent = data.ideas[0]?.title.split("\n")[0] || t("mapUntitled");
 	if (!first) return;
 	// A whole map is unreadable at a phone's width: it opens on its root instead
-	if (!matchMedia("(max-width: 760px)").matches) return fit();
-	board.scale = 1;
-	center(map.root);
+	if (matchMedia("(max-width: 760px)").matches) {
+		board.aim.scale = 1;
+		center(map.root);
+	} else fit();
+	hold(board.aim);
 }
 
 function closeMap() {
+	hideHistory();
 	save(MAP_KEY, "");
 	Object.assign(map, { id: "", root: "", ideas: new Map(), children: new Map() });
 	select("");
@@ -161,8 +166,9 @@ export function onMapChanged(message) {
 	received(message);
 }
 
-// A page that was away may have missed changes: the open map is read again once nothing waits to be sent
+// A page that was away may have missed changes: the open map is read again once nothing waits to be sent,
+// or when the user goes back to it from its history
 export function onHello() {
-	if (map.id && !map.unsent.length) openMap(map.id);
+	if (map.id && !map.unsent.length && !map.past) openMap(map.id);
 }
 

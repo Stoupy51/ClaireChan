@@ -1,14 +1,15 @@
 """ What the hub keeps in SQLite: the devices and their tokens, the conversations, what was said in each, and the mind maps.
 
 `database.py` opens the file and its schema, and each other module keeps one part of it: `devices.py`, `conversations.py`,
-`files.py`, `usage.py` and `maps.py`. `Store` is all of them on one connection. """
+`files.py`, `usage.py` and `map_history.py`, which keeps the maps in the format of `maps.py`.
+`Store` is all of them on one connection. """
 # Imports
 from pathlib import Path
 
 from clairechan.hub.store.conversations import CHILD_STATES, Conversation, Conversations
 from clairechan.hub.store.devices import EXPIRING, ROLES, Device, Devices, digest
 from clairechan.hub.store.files import FILE_BYTES, IMAGE_TYPES
-from clairechan.hub.store.maps import Maps
+from clairechan.hub.store.map_history import Maps
 from clairechan.hub.store.usage import Usage
 
 __all__: list[str] = [

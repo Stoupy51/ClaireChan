@@ -12,6 +12,7 @@ from starlette.requests import HTTPConnection
 
 from clairechan.conversations.registry import title_of
 from clairechan.hub import accounts, appearance, children, placement, queues, security, to_client, voice
+from clairechan.hub.maps import tools
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
@@ -79,6 +80,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.Focus(conversation=conversation):
 			if name == "pc":
 				await focus(hub, conversation)
+		case to_hub.Mcp(call=call, request=request):
+			await hub.send_runner(name, to_runner.McpAnswer(call=call, answer=await tools.relayed(hub, name, request)))
 		case _:
 			assert_never(message)
 

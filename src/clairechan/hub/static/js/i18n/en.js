@@ -321,4 +321,13 @@ export const en = {
 	mapShape_rounded: "Rounded",
 	mapShape_pill: "Pill",
 	mapReloaded: "The map changed elsewhere: it was read again.",
+	mapHistory: "History",
+	mapVersionStart: "Start of the history",
+	mapOneChange: "1 change by {0}",
+	mapChanges: "{1} changes by {0}",
+	mapPast: "Version of {0}",
+	mapRestore: "Restore this version",
+	mapNow: "Back to now",
+	mapRestored: "The map is as it was. Ctrl+Z takes it back.",
+	mapSame: "This version is the map as it is now.",
 };

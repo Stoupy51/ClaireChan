@@ -2464,6 +2464,27 @@
 				"title": "Matrix",
 				"type": "object"
 			},
+			"Mcp": {
+				"description": "A session of the runner calls the hub's MCP tools: a JSON-RPC request, which `mcp_answer` answers. ",
+				"properties": {
+					"call": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"mcp"
+						]
+					},
+					"request": {}
+				},
+				"required": [
+					"kind",
+					"call",
+					"request"
+				],
+				"title": "Mcp",
+				"type": "object"
+			},
 			"Mirror": {
 				"description": "The sizes of the files the PC holds of the copies of the conversations other machines hold, sent when it connects. ",
 				"properties": {
@@ -2915,6 +2936,9 @@
 					"$ref": "#/$defs/Located"
 				},
 				{
+					"$ref": "#/$defs/Mcp"
+				},
+				{
 					"$ref": "#/$defs/Matrix"
 				},
 				{
@@ -2945,6 +2969,7 @@
 					"focus": "#/$defs/Focus",
 					"located": "#/$defs/Located",
 					"matrix": "#/$defs/Matrix",
+					"mcp": "#/$defs/Mcp",
 					"mirror": "#/$defs/Mirror",
 					"sign_in_status": "#/$defs/SignInStatus",
 					"uncopy": "#/$defs/Uncopy"
@@ -3482,6 +3507,27 @@
 				"title": "MatrixSet",
 				"type": "object"
 			},
+			"McpAnswer": {
+				"description": "The hub's answer to the `mcp` request of the same `call`. ",
+				"properties": {
+					"answer": {},
+					"call": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"mcp_answer"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"call",
+					"answer"
+				],
+				"title": "McpAnswer",
+				"type": "object"
+			},
 			"Model": {
 				"description": "The user picked the model and effort the conversation's next turn runs with. ",
 				"properties": {
@@ -3822,6 +3868,9 @@
 					"$ref": "#/$defs/Limits"
 				},
 				{
+					"$ref": "#/$defs/McpAnswer"
+				},
+				{
 					"$ref": "#/$defs/Conversations"
 				},
 				{
@@ -3870,6 +3919,7 @@
 					"limits": "#/$defs/Limits",
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
+					"mcp_answer": "#/$defs/McpAnswer",
 					"model": "#/$defs/Model",
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",

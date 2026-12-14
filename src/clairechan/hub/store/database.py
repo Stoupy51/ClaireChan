@@ -57,6 +57,18 @@ STEPS: list[tuple[str, ...]] = [
 		"collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, "
 		"image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
 	),
+	(
+		"CREATE TABLE map_starts (map TEXT PRIMARY KEY, revision INTEGER NOT NULL, at REAL NOT NULL, ideas TEXT NOT NULL)",
+		"CREATE TABLE map_changes ("
+		"map TEXT NOT NULL, revision INTEGER NOT NULL, at REAL NOT NULL, device TEXT NOT NULL, changes TEXT NOT NULL, "
+		"PRIMARY KEY (map, revision))",
+		# A map made before the history starts it as it is now
+		"INSERT INTO map_starts SELECT maps.id, maps.revision, maps.updated, ("
+		"SELECT json_group_array(json_object("
+		"'id', id, 'parent', parent, 'title', title, 'collapsed', json(iif(collapsed, 'true', 'false')), 'color', color, "
+		"'shape', shape, 'side', side, 'note', note, 'image', image, 'width', width) ORDER BY rank) "
+		"FROM ideas WHERE ideas.map = maps.id) FROM maps",
+	),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

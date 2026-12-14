@@ -59,6 +59,12 @@ class Located(ToHub, tag="located"):
 	paths: list[str]
 
 
+class Mcp(ToHub, tag="mcp"):
+	""" A session of the runner calls the hub's MCP tools: a JSON-RPC request, which `mcp_answer` answers. """
+	call: str
+	request: msgspec.Raw
+
+
 class Item(msgspec.Struct, frozen=True):
 	""" A group of actions or a server of the matrix, with its tools. """
 	id: str
@@ -277,7 +283,7 @@ class Died(Happened, tag="died"):
 
 
 # Constants
-Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Matrix | Appearance | Agents | Accounts | Focus
+Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp | Matrix | Appearance | Agents | Accounts | Focus
 """ Every message of a runner but its events. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
