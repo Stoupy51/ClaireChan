@@ -26,7 +26,6 @@ from clairechan.app.quitting import shut_down
 from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
-from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.session import DENIED, Session
 from clairechan.app.sessions.sisters import Sisters
 from clairechan.app.sessions.stream import StreamSession
@@ -52,7 +51,7 @@ from clairechan.voice.speech import Voice
 LOG: logging.Logger = logging.getLogger("clairechan")
 SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
-TIDY_MS: int = 2 * 60_000
+TIDY_MS: int = 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
 IDLE_CLOSE_S: float = 30 * 60.0
 """ How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
@@ -414,13 +413,12 @@ class Core(QObject):
 				self.drop(session)
 
 	def refresh(self) -> None:
-		""" Keeps the hub current during long turns, which tell their context and the plan's limits only once they end. """
-		for session in self.sessions.values():
-			if not session.busy:
-				continue
+		""" Keeps the hub current while turns or sister sessions run, which tell context and plan limits only once they end. """
+		busy = [session for session in self.sessions.values() if session.busy]
+		for session in busy:
 			session.measure()
-			if session.account.engine == "claude" and turns.limits_due(session.account):
-				threading.Thread(target=turns.tell_limits, args=(session,), daemon=True, name="limits").start()
+		if self.hub and (busy or any(child.state == "running" for child in self.hub.child_sessions.values())):
+			self.hub.link.refresh_limits(self.pool)
 
 	def close_idle(self) -> None:
 		ready = desktop.ready_ids(self)

@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from clairechan.app.sessions.session import Session
 from clairechan.claude_code import PROBE_FLAGS, hooks, panels, transcripts
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations.accounts import Account
@@ -20,7 +19,7 @@ from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, pla
 TRANSCRIPT_WAIT_S: float = 10.0
 """ How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
 TRANSCRIPT_POLL_S: float = 0.5
-LIMITS_EVERY_S: float = 120.0
+LIMITS_EVERY_S: float = 60.0
 """ How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
 LIMITS_READ: dict[str, float] = {}
 """ When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name: its sessions share them. """
@@ -88,12 +87,6 @@ def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
 		time.sleep(TRANSCRIPT_POLL_S)
 
 	return Read(folder, branch_of(folder), spent, context, model, effort, panels.plan_usage(PROBE_FLAGS) if limits_due else None)
-
-
-def tell_limits(session: Session) -> None:
-	""" Has a session tell the plan's limits, read from `/usage`, during a turn that has not ended yet. """
-	if plan := panels.plan_usage(PROBE_FLAGS):
-		session.happened.emit(session, plan_limits(plan, session.account.name))
 
 
 def plan_limits(plan: panels.PlanUsage, account: str) -> to_hub.Limits:
