@@ -1,5 +1,5 @@
 {
-	"test_a_long_turn_of_her_conversation_is_refused_its_edits_for_a_sister_unlike_a_quick_one_a_sister_or_an_agent": [
+	"test_a_long_turn_of_her_conversation_is_refused_its_edits_and_commands_for_a_sister_unlike_a_quick_one_a_sister_or_an_agent": [
 		"file hook_payloads: {*: [str]}"
 	],
 	"test_a_permission_request_is_relayed_and_the_answer_reaches_claude_code": [
