@@ -13,6 +13,7 @@ import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from 
 import { open, prompt, remove, rename, renderAll, search, showPage } from "./conversations.js";
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
 import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
+import { showMaps, wireMaps } from "./maps/page.js";
 
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
 
@@ -75,7 +76,9 @@ function wire() {
 		placeContext();
 		if (contextOpen()) refreshContext();
 	});
-	const views = { "": () => showPage(""), consumption: showConsumption, settings: () => showSettings(true) };
+	$("open-maps").onclick = showMaps;
+	wireMaps();
+	const views = { "": () => showPage(""), maps: showMaps, consumption: showConsumption, settings: () => showSettings(true) };
 	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
 	/** @type {HTMLSelectElement} */
 	const span = $("usage-span");

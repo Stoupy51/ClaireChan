@@ -11,6 +11,7 @@ from typing import dataclass_transform
 import msgspec
 
 from clairechan.hub.store import Conversation
+from clairechan.hub.store.maps import AnyChange, MapEntry
 from clairechan.hub_protocol import to_hub, to_runner
 
 
@@ -166,6 +167,19 @@ class Event(ToClient, tag="event"):
 	event: Fields
 
 
+class Maps(ToClient, tag="maps"):
+	""" The mind maps, told when one is created, renamed or deleted. """
+	maps: list[MapEntry]
+
+
+class MapChanged(ToClient, tag="map_changed"):
+	""" Changes made to a map, which brought it to `revision`, with the `batch` the page that made them named them by. """
+	map: str
+	revision: int
+	changes: list[AnyChange]
+	batch: str = ""
+
+
 class Error(ToClient, tag="error"):
 	""" Something the user asked failed, as a line for the page, about a conversation when it has one. """
 	text: str
@@ -175,7 +189,7 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error
+	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

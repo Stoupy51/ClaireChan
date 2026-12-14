@@ -42,9 +42,11 @@ class Runner:
 
 	def __init__(
 		self, machine: str, model: str, pool: Pool, rules: Rules | None = None, carried: Path = APP_DATA / "carried",
-		permission_wait_s: float = 0,
+		permission_wait_s: float = 0, maps: tuple[str, ...] = (),
 	) -> None:
 		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
+		self.maps = maps
+		""" The options that give its Claude sessions the hub's mind map tools, `settings.maps_options`. """
 		self.processes: dict[str, Agent] = {}
 		self.socket: Socket | None = None
 		self.told: set[str] = set()
@@ -119,7 +121,7 @@ class Runner:
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
-				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate()
+				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Limits()
 			):
 				# Asked of a conversation this runner has no agent for, or of the PC's app only
 				pass
@@ -173,7 +175,7 @@ class Runner:
 			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd)
 		else:
 			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
-			options = ["--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", prompt]
+			options = [*self.maps, "--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", prompt]
 			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token), cwd)
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)

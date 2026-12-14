@@ -11,6 +11,12 @@ declare namespace Protocol {
 			labels?: { [key: string]: string };
 			models?: { [key: string]: { [key: string]: string[] } };
 		}
+		/** A new idea, at `index` among its siblings, last when it is -1 or past them. An empty id is given one by the hub. */
+		interface Add {
+			op: "add";
+			idea: Idea;
+			index?: number;
+		}
 		/** Her name and face. */
 		interface Appearance {
 			kind: "appearance";
@@ -58,6 +64,19 @@ declare namespace Protocol {
 			kind: "deleted";
 			conversation: string;
 		}
+		/** New values for the fields of an idea it names, the others left as they are. */
+		interface Edit {
+			op: "edit";
+			id: string;
+			title?: string;
+			collapsed?: boolean;
+			color?: string;
+			shape?: string;
+			side?: string;
+			note?: string;
+			image?: string;
+			width?: number;
+		}
 		/** Something the user asked failed, as a line for the page, about a conversation when it has one. */
 		interface Error {
 			kind: "error";
@@ -87,6 +106,19 @@ declare namespace Protocol {
 			appearance: Look;
 			accounts: Accounts;
 			renew?: boolean;
+		}
+		/** An idea of a map, its fields empty for the look the page gives it by default. */
+		interface Idea {
+			id?: string;
+			parent?: string;
+			title?: string;
+			collapsed?: boolean;
+			color?: string;
+			shape?: string;
+			side?: string;
+			note?: string;
+			image?: string;
+			width?: number;
 		}
 		/** A group of actions or a server of the matrix, with its tools. */
 		interface Item {
@@ -132,10 +164,38 @@ declare namespace Protocol {
 			kind: "machines";
 			machines: { [key: string]: string };
 		}
+		/** Changes made to a map, which brought it to `revision`, with the `batch` the page that made them named them by. */
+		interface MapChanged {
+			kind: "map_changed";
+			map: string;
+			revision: number;
+			changes: (Add | Edit | Move | Remove)[];
+			batch?: string;
+		}
+		/** A map as the list of maps shows it. */
+		interface MapEntry {
+			id: string;
+			title: string;
+			revision: number;
+			updated: number;
+			ideas: number;
+		}
+		/** The mind maps, told when one is created, renamed or deleted. */
+		interface Maps {
+			kind: "maps";
+			maps: MapEntry[];
+		}
 		/** The PC's tool matrix, as it last told it. */
 		interface Matrix {
 			kind: "matrix";
 			matrix: Switches;
+		}
+		/** An idea and its branch put under another parent, or elsewhere among its siblings, at `index` as `Add` places it. */
+		interface Move {
+			op: "move";
+			id: string;
+			parent: string;
+			index?: number;
 		}
 		/** The prompts waiting in a conversation, and whether the runner they wait for is late. */
 		interface Queue {
@@ -150,6 +210,11 @@ declare namespace Protocol {
 			text: string;
 			images: number;
 			held: boolean;
+		}
+		/** An idea deleted with its whole branch. */
+		interface Remove {
+			op: "remove";
+			id: string;
 		}
 		/** The runners that are connected. */
 		interface Runners {
@@ -195,7 +260,7 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Error;
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Error;
 	}
 	namespace FromClient {
 		/** The user opened what fills the conversation's context. */
@@ -214,6 +279,10 @@ declare namespace Protocol {
 			size?: number;
 			modified?: number;
 			folder?: boolean;
+		}
+		/** The user asked for the plan limits now. */
+		interface Limits {
+			kind: "limits";
 		}
 		/** Items dropped into the page, whose paths only the PC can tell. */
 		interface Locate {
@@ -310,6 +379,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
 	}
 }

@@ -74,7 +74,7 @@ export function rich(node, text) {
 const INLINE = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|\b_[^_\s][^_\n]*?_\b)|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
 
 // Code, bold, strikethrough, italics and links inside a line
-function inline(node, text) {
+export function inline(node, text) {
 	let last = 0;
 	for (const match of text.matchAll(INLINE)) {
 		const [whole, code, bold, strike, italic, label, href, url] = match;

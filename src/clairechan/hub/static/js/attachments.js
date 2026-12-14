@@ -12,7 +12,7 @@ import { preferred } from "./machines.js";
 const MAX_SIDE = 1600;
 const pictures = new Map();
 
-async function shrink(file) {
+export async function shrink(file) {
 	const bitmap = await createImageBitmap(file);
 	const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
 	const canvas = document.createElement("canvas");
@@ -135,7 +135,7 @@ export function renderAttachments() {
 }
 
 // A picture of the thread, fetched with the token since an <img> cannot send it, then kept for the page's life
-function source(name) {
+export function source(name) {
 	if (name.startsWith("data:image/")) return Promise.resolve(name);
 	if (!pictures.has(name)) {
 		const loading = api(`/api/images/${encodeURIComponent(name)}`)

@@ -1,0 +1,138 @@
+""" The mind maps the PWA edits and the sessions read and change through the hub's MCP tools (`tools.py`),
+every page told each change as it is made, so that a map is the same on every device. """
+# Imports
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+import msgspec
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+from starlette.requests import HTTPConnection
+
+from clairechan.hub import placement, security, to_client
+from clairechan.hub.maps import mindmeister
+from clairechan.hub.store import IMAGE_TYPES, Device
+from clairechan.hub.store.maps import AnyChange, Idea
+from clairechan.hub_protocol.to_runner import Picture
+
+if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
+
+# Constants
+CHANGES_BYTES: int = 5_000_000
+""" The largest batch of changes, a pasted branch included. """
+EXPORT_BYTES: int = 20_000_000
+""" The largest MindMeister export the hub imports. """
+
+
+# Classes
+class Created(msgspec.Struct, frozen=True):
+	title: str
+
+
+class Batch(msgspec.Struct, frozen=True):
+	""" Changes a page made at once, which its undo takes back at once, named by the page so that it knows its own echo. """
+	changes: list[AnyChange]
+	batch: str = ""
+
+
+# Functions
+async def change(hub: Hub, map_id: str, changes: list[AnyChange], batch: str = "") -> tuple[int, list[AnyChange]]:
+	""" Makes changes to a map and tells every page, with the list of maps, whose titles and sizes they may change.
+
+	Raises:
+		KeyError: The hub has no such map.
+		ValueError: A change cannot be made, none of them being kept then.
+	"""
+	revision, made = hub.store.change_map(map_id, changes)
+	await hub.broadcast(to_client.MapChanged(map=map_id, revision=revision, changes=made, batch=batch))
+	await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
+	return revision, made
+
+
+async def create(hub: Hub, ideas: list[Idea]) -> str:
+	""" Keeps a new map, tells every page, and gives its id. """
+	mind_map = hub.store.create_map(ideas)
+	await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
+	return mind_map.id
+
+
+def clients_only(authorize: Callable[[HTTPConnection, str], Device | None]) -> APIRouter:
+	""" Routes that answer a client's token only, 401 to any other. """
+	def check(request: Request) -> None:
+		if not authorize(request, "client"):
+			raise HTTPException(401, "unauthorized")
+	return APIRouter(dependencies=[Depends(check)])
+
+
+def add_maps(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
+	""" Where the PWA lists, creates, imports and deletes the maps. """
+	router = clients_only(authorize)
+
+	@router.get("/api/maps")
+	async def listing() -> Response:
+		return Response(msgspec.json.encode(hub.store.maps()), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+	@router.post("/api/maps")
+	async def new_map(request: Request) -> Response:
+		created = await security.decoded(request, 10_000, Created)
+		if isinstance(created, Response):
+			return created
+		return JSONResponse({"id": await create(hub, [Idea(id="root", title=created.title.strip())])})
+
+	@router.post("/api/maps/import")
+	async def import_map(request: Request) -> Response:
+		data = await security.body_of(request, EXPORT_BYTES)
+		if data is None:
+			return JSONResponse({"error": "too long"}, status_code=413)
+		try:
+			ideas = mindmeister.ideas_of(data)
+		except msgspec.DecodeError as error:
+			return JSONResponse({"error": f"Not a MindMeister export: {error}"}, status_code=400)
+		return JSONResponse({"id": await create(hub, ideas)})
+
+	@router.delete("/api/maps/{map_id}")
+	async def delete(map_id: str) -> Response:
+		if hub.store.delete_map(map_id):
+			await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
+		return Response(status_code=204)
+
+	app.include_router(router)
+
+
+def add_edits(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
+	""" Where the PWA reads a map, changes it and keeps the pictures of its ideas. A change answers 409 with the reason
+	when it cannot be made, and the page then reads the map again. """
+	router = clients_only(authorize)
+
+	@router.get("/api/maps/{map_id}")
+	async def read(map_id: str) -> Response:
+		mind_map = hub.store.mind_map(map_id)
+		if mind_map is None:
+			return JSONResponse({"error": "no such map"}, status_code=404)
+		return Response(msgspec.json.encode(mind_map), media_type="application/json", headers={"Cache-Control": "no-store"})
+
+	@router.post("/api/maps/{map_id}/changes")
+	async def changes(map_id: str, request: Request) -> Response:
+		batch = await security.decoded(request, CHANGES_BYTES, Batch)
+		if isinstance(batch, Response):
+			return batch
+		try:
+			revision, _made = await change(hub, map_id, batch.changes, batch.batch)
+		except KeyError:
+			return JSONResponse({"error": "no such map"}, status_code=404)
+		except ValueError as error:
+			return JSONResponse({"error": str(error)}, status_code=409)
+		return JSONResponse({"revision": revision})
+
+	@router.post("/api/map-images")
+	async def picture(request: Request) -> Response:
+		image = await security.decoded(request, placement.IMAGE_CHARS + 1000, Picture)
+		if isinstance(image, Response):
+			return image
+		if image.type not in IMAGE_TYPES:
+			return JSONResponse({"error": f"{image.type} is not a picture the hub keeps"}, status_code=415)
+		return JSONResponse({"name": hub.store.keep_image(image.type, image.data)})
+
+	app.include_router(router)
+

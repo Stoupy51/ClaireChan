@@ -143,6 +143,16 @@ A conversation whose context passes 150,000 tokens is flagged there, and its thr
 
 When the PC is back, it takes back at their next prompt the conversations the server took over, never those you put on the server yourself.
 
+## Mind maps
+
+The page's mind map button lists the maps the hub keeps and opens one, edited at once on every device that shows it.
+**Import a MindMeister export** takes the `.json` of a map MindMeister exported, with its order, folded branches and notes.
+
+- **Keys**: those of MindMeister. Tab adds a child, Enter a sibling, F2 or typing edits, Delete removes a branch, Space folds it, the arrows move, Ctrl+Z undoes, Ctrl+F finds, Ctrl+0 shows the whole map, Alt+1, Alt+2 and Alt+0 show one level, two or all.
+- **Mouse and fingers**: drag the board to move it, the wheel or two fingers to zoom, an idea to put it elsewhere (a finger rests on it first). The square on the selected idea's corner sets its width, a double click on it gives the automatic width back.
+- **Text**: an idea's title takes Markdown on several lines (Shift+Enter), its links open. Ctrl+V of a picture puts it on the selected idea, Ctrl+V of indented lines adds them as a branch, Ctrl+C copies a branch as such lines.
+- **Sessions**: a conversation's agent reads and edits the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create` once its machine holds a token of `clairechan-hub pair <machine> --role maps` in `maps.token` of its data folder. Only a runner's Claude sessions get them for now.
+
 ## `claire` in a terminal
 
 `claire` starts Claude Code in the current folder and shows its prompts, tools and replies live on the phone, which can go on with the conversation afterwards.

@@ -64,6 +64,21 @@
 				"title": "Dropped",
 				"type": "object"
 			},
+			"Limits": {
+				"description": "The user asked for the plan limits now. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"limits"
+						]
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Limits",
+				"type": "object"
+			},
 			"Locate": {
 				"description": "Items dropped into the page, whose paths only the PC can tell. ",
 				"properties": {
@@ -471,6 +486,9 @@
 					"$ref": "#/$defs/Voice"
 				},
 				{
+					"$ref": "#/$defs/Limits"
+				},
+				{
 					"$ref": "#/$defs/Locate"
 				},
 				{
@@ -505,6 +523,7 @@
 				"mapping": {
 					"context": "#/$defs/Context",
 					"delete": "#/$defs/Delete",
+					"limits": "#/$defs/Limits",
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
 					"model": "#/$defs/Model",
@@ -581,6 +600,29 @@
 					"preferred"
 				],
 				"title": "Accounts",
+				"type": "object"
+			},
+			"Add": {
+				"description": "A new idea, at `index` among its siblings, last when it is -1 or past them. An empty id is given one by the hub. ",
+				"properties": {
+					"idea": {
+						"$ref": "#/$defs/Idea"
+					},
+					"index": {
+						"default": -1,
+						"type": "integer"
+					},
+					"op": {
+						"enum": [
+							"add"
+						]
+					}
+				},
+				"required": [
+					"op",
+					"idea"
+				],
+				"title": "Add",
 				"type": "object"
 			},
 			"Appearance": {
@@ -774,6 +816,49 @@
 				"title": "Deleted",
 				"type": "object"
 			},
+			"Edit": {
+				"description": "New values for the fields of an idea it names, the others left as they are. ",
+				"properties": {
+					"collapsed": {
+						"type": "boolean"
+					},
+					"color": {
+						"type": "string"
+					},
+					"id": {
+						"type": "string"
+					},
+					"image": {
+						"type": "string"
+					},
+					"note": {
+						"type": "string"
+					},
+					"op": {
+						"enum": [
+							"edit"
+						]
+					},
+					"shape": {
+						"type": "string"
+					},
+					"side": {
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					},
+					"width": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"op",
+					"id"
+				],
+				"title": "Edit",
+				"type": "object"
+			},
 			"Error": {
 				"description": "Something the user asked failed, as a line for the page, about a conversation when it has one. ",
 				"properties": {
@@ -921,6 +1006,54 @@
 					"accounts"
 				],
 				"title": "Hello",
+				"type": "object"
+			},
+			"Idea": {
+				"description": "An idea of a map, its fields empty for the look the page gives it by default. ",
+				"properties": {
+					"collapsed": {
+						"default": false,
+						"type": "boolean"
+					},
+					"color": {
+						"default": "",
+						"type": "string"
+					},
+					"id": {
+						"default": "",
+						"type": "string"
+					},
+					"image": {
+						"default": "",
+						"type": "string"
+					},
+					"note": {
+						"default": "",
+						"type": "string"
+					},
+					"parent": {
+						"default": "",
+						"type": "string"
+					},
+					"shape": {
+						"default": "",
+						"type": "string"
+					},
+					"side": {
+						"default": "",
+						"type": "string"
+					},
+					"title": {
+						"default": "",
+						"type": "string"
+					},
+					"width": {
+						"default": 0,
+						"type": "integer"
+					}
+				},
+				"required": [],
+				"title": "Idea",
 				"type": "object"
 			},
 			"Item": {
@@ -1096,6 +1229,113 @@
 				"title": "Machines",
 				"type": "object"
 			},
+			"MapChanged": {
+				"description": "Changes made to a map, which brought it to `revision`, with the `batch` the page that made them named them by. ",
+				"properties": {
+					"batch": {
+						"default": "",
+						"type": "string"
+					},
+					"changes": {
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Add"
+								},
+								{
+									"$ref": "#/$defs/Edit"
+								},
+								{
+									"$ref": "#/$defs/Move"
+								},
+								{
+									"$ref": "#/$defs/Remove"
+								}
+							],
+							"discriminator": {
+								"mapping": {
+									"add": "#/$defs/Add",
+									"edit": "#/$defs/Edit",
+									"move": "#/$defs/Move",
+									"remove": "#/$defs/Remove"
+								},
+								"propertyName": "op"
+							}
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"map_changed"
+						]
+					},
+					"map": {
+						"type": "string"
+					},
+					"revision": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"map",
+					"revision",
+					"changes"
+				],
+				"title": "MapChanged",
+				"type": "object"
+			},
+			"MapEntry": {
+				"description": "A map as the list of maps shows it. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"ideas": {
+						"type": "integer"
+					},
+					"revision": {
+						"type": "integer"
+					},
+					"title": {
+						"type": "string"
+					},
+					"updated": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"id",
+					"title",
+					"revision",
+					"updated",
+					"ideas"
+				],
+				"title": "MapEntry",
+				"type": "object"
+			},
+			"Maps": {
+				"description": "The mind maps, told when one is created, renamed or deleted. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"maps"
+						]
+					},
+					"maps": {
+						"items": {
+							"$ref": "#/$defs/MapEntry"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"kind",
+					"maps"
+				],
+				"title": "Maps",
+				"type": "object"
+			},
 			"Matrix": {
 				"description": "The PC's tool matrix, as it last told it. ",
 				"properties": {
@@ -1113,6 +1353,33 @@
 					"matrix"
 				],
 				"title": "Matrix",
+				"type": "object"
+			},
+			"Move": {
+				"description": "An idea and its branch put under another parent, or elsewhere among its siblings, at `index` as `Add` places it. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"index": {
+						"default": -1,
+						"type": "integer"
+					},
+					"op": {
+						"enum": [
+							"move"
+						]
+					},
+					"parent": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"op",
+					"id",
+					"parent"
+				],
+				"title": "Move",
 				"type": "object"
 			},
 			"Queue": {
@@ -1168,6 +1435,25 @@
 					"held"
 				],
 				"title": "Queued",
+				"type": "object"
+			},
+			"Remove": {
+				"description": "An idea deleted with its whole branch. ",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"op": {
+						"enum": [
+							"remove"
+						]
+					}
+				},
+				"required": [
+					"op",
+					"id"
+				],
+				"title": "Remove",
 				"type": "object"
 			},
 			"Runners": {
@@ -1399,6 +1685,12 @@
 					"$ref": "#/$defs/Event"
 				},
 				{
+					"$ref": "#/$defs/Maps"
+				},
+				{
+					"$ref": "#/$defs/MapChanged"
+				},
+				{
 					"$ref": "#/$defs/Error"
 				}
 			],
@@ -1414,6 +1706,8 @@
 					"hello": "#/$defs/Hello",
 					"located": "#/$defs/Located",
 					"machines": "#/$defs/Machines",
+					"map_changed": "#/$defs/MapChanged",
+					"maps": "#/$defs/Maps",
 					"matrix": "#/$defs/Matrix",
 					"queue": "#/$defs/Queue",
 					"runners": "#/$defs/Runners",
@@ -2465,6 +2759,10 @@
 			"Tool": {
 				"description": "A tool call, its input shortened. ",
 				"properties": {
+					"added": {
+						"default": 0,
+						"type": "integer"
+					},
 					"input": {
 						"additionalProperties": {
 							"description": "Any JSON value."
@@ -2475,6 +2773,10 @@
 						"enum": [
 							"tool"
 						]
+					},
+					"removed": {
+						"default": 0,
+						"type": "integer"
 					},
 					"tool": {
 						"type": "string"
@@ -3059,6 +3361,21 @@
 				"title": "Held",
 				"type": "object"
 			},
+			"Limits": {
+				"description": "A client asks for the plan limits now, which the PC reads again and tells. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"limits"
+						]
+					}
+				},
+				"required": [
+					"kind"
+				],
+				"title": "Limits",
+				"type": "object"
+			},
 			"Listed": {
 				"description": "A conversation as the hub lists it, the same record its clients are told. ",
 				"properties": {
@@ -3502,6 +3819,9 @@
 					"$ref": "#/$defs/SignIn"
 				},
 				{
+					"$ref": "#/$defs/Limits"
+				},
+				{
 					"$ref": "#/$defs/Conversations"
 				},
 				{
@@ -3547,6 +3867,7 @@
 					"deleted": "#/$defs/Deleted",
 					"focus": "#/$defs/Focus",
 					"forget": "#/$defs/Forget",
+					"limits": "#/$defs/Limits",
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
 					"model": "#/$defs/Model",

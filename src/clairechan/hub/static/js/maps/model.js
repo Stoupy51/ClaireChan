@@ -1,0 +1,229 @@
+// @ts-check
+
+import { api } from "../hub.js";
+
+// The open map as the page edits it: each change is shown at once, sent to the hub in order, and undone by its inverse.
+// The hub makes the same changes in `store/maps.py`, and refuses those it cannot make: the page then reads the map again
+
+/** @typedef {Protocol.ToClient.Idea} Idea */
+/** @typedef {Protocol.ToClient.Add | Protocol.ToClient.Edit | Protocol.ToClient.Move | Protocol.ToClient.Remove} Change */
+
+// Those of `BRANCH_COLORS` in `store/maps.py`, in the same order, which picks the same color for a new branch of the root
+const BRANCH_COLORS = ["blue", "purple", "pink", "red", "orange", "yellow", "lime", "green", "teal", "sky"];
+// The fields an edit changes, each with the value the hub leaves out of an idea
+const BLANK = { title: "", collapsed: false, color: "", shape: "", side: "", note: "", image: "", width: 0 };
+const FIELDS = Object.keys(BLANK);
+const RETRY_MS = 3000;
+
+export const map = {
+	id: "",
+	revision: 0,
+	root: "",
+	/** @type {Map<string, Idea>} */
+	ideas: new Map(),
+	/** @type {Map<string, string[]>} */
+	children: new Map(),
+	/** @type {{ forward: Change[], backward: Change[] }[]} */
+	undo: [],
+	/** @type {{ forward: Change[], backward: Change[] }[]} */
+	redo: [],
+	/** @type {{ batch: string, changes: Change[] }[]} */
+	unsent: [],
+	// The batches this page sent, whose echo from the hub it already shows
+	sent: new Set(),
+	sending: false,
+	// Called after every change the page shows, its own or another device's
+	changed: () => {},
+	// Called when the hub refused a change, or the page missed one: the map is read again
+	stale: () => {},
+};
+
+/** @param {Protocol.ToClient.Idea[]} ideas */
+export function show(id, revision, ideas) {
+	Object.assign(map, { id, revision, root: ideas[0]?.id || "", ideas: new Map(), children: new Map(), undo: [], redo: [] });
+	for (const idea of ideas) {
+		map.ideas.set(idea.id, idea);
+		if (idea.parent) siblings(idea.parent).push(idea.id);
+	}
+}
+
+export const siblings = (id) => map.children.get(id) || (map.children.set(id, []), map.children.get(id));
+export const idea = (id) => map.ideas.get(id);
+export const kids = (id) => map.children.get(id) || [];
+export const shown = (id) => (idea(id).collapsed && id !== map.root ? [] : kids(id));
+
+export function depth(id) {
+	let level = 0;
+	for (let parent = idea(id).parent; parent; parent = idea(parent).parent) level++;
+	return level;
+}
+
+// The branch of the root an idea belongs to, the root itself for the root
+export function branchOf(id) {
+	while (idea(id).parent && idea(id).parent !== map.root) id = idea(id).parent;
+	return id;
+}
+
+// The idea, then everything below it, depth first
+export function branch(id) {
+	return [id, ...kids(id).flatMap(branch)];
+}
+
+export function newId() {
+	return crypto.randomUUID().replaceAll("-", "");
+}
+
+// Makes changes as one step of the undo history, and sends them
+/** @param {Change[]} changes */
+export function commit(changes) {
+	if (!changes.length) return;
+	const step = run(changes);
+	map.undo.push(step);
+	map.redo = [];
+	send(step.forward);
+}
+
+export function undo() {
+	const step = map.undo.pop();
+	if (!step) return;
+	const back = run(step.backward);
+	map.redo.push({ forward: step.forward, backward: back.forward });
+	send(back.forward);
+}
+
+export function redo() {
+	const step = map.redo.pop();
+	if (!step) return;
+	const again = run(step.forward);
+	map.undo.push(again);
+	send(again.forward);
+}
+
+/** @param {Change[]} changes */
+function run(changes) {
+	const forward = [];
+	const backward = [];
+	for (const change of changes) {
+		backward.unshift(...inverse(change));
+		forward.push(apply(change));
+	}
+	map.changed();
+	return { forward, backward };
+}
+
+// A change of another device, which brought the map to `revision`
+/** @param {Protocol.ToClient.MapChanged} message */
+export function received(message) {
+	if (message.map !== map.id) return;
+	if (map.sent.delete(message.batch)) {
+		map.revision = message.revision;
+		return;
+	}
+	if (message.revision !== map.revision + 1) {
+		map.stale();
+		return;
+	}
+	map.revision = message.revision;
+	for (const change of message.changes) apply(change);
+	map.changed();
+}
+
+// What takes a change back, read before it is made
+/** @param {Change} change @returns {Change[]} */
+function inverse(change) {
+	switch (change.op) {
+		case "add":
+			return [{ op: "remove", id: change.idea.id }];
+		case "remove": {
+			const index = siblings(idea(change.id).parent).indexOf(change.id);
+			return branch(change.id).map((id, order) => ({ op: "add", idea: idea(id), index: order ? -1 : index }));
+		}
+		case "move":
+			return [{ op: "move", id: change.id, parent: idea(change.id).parent, index: siblings(idea(change.id).parent).indexOf(change.id) }];
+		case "edit": {
+			const before = idea(change.id);
+			return [{ op: "edit", id: change.id, ...Object.fromEntries(FIELDS.filter((field) => field in change).map((field) => [field, before[field] ?? BLANK[field]])) }];
+		}
+	}
+}
+
+// Makes a change as the hub does, and gives it back as made
+/** @param {Change} change @returns {Change} */
+function apply(change) {
+	switch (change.op) {
+		case "add":
+			map.ideas.set(change.idea.id, change.idea);
+			place(change.idea.id, change.idea.parent, change.index ?? -1);
+			return { ...change, idea: idea(change.idea.id) };
+		case "edit": {
+			const fields = Object.fromEntries(FIELDS.filter((field) => field in change).map((field) => [field, change[field]]));
+			map.ideas.set(change.id, { ...idea(change.id), ...fields });
+			paint(change.id);
+			return "color" in change ? { ...change, color: idea(change.id).color } : change;
+		}
+		case "move": {
+			const old = siblings(idea(change.id).parent);
+			old.splice(old.indexOf(change.id), 1);
+			map.ideas.set(change.id, { ...idea(change.id), parent: change.parent });
+			place(change.id, change.parent, change.index ?? -1);
+			return change;
+		}
+		case "remove": {
+			const old = siblings(idea(change.id).parent);
+			old.splice(old.indexOf(change.id), 1);
+			for (const id of branch(change.id)) {
+				map.ideas.delete(id);
+				map.children.delete(id);
+			}
+			return change;
+		}
+	}
+}
+
+function place(id, parent, index) {
+	const list = siblings(parent);
+	list.splice(index < 0 ? list.length : index, 0, id);
+	paint(id);
+}
+
+function paint(id) {
+	const { color, parent } = idea(id);
+	if (color || parent !== map.root) return;
+	const used = siblings(parent).map((sibling) => idea(sibling).color);
+	const count = (name) => used.filter((each) => each === name).length;
+	const least = BRANCH_COLORS.reduce((best, name) => (count(name) < count(best) ? name : best));
+	map.ideas.set(id, { ...idea(id), color: least });
+}
+
+// The changes go one batch after another, so that the hub makes them in the page's order, and wait while it is away
+/** @param {Change[]} changes */
+function send(changes) {
+	const batch = newId();
+	map.sent.add(batch);
+	map.unsent.push({ batch, changes });
+	flush();
+}
+
+async function flush() {
+	if (map.sending || !map.unsent.length) return;
+	map.sending = true;
+	const id = map.id;
+	const next = map.unsent[0];
+	try {
+		await api(`/api/maps/${id}/changes`, {
+			method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next),
+		});
+		map.unsent.shift();
+	} catch (error) {
+		map.sending = false;
+		if (error instanceof TypeError) setTimeout(flush, RETRY_MS);
+		else {
+			map.unsent = [];
+			map.stale();
+		}
+		return;
+	}
+	map.sending = false;
+	flush();
+}
+

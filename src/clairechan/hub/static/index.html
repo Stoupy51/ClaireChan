@@ -10,6 +10,7 @@
 	<link rel="icon" href="/favicon.ico">
 	<link rel="apple-touch-icon" href="/face.png">
 	<link rel="stylesheet" href="/static/style.css">
+	<link rel="stylesheet" href="/static/maps.css">
 	<script type="module" src="/static/js/main.js"></script>
 </head>
 <body>
@@ -29,6 +30,9 @@
 				<button class="new" id="new" type="button">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
 					<span data-i18n="newConversation">New conversation</span>
+				</button>
+				<button class="icon small gear" id="open-maps" type="button" aria-label="Mind maps" title="Mind maps" data-i18n-aria-label="maps" data-i18n-title="maps">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="10" width="7" height="4" rx="2"/><path d="M8.5 12H6l-2-5M6 12l-2 5M15.5 12H18l2-5M18 12l2 5"/></svg>
 				</button>
 				<button class="icon small gear" id="open-consumption" type="button" aria-label="Consumption" title="Consumption" data-i18n-aria-label="consumption" data-i18n-title="consumption">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -142,6 +146,82 @@
 			</header>
 			<div class="page-body" id="consumption-body"></div>
 		</main>
+		<main class="page maps" id="maps" aria-labelledby="map-title" hidden>
+			<header class="bar">
+				<button class="icon" id="map-back" type="button" aria-label="Back" title="Back" data-i18n-aria-label="mapBack" data-i18n-title="mapBack">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+				</button>
+				<div class="title"><div id="map-title" data-i18n="maps">Mind maps</div></div>
+				<label class="map-find">
+					<input id="map-search" type="search" autocomplete="off" placeholder="Find" aria-label="Find in the map" data-i18n-placeholder="mapFind" data-i18n-aria-label="mapFindLabel">
+					<span id="map-found"></span>
+				</label>
+				<button class="icon small" id="map-undo" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" data-i18n-aria-label="mapUndo" data-i18n-title="mapUndo" disabled>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+				</button>
+				<button class="icon small" id="map-redo" type="button" aria-label="Redo" title="Redo (Ctrl+Y)" data-i18n-aria-label="mapRedo" data-i18n-title="mapRedo" disabled>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+				</button>
+			</header>
+			<div class="page-body" id="maps-list">
+				<div class="map-actions">
+					<button class="new" id="map-new" type="button">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+						<span data-i18n="mapNew">New map</span>
+					</button>
+					<button class="link" id="map-import-button" type="button" data-i18n="mapImport">Import a MindMeister export (.json)</button>
+					<input id="map-import" type="file" accept=".json,application/json" hidden>
+				</div>
+				<p class="map-empty" id="maps-empty" data-i18n="mapNone" hidden>No map yet.</p>
+				<div class="map-cards" id="maps-cards"></div>
+			</div>
+			<div class="map-area" id="map-area" hidden>
+				<div class="board" id="board" tabindex="-1">
+					<div class="sheet" id="sheet">
+						<svg class="links" id="links" aria-hidden="true"></svg>
+						<div class="ideas" id="ideas"></div>
+					</div>
+				</div>
+				<div class="map-tools" id="map-tools" role="toolbar" aria-label="Idea" data-i18n-aria-label="mapIdea" hidden>
+					<button type="button" data-act="child" title="Add a child (Tab)" aria-label="Add a child" data-i18n-title="mapChild" data-i18n-aria-label="mapChild">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="8" width="9" height="8" rx="2.5"/><path d="M11.5 12h3M18.5 8.5v7M15 12h7"/></svg>
+					</button>
+					<button type="button" data-act="sibling" title="Add a sibling (Enter)" aria-label="Add a sibling" data-i18n-title="mapSibling" data-i18n-aria-label="mapSibling">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="8" rx="2.5"/><path d="M12 10.5v3M12 14.5v7M8.5 18h7"/></svg>
+					</button>
+					<button type="button" data-act="edit" title="Edit the text (F2)" aria-label="Edit the text" data-i18n-title="mapEdit" data-i18n-aria-label="mapEdit">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+					</button>
+					<button type="button" data-act="style" title="Color and shape" aria-label="Color and shape" data-i18n-title="mapStyle" data-i18n-aria-label="mapStyle">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 10.5a6 6 0 0 1-12 0C6 9.5 12 3 12 3z"/></svg>
+					</button>
+					<button type="button" data-act="image" title="Add a picture (or paste one)" aria-label="Add a picture" data-i18n-title="mapImage" data-i18n-aria-label="mapImage">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg>
+					</button>
+					<button type="button" data-act="unimage" id="map-unimage" title="Remove the picture" aria-label="Remove the picture" data-i18n-title="mapUnimage" data-i18n-aria-label="mapUnimage" hidden>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>
+					</button>
+					<button type="button" data-act="note" title="Note (Ctrl+F2)" aria-label="Note" data-i18n-title="mapNote" data-i18n-aria-label="mapNote">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+					</button>
+					<button type="button" data-act="fold" id="map-fold" title="Fold or unfold (Space)" aria-label="Fold or unfold" data-i18n-title="mapFold" data-i18n-aria-label="mapFold" hidden>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M8 12h8"/></svg>
+					</button>
+					<button type="button" data-act="remove" title="Delete with its branch (Delete)" aria-label="Delete" data-i18n-title="mapRemove" data-i18n-aria-label="mapRemoveLabel">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+					</button>
+				</div>
+				<div class="map-style" id="map-style" hidden></div>
+				<div class="map-zoom">
+					<button type="button" id="map-zoom-out" aria-label="Zoom out" data-i18n-aria-label="mapZoomOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+					<span id="map-zoom-level">100%</span>
+					<button type="button" id="map-zoom-in" aria-label="Zoom in" data-i18n-aria-label="mapZoomIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+					<button type="button" id="map-fit" title="Show the whole map (Ctrl+0)" aria-label="Show the whole map" data-i18n-title="mapFit" data-i18n-aria-label="mapFit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+				</div>
+				<input id="map-file" type="file" accept="image/*" hidden>
+			</div>
+			<div class="map-status" id="map-status" role="status" hidden></div>
+		</main>
 		<aside class="side" id="context" aria-labelledby="context-title" hidden>
 			<header class="bar side-head">
 				<h2 id="context-title" data-i18n="context">Context</h2>
@@ -154,6 +234,9 @@
 		<nav class="views" id="views" aria-label="Views" data-i18n-aria-label="views">
 			<button type="button" data-view="" aria-label="Conversation" title="Conversation" data-i18n-aria-label="conversation" data-i18n-title="conversation" aria-current="page">
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+			</button>
+			<button type="button" data-view="maps" aria-label="Mind maps" title="Mind maps" data-i18n-aria-label="maps" data-i18n-title="maps">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="10" width="7" height="4" rx="2"/><path d="M8.5 12H6l-2-5M6 12l-2 5M15.5 12H18l2-5M18 12l2 5"/></svg>
 			</button>
 			<button type="button" data-view="consumption" aria-label="Graph" title="Graph" data-i18n-aria-label="graph" data-i18n-title="graph">
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -177,6 +260,17 @@
 			<p class="alert" id="pairing-error" hidden></p>
 			<input id="token" type="password" autocomplete="off" placeholder="Token" data-i18n-placeholder="token" required>
 			<button type="submit" data-i18n="enter">Enter</button>
+		</form>
+	</dialog>
+	<dialog class="map-note" id="map-note" aria-labelledby="map-note-title">
+		<form method="dialog">
+			<h2 id="map-note-title"></h2>
+			<textarea id="map-note-text" rows="6" placeholder="A note, in Markdown" data-i18n-placeholder="mapNotePlaceholder"></textarea>
+			<div class="map-note-preview" id="map-note-preview"></div>
+			<div class="map-note-buttons">
+				<button value="" data-i18n="mapCancel">Cancel</button>
+				<button value="save" data-i18n="mapSave">Save</button>
+			</div>
 		</form>
 	</dialog>
 	<dialog id="viewer" aria-label="Image preview" data-i18n-aria-label="imagePreview">

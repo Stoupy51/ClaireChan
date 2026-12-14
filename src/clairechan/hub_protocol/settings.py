@@ -13,6 +13,8 @@ from clairechan.paths import APP_DATA, expanded
 # Constants
 SETTINGS: Path = APP_DATA / "hub.toml"
 RUNNER_TOKEN: Path = APP_DATA / "runner.token"
+MAPS_TOKEN: Path = APP_DATA / "maps.token"
+""" The token, from `clairechan-hub pair <machine> --role maps`, that the sessions of this machine edit the hub's mind maps with. """
 TLS: Path = Path.home() / ".local" / "share" / "clairechan" / "tls"
 TOKEN_DAYS: int = 30
 """ How many days a phone's token lasts unless the PWA renews it, which it does each day it is opened. """
@@ -197,6 +199,19 @@ class HubSettings(msgspec.Struct, frozen=True):
 def read_token() -> str:
 	""" This machine's runner token, empty when it was never paired. """
 	return RUNNER_TOKEN.read_text(encoding="utf-8").strip() if RUNNER_TOKEN.exists() else ""
+
+
+def maps_options(url: str) -> tuple[str, ...]:
+	""" The options of `claude` that give a session the hub's mind map tools, none until this machine has a maps token.
+
+	>>> maps_options("")
+	()
+	"""
+	token = MAPS_TOKEN.read_text(encoding="utf-8").strip() if MAPS_TOKEN.exists() else ""
+	if not url or not token:
+		return ()
+	server = {"type": "http", "url": f"{url}/mcp", "headers": {"Authorization": f"Bearer {token}"}}
+	return "--mcp-config", json.dumps({"mcpServers": {"maps": server}}), "--allowedTools", "mcp__maps"
 
 
 def quoted(value: str) -> str:

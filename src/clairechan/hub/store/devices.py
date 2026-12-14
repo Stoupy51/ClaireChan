@@ -11,8 +11,9 @@ from stouputils.typing import JsonDict
 from clairechan.hub.store.database import Database
 
 # Constants
-ROLES: tuple[str, ...] = ("client", "runner", "terminal")
-""" What a device may do: talk to the conversations, run them, or, for a terminal's `claire`, post its hooks and past sessions. """
+ROLES: tuple[str, ...] = ("client", "runner", "terminal", "maps")
+""" What a device may do: talk to the conversations, run them, for a terminal's `claire` post its hooks and past sessions,
+or, for the sessions of a machine, read and change the mind maps through the hub's MCP tools. """
 EXPIRING: str = "client"
 """ The role whose tokens expire: a phone's or a browser's, kept in a page's storage, unlike the files of runners and terminals. """
 

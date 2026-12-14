@@ -50,6 +50,13 @@ STEPS: list[tuple[str, ...]] = [
 		"DELETE FROM messages WHERE rowid = old.id; END",
 		"CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
 	),
+	(
+		"CREATE TABLE maps (id TEXT PRIMARY KEY, revision INTEGER NOT NULL, updated REAL NOT NULL)",
+		"CREATE TABLE ideas ("
+		"map TEXT NOT NULL, id TEXT NOT NULL, parent TEXT NOT NULL, rank INTEGER NOT NULL, title TEXT NOT NULL, "
+		"collapsed INTEGER NOT NULL, color TEXT NOT NULL, shape TEXT NOT NULL, side TEXT NOT NULL, note TEXT NOT NULL, "
+		"image TEXT NOT NULL, width INTEGER NOT NULL, PRIMARY KEY (map, id))",
+	),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

@@ -5,6 +5,7 @@ import { $, element } from "./dom.js";
 import { LANG, LOCALE, TEXT, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { compact } from "./usage.js";
+import { notice } from "./thread.js";
 
 // Context: what fills the open conversation's context, beside it while its panel is open, asked again of its session as it opens
 
@@ -78,7 +79,7 @@ export function renderContext() {
 	const body = $("context-body");
 	const known = state.contexts[state.current];
 	if (!known) {
-		body.replaceChildren(element("div", "empty-note", t("contextWaiting")));
+		body.replaceChildren(element("div", "empty-note", t("contextWaiting")), compactButton());
 		return;
 	}
 	const rows = contextRows(known);
@@ -98,5 +99,16 @@ export function renderContext() {
 		total, stack, ...rows.map((row) => contextRow(row, known.window)),
 		...[[t("mcpToolsLoaded"), known.mcp_tools], [t("customAgents"), known.agents], [t("mcpToolsDeferred"), known.mcp_deferred]]
 			.filter(([, names]) => names.length).map(([label, names]) => contextCount(label, names)),
+		compactButton(),
 	);
+}
+
+// A `/compact` sent as a prompt, which every engine and a sister session's terminal take as the command
+function compactButton() {
+	const button = element("button", "context-compact", t("compactConversation"));
+	button.onclick = () => {
+		if (!window.confirm(t("compactConfirm"))) return;
+		if (!send({ kind: "prompt", conversation: state.current, text: "/compact" })) notice(t("noConnection"));
+	};
+	return button;
 }

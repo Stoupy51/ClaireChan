@@ -11,6 +11,7 @@ import { signInStatus, machineName, renderRunners, setRunners } from "./machines
 import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
+import { onHello, onMapChanged, onMaps } from "./maps/page.js";
 
 /** @param {Protocol.ToClient.Message} message */
 export function receive(message) {
@@ -42,6 +43,7 @@ export function receive(message) {
 			if (state.current) open(state.current);
 			else renderAll();
 			renderTools();
+			onHello();
 			break;
 		case "conversation": {
 			const before = state.conversations.get(message.id);
@@ -121,6 +123,12 @@ export function receive(message) {
 		case "context":
 			state.contexts[message.conversation] = message;
 			if (message.conversation === state.current && contextOpen()) renderContext();
+			break;
+		case "maps":
+			onMaps(message);
+			break;
+		case "map_changed":
+			onMapChanged(message);
 			break;
 		case "error":
 			state.childDrafts.get(message.conversation)?.shift();

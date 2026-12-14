@@ -1,0 +1,174 @@
+/* Mind maps, drawn as MindMeister draws them: the root a dark box, its branches pills of their color, the rest text on lines of that color */
+:root {
+	--map-blue: oklch(0.6 0.19 262);
+	--map-purple: oklch(0.63 0.18 300);
+	--map-pink: oklch(0.66 0.2 355);
+	--map-red: oklch(0.62 0.21 28);
+	--map-orange: oklch(0.76 0.16 62);
+	--map-yellow: oklch(0.86 0.16 92);
+	--map-lime: oklch(0.82 0.19 130);
+	--map-green: oklch(0.66 0.17 150);
+	--map-teal: oklch(0.81 0.12 190);
+	--map-sky: oklch(0.72 0.15 235);
+	--map-white: #fff;
+	--map-gray: oklch(0.62 0 0);
+	--map-dark: oklch(0.36 0.012 260);
+	--map-root: oklch(0.9 0.008 260);
+	--map-root-ink: oklch(0.2 0.01 260);
+	--map-board: var(--bg);
+}
+
+@media (prefers-color-scheme: light) {
+	:root {
+		--map-root: oklch(0.33 0.012 260);
+		--map-root-ink: #fff;
+		--map-board: #fff;
+	}
+}
+
+.maps [hidden] { display: none !important; }
+.maps .bar { gap: 6px; }
+.map-find { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.map-find input {
+	width: clamp(90px, 22vw, 220px); height: 36px; padding: 0 12px;
+	border: 1px solid var(--line); border-radius: 999px; background: var(--raised); outline: none;
+}
+.map-find input:focus { border-color: var(--accent); }
+#map-found { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
+
+/* The list of maps */
+.map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.map-actions .new { width: auto; }
+.map-empty { color: var(--muted); }
+.map-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.map-card { display: flex; align-items: center; gap: 4px; padding-right: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.map-card:hover { border-color: var(--muted); }
+.map-open {
+	flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px;
+	border: 0; background: none; text-align: left; cursor: pointer;
+}
+.map-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-open span { font-size: 0.8rem; color: var(--muted); }
+
+/* The board: the sheet holds the lines and the ideas, and is moved and scaled as a whole */
+.map-area { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--map-board); }
+.board { position: absolute; inset: 0; overflow: hidden; touch-action: none; outline: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.board:active { cursor: grabbing; }
+.sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.links { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.links .trunk { stroke-width: 3.5; }
+.ideas { position: absolute; left: 0; top: 0; }
+
+.idea {
+	position: absolute; left: 0; top: 0; width: max-content; max-width: 240px; padding: 3px 4px;
+	font-size: 14px; line-height: 1.35; overflow-wrap: break-word; color: var(--text);
+	border-radius: 8px; cursor: pointer; transition: box-shadow 0.15s var(--ease);
+}
+.idea[data-shape="root"] {
+	max-width: 320px; padding: 10px 20px; border-radius: 12px;
+	background: var(--map-root); color: var(--map-root-ink); font: 700 20px/1.25 var(--display);
+}
+.idea[data-shape="pill"] { padding: 5px 12px; border-radius: 16px; background: var(--c); color: var(--ink); }
+.idea[data-shape="rounded"] { padding: 5px 10px; border-radius: 8px; background: var(--c); color: var(--ink); }
+.idea[data-shape="rect"] { padding: 5px 10px; border-radius: 2px; background: var(--c); color: var(--ink); }
+.idea[data-shape="line"] { border-radius: 0; box-shadow: inset 0 -2px 0 var(--c); }
+.idea a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.idea code { font: 0.9em var(--mono); padding: 0 3px; border-radius: 4px; background: oklch(0.5 0 0 / 0.15); }
+.idea-text:empty::before { content: "\00a0"; display: inline-block; min-width: 2em; }
+.idea-image { display: block; max-width: 220px; max-height: 180px; margin-bottom: 4px; border-radius: 6px; }
+.idea.selected { outline: 2px solid var(--accent); outline-offset: 3px; }
+.idea.found { box-shadow: 0 0 0 4px oklch(0.86 0.16 92 / 0.75); }
+.idea.dragging { z-index: 2; opacity: 0.75; box-shadow: var(--shadow); }
+/* The handle that sets the selected idea's width, double-clicked to give it back its automatic width */
+.resize {
+	position: absolute; right: -6px; bottom: -6px; display: none; width: 10px; height: 10px;
+	border: 2px solid var(--accent); border-radius: 3px; background: var(--map-board); cursor: ew-resize; touch-action: none;
+}
+.idea.selected .resize { display: block; }
+.idea[data-side="left"] .resize { right: auto; left: -6px; }
+.idea[data-drop="child"] { outline: 2px dashed var(--accent); outline-offset: 3px; }
+.idea[data-drop="before"] { box-shadow: 0 -4px 0 var(--accent); }
+.idea[data-drop="after"] { box-shadow: 0 4px 0 var(--accent); }
+
+/* The round handle on the line after an idea that has children: empty while they show, their count once folded */
+.idea-fold {
+	position: absolute; top: 50%; left: calc(100% + 9px); min-width: 14px; height: 14px; margin-top: -7px; padding: 0 3px;
+	border: 2px solid var(--c); border-radius: 999px; background: var(--map-board); color: var(--ink);
+	font: 700 9px/10px system-ui, sans-serif; cursor: pointer;
+}
+.idea[data-side="left"] .idea-fold { left: auto; right: calc(100% + 9px); }
+.idea-fold:not(:empty) { min-width: 20px; height: 18px; margin-top: -9px; line-height: 14px; background: var(--c); }
+.idea-note {
+	position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; padding: 2px;
+	border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--muted); cursor: pointer;
+}
+.idea-note svg, .map-tools svg, .map-zoom svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.idea-editor {
+	position: absolute; left: 0; top: 0; z-index: 3; max-width: 320px; min-height: 0; padding: 3px 6px;
+	field-sizing: content; resize: none; overflow: hidden; font-size: 14px; line-height: 1.35;
+	border: 2px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--text); outline: none;
+}
+.idea-editor[data-shape="root"] { font: 700 20px/1.25 var(--display); }
+
+/* The toolbar of the selected idea floats above it */
+.map-tools {
+	position: absolute; left: var(--x); top: var(--y); z-index: 5; display: flex; gap: 2px; padding: 4px;
+	transform: translate(-50%, calc(-100% - 14px));
+	border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow);
+}
+.map-tools button, .map-zoom button {
+	width: 36px; height: 36px; padding: 8px; border: 0; border-radius: 9px; background: none; color: var(--text); cursor: pointer;
+}
+.map-tools button:hover:not(:disabled), .map-zoom button:hover { background: var(--raised); }
+.map-tools button:disabled { opacity: 0.35; cursor: default; }
+.map-zoom {
+	position: absolute; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 4; display: flex; align-items: center; gap: 2px; padding: 4px;
+	border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow);
+}
+#map-zoom-level { min-width: 44px; font-size: 0.8rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* The color and the shape of the selected idea */
+.map-style {
+	position: absolute; top: 12px; right: 12px; z-index: 6; width: 268px; padding: 12px;
+	border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: var(--shadow);
+}
+.map-style h4 { margin: 0 0 8px; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.swatches { display: grid; grid-template-columns: repeat(7, 28px); gap: 8px; margin-bottom: 14px; }
+.swatch-color, .custom-color { width: 28px; height: 28px; padding: 0; border: 2px solid var(--line); border-radius: 50%; background: var(--c); cursor: pointer; }
+.swatch-color.auto { background: conic-gradient(var(--map-red), var(--map-yellow), var(--map-green), var(--map-sky), var(--map-purple), var(--map-red)); }
+.custom-color { overflow: hidden; }
+.shapes { display: flex; flex-wrap: wrap; gap: 6px; }
+.shape { padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 0.8rem; cursor: pointer; }
+.shape:hover { background: var(--raised); }
+
+.map-status {
+	position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 20; max-width: calc(100vw - 32px);
+	padding: 8px 14px; transform: translateX(-50%); border-radius: 10px; background: var(--text); color: var(--bg); font-size: 0.9rem;
+}
+
+.map-note { width: min(560px, calc(100vw - 32px)); padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
+.map-note::backdrop { background: oklch(0 0 0 / 0.4); }
+.map-note h2 { margin: 0 0 10px; font-size: 1rem; }
+.map-note textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); resize: vertical; }
+.map-note-preview { max-height: 40vh; overflow-y: auto; margin-top: 8px; }
+.map-note-preview:empty { display: none; }
+.map-note-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.map-note-buttons button { padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); cursor: pointer; }
+.map-note-buttons button[value="save"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+
+/* On a phone the toolbar docks at the bottom, always there to add an idea in a tap, and the zoom goes to the top */
+@media (max-width: 760px) {
+	.idea { max-width: 180px; }
+	.idea[data-shape="root"] { max-width: 220px; }
+	.resize { width: 16px; height: 16px; right: -9px; bottom: -9px; }
+	.idea[data-side="left"] .resize { left: -9px; }
+	.map-tools {
+		left: 50%; top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+		max-width: calc(100vw - 24px); overflow-x: auto; border-radius: 18px;
+	}
+	.map-tools button { width: 44px; height: 44px; padding: 10px; flex: none; }
+	.map-zoom { top: 12px; bottom: auto; }
+	.map-style { top: auto; bottom: calc(82px + env(safe-area-inset-bottom)); left: 12px; right: 12px; width: auto; }
+	.swatches { grid-template-columns: repeat(auto-fill, 32px); }
+	.map-find input { width: 110px; }
+}

@@ -7,7 +7,7 @@ import os
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Rules
 from clairechan.hub_protocol.connection import serve
-from clairechan.hub_protocol.settings import RUNNER_TOKEN, SETTINGS, HubSettings, read_token
+from clairechan.hub_protocol.settings import RUNNER_TOKEN, SETTINGS, HubSettings, maps_options, read_token
 from clairechan.runner.client import Runner
 
 
@@ -28,6 +28,8 @@ def main() -> None:
 		raise SystemExit(f"No hub URL in {SETTINGS}: run clairechan-setup --mode hub")
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
 	pool = Pool.load().share_config()
-	runner = Runner(arguments.machine, arguments.model, pool, rules, permission_wait_s=settings.permission_wait_s)
+	runner = Runner(
+		arguments.machine, arguments.model, pool, rules, permission_wait_s=settings.permission_wait_s, maps=maps_options(settings.url),
+	)
 	asyncio.run(serve(runner, settings.runners, token))
 

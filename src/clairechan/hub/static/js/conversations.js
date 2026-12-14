@@ -53,7 +53,7 @@ export function title(conversation) {
 // The settings or the consumption take the place of the conversation, until one is opened or the back button pressed
 export function showPage(page) {
 	state.page = page;
-	for (const id of ["settings", "consumption"]) $(id).hidden = id !== page;
+	for (const id of ["settings", "consumption", "maps"]) $(id).hidden = id !== page;
 	document.querySelector("main").hidden = Boolean(page);
 	for (const button of $("views").querySelectorAll("button")) {
 		if (button.dataset.view === page) button.setAttribute("aria-current", "page");
