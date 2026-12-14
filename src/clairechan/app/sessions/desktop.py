@@ -97,8 +97,8 @@ def on_rate_limit(core: Core, session: Session) -> None:
 
 
 def account_for(core: Core, conversation: Conversation) -> Account:
-	""" A sister stays on Codex. Ordinary conversations can change accounts at their limits. """
-	if conversation.parent:
+	""" A sister stays on Codex until a Claude model is picked for it. Ordinary conversations change accounts at their limits. """
+	if conversation.parent and not is_claude(conversation.model):
 		if not any(entry.engine == "codex" for entry in core.pool.accounts):
 			raise ValueError("This sister needs a ChatGPT account")
 		return core.pool.choose(conversation.account, engines=("codex",))

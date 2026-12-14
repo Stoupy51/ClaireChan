@@ -13,9 +13,9 @@ from types import SimpleNamespace
 
 import pytest
 import recording
+from pc_core import Peer, Stub
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
-from test_core import Peer, Stub
 from test_mcp import post, wait_for
 from test_session import kept_hook_server, kill
 from waiting import eventually
