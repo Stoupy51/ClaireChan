@@ -236,10 +236,10 @@ function updateCountdowns() {
 		const elapsed = Math.max(0, minutes - remaining / 60000);
 		const meter = clock.parentElement;
 		meter.style.setProperty("--elapsed", String(elapsed / minutes));
-		const name = period === "seven_day" ? t("day") : windowName(period);
+		const model = period === "seven_day" ? "" : `${windowName(period)} `;
 		meter.querySelector(".pace").textContent = period === "five_hour"
-			? `${duration(Math.floor(elapsed) * 60000)} / ${name}`
-			: `${name} ${Math.floor(elapsed / 1440) + 1}/7`;
+			? `${Math.floor(elapsed / 60)}/${t("fiveHours")}`
+			: `${model}${Math.floor(elapsed / 1440) + 1}/${t("shortDays", 7)}`;
 	}
 	if (Number.isFinite(next)) countdownTimer = setTimeout(updateCountdowns, next);
 }

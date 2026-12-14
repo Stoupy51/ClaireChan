@@ -392,7 +392,7 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 	assert report["meters"] == ["?", "?", "25 %", "42 %"]
 	assert report["countdowns"] == ["in 1h00", "in 6d 0h34"]
-	assert report["pace"] == [["4h00 / 5h", 80], ["Day 1/7", 14]]
+	assert report["pace"] == [["4/5h", 80], ["1/7d", 14]]
 
 
 @pytest.mark.parametrize(("width", "height"), [(1440, 913), (320, 568)])
@@ -407,7 +407,9 @@ def test_expanded_sisters_leave_room_for_conversations_and_all_four_limits(chrom
 	"""
 	server = serve({**EVENTS}, mock)
 	with opened(chrome, server) as page:
-		page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width == 320})
+		page.call("Emulation.setDeviceMetricsOverride", {
+			"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width == 320,
+		})
 		loaded(page, f"http://127.0.0.1:{server.server_port}/")
 		eventually(lambda: page.run("document.querySelectorAll('#children .child').length > 20"), "the expanded sister list")
 		assert page.run("document.querySelectorAll('#usage .pace').length === 4")
@@ -416,6 +418,12 @@ def test_expanded_sisters_leave_room_for_conversations_and_all_four_limits(chrom
 			return usage.scrollHeight === usage.clientHeight && usage.scrollWidth === usage.clientWidth;
 		})()""")
 		assert page.run("document.getElementById('list').clientHeight > document.getElementById('children').clientHeight")
+
+		if width == 1440:
+			x, y = page.middle("document.getElementById('child-grip')")
+			for kind, offset in (("mousePressed", 0), ("mouseMoved", -80), ("mouseMoved", 40), ("mouseReleased", 40)):
+				page.call("Input.dispatchMouseEvent", {"type": kind, "button": "left", "x": x, "y": y + offset})
+				assert page.middle("document.getElementById('child-grip')")[1] == pytest.approx(y + offset, abs=1)
 
 
 def test_codex_shows_the_call_and_shell_command_in_full(chrome: Devtools) -> None:
@@ -434,7 +442,7 @@ def test_a_quota_resets_without_a_new_message_and_keeps_the_week(chrome: Devtool
 	assert report["errors"] == []
 	assert report["meters"] == ["?", "?", "0 %", "42 %"]
 	assert report["countdowns"] == ["in 6d 0h34"]
-	assert report["pace"] == [["Day 1/7", 14]]
+	assert report["pace"] == [["1/7d", 14]]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

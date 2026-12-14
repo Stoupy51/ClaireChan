@@ -166,7 +166,6 @@ export const fr = {
 	preferredAccount: "Les nouvelles conversations vont sur ce compte",
 	fiveHours: "5h",
 	resetsIn: "dans {0}",
-	day: "Jour",
 	shortDays: "{0}j",
 	week: "Semaine",
 	weekOpus: "Opus",

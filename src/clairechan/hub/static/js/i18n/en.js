@@ -166,7 +166,6 @@ export const en = {
 	preferredAccount: "New conversations go to this account",
 	fiveHours: "5h",
 	resetsIn: "in {0}",
-	day: "Day",
 	shortDays: "{0}d",
 	week: "Week",
 	weekOpus: "Opus",

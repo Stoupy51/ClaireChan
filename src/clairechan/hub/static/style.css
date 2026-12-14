@@ -86,11 +86,12 @@ button:not(:disabled):active { transform: scale(0.97); }
 .app { display: flex; position: fixed; inset: 0; overflow: hidden; }
 
 .drawer {
+	--gap: 14px;
 	width: 296px;
 	flex: none;
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: var(--gap);
 	padding: calc(14px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
 	background: var(--panel);
 	border-right: 1px solid var(--line);
@@ -98,7 +99,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 }
 
 @media (max-height: 640px) {
-	.drawer { gap: 8px; }
+	.drawer { --gap: 8px; }
 }
 
 .item, .new, .drawer-head, .usage { flex: none; }
@@ -209,7 +210,15 @@ button:not(:disabled):active { transform: scale(0.97); }
 .busy { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-strong); }
 .busy::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.2s infinite; }
 .unread { padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 0.68rem; font-weight: 700; line-height: 16px; }
+#child-grip { display: none; }
+#child-grip:has(+ .children:not([hidden]) .open) {
+	display: grid; place-items: center; flex: none; height: 20px; margin: calc(-10px - var(--gap)) -4px -10px;
+	z-index: 1; cursor: ns-resize; touch-action: none; user-select: none;
+}
+#child-grip::before { content: ""; width: 32px; height: 3px; border-radius: 2px; background: var(--muted); }
+#child-grip:is(:hover, :active)::before { background: var(--accent); }
 .children { display: flex; flex-direction: column; max-height: min(20%, 11rem); margin: 0 -4px; padding: 4px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.children:has(.open) { height: var(--child-height); min-height: 3.75rem; max-height: var(--child-height, min(20%, 11rem)); }
 .children:empty { display: none; }
 .section-head {
 	display: flex;

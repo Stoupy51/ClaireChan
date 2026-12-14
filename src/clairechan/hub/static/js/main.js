@@ -16,6 +16,7 @@ import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
 import { showMaps, wireMaps } from "./maps/page.js";
 
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
+const CHILD_HEIGHT = "claire.childHeight";
 
 function wire() {
 	translatePage();
@@ -32,6 +33,21 @@ function wire() {
 	$("scrim").onclick = closeDrawer;
 	$("new").onclick = () => open("");
 	$("search").oninput = search;
+
+	const children = $("children");
+	const grip = $("child-grip");
+	children.style.setProperty("--child-height", load(CHILD_HEIGHT));
+	grip.onpointerdown = (event) => {
+		if (event.button !== 0 || !event.isPrimary) return;
+		grip.setPointerCapture(event.pointerId);
+		const bottom = event.clientY + children.offsetHeight;
+		grip.onpointermove = (move) => children.style.setProperty("--child-height", `${Math.max(0, bottom - move.clientY)}px`);
+	};
+	grip.onlostpointercapture = () => {
+		grip.onpointermove = null;
+		save(CHILD_HEIGHT, `${children.offsetHeight}px`);
+	};
+
 	$("rename").onclick = rename;
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });
 	$("delete").onclick = remove;
