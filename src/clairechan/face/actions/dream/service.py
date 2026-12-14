@@ -15,17 +15,19 @@ from clairechan.claude_code import PROJECTS
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.dream.memory import HOME, REPO, STATE, git, read_state
 from clairechan.face.actions.dream.proposals import INDEX, PROPOSALS, has_main, pending
-from clairechan.face.actions.dream.transcripts import batches, first_dream_start, read_transcript
+from clairechan.face.actions.dream.rollouts import SESSIONS, read_rollout
+from clairechan.face.actions.dream.transcripts import Digest, batches, first_dream_start, read_transcript
 from clairechan.i18n import tr
 
 # Constants
 DIGESTS: Path = HOME / "digests"
 FIRST_DREAM_DAYS: int = 7
-""" How far back the first dream reads: a transcript untouched since then is read from its end. """
+""" How far back the first dream of an engine reads: a transcript untouched since then is read from its end. """
 BRIEF: str = f"""
-You are the dream of ClaireChan. You read what the Claude Code sessions of this computer did since the last dream,
-and you propose changes to the memory they all share, {REPO / "memory"}, and to the rules and skills they follow:
-{REPO / "CLAUDE.md"}, {REPO / "rules"} and {REPO / "skills"}. The user then accepts or refuses each proposal.
+You are the dream of ClaireChan. You read what the Claude Code and Codex (ChatGPT) sessions of this computer did
+since the last dream, and you propose changes to the memory they all share, {REPO / "memory"}, and to the rules and skills
+they follow: {REPO / "CLAUDE.md"}, {REPO / "rules"} and {REPO / "skills"}. A Codex session is handed the same files
+as a Claude Code one, so each change reaches both engines. The user then accepts or refuses each proposal.
 
 Rules:
 - You read files, start reader agents, call mcp__clairechan__dream_digest, mcp__clairechan__dream_propose
@@ -72,14 +74,17 @@ Steps:
 Reading a digest:
 - A "## Session" header opens what one session did, a "## Agent of session" header what an agent it started did.
 	In an agent's part, USER is the session that briefed it.
-- USER is what the user typed, CLAUDE the start of each reply, and TOOL one tool call with its main argument.
+- The Engine line under a header says what ran the session: Claude Code, or Codex (ChatGPT). The engines differ in their
+	tools and their habits: a mistake seen on one engine only is that engine's, never a pattern of the other.
+- USER is what the user typed, CLAUDE or CODEX the start of each reply, and TOOL one tool call with its main argument.
+	Codex's calls are shell (the script it ran), apply_patch (the files it edited) and mcp__<server>__<tool>.
 	A TOOL line naming a file of the memory folder shows which memory the session read or wrote,
 	and one running recall.py shows it searched memory/long-term/.
 - ERROR is a tool call that failed, with the start of what it answered. In its place, INTERRUPTED is a call the user cut,
-	and PERMISSION-RULE or AUTOMODE-BLOCKED a call that was refused.
+	PERMISSION-RULE or AUTOMODE-BLOCKED a call that was refused, and DECLINED a call of Codex the user or its reviewer refused.
 
 Findings:
-- One per line: its kind, the session id, and a quote of 200 characters at most taken from the digest.
+- One per line: its kind, the session id, its engine, and a quote of 200 characters at most taken from the digest.
 - The kinds: missing knowledge (the session had to find out, or was told, what a memory could have said),
 	memory ignored (a memory, rule or skill covered it and the session did otherwise), memory stale (what happened contradicts one),
 	tool misconfigured (the same tool call fails again and again), repeated correction (the user corrects the same thing twice).
@@ -117,14 +122,15 @@ def digest() -> str:
 		git(REPO, "worktree", "add", "-B", "dream", str(PROPOSALS), "main")
 
 	state = read_state()
+	offsets: dict[str, int] = state.get("offsets", {})
 	transcripts = sorted(
 		[*PROJECTS.glob("*/*.jsonl"), *PROJECTS.glob("*/*/subagents/agent-*.jsonl")], key=lambda path: path.with_suffix("").parts,
 	)
 	since = time.time() - FIRST_DREAM_DAYS * 86400
-	reads = [
-		read_transcript(path, state["offsets"].get(str(path), 0) if "offsets" in state else first_dream_start(path, since))
-		for path in transcripts
-	]
+	reads: list[Digest] = []
+	for read, paths in ((read_transcript, transcripts), (read_rollout, sorted(SESSIONS.glob("*/*/*/rollout-*.jsonl")))):
+		known = any(str(path) in offsets for path in paths)
+		reads += [read(path, offsets.get(str(path), 0) if known else first_dream_start(path, since)) for path in paths]
 
 	shutil.rmtree(DIGESTS, ignore_errors=True)
 	DIGESTS.mkdir(parents=True)

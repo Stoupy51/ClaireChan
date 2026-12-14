@@ -27,7 +27,7 @@ The usage bars show the plan reported by the local login, such as **ChatGPT Plus
 
 On the PC, keep the parent on Opus at medium effort and ask it to start a Codex sister for a specific folder. The `child_session` tool takes `engine="codex"`, a model ID and an effort. The sister uses the restricted child tools, appears as a separate hub conversation and sends the result to the original parent. Both sessions share the working tree. Give each a separate set of files or wait for one to finish before the other starts editing.
 
-The PC app connects Codex to its MCP server, voice and avatar even when Claude uses Remote Control. A standalone runner has no desktop avatar or PC action server. Codex reads its native settings and the supported user-level Claude HTTP and stdio servers. It receives references to local skills and memory, plus personal and project instructions. Claude-specific hooks and plugins still require Claude.
+The PC app connects Codex to its MCP server, voice and avatar even when Claude uses Remote Control. A standalone runner has no desktop avatar or PC action server. Codex reads its native settings and the supported user-level Claude HTTP and stdio servers. It is given what a Claude Code session loads of `~/.claude`: `CLAUDE.md`, the rules, the index of the memory and the list of skills, read from there on each start, and reads the project's `CLAUDE.md` itself. Claude-specific hooks and plugins still require Claude.
 
 ## Manual setup
 

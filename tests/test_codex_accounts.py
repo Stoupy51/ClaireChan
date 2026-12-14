@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from clairechan.claude_code import Choice, stream
-from clairechan.codex import protocol
+from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.sign_in import challenge, register
@@ -58,6 +58,27 @@ def test_a_codex_thread_gets_the_hubs_tools_its_machine_relays_without_asking_fo
 	config = process.parameters()["config"]
 	assert isinstance(config, dict)
 	assert config["mcp_servers"]["maps"] == {"url": "http://127.0.0.1:9/secret", "default_tools_approval_mode": "approve"}
+
+
+def test_a_codex_thread_is_given_what_a_claude_session_loads_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	config = tmp_path / ".claude"
+	files = {
+		"CLAUDE.md": "Use tabs.", "rules/python.md": "Type everything.", "memory/MEMORY.md": "- [Cache](cache.md)\n" * 300,
+		"skills/pixel-art/SKILL.md": "---\nname: pixel-art\ndescription: Draw textures.\n---\nSteps",
+	}
+	for name, text in files.items():
+		(config / name).parent.mkdir(parents=True, exist_ok=True)
+		(config / name).write_text(text, encoding="utf-8")
+	(tmp_path / "project" / "CLAUDE.md").parent.mkdir()
+	(tmp_path / "project" / "CLAUDE.md").write_text("Project rules.", encoding="utf-8")
+	monkeypatch.setattr(settings, "CONFIG", config)
+
+	given = settings.guidance(tmp_path / "project", "Be Claire.")
+	assert given.count("Use tabs.") == given.count("Type everything.") == 1
+	assert given.endswith(f"- pixel-art: Draw textures. ({config / 'skills' / 'pixel-art' / 'SKILL.md'})")
+	assert given.count("- [Cache](cache.md)") == settings.MEMORY_LINES
+	assert "Project rules." not in given
+	assert settings.overrides(tmp_path, {}, [])["project_doc_fallback_filenames"] == ["CLAUDE.md"]
 
 
 def test_quota_never_overrides_the_current_or_explicit_provider() -> None:

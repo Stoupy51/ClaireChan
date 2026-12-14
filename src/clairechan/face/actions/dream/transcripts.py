@@ -11,7 +11,7 @@ from clairechan.face.actions.dream.memory import HOME
 # Constants
 BATCH_CHARS: int = 300_000
 """ The most a digest file holds, which one reader agent reads whole. """
-TEXT_CHARS: dict[str, int] = {"USER": 4000, "CLAUDE": 600}
+TEXT_CHARS: dict[str, int] = {"USER": 4000, "CLAUDE": 600, "CODEX": 600}
 """ How much of a message a digest keeps, by who wrote it. """
 ERROR_CHARS: int = 300
 ARGUMENT_CHARS: int = 200
@@ -38,16 +38,8 @@ def first_dream_start(path: Path, since: float) -> int:
 
 
 def read_transcript(path: Path, start: int) -> Digest:
-	""" What a transcript tells from a byte on, up to its last whole line.
-
-	Args:
-		start: Where the last dream stopped. A file shorter than that was written again, and is read from its first byte.
-	"""
-	begin = start if start <= path.stat().st_size else 0
-	with path.open("rb") as file:
-		file.seek(begin)
-		data = file.read()
-	whole = data[:data.rfind(b"\n") + 1]
+	""" What a Claude Code transcript tells from a byte on, up to its last whole line, as `whole_lines` reads it. """
+	begin, whole = whole_lines(path, start)
 	rows: list[JsonDict] = [json.loads(line) for line in whole.splitlines()]
 	told = [(row, lines) for row in rows if (lines := digest_lines(row))]
 	if not told or Path(told[0][0]["cwd"]) == HOME:
@@ -59,10 +51,23 @@ def read_transcript(path: Path, start: int) -> Digest:
 		else next((row[key] for row in reversed(rows) for key in ("customTitle", "aiTitle") if key in row), "")
 	)
 	header = (
-		f"## {f'Agent of session {path.parents[1].name}' if agent else f'Session {path.stem}'}: {title}\n"
+		f"## {f'Agent of session {path.parents[1].name}' if agent else f'Session {path.stem}'}: {title}\nEngine: Claude Code\n"
 		f"Project: {told[0][0]['cwd']}\nFrom {told[0][0]['timestamp']} to {told[-1][0]['timestamp']}"
 	)
 	return Digest(path, begin, end=begin + len(whole), header=header, lines=[line for _, lines in told for line in lines])
+
+
+def whole_lines(path: Path, start: int) -> tuple[int, bytes]:
+	""" Where reading a session's file begins, and its lines from there up to its last whole one.
+
+	Args:
+		start: Where the last dream stopped. A file shorter than that was written again, and is read from its first byte.
+	"""
+	begin = start if start <= path.stat().st_size else 0
+	with path.open("rb") as file:
+		file.seek(begin)
+		data = file.read()
+	return begin, data[:data.rfind(b"\n") + 1]
 
 
 def digest_lines(row: JsonDict) -> list[str]:

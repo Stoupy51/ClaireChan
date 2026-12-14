@@ -10,7 +10,7 @@ import pytest
 from stouputils.typing import JsonDict
 
 from clairechan.face.actions import find, route
-from clairechan.face.actions.dream import memory as dream_memory, proposals, service as dream, transcripts
+from clairechan.face.actions.dream import memory as dream_memory, proposals, rollouts, service as dream, transcripts
 from clairechan.face.actions.report import Answer
 
 # Constants
@@ -43,8 +43,9 @@ def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 	folders = {
 		"REPO": tmp_path / "claude", "HOME": tmp_path / "dream", "DIGESTS": tmp_path / "dream" / "digests",
 		"PROPOSALS": tmp_path / "dream_memory", "STATE": tmp_path / "dream.json", "PROJECTS": tmp_path / "projects",
+		"SESSIONS": tmp_path / "codex" / "sessions",
 	}
-	for module in (dream_memory, dream, proposals, transcripts):
+	for module in (dream_memory, dream, proposals, transcripts, rollouts):
 		for name, folder in folders.items():
 			if hasattr(module, name):
 				monkeypatch.setattr(module, name, folder)
@@ -99,10 +100,10 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 	assert f"Digest file: {dream.DIGESTS / '1.md'}" in str(find("dream_digest").run({}))
 	find("dream_done").run({})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8") == (
-		"## Session abc: Tests\nProject: D:/repo\nFrom 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\n"
+		"## Session abc: Tests\nEngine: Claude Code\nProject: D:/repo\nFrom 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\n"
 		"USER: Lance les tests\nERROR: Exit code 1\n"
-		"## Agent of session abc: Run the tests\nProject: D:/repo\nFrom 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\n"
-		"USER: Run pytest"
+		"## Agent of session abc: Run the tests\nEngine: Claude Code\nProject: D:/repo\n"
+		"From 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\nUSER: Run pytest"
 	)
 
 	with session.open("a", encoding="utf-8", newline="\n") as file:
@@ -119,6 +120,37 @@ def test_the_first_dream_reads_the_transcripts_written_in_its_last_days(memory: 
 
 	find("dream_digest").run({})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8").endswith("USER: Hier")
+
+
+def test_the_codex_sessions_are_read_from_their_own_first_dream_on_without_the_reviews_of_an_action(memory: Path) -> None:
+	claude = dream.PROJECTS / "project" / "abc.jsonl"
+	claude.parent.mkdir(parents=True)
+	claude.write_text(json.dumps({"type": "user", "message": {"content": "Hier"}, "cwd": "D:/repo", "timestamp": "T"}) + "\n")
+	find("dream_digest").run({})
+	find("dream_done").run({})
+
+	day = rollouts.SESSIONS / "2026" / "11" / "12"
+	day.mkdir(parents=True)
+	command = {"type": "CommandExecution", "command": ["powershell.exe", "-Command", "uv run pytest"], "status": "failed"}
+	steps: list[JsonDict] = [
+		{"type": "UserMessage", "content": [{"type": "text", "text": "Lance les tests"}]},
+		{"type": "Reasoning", "summary_text": []},
+		{**command, "aggregated_output": "1 failed"},
+		{"type": "AgentMessage", "content": [{"type": "Text", "text": "Un test échoue."}], "phase": "final_answer"},
+	]
+	for name, source in (("old", "vscode"), ("new", "vscode"), ("review", {"subagent": {"other": "guardian"}})):
+		meta = {"type": "session_meta", "payload": {"id": name, "cwd": "D:/repo", "source": source}}
+		events = [{"timestamp": "T", "type": "event_msg", "payload": {"type": "item_completed", "item": step}} for step in steps]
+		(day / f"rollout-{name}.jsonl").write_text("".join(json.dumps(row) + "\n" for row in [meta, *events]), encoding="utf-8")
+	long_ago = time.time() - (dream.FIRST_DREAM_DAYS + 1) * 86400
+	os.utime(day / "rollout-old.jsonl", (long_ago, long_ago))
+	(rollouts.SESSIONS.parent / "session_index.jsonl").write_text(json.dumps({"id": "new", "thread_name": "Tests"}) + "\n")
+
+	find("dream_digest").run({})
+	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8") == (
+		"## Session new: Tests\nEngine: Codex (ChatGPT)\nProject: D:/repo\nFrom T to T\n"
+		"USER: Lance les tests\nTOOL shell: uv run pytest\nERROR: 1 failed\nCODEX: Un test échoue."
+	)
 
 
 def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one(memory: Path) -> None:
