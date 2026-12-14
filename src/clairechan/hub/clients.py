@@ -16,6 +16,7 @@ from clairechan.claude_code import Choice
 from clairechan.hub import accounts, appearance, from_client, placement, queues, runners, security, to_client, voice
 from clairechan.hub.store import FILE_BYTES, Conversation, Device, Store
 from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGES
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -28,7 +29,7 @@ LOCATED: int = 20
 """ The most dropped items the PC looks for at once. """
 RENEW_S: float = 86400.0
 """ How old a client's token is when the hub asks the PWA to renew it, so that a phone used now and then keeps it. """
-MESSAGE_BYTES: int = placement.IMAGES * placement.IMAGE_CHARS + 1_000_000
+MESSAGE_BYTES: int = IMAGES * IMAGE_CHARS + 1_000_000
 """ The largest WebSocket message the hub reads: a prompt with its most pictures, each of the largest, and its text. """
 USAGE_DAYS: int = 30
 """ How many days of usage the PWA shows unless it asks for another span. """

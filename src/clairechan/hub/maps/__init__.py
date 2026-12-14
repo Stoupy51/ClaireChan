@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Respons
 from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
 
-from clairechan.hub import placement, security, to_client
+from clairechan.hub import security, to_client
 from clairechan.hub.maps import mindmeister
-from clairechan.hub.store import IMAGE_TYPES, Device
+from clairechan.hub.store import Device
 from clairechan.hub.store.maps import AnyChange, Idea
+from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES
 from clairechan.hub_protocol.to_runner import Picture
 
 if TYPE_CHECKING:
@@ -141,7 +142,7 @@ def add_edits(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | 
 
 	@router.post("/api/map-images")
 	async def picture(request: Request) -> Response:
-		image = await security.decoded(request, placement.IMAGE_CHARS + 1000, Picture)
+		image = await security.decoded(request, IMAGE_CHARS + 1000, Picture)
 		if isinstance(image, Response):
 			return image
 		if image.type not in IMAGE_TYPES:

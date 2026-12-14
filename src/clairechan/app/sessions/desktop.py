@@ -191,7 +191,8 @@ def on_told(core: Core, engine: Engine[stream.Event] | CodexProcess, told: Told)
 		if event := desktop_event(engine, told, compacting=session.compacting):
 			core.on_hook(engine.conversation, event)
 			if isinstance(event, claude_hooks.Stop):
-				told = to_hub.Reply(text=event.text)
+				assert isinstance(told, to_hub.Reply)
+				told = to_hub.Reply(text=event.text, images=told.images)
 		if isinstance(told, to_hub.Prompt):
 			return
 	session.on_told(told)

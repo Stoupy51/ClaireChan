@@ -11,9 +11,37 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub import clients
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.pictures import in_reply
 
 
 # Functions
+def test_reply_images_survive_reopening_the_thread_without_publishing_other_files(
+	store: Store, client: TestClient, tmp_path: Path,
+) -> None:
+	folder = tmp_path / "lesson"
+	folder.mkdir()
+	png = b"\x89PNG\r\n\x1a\npreview"
+	(folder / "quiz 1.png").write_bytes(png)
+	(folder / "code.png").write_bytes(png)
+	(folder / "secret.png").write_text("private", encoding="utf-8")
+	(tmp_path / "outside.png").write_bytes(png)
+	text = "![Quiz](./quiz%201.png) `![Example](code.png)` ![Other](../outside.png) ![Hidden](secret.png)"
+	reply = to_hub.Reply(text=text, images=in_reply(text, folder))
+	assert list(reply.images) == ["./quiz%201.png"]
+
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Quiz"})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_text(to_hub.ENCODER.encode(to_hub.Event(conversation=conversation, event=reply)).decode())
+		shown = receive_until(user, "event", "reply")
+	(name,) = shown["images"]
+	assert shown["text"] == text.replace("./quiz%201.png", f"/api/images/{name}")
+	assert store.events(conversation)[-1]["images"] == [name]
+	assert client.get(f"/api/images/{name}", headers={"Authorization": f"Bearer {phone}"}).content == png
+
+
 def test_a_pasted_picture_reaches_the_runner_and_shows_in_the_thread_for_paired_clients_only(store: Store, client: TestClient) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	png = base64.b64encode(b"\x89PNG fake picture").decode()

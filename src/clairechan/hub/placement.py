@@ -9,9 +9,10 @@ import msgspec
 from clairechan.claude_code import Choice, is_claude
 from clairechan.conversations.registry import title_of
 from clairechan.hub import children, from_client, queues, to_client
-from clairechan.hub.store import IMAGE_TYPES, Conversation
+from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import moved_notice
+from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES, IMAGES
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -22,10 +23,6 @@ PREFERENCE: tuple[str, ...] = ("pc", "server")
 A conversation stays on its runner afterwards, connected or not, until the user moves it. """
 UNPICKED: Choice = Choice()
 """ The model and effort of a prompt that names neither. """
-IMAGES: int = 4
-""" The most pictures a prompt or a tool's result carries. """
-IMAGE_CHARS: int = 8_000_000
-""" The largest picture a prompt carries, in base64: about 6 MB, far above the ones the PWA shrinks before sending. """
 
 
 # Functions

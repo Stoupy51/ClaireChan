@@ -17,6 +17,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.pictures import in_reply
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -186,6 +187,9 @@ class Engine[Message]:
 
 	async def report(self, told: Told) -> None:
 		""" Tells the listener what happened in the conversation. """
+		if isinstance(told, to_hub.Reply) and "![" in told.text:
+			images = await asyncio.to_thread(in_reply, told.text, self.cwd)
+			told = to_hub.Reply(text=told.text, images=images)
 		if not self.closed:
 			await self.listener(self, told)
 

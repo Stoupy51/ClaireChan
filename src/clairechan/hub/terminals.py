@@ -84,7 +84,7 @@ def terminal_step(event: hooks.UserPromptSubmit | hooks.PreToolUse | hooks.Stop)
 	""" What a terminal session's `UserPromptSubmit`, `PreToolUse` or `Stop` hook tells, as a runner's event.
 
 	>>> terminal_step(hooks.Stop(session_id="s", transcript_path="", last_assistant_message="Fait."))
-	Reply(text='Fait.')
+	Reply(text='Fait.', images={})
 	"""
 	match event:
 		case hooks.UserPromptSubmit(prompt=prompt):

@@ -15,6 +15,7 @@ from clairechan.hub import accounts, appearance, children, placement, queues, se
 from clairechan.hub.maps import tools
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
+from clairechan.hub_protocol.pictures import IMAGES, MARKDOWN
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -140,6 +141,8 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 			hub.limits[event.account] = to_client.Limit.of(event)
 		case to_hub.Result(images=images):
 			fields["images"] = keep_pictures(hub.store, images)
+		case to_hub.Reply(images=links) if links:
+			fields = keep_reply(hub.store, event)
 		case (
 			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Expired() | to_hub.Place() | to_hub.Reply()
 			| to_hub.Failed() | to_hub.Died()
@@ -224,14 +227,23 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
 
 
+def keep_reply(store: Store, reply: to_hub.Reply) -> to_client.Fields:
+	names = {
+		path: name for path, image in list(reply.images.items())[:IMAGES]
+		for name in keep_pictures(store, [image])
+	}
+	text = MARKDOWN.sub(lambda m: f"![{m[1]}](/api/images/{names[m[2]]})" if m[2] in names else m[0], reply.text)
+	return {"text": text, "images": list(names.values())}
+
+
 def keep_pictures(store: Store, pictures: list[to_runner.Picture]) -> list[str]:
-	""" Keeps the pictures of a tool's result apart, as the names the history holds in their place. """
+	""" Keeps the pictures apart, returning the names the history holds in their place. """
 	names: list[str] = []
 	for image in placement.fit(pictures):
 		try:
 			names.append(store.keep_image(image.type, image.data))
-		except ValueError:
-			LOG.warning("A tool's picture could not be read")
+		except (OSError, ValueError):
+			LOG.warning("A picture could not be kept")
 	return names
 
 

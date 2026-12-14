@@ -8,12 +8,12 @@ from pathlib import Path
 
 from clairechan.hub.store.conversations import CHILD_STATES, Conversation, Conversations
 from clairechan.hub.store.devices import EXPIRING, ROLES, Device, Devices, digest
-from clairechan.hub.store.files import FILE_BYTES, IMAGE_TYPES
+from clairechan.hub.store.files import FILE_BYTES
 from clairechan.hub.store.map_history import Maps
 from clairechan.hub.store.usage import Usage
 
 __all__: list[str] = [
-	"CHILD_STATES", "EXPIRING", "FILE_BYTES", "IMAGE_TYPES", "ROLES", "Conversation", "Device", "Store", "digest",
+	"CHILD_STATES", "EXPIRING", "FILE_BYTES", "ROLES", "Conversation", "Device", "Store", "digest",
 ]
 
 

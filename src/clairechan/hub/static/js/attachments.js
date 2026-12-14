@@ -159,15 +159,15 @@ export function picture(name, alt = t("sentImage")) {
 	return image;
 }
 
-// The viewer goes through every picture of the conversation, sent or returned by a tool, in the thread's order
+// The viewer goes through every picture of the conversation in the thread's order
 const viewer = { names: [], index: 0 };
 
 function view(name) {
 	const events = state.events.get(state.current) || [];
-	viewer.names = events.flatMap((event) => (["prompt", "result"].includes(event.kind) ? event.images || [] : []));
+	viewer.names = events.flatMap((event) => (["prompt", "result", "reply"].includes(event.kind) ? event.images || [] : []));
 	for (const draft of state.childDrafts.get(state.current) || []) viewer.names.push(...draft.images);
-	viewer.index = Math.max(0, viewer.names.indexOf(name));
-	if (!viewer.names.length) viewer.names = [name];
+	if (!viewer.names.includes(name)) viewer.names = [name];
+	viewer.index = viewer.names.indexOf(name);
 	showPicture();
 	/** @type {HTMLDialogElement} */ ($("viewer")).showModal();
 }

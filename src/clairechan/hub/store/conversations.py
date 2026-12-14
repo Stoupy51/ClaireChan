@@ -9,9 +9,10 @@ from dataclasses import asdict, dataclass, fields
 import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub.store.files import IMAGE_TYPES, Files
+from clairechan.hub.store.files import Files
 from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import handoff
+from clairechan.hub_protocol.pictures import IMAGE_TYPES
 
 # Constants
 PAGE_TURNS: int = 15

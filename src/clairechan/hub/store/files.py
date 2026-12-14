@@ -6,10 +6,9 @@ import uuid
 from pathlib import Path
 
 from clairechan.hub.store.database import Database
+from clairechan.hub_protocol.pictures import IMAGE_TYPES
 
 # Constants
-IMAGE_TYPES: dict[str, str] = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
-""" The pictures a prompt may carry, by media type, with the extension each is kept under. """
 IMAGE_NAME: re.Pattern[str] = re.compile(r"[0-9a-f]{32}\.(?:png|jpg|webp|gif)")
 """ The name the hub gives a kept picture, the only one an image request may ask for. """
 FILE_BYTES: int = 50_000_000

@@ -330,6 +330,26 @@ def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools
 		assert page.run("document.getElementById('drawer').classList.contains('open') && !window.__errors.length")
 
 
+def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtools) -> None:
+	name = "a" * 32 + ".png"
+	text = f"![Quiz](/api/images/{name})\n\n`![Example](/api/images/{name})`"
+	events = [{"id": 1, "kind": "prompt", "text": "Show", "images": ["other.png"], "at": 1},
+		{"id": 2, "kind": "reply", "text": text, "images": [name], "at": 2}]
+	mock = MOCK + """
+	const fetchPage = window.fetch;
+	window.fetch = (url, options) => String(url).startsWith("/api/images/")
+		? fetchPage("/static/icon-192.png") : fetchPage(url, options);
+	"""
+	server = serve({"/api/conversations/c1/events": events}, mock)
+	with opened(chrome, server, touch=True) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
+		eventually(lambda: page.run("document.querySelector('.hers img')?.naturalWidth"), "the reply picture to load")
+		assert page.run("document.querySelectorAll('.hers img').length") == 1
+		assert page.run("document.querySelector('.hers img').alt") == "Quiz"
+		page.press("document.querySelector('.hers img')")
+		assert page.run("document.querySelector('#viewer[open] #viewer-count').textContent") == "2/2"
+
+
 def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:
 	matches = [{"conversation": "c1", "id": 2, "excerpt": "Done."}]
 	report = shown(chrome, serve({**EVENTS, "/api/search": matches}, MOCK), "?search")

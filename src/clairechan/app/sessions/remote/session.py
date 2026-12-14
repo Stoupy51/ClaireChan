@@ -27,6 +27,7 @@ from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import asked_of, context_of
+from clairechan.hub_protocol.pictures import in_reply
 
 # Constants
 NAME: str = "ClaireChan"
@@ -152,7 +153,10 @@ class RemoteSession(Session):
 	@override
 	def on_hook(self, event: hooks.Event) -> None:
 		super().on_hook(event)
-		if told := turns.told_by(event, self.saying):
+		told = turns.told_by(event, self.saying)
+		if isinstance(told, to_hub.Reply) and "![" in told.text and self.hub_listens:
+			threading.Thread(target=self.show_reply, args=(told.text, folder_of(self.conversation.cwd)), daemon=True).start()
+		elif told:
 			self.happened.emit(self, told)
 		match event:
 			case hooks.UserPromptSubmit():
@@ -190,6 +194,9 @@ class RemoteSession(Session):
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
 		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
+
+	def show_reply(self, text: str, folder: Path) -> None:
+		self.happened.emit(self, to_hub.Reply(text=text, images=in_reply(text, folder)))
 
 	def read_turn(self, folder: Path, transcript: Path, *, limits_due: bool) -> None:
 		""" Reads what a turn left, on a thread of its own, and posts it: it writes nothing of the session. """
@@ -251,12 +258,7 @@ class RemoteSession(Session):
 	@override
 	@staticmethod
 	def wait(relay: SignalInstance, conversation_id: str, event: hooks.Event) -> bytes | None:
-		match event:
-			case hooks.PermissionRequest():
-				return wait_for_answer(relay, conversation_id, event)
-			case _:
-				# The other hooks do not wait for the user
-				return None
+		return wait_for_answer(relay, conversation_id, event) if isinstance(event, hooks.PermissionRequest) else None
 
 	@override
 	def pid(self) -> int:

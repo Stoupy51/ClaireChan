@@ -2634,6 +2634,13 @@
 			"Reply": {
 				"description": "The reply that ends a turn. ",
 				"properties": {
+					"images": {
+						"additionalProperties": {
+							"$ref": "#/$defs/Picture"
+						},
+						"default": {},
+						"type": "object"
+					},
 					"kind": {
 						"enum": [
 							"reply"

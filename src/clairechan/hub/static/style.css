@@ -589,6 +589,7 @@ time.at {
 .msg.mine { align-self: flex-end; max-width: min(85%, 560px); background: var(--mine); color: var(--mine-text); }
 /* Her replies are the reading: text on the page, without a bubble */
 .msg.hers { align-self: stretch; padding: 2px 0; border-radius: 0; }
+.msg.hers img { display: block; max-height: 65vh; width: auto; height: auto; cursor: zoom-in; border-radius: 8px; }
 .msg.agent { align-self: center; width: min(100%, 560px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; font-size: 0.85rem; }
 .msg.agent summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--text); list-style: none; }
 .msg.agent summary::-webkit-details-marker { display: none; }

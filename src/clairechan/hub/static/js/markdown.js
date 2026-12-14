@@ -2,6 +2,7 @@
 
 import { element } from "./dom.js";
 import { t } from "./i18n.js";
+import { picture } from "./attachments.js";
 
 // What Claude Code hands the session as a prompt nobody typed: another session's message, a subagent's report, a background task's end
 export const FOREIGN = /^\s*<(cross-session-message|agent-message|task-notification)\b[^>]*>/;
@@ -71,19 +72,24 @@ export function rich(node, text) {
 	return node;
 }
 
-const INLINE = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|\b_[^_\s][^_\n]*?_\b)|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])/g;
+const INLINE = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|\b_[^_\s][^_\n]*?_\b)|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|!\[([^\]\n]*)\]\(([^)\n]+)\)/g;
 
 // Code, bold, strikethrough, italics and links inside a line
 export function inline(node, text) {
 	let last = 0;
 	for (const match of text.matchAll(INLINE)) {
-		const [whole, code, bold, strike, italic, label, href, url] = match;
+		const [whole, code, bold, strike, italic, label, href, url, alt, path] = match;
 		node.append(text.slice(last, match.index));
 		if (code) node.append(element("code", "", code.slice(1, -1)));
 		else if (bold) node.append(inline(element("strong"), bold.slice(2, -2)));
 		else if (strike) node.append(inline(element("s"), strike.slice(2, -2)));
 		else if (italic) node.append(inline(element("em"), italic.slice(1, -1)));
-		else node.append(link(label || url, href || url));
+		else if (path) {
+			const name = path.match(/^\/api\/images\/([a-f0-9]{32}\.(?:png|jpg|webp|gif))$/)?.[1];
+			if (name) node.append(picture(name, alt || t("attachedImage")));
+			else if (/^https?:\/\//.test(path)) node.append(link(alt || path, path));
+			else node.append(element("span", "", (alt || path) + " (" + t("badImage") + ")"));
+		} else node.append(link(label || url, href || url));
 		last = match.index + whole.length;
 	}
 	node.append(text.slice(last));

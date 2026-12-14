@@ -268,9 +268,11 @@ class Place(Happened, tag="place"):
 	effort: str
 
 
-class Reply(Happened, tag="reply"):
+class Reply(Happened, tag="reply", omit_defaults=True):
 	""" The reply that ends a turn. """
 	text: str
+	images: dict[str, Picture] = {}
+	""" Pictures by their original Markdown destination, before the hub gives them a name. """
 
 
 class Failed(Happened, tag="failed"):
