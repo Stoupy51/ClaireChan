@@ -45,6 +45,9 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	conversation.session = message.session or conversation.session
 	conversation.cwd = message.cwd or conversation.cwd
 	hub.store.save(conversation)
+	# Measured again once its turn ends, as a session of her own is after each turn
+	if before[0] == "running" != message.state:
+		await hub.tell_runner(conversation, to_runner.Context(conversation=conversation_id))
 
 	sent = hub.sent_pictures.get(conversation_id, [])
 	added, rewritten = follow_child(hub.store, conversation_id, message.start, message.events, sent)
@@ -57,7 +60,7 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 		fields = {key: value for key, value in event.items() if key != "kind"}
 		await hub.broadcast(to_client.frame(conversation_id, event["kind"], fields))
 		if event["kind"] == "reply" and hub.notifications:
-			hub.notifications.on_reply(conversation_id, str(event.get("text") or ""))
+			hub.notifications.on_reply(conversation_id, str(event.get("text", "")))
 	await hub.broadcast(to_client.Changed(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
 
 
@@ -67,7 +70,7 @@ def follow_child(
 	""" Keeps the steps of a child session that follow its `start` first ones, and gives those it added and whether it rewrote any.
 	The steps the hub has are left, and from the first that differs, its own are replaced.
 	A runner that tells steps after some the hub never had is ignored until it tells them all.
-	A new prompt takes the pictures `sent` with it, which leave that list. """
+	A new prompt takes the pictures `sent` with it, which leave that list, and a tool's result keeps its own apart. """
 	kept = store.events(conversation_id, skip=max(start - 1, 0))
 	if start and not kept:
 		return [], False
@@ -84,6 +87,9 @@ def follow_child(
 		if match := next((each for each in sent if str(event.get("text", "")).startswith(each[0])), None):
 			sent.remove(match)
 			event["images"] = [store.keep_image(image.type, image.data) for image in match[1]]
+
+	for event in [event for event in fresh if event["kind"] == "result"]:
+		event["images"] = runners.keep_pictures(store, msgspec.convert(event["images"], list[to_runner.Picture]))
 
 	if replaced or len(fresh) > LIVE_STEPS:
 		store.add_events(conversation_id, [(str(event["kind"]), fields_of(event)) for event in fresh])

@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -14,13 +15,13 @@ from hub_clients import copied, decoded
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
-from waiting import WAIT_S, eventually_async
+from waiting import WAIT_S, eventually, eventually_async
 
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
-from clairechan.app.sessions import prompt as prompt_module
+from clairechan.app.sessions import prompt as prompt_module, session as session_module
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks
 from clairechan.conversations import usage_log
@@ -32,6 +33,7 @@ from clairechan.voice.correction import Corrector
 
 # Constants
 PICTURE: JsonDict = {"type": "image/png", "data": "iVBO"}
+FAKE_CLAUDE: Path = Path(__file__).with_name("fake_claude.py")
 
 
 # Classes
@@ -304,6 +306,18 @@ def test_her_session_tells_what_fills_its_context_when_the_phone_asks(
 	hub.on_message(decoded({"kind": "context", "conversation": "never-run"}))
 	assert core.sessions["phone-1"].measured == 1
 	assert "never-run" not in core.sessions
+
+
+def test_a_sister_session_tells_what_fills_its_context_from_a_copy_of_it_when_the_phone_asks(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, _core, sent = bridge
+	seen = tmp_path / "seen.jsonl"
+	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	hub.on_child(to_core.Child(id="ab12", name="Tests", state="running", session="s1", cwd=str(tmp_path)))
+	hub.on_message(decoded({"kind": "context", "conversation": "child-ab12"}))
+	[measured] = eventually(lambda: steps(sent, "context"), "the sister session's context")
+	assert (measured["conversation"], measured["used"]) == ("child-ab12", 1200)
 
 
 def test_a_conversation_its_session_resumes_is_not_told_its_history_again(

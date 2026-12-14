@@ -13,8 +13,9 @@ from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import resumes, took_sent
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
+from clairechan.app.sessions.remote.session import measure_copy
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROJECTS, Choice, hooks, transcripts
+from clairechan.claude_code import PROJECTS, Choice, environment, hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -135,6 +136,8 @@ class HubBridge(QObject):
 				session.stop() if session.occupied else self.on_stopped(conversation)
 			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
 				session.measure()
+			case to_runner.Context(conversation=conversation_id) if child := self.child_sessions.get(conversation_id):
+				measure_copy(child.session, folder_of(child.cwd), environment(), lambda told: self.link.tell(conversation_id, told))
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
@@ -144,6 +147,8 @@ class HubBridge(QObject):
 				loop.submit(self.sign_ins.handle(message, self.core.pool, self.signed_in))
 			case to_runner.Prefer(account=account):
 				self.core.pool.preferred = account
+			case to_runner.Limits():
+				self.link.refresh_limits(self.core.pool)
 			case (
 				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
 				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Context()
@@ -159,8 +164,10 @@ class HubBridge(QObject):
 		match message:
 			case to_runner.Conversations(conversations=entries):
 				self.known = {entry.id: entry for entry in entries}
+				# The sessions started in a terminal of the PC, which her app follows nowhere else
 				for entry in self.known.values():
-					self.copy_terminal(entry)
+					if entry.runner == MACHINE and not entry.child and not self.core.registry.get(entry.id):
+						self.copy(entry.id)
 			case to_runner.Conversation():
 				self.known[message.id] = message
 			case to_runner.CopyWanted(conversation=conversation_id):
@@ -185,17 +192,11 @@ class HubBridge(QObject):
 		if found:
 			self.link.copy_later(conversation_id, found[0], cwd)
 
-	def copy_terminal(self, entry: to_runner.Listed) -> None:
-		""" Has the hub's copy of a session started in a terminal of the PC brought up to date, which her app follows nowhere else. """
-		if entry.runner == MACHINE and not entry.child and not self.core.registry.get(entry.id):
-			self.copy(entry.id)
-
 	def choose(self, conversation: Conversation, choice: Choice, account: str = "") -> None:
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
 		if choice != conversation.choice or (account and account != conversation.account):
 			conversation.account = account or conversation.account
-			conversation.model, conversation.effort = choice.model, choice.effort
-			conversation.reviewer = choice.reviewer
+			conversation.model, conversation.effort, conversation.reviewer = choice.model, choice.effort, choice.reviewer
 			self.core.registry.save()
 
 	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
@@ -382,8 +383,7 @@ class HubBridge(QObject):
 
 	def on_lost(self, conversation: Conversation) -> None:
 		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """
-		self.held.pop(conversation.id, None)
+		self.on_stopped(conversation, told=True)
 		self.from_hub.pop(conversation.id, None)
-		self.written.pop(conversation.id, None)
 		self.link.tell(conversation.id, to_hub.Died())
 

@@ -221,12 +221,15 @@ class Said(Happened, tag="said"):
 	text: str
 
 
-class Tool(Happened, tag="tool"):
+class Tool(Happened, tag="tool", omit_defaults=True):
 	""" A tool call, its input shortened. """
 	tool: str
 	input: dict[str, object]
 	use: str | msgspec.UnsetType = msgspec.UNSET
 	""" The id its result carries, which Codex gives none. """
+	added: int = 0
+	removed: int = 0
+	""" The lines it adds to and removes from a file it writes, as its diff counts them. """
 
 
 class Result(Happened, tag="result"):

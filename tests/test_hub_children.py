@@ -33,6 +33,23 @@ def test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_aga
 	assert [event.get("images") for event in store.events("child-ab12")] == [None, [name]]
 
 
+def test_a_sister_session_s_tool_pictures_are_kept_and_its_context_is_asked_again_once_its_turn_ends(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}
+	tool: JsonDict = {"kind": "tool", "tool": "Read", "input": {"file_path": "shot.png"}, "use": "t1"}
+	picture: JsonDict = {"type": "image/png", "data": base64.b64encode(b"\x89PNG fake").decode()}
+	result: JsonDict = {"kind": "result", "use": "t1", "failed": False, "text": "", "images": [picture]}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "start": 0, "events": [tool, result]})
+		[name] = receive_until(user, "event", "result")["images"]
+		assert (store.images / name).read_bytes() == b"\x89PNG fake"
+
+		on_pc.send_json({**child, "state": "done", "start": 2, "events": []})
+		assert receive_until(on_pc, "context")["conversation"] == "child-ab12"
+
+
 def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(
 	store: Store, client: TestClient,
 ) -> None:

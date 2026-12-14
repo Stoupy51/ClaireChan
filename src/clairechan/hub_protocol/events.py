@@ -9,7 +9,7 @@ from pathlib import Path
 import msgspec
 import stouputils as stp
 
-from clairechan.claude_code import HOME, stream, usage
+from clairechan.claude_code import HOME, edits, stream, usage
 from clairechan.conversations.permission import detail_of
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -36,6 +36,16 @@ def shortened(tool_input: dict[str, object]) -> dict[str, object]:
 	return {
 		key: value if len(json.dumps(value)) <= INPUT_CHARS else str(value)[:INPUT_CHARS] + "..." for key, value in tool_input.items()
 	}
+
+
+def tool_of(tool: str, tool_input: Mapping[str, object], use: str | msgspec.UnsetType = msgspec.UNSET) -> to_hub.Tool:
+	""" A tool call as the hub keeps it: its input shortened, and the lines it adds and removes when it writes a file.
+
+	>>> tool_of("Edit", {"file_path": "a.py", "old_string": "a", "new_string": "b\\nc"}, "t1")
+	Tool(tool='Edit', input={'file_path': 'a.py', 'old_string': 'a', 'new_string': 'b\\nc'}, use='t1', added=2, removed=1)
+	"""
+	added, removed = edits.lines_changed(tool, tool_input)
+	return to_hub.Tool(tool=tool, input=shortened(dict(tool_input)), use=use, added=added, removed=removed)
 
 
 def asked_of(request: str, tool: str, tool_input: Mapping[str, object]) -> to_hub.Asked:

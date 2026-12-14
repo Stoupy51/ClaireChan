@@ -8,7 +8,7 @@ from clairechan.claude_code import effort, resume, stream, usage
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Engine, Listener
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, context_of, outcome_of, place_of, shortened, usage_of
+from clairechan.hub_protocol.events import STOPPED, asked_of, branch_of, context_of, outcome_of, place_of, tool_of, usage_of
 
 # Constants
 COMMAND: tuple[str, ...] = ("claude",)
@@ -72,7 +72,7 @@ class Process(Engine[stream.Event]):
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input, use):
-				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input), use=use))
+				await self.report(tool_of(tool, tool_input, use))
 			case stream.Result() as result:
 				await self.report(outcome_of(result))
 			case stream.Context(tokens):

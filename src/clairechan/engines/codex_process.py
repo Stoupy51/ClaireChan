@@ -14,7 +14,7 @@ from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of, shortened
+from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of, tool_of
 
 # Constants
 COMMAND: tuple[str, ...] = ("codex", "app-server")
@@ -202,7 +202,7 @@ class CodexProcess(Engine[protocol.Message]):
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input):
-				await self.report(to_hub.Tool(tool=tool, input=shortened(tool_input)))
+				await self.report(tool_of(tool, tool_input))
 			case usage.Measured(breakdown):
 				self.context = int(breakdown["used"])
 				self.window = int(breakdown["window"])

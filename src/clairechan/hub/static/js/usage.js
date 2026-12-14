@@ -252,6 +252,10 @@ export function renderUsage() {
 	}
 	save(LIMITS_KEY, JSON.stringify(state.limits));
 	const accounts = [...grouped.values()];
+	// A click beside an account's name, which picks that account, has the PC read the limits again
+	box.onclick = (event) => {
+		if (!(/** @type {Element} */ (event.target)).closest("button")) send({ kind: "limits" }) || notice(t("noConnection"));
+	};
 	box.replaceChildren(...accounts.map((name) => {
 		const block = element("div", name === preferred ? "account preferred" : "account");
 		// With several accounts, a click on one sends the next new conversations there

@@ -82,6 +82,10 @@ class Prefer(FromClient, tag="prefer"):
 	account: str
 
 
+class Limits(FromClient, tag="limits"):
+	""" The user asked for the plan limits now. """
+
+
 class Locate(FromClient, tag="locate"):
 	""" Items dropped into the page, whose paths only the PC can tell. """
 	request: str
@@ -118,7 +122,7 @@ class Model(About, tag="model"):
 # Constants
 Known = Stop | Delete | Rename | Move | Context | Model
 """ The messages about a conversation the hub must have, and ignores otherwise. """
-Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Locate | MatrixSet | Prefer | NameMachine | Known
+Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 

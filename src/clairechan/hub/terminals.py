@@ -15,7 +15,7 @@ from clairechan.conversations.registry import title_of
 from clairechan.hub import runners, security, to_client
 from clairechan.hub.store import Conversation, Device
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import STOPPED, outcome_of, shortened
+from clairechan.hub_protocol.events import STOPPED, outcome_of, tool_of
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -90,7 +90,7 @@ def terminal_step(event: hooks.UserPromptSubmit | hooks.PreToolUse | hooks.Stop)
 		case hooks.UserPromptSubmit(prompt=prompt):
 			return to_hub.Prompt(text=prompt)
 		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
-			return to_hub.Tool(tool=tool, input=shortened(tool_input), use=use)
+			return tool_of(tool, tool_input, use)
 		case hooks.Stop(last_assistant_message=text):
 			return to_hub.Reply(text=text or "")
 		case _:

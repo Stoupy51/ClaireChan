@@ -297,6 +297,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 
 .usage { display: flex; flex-direction: column; gap: 10px; padding: 12px 4px 0; border-top: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); }
 .usage:empty { display: none; }
+.usage .meter { cursor: pointer; }
 .usage > div { display: flex; flex-direction: column; gap: 3px; }
 .account-name { color: var(--text); font-weight: 600; font-size: 0.8rem; }
 button.account-name { background: none; border: 0; padding: 0; font-family: inherit; text-align: left; cursor: pointer; }
@@ -446,6 +447,8 @@ time.at {
 .context-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; font-size: 0.85rem; font-weight: 600; }
 .context-value, .context-share { font-variant-numeric: tabular-nums; text-align: right; }
 .context-value { color: var(--muted); font-weight: 400; }
+.context-compact { align-self: stretch; margin-top: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.context-compact:hover { border-color: var(--accent); color: var(--accent-strong); }
 .context-share { color: var(--text); }
 .context-share.none { justify-self: end; width: 10px; height: 1px; background: var(--muted); }
 .stack { display: flex; flex: none; gap: 1px; height: 8px; margin: 6px 0 10px; border-radius: 4px; overflow: hidden; background: var(--raised); }
@@ -594,6 +597,10 @@ time.at {
 .steps summary { flex-wrap: wrap; row-gap: 2px; }
 .steps summary .step-text { max-width: calc(100% - 20px); white-space: normal; overflow-wrap: anywhere; }
 .steps .step-failed { flex: none; padding: 0 7px; border-radius: 999px; background: oklch(from var(--danger) l c h / 0.12); color: var(--danger); font-size: 0.75rem; font-weight: 600; }
+.steps .step-lines { flex: none; display: inline-flex; gap: 6px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.steps .step-lines:empty { display: none; }
+.steps .step-lines .added { color: var(--ok); }
+.steps .step-lines .removed { color: var(--danger); }
 .steps .thumbs { flex: none; display: inline-flex; gap: 4px; align-items: center; }
 .steps .thumbs:empty { display: none; }
 .steps .thumbs img { width: 48px; height: 30px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); cursor: zoom-in; }

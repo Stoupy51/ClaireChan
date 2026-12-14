@@ -119,7 +119,7 @@ export function steps(tools, results, live) {
 	const head = element("summary");
 	head.append(element("span", "step-text", live ? describe(last.tool, last.input) : recap(tools)));
 	if (failed) head.append(element("span", "step-failed", t("failedCount", failed)));
-	head.append(thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
+	head.append(lines(tools), thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
 	group.append(head);
 	group.ontoggle = () => {
 		unfolded.set(key, group.open);
@@ -136,10 +136,20 @@ function step(tool, result) {
 	const line = element("div", "step-line");
 	line.append(element("span", "step-text", describe(tool.tool, tool.input)));
 	if (result?.failed) line.append(element("span", "step-failed", t("toolFailed")));
-	line.append(thumbnails(result?.images || []), stamp(tool.at));
+	line.append(lines([tool]), thumbnails(result?.images || []), stamp(tool.at));
 	item.append(line, element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
 	if (result?.text) item.append(element("pre", "step-error", result.text));
 	return item;
+}
+
+// The lines the calls added to and removed from the files they wrote, as their diff counts them
+function lines(tools) {
+	const added = tools.reduce((sum, tool) => sum + (tool.added ?? 0), 0);
+	const removed = tools.reduce((sum, tool) => sum + (tool.removed ?? 0), 0);
+	const counts = element("span", "step-lines");
+	if (added) counts.append(element("span", "added", `+${added}`));
+	if (removed) counts.append(element("span", "removed", `-${removed}`));
+	return counts;
 }
 
 const THUMBNAILS = 3;

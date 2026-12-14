@@ -1,6 +1,7 @@
 """ The child sessions she starts with `claude --bg`, which the user reads in their Code list and writes to from the hub,
 and the end of their work. """
 # Imports
+import json
 import logging
 import threading
 import time
@@ -13,10 +14,10 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from winpty import PtyProcess
 
-from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, transcripts, trust
+from clairechan.claude_code import PROBE_FLAGS, background, environment, run, stream, terminal, transcripts, trust
 from clairechan.config import Config
 from clairechan.face.actions.agents import service as agents
-from clairechan.hub_protocol.events import shortened
+from clairechan.hub_protocol.events import outcome_of, tool_of
 from clairechan.i18n import tr
 from clairechan.link import to_core
 from clairechan.paths import APP_DATA
@@ -218,10 +219,22 @@ class News:
 			self.tail = transcripts.Tail(paths[0], self.session)
 		rows = self.tail.read() if self.tail else []
 		self.cwd = self.cwd or transcripts.folder_of_session(rows)
-		events = self.progress.steps(rows) + (self.progress.end() if state != "running" else [])
+		# Each entry's steps, then the outcomes of the tool calls it answers that failed or returned pictures
+		events = [
+			event for row in rows for event in [
+				*self.progress.steps([row]),
+				*(
+					msgspec.to_builtins(outcome_of(result)) for result in stream.read(json.dumps(row))
+					if isinstance(result, stream.Result)
+				),
+			]
+		] + (self.progress.end() if state != "running" else [])
 		if not events and before == (self.session, self.cwd, self.state):
 			return None
-		shown = [{**event, "input": shortened(event["input"])} if event["kind"] == "tool" else event for event in events]
+		shown = [
+			msgspec.to_builtins(tool_of(event["tool"], event["input"], event["use"])) if event["kind"] == "tool" else event
+			for event in events
+		]
 		told = to_core.Child(
 			id=self.child_id, name=self.name, state=state, session=self.session, cwd=self.cwd, start=self.sent, events=shown,
 		)

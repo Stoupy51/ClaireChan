@@ -13,7 +13,7 @@ from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Told
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, place_of, shortened, usage_of
+from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, place_of, tool_of, usage_of
 
 # Constants
 TRANSCRIPT_WAIT_S: float = 10.0
@@ -46,7 +46,7 @@ def told_by(event: hooks.Event, saying: dict[str, str]) -> Told | None:
 	a failure or a `/compact` asked for. A text is told once its last piece came, `saying` keeping the pieces before. """
 	match event:
 		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input, tool_use_id=use):
-			return to_hub.Tool(tool=tool, input=shortened(tool_input), use=use)
+			return tool_of(tool, tool_input, use)
 		case hooks.PostToolUse() | hooks.PostToolUseFailure() if result := hooks.result_of(event):
 			return outcome_of(result)
 		case hooks.MessageDisplay():

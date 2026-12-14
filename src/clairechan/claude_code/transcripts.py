@@ -207,7 +207,7 @@ class Progress:
 
 	def step(self, block: JsonDict) -> JsonDict | None:
 		if block.get("type") == "tool_use":
-			return {"kind": "tool", "tool": str(block.get("name", "")), "input": block.get("input") or {}}
+			return {"kind": "tool", "tool": str(block.get("name", "")), "input": block.get("input") or {}, "use": block.get("id", "")}
 		if block.get("type") == "text" and (text := str(block.get("text", "")).strip()):
 			self.last = text
 			return {"kind": "said", "text": text}

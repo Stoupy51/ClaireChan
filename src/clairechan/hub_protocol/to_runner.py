@@ -158,6 +158,10 @@ class Prefer(ToRunner, tag="prefer"):
 	account: str
 
 
+class Limits(ToRunner, tag="limits"):
+	""" A client asks for the plan limits now, which the PC reads again and tells. """
+
+
 class Locate(ToRunner, tag="locate"):
 	""" A client asks where the items dropped into its page lie, which only the PC can tell. """
 	request: str
@@ -214,7 +218,7 @@ class Carried(About, tag="carried"):
 # Constants
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
-	| Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
+	| Limits | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
 )
 """ Every message a runner reads. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)

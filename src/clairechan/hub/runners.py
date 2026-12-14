@@ -12,7 +12,7 @@ from starlette.requests import HTTPConnection
 
 from clairechan.conversations.registry import title_of
 from clairechan.hub import accounts, appearance, children, placement, queues, security, to_client, voice
-from clairechan.hub.store import Conversation, Device
+from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
 if TYPE_CHECKING:
@@ -136,7 +136,7 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 		case to_hub.Limits():
 			hub.limits[event.account] = to_client.Limit.of(event)
 		case to_hub.Result(images=images):
-			fields["images"] = keep_pictures(hub, images)
+			fields["images"] = keep_pictures(hub.store, images)
 		case (
 			to_hub.Prompt() | to_hub.Said() | to_hub.Tool() | to_hub.Asked() | to_hub.Expired() | to_hub.Place() | to_hub.Reply()
 			| to_hub.Failed() | to_hub.Died()
@@ -221,12 +221,12 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
 
 
-def keep_pictures(hub: Hub, pictures: list[to_runner.Picture]) -> list[str]:
+def keep_pictures(store: Store, pictures: list[to_runner.Picture]) -> list[str]:
 	""" Keeps the pictures of a tool's result apart, as the names the history holds in their place. """
 	names: list[str] = []
 	for image in placement.fit(pictures):
 		try:
-			names.append(hub.store.keep_image(image.type, image.data))
+			names.append(store.keep_image(image.type, image.data))
 		except ValueError:
 			LOG.warning("A tool's picture could not be read")
 	return names

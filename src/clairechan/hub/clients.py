@@ -74,6 +74,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 		case from_client.Voice(conversation=conversation_id):
 			if "pc" in hub.runners and (not conversation_id or speakable(hub, conversation_id)):
 				await hub.send_runner("pc", to_runner.Focus(conversation=conversation_id))
+		case from_client.Limits():
+			await hub.send_runner("pc", to_runner.Limits())
 		case from_client.Locate():
 			await locate(hub, message)
 		case from_client.MatrixSet():

@@ -6,7 +6,7 @@ import re
 import subprocess
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
@@ -46,7 +46,7 @@ MARGIN_S: float = 10.0
 """ How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
 ESCAPE: str = "\x1b"
 CONTEXT_WAIT_S: float = 60.0
-""" How long the copy of a conversation that tells what fills its context may take, its MCP servers starting first. """
+""" How long the copy of a session that tells what fills its context may take, its MCP servers starting first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
 INTRO: str = CLAIRE + (
@@ -218,28 +218,10 @@ class RemoteSession(Session):
 
 	@override
 	def measure(self) -> None:
-		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. Claude Code answers it
-		from the transcript without a model call, keeps the copy nowhere and leaves the conversation as it was. """
+		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. """
 		if self.transcript:
-			threading.Thread(target=self.read_context, args=(Path(self.transcript).stem,), daemon=True, name="context").start()
-
-	def read_context(self, session_id: str) -> None:
-		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *self.options]
-		try:
-			done = subprocess.run(
-				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"),
-				cwd=folder_of(self.conversation.cwd), env=environment(self.account.config, self.account.token),
-				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
-				check=False,
-			)
-		except subprocess.TimeoutExpired:
-			return
-		breakdowns = [
-			event.breakdown for line in done.stdout.splitlines() if "control_response" in line
-			for event in stream.read(line) if isinstance(event, usage.Measured)
-		]
-		for breakdown in breakdowns:
-			self.happened.emit(self, context_of(breakdown))
+			env, tell = environment(self.account.config, self.account.token), partial(self.happened.emit, self)
+			measure_copy(Path(self.transcript).stem, folder_of(self.conversation.cwd), env, tell, self.options)
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:
@@ -291,4 +273,26 @@ def session_name(title: str) -> str:
 	"""
 	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
 	return f"{NAME} - {cleaned}" if cleaned else NAME
+
+
+def measure_copy(
+	session_id: str, folder: Path, env: dict[str, str], tell: Callable[[to_hub.Context], None], options: Sequence[str] = (),
+) -> None:
+	""" Asks a copy of a session what fills its context, on a thread of its own, and tells each answer. Claude Code answers it
+	from the transcript without a model call, keeps the copy nowhere and leaves the session as it was. """
+	def read() -> None:
+		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *options]
+		try:
+			done = subprocess.run(
+				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"), cwd=folder, env=env,
+				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
+				check=False,
+			)
+		except subprocess.TimeoutExpired:
+			return
+		answers = [line for line in done.stdout.splitlines() if "control_response" in line]
+		for event in [event for line in answers for event in stream.read(line) if isinstance(event, usage.Measured)]:
+			tell(context_of(event.breakdown))
+
+	threading.Thread(target=read, daemon=True, name="context").start()
 
