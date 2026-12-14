@@ -179,6 +179,7 @@ declare namespace Protocol {
 			revision: number;
 			updated: number;
 			ideas: number;
+			deleted?: number;
 		}
 		/** The mind maps, told when one is created, renamed or deleted. */
 		interface Maps {

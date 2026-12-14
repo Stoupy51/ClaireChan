@@ -32,9 +32,12 @@ class CodexProcess(Engine[protocol.Message]):
 
 	def __init__(
 		self, conversation: str, session: str, account: Account, machine: str, listener: Listener[protocol.Message], cwd: str = "",
+		hub_servers: dict[str, dict[str, str]] | None = None,
 	) -> None:
 		super().__init__(conversation, session, account, listener, cwd)
 		self.machine = machine
+		self.hub_servers = hub_servers or {}
+		""" The hub's MCP servers this machine relays, as `Relay.servers` gives them. """
 		self.pending: dict[int, asyncio.Future[protocol.Answered]] = {}
 		self.counter = 0
 		self.model = self.effort = self.tools_url = self.instructions = ""
@@ -65,7 +68,12 @@ class CodexProcess(Engine[protocol.Message]):
 	def parameters(self) -> dict[str, object]:
 		""" Settings of a new or resumed thread, keeping credentials local to its account. """
 		home = self.account.config or Path.home() / ".codex"
-		config = settings.overrides(home, self.tools_url, self.denied)
+		ours: dict[str, settings.Server] = {
+			name: {"url": server["url"], "default_tools_approval_mode": "approve"} for name, server in self.hub_servers.items()
+		}
+		if self.tools_url:
+			ours["clairechan"] = {"url": self.tools_url}
+		config = settings.overrides(home, ours, self.denied)
 		if self.choice.effort:
 			config["model_reasoning_effort"] = self.choice.effort
 

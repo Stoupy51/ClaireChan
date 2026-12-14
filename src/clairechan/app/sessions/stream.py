@@ -84,7 +84,9 @@ class StreamSession(session.Session):
 		self.compacting = False
 		""" Whether the next reply ends a manual compaction. """
 		if self.account.engine == "codex":
-			self.process = CodexProcess(self.conversation.id, self.conversation.session, self.account, "pc", loop.tell, str(folder))
+			self.process = CodexProcess(
+				self.conversation.id, self.conversation.session, self.account, "pc", loop.tell, str(folder), self.hub_servers,
+			)
 			self.process.tools_url = self.tools_url
 			self.process.denied = list(session.DENIED)
 			self.process.instructions = self.prompt.read_text(encoding="utf-8")

@@ -1288,6 +1288,10 @@
 			"MapEntry": {
 				"description": "A map as the list of maps shows it. ",
 				"properties": {
+					"deleted": {
+						"default": 0,
+						"type": "number"
+					},
 					"id": {
 						"type": "string"
 					},

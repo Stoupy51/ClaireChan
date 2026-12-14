@@ -91,6 +91,8 @@ class MapEntry(msgspec.Struct, frozen=True):
 	updated: float
 	""" In seconds since 1970. """
 	ideas: int
+	deleted: float = 0
+	""" When it went to the bin, in seconds since 1970, 0 for a map in use. """
 
 
 class MindMap(msgspec.Struct, frozen=True):

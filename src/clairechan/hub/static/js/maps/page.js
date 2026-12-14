@@ -78,25 +78,44 @@ async function listMaps() {
 }
 
 function renderList() {
-	const list = $("maps-cards");
-	list.replaceChildren(...listed.map((entry) => {
-		const card = element("div", "map-card");
-		const open = element("button", "map-open");
-		open.type = "button";
-		open.append(element("strong", "", entry.title || t("mapUntitled")), element("span", "", t("mapIdeas", entry.ideas, when(entry.updated))));
-		open.onclick = () => openMap(entry.id);
-		const remove = element("button", "icon small", "");
-		remove.type = "button";
-		remove.title = remove.ariaLabel = t("mapDelete");
-		remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
-		remove.onclick = async () => {
-			if (!window.confirm(t("mapDeleteConfirm", entry.title))) return;
-			await api(`/api/maps/${entry.id}`, { method: "DELETE" }).catch((error) => status(reason(error)));
-		};
-		card.append(open, remove);
-		return card;
-	}));
-	$("maps-empty").hidden = Boolean(listed.length);
+	const live = listed.filter((entry) => !entry.deleted);
+	const binned = listed.filter((entry) => entry.deleted);
+	$("maps-cards").replaceChildren(...live.map((entry) => card(entry, t("mapIdeas", entry.ideas, when(entry.updated)), t("mapDelete"), BIN, async () => {
+		if (!window.confirm(t("mapDeleteConfirm", entry.title))) return;
+		await api(`/api/maps/${entry.id}`, { method: "DELETE" }).catch((error) => status(reason(error)));
+	})));
+	$("maps-bin-cards").replaceChildren(...binned.map((entry) => card(entry, t("mapBinned", when(entry.deleted)), t("mapRestoreMap"), RESTORE, async () => {
+		await api(`/api/maps/${entry.id}/restore`, { method: "POST" }).catch((error) => status(reason(error)));
+	})));
+	$("maps-empty").hidden = Boolean(live.length);
+	$("maps-bin").hidden = !binned.length;
+}
+
+const BIN = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
+const RESTORE = '<path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5M4 4v4.5h4.5"/>';
+
+/**
+ * A map of the list, which opens unless it is in the bin
+ * @param {Protocol.ToClient.MapEntry} entry
+ * @param {string} detail
+ * @param {string} label
+ * @param {string} icon
+ * @param {() => Promise<void>} act
+ */
+function card(entry, detail, label, icon, act) {
+	const shown = element("div", "map-card");
+	const open = element("button", "map-open");
+	open.type = "button";
+	open.disabled = Boolean(entry.deleted);
+	open.append(element("strong", "", entry.title || t("mapUntitled")), element("span", "", detail));
+	open.onclick = () => openMap(entry.id);
+	const action = element("button", "icon small", "");
+	action.type = "button";
+	action.title = action.ariaLabel = label;
+	action.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>`;
+	action.onclick = act;
+	shown.append(open, action);
+	return shown;
 }
 
 async function newMap() {
@@ -156,7 +175,7 @@ function closeMap() {
 export function onMaps(message) {
 	listed = message.maps;
 	renderList();
-	const open = listed.find((entry) => entry.id === map.id);
+	const open = listed.find((entry) => entry.id === map.id && !entry.deleted);
 	if (map.id && !open) closeMap();
 	else if (open) $("map-title").textContent = open.title.split("\n")[0] || t("mapUntitled");
 }

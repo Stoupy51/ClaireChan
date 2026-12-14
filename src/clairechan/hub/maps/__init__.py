@@ -99,6 +99,12 @@ def add_maps(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | N
 			await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
 		return Response(status_code=204)
 
+	@router.post("/api/maps/{map_id}/restore")
+	async def restore(map_id: str) -> Response:
+		if hub.store.restore_map(map_id):
+			await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
+		return Response(status_code=204)
+
 	app.include_router(router)
 
 

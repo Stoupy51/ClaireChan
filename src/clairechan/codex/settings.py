@@ -17,10 +17,11 @@ class Server(TypedDict, total=False):
 	http_headers: dict[str, str]
 	enabled: bool
 	disabled_tools: list[str]
+	default_tools_approval_mode: str
 
 
-def overrides(home: Path, url: str, denied: list[str]) -> dict[str, object]:
-	""" Leave the user's sandbox and native servers intact. The session endpoint lives only in this process. """
+def overrides(home: Path, ours: dict[str, Server], denied: list[str]) -> dict[str, object]:
+	""" Leave the user's sandbox and native servers intact. `ours`, ClaireChan's and the hub's servers, live only in this process. """
 	path = home / "config.toml"
 	native = tomllib.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
 	config: dict[str, object] = {}
@@ -29,8 +30,7 @@ def overrides(home: Path, url: str, denied: list[str]) -> dict[str, object]:
 
 	servers = shared_servers()
 	servers.update(native.get("mcp_servers", {}))
-	if url:
-		servers["clairechan"] = {"url": url}
+	servers.update(ours)
 	for name, server in servers.items():
 		prefix = mcp_servers.deny_rule(name)
 		if prefix in denied:

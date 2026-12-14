@@ -60,7 +60,7 @@ def test_an_export_keeps_its_tree_order_collapsed_branches_and_line_breaks(clien
 	assert [idea["id"] for idea in ideas if idea.get("collapsed")] == ["3"]
 	assert [idea.get("color") for idea in ideas if idea.get("parent") == "1"] == ["blue", "purple"]
 	assert client.get("/api/maps", headers=auth).json()[0] | {"updated": 0} == {
-		"id": map_id, "title": "TODO", "revision": 0, "updated": 0, "ideas": 5,
+		"id": map_id, "title": "TODO", "revision": 0, "updated": 0, "ideas": 5, "deleted": 0,
 	}
 
 
@@ -115,13 +115,30 @@ def test_a_map_reads_as_it_was_at_each_revision_of_its_history(client: TestClien
 	assert client.get(f"/api/maps/{map_id}?revision=3", headers=auth).status_code == 404
 
 
+def test_a_deleted_map_waits_in_the_bin_until_restored_or_forgotten_after_30_days(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	kept, old = (client.post("/api/maps", json={"title": title}, headers=auth).json()["id"] for title in ("Kept", "Old"))
+	client.delete(f"/api/maps/{kept}", headers=auth)
+	binned = {entry["id"]: entry["deleted"] for entry in client.get("/api/maps", headers=auth).json()}
+	assert binned[kept] > 0
+	assert binned[old] == 0
+
+	client.post(f"/api/maps/{kept}/restore", headers=auth)
+	client.delete(f"/api/maps/{old}", headers=auth)
+	with store.db:
+		store.db.execute("UPDATE maps SET deleted = 1 WHERE id = ?", (old,))
+	client.delete(f"/api/maps/{kept}", headers=auth)
+	assert [entry["id"] for entry in client.get("/api/maps", headers=auth).json()] == [kept]
+
+
 def test_a_map_made_before_the_history_starts_it_as_it_is(tmp_path: Path) -> None:
 	store = Store(tmp_path / "hub.db")
 	made = store.create_map([Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\nlines", collapsed=True, width=200)])
 	with store.db:
 		store.db.execute("DROP TABLE map_starts")
 		store.db.execute("DROP TABLE map_changes")
-		store.db.execute(f"PRAGMA user_version = {len(STEPS) - 1}")
+		store.db.execute("ALTER TABLE maps DROP COLUMN deleted")
+		store.db.execute(f"PRAGMA user_version = {next(number for number, step in enumerate(STEPS) if 'map_starts' in step[0])}")
 	store.db.close()
 
 	migrated = Store(tmp_path / "hub.db")

@@ -9,6 +9,10 @@ import msgspec
 from clairechan.hub.store.files import Files
 from clairechan.hub.store.maps import EDITABLE, AnyChange, Idea, MapEntry, MindMap, Tree
 
+# Constants
+BIN_S: float = 30 * 24 * 3600
+""" How long a deleted map stays in the bin, where it can be restored. """
+
 
 # Classes
 class Version(msgspec.Struct, frozen=True):
@@ -25,7 +29,8 @@ class Maps(Files):
 	def maps(self) -> list[MapEntry]:
 		""" The maps, the last changed first. """
 		rows = self.db.execute(
-			"SELECT maps.id, root.title, maps.revision, maps.updated, (SELECT COUNT(*) FROM ideas WHERE map = maps.id) AS ideas "
+			"SELECT maps.id, root.title, maps.revision, maps.updated, maps.deleted, "
+			"(SELECT COUNT(*) FROM ideas WHERE map = maps.id) AS ideas "
 			"FROM maps JOIN ideas AS root ON root.map = maps.id AND root.parent = '' ORDER BY maps.updated DESC",
 		).fetchall()
 		return [msgspec.convert(dict(row), MapEntry) for row in rows]
@@ -102,16 +107,29 @@ class Maps(Files):
 		return MindMap(id=map_id, revision=revision, ideas=tree.ordered())
 
 	def delete_map(self, map_id: str) -> bool:
-		""" Forgets a map, its history and the pictures of its ideas, and says whether there was one. """
+		""" Puts a map in the bin, says whether it was in use, and forgets for good the maps in the bin for `BIN_S`. """
+		now = time.time()
+		with self.db:
+			found = self.db.execute("UPDATE maps SET deleted = ? WHERE id = ? AND deleted = 0", (now, map_id)).rowcount > 0
+		for row in self.db.execute("SELECT id FROM maps WHERE deleted > 0 AND deleted < ?", (now - BIN_S,)).fetchall():
+			self.forget_map(row["id"])
+		return found
+
+	def restore_map(self, map_id: str) -> bool:
+		""" Takes a map out of the bin, and says whether it was there. """
+		with self.db:
+			return self.db.execute("UPDATE maps SET deleted = 0 WHERE id = ? AND deleted > 0", (map_id,)).rowcount > 0
+
+	def forget_map(self, map_id: str) -> None:
+		""" Forgets a map, its history and the pictures of its ideas. """
 		pictures = [row["image"] for row in self.db.execute("SELECT image FROM ideas WHERE map = ? AND image != ''", (map_id,))]
 		with self.db:
 			for table in ("ideas", "map_starts", "map_changes"):
 				self.db.execute(f"DELETE FROM {table} WHERE map = ?", (map_id,))
-			found = self.db.execute("DELETE FROM maps WHERE id = ?", (map_id,)).rowcount > 0
+			self.db.execute("DELETE FROM maps WHERE id = ?", (map_id,))
 		for name in pictures:
 			if path := self.image(name):
 				path.unlink(missing_ok=True)
-		return found
 
 	def write(self, mind_map: MindMap, now: float) -> None:
 		""" Keeps a map whole, its ideas numbered in the order given, which is their order among their siblings.

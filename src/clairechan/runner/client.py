@@ -174,7 +174,7 @@ class Runner:
 			transcripts.carry(session, previous.projects, chosen.projects)
 
 		if chosen.engine == "codex":
-			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd)
+			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd, self.relay.servers)
 		else:
 			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
 			options = [*self.relay.options(), "--permission-mode", "auto", *choice.options(self.model)]

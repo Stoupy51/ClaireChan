@@ -49,6 +49,10 @@
 }
 .map-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-open span { font-size: 0.8rem; color: var(--muted); }
+.map-open:disabled { cursor: default; color: var(--muted); }
+.map-bin { display: flex; flex-direction: column; gap: 8px; margin-top: 28px; }
+.map-bin h3 { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.map-bin p { margin: 0 0 4px; font-size: 0.85rem; }
 
 /* The board: the sheet holds the lines and the ideas, and is moved and scaled as a whole */
 .map-area { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--map-board); }

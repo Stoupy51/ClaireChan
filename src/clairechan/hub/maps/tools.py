@@ -89,7 +89,7 @@ async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str
 		case MapList():
 			return "\n".join(
 				f"{entry.id}  {entry.title}  ({entry.ideas} ideas, changed {time.strftime(CHANGED, time.gmtime(entry.updated))})"
-				for entry in hub.store.maps()
+				for entry in hub.store.maps() if not entry.deleted
 			) or "No map yet."
 		case MapRead(map=map_id):
 			mind_map = hub.store.mind_map(map_id)

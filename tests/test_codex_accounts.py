@@ -8,7 +8,7 @@ import pytest
 from clairechan.claude_code import Choice, stream
 from clairechan.codex import protocol
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.engines.codex_process import account_list
+from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.sign_in import challenge, register
 from clairechan.hub_protocol.to_hub import Tool
 
@@ -47,6 +47,17 @@ def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tm
 	assert pool.for_model("plus", "claude-fable-5-2").name == "claude"
 	assert pool.for_model("claude", "gpt-6.3-astra").name == "plus"
 	assert Choice.offered("gpt-6.3-astra", "", "never").options("opus") == ["--model", "opus"]
+
+
+def test_a_codex_thread_gets_the_hubs_tools_its_machine_relays_without_asking_for_each_call(tmp_path: Path) -> None:
+	async def ignore(_agent: object, _event: object) -> None:
+		pass
+
+	relayed = {"maps": {"type": "http", "url": "http://127.0.0.1:9/secret"}}
+	process = CodexProcess("c", "", Account("plus", tmp_path, engine="codex"), "server", ignore, str(tmp_path), relayed)
+	config = process.parameters()["config"]
+	assert isinstance(config, dict)
+	assert config["mcp_servers"]["maps"] == {"url": "http://127.0.0.1:9/secret", "default_tools_approval_mode": "approve"}
 
 
 def test_quota_never_overrides_the_current_or_explicit_provider() -> None:
