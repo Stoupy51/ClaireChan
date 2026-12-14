@@ -15,7 +15,8 @@ HOME: Path = APP_DATA / "dream"
 """ The folder the dream session works in, outside any git repository, so that Claude Code gives it no worktree to commit from. """
 STATE: Path = APP_DATA / "dream.json"
 """ `offsets`, the byte each transcript was read up to, by its path, `read`, the offsets of the dream under way,
-which become `offsets` once it is done, and `rejected`, the proposals refused, with the reason. """
+which become `offsets` once it is done, `measures`, its `measures.Pass`, which then joins `passes`,
+and `rejected`, the proposals refused, with the reason. """
 
 
 # Functions

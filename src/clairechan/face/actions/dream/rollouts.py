@@ -5,6 +5,7 @@ from typing import assert_never, dataclass_transform
 
 import msgspec
 
+from clairechan.face.actions.dream.measures import CODEX, Session, Span, Tokens, typed
 from clairechan.face.actions.dream.memory import HOME
 from clairechan.face.actions.dream.transcripts import ARGUMENT_CHARS, ERROR_CHARS, TEXT_CHARS, Digest, whole_lines
 
@@ -90,6 +91,7 @@ class Meta(msgspec.Struct, frozen=True):
 	cwd: str
 	source: str | dict[str, object] = ""
 	""" What started the thread: `vscode` for an app such as ClaireChan, `exec`, or a sub-agent of another thread. """
+	parent_thread_id: str = ""
 
 
 class Start(msgspec.Struct, frozen=True):
@@ -99,6 +101,37 @@ class Start(msgspec.Struct, frozen=True):
 class Named(msgspec.Struct, frozen=True):
 	id: str
 	thread_name: str
+
+
+class Totals(msgspec.Struct, frozen=True):
+	input_tokens: int = 0
+	""" Every token read, those of `cached_input_tokens` included. """
+	cached_input_tokens: int = 0
+	cache_write_input_tokens: int = 0
+	output_tokens: int = 0
+	""" The reasoning included. """
+
+
+class Info(msgspec.Struct, frozen=True):
+	total_token_usage: Totals
+	""" What the thread used since it started, which the last count of a rollout holds whole. """
+
+
+class Progress(msgspec.Struct, frozen=True):
+	type: str = ""
+	model: str = ""
+	info: Info | None = None
+
+
+class Marker(msgspec.Struct, frozen=True):
+	""" A line of a rollout that counts the tokens, sets the model of a turn, or tells the user stopped it. """
+	timestamp: str
+	type: str
+	payload: Progress
+
+	@property
+	def kind(self) -> str:
+		return self.payload.type if self.type == "event_msg" else self.type
 
 
 # Functions
@@ -118,6 +151,71 @@ def read_rollout(path: Path, start: int) -> Digest:
 		f"Project: {meta.cwd}\nFrom {told[0][0].timestamp} to {told[-1][0].timestamp}"
 	)
 	return Digest(path, begin, end=begin + len(whole), header=header, lines=[line for _, lines in told for line in lines])
+
+
+def measure_rollout(path: Path, begin: int, end: int) -> Session:
+	""" What a Codex rollout's lines between two bytes cost and how its tasks went, a sub-agent's or a review's holding no task. """
+	with path.open("rb") as file:
+		meta = msgspec.json.decode(file.readline(), type=Start).payload
+		file.seek(0)
+		data = file.read(end)
+	used = next((tokens(info) for line in reversed(data[:begin].splitlines()) if (info := count_of(line))), Tokens())
+
+	agent = isinstance(meta.source, dict)
+	spans = [Span("")]
+	model = ""
+	for line in data[begin:].splitlines():
+		if event := completed(line):
+			spans[0].start = spans[0].start or event.timestamp
+			stepped(spans, event, model, agent=agent)
+		elif marker := progress(line):
+			spans[0].start = spans[0].start or marker.timestamp
+			model = marker.payload.model or model
+			spans[-1].interrupted |= marker.kind == "turn_aborted"
+			if marker.kind == "token_count" and (info := marker.payload.info):
+				spans[-1].reply(model, tokens(info) - used)
+				used = tokens(info)
+	return Session(CODEX, meta.id, meta.parent_thread_id, spans)
+
+
+def progress(line: bytes) -> Marker | None:
+	""" The marker a line of a rollout holds, None for its other lines. """
+	if not any(kind in line for kind in (b'"token_count"', b'"turn_context"', b'"turn_aborted"')):
+		return None
+	try:
+		return msgspec.json.decode(line, type=Marker)
+	except msgspec.ValidationError:
+		return None
+
+
+def count_of(line: bytes) -> Info | None:
+	""" What the thread used up to a line of a rollout, None for a line that does not count it. """
+	marker = progress(line)
+	return marker.payload.info if marker and marker.kind == "token_count" else None
+
+
+def tokens(info: Info) -> Tokens:
+	total = info.total_token_usage
+	fresh = total.input_tokens - total.cached_input_tokens
+	return Tokens(total.cached_input_tokens, fresh, total.cache_write_input_tokens, total.output_tokens)
+
+
+def stepped(spans: list[Span], event: Event, model: str, *, agent: bool) -> None:
+	""" Counts a step: a task when the user typed it, which never happens in an agent, or a tool call. """
+	match step := event.payload.item:
+		case UserMessage():
+			if not agent:
+				typed(spans, " ".join(block.text for block in step.content).strip(), event.timestamp, model)
+		case CommandExecution():
+			spans[-1].call(step.command[-1], failed=step.status == "failed")
+		case FileChange() | McpToolCall():
+			spans[-1].call(failed=step.status == "failed")
+		case Extension() | ImageView():
+			spans[-1].call()
+		case AgentMessage():
+			pass
+		case _:
+			assert_never(step)
 
 
 def completed(line: bytes) -> Event | None:

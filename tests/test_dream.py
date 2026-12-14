@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import time
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -43,7 +44,7 @@ def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 	folders = {
 		"REPO": tmp_path / "claude", "HOME": tmp_path / "dream", "DIGESTS": tmp_path / "dream" / "digests",
 		"PROPOSALS": tmp_path / "dream_memory", "STATE": tmp_path / "dream.json", "PROJECTS": tmp_path / "projects",
-		"SESSIONS": tmp_path / "codex" / "sessions",
+		"SESSIONS": tmp_path / "codex" / "sessions", "SESSION_ID": tmp_path / "session_id",
 	}
 	for module in (dream_memory, dream, proposals, transcripts, rollouts):
 		for name, folder in folders.items():
@@ -151,6 +152,75 @@ def test_the_codex_sessions_are_read_from_their_own_first_dream_on_without_the_r
 		"## Session new: Tests\nEngine: Codex (ChatGPT)\nProject: D:/repo\nFrom T to T\n"
 		"USER: Lance les tests\nTOOL shell: uv run pytest\nERROR: 1 failed\nCODEX: Un test échoue."
 	)
+
+
+def test_each_pass_measures_the_tasks_corrections_and_errors_of_each_engine_against_the_pass_before(memory: Path) -> None:
+	dream.STATE.write_text(json.dumps({"rejected": [{"commit": "c", "summary": "s", "reason": "r"}]}), encoding="utf-8")
+	said = {"cwd": "D:/repo", "timestamp": "2026-12-14T10:00:00Z"}
+	usage = {"input_tokens": 2, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 100, "output_tokens": 10}
+
+	def reply(message_id: str, block: JsonDict) -> JsonDict:
+		message = {"id": message_id, "model": "claude-opus-5-5", "usage": usage, "content": [block]}
+		return {"type": "assistant", "message": message, **said}
+
+	heredoc = {"type": "tool_use", "name": "Bash", "input": {"command": "cat > a.py <<'EOF'\nprint()\nEOF"}}
+	failed = {"type": "tool_result", "is_error": True, "content": "Exit code 1"}
+	claude: list[JsonDict] = [
+		{"type": "user", "origin": {"kind": "human"}, "message": {"content": "Lance les tests"}, **said},
+		reply("m1", {"type": "text", "text": "Je lance."}), reply("m1", heredoc),
+		{"type": "user", "message": {"content": [failed]}, **said},
+		{"type": "user", "toolDenialKind": "user-rejected", "message": {"content": [failed]}, **said},
+		{"type": "user", "message": {"content": "/compact"}, **said},
+		{"type": "user", "message": {"content": "The sister session Tests (abc) has finished its turn: read its rapport.md"}, **said},
+		{"type": "user", "message": {"content": "Tu as oublié de push"}, **said},
+		reply("m2", {"type": "text", "text": "Poussé."}),
+	]
+	session = dream.PROJECTS / "project" / "abc.jsonl"
+	session.parent.mkdir(parents=True)
+	session.write_text("".join(json.dumps(row) + "\n" for row in claude), encoding="utf-8", newline="\n")
+
+	def event(payload: JsonDict) -> JsonDict:
+		return {"timestamp": "T", "type": "event_msg", "payload": payload}
+
+	def asked(text: str) -> JsonDict:
+		return event({"type": "item_completed", "item": {"type": "UserMessage", "content": [{"type": "text", "text": text}]}})
+
+	def total(read: int, fresh: int, output: int) -> JsonDict:
+		used = {"input_tokens": read + fresh, "cached_input_tokens": read, "cache_write_input_tokens": 0, "output_tokens": output}
+		return event({"type": "token_count", "info": {"total_token_usage": used}})
+
+	command = {"type": "CommandExecution", "command": ["powershell.exe", "uv run pytest"], "status": "failed"}
+	codex: list[JsonDict] = [
+		{"type": "session_meta", "payload": {"id": "new", "cwd": "D:/repo", "source": "vscode"}},
+		{"timestamp": "T", "type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+		asked("Lance les tests"), event({"type": "item_completed", "item": command}), total(400, 100, 20),
+		event({"type": "turn_aborted", "reason": "interrupted"}), asked("Plutôt le build"), total(700, 200, 30),
+	]
+	rollout = rollouts.SESSIONS / "2026" / "12" / "14" / "rollout-new.jsonl"
+	rollout.parent.mkdir(parents=True)
+	rollout.write_text("".join(json.dumps(row) + "\n" for row in codex), encoding="utf-8")
+
+	assert "Measures of this pass, the first one" in str(find("dream_digest").run({}))
+	figures = {row["engine"]: row for row in json.loads(dream.STATE.read_text(encoding="utf-8"))["measures"]["figures"]}
+	counted = ("tasks", "done", "corrections", "replies", "tool_calls", "errors", "shell_edits", "read", "input", "write", "output")
+	assert {name: figures["Claude Code"][name] for name in counted} == {
+		"tasks": 2, "done": 1, "corrections": 1, "replies": 2, "tool_calls": 1, "errors": 1, "shell_edits": 1,
+		"read": 2000, "input": 4, "write": 200, "output": 20,
+	}
+	assert {name: figures["Codex"][name] for name in counted} == {
+		"tasks": 2, "done": 1, "corrections": 1, "replies": 2, "tool_calls": 1, "errors": 1, "shell_edits": 0,
+		"read": 700, "input": 200, "write": 0, "output": 30,
+	}
+	find("dream_done").run({})
+
+	with session.open("a", encoding="utf-8", newline="\n") as file:
+		file.write(json.dumps({"type": "user", "message": {"content": "Merci, et le README ?"}, **said}) + "\n")
+	answer = str(find("dream_digest").run({}))
+	assert f"Measures of this pass, against {date.today().isoformat()}." in answer
+	assert "| Tasks done | 1 of 2 | 1 of 1 |" in answer
+	assert "| Corrections per 100 tasks | 50 (1) | 0 (0), -100 % |" in answer
+	find("dream_done").run({})
+	assert len(json.loads(dream.STATE.read_text(encoding="utf-8"))["passes"]) == 2
 
 
 def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one(memory: Path) -> None:

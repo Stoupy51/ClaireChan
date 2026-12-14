@@ -4,8 +4,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+import msgspec
 from stouputils.typing import JsonDict
 
+from clairechan.face.actions.dream.measures import CLAUDE, Session, Span, Tokens, typed
 from clairechan.face.actions.dream.memory import HOME
 
 # Constants
@@ -15,9 +17,49 @@ TEXT_CHARS: dict[str, int] = {"USER": 4000, "CLAUDE": 600, "CODEX": 600}
 """ How much of a message a digest keeps, by who wrote it. """
 ERROR_CHARS: int = 300
 ARGUMENT_CHARS: int = 200
+SHELLS: tuple[str, ...] = ("Bash", "PowerShell")
 
 
 # Classes
+class Usage(msgspec.Struct, frozen=True):
+	input_tokens: int = 0
+	cache_creation_input_tokens: int = 0
+	cache_read_input_tokens: int = 0
+	output_tokens: int = 0
+
+
+class Block(msgspec.Struct, frozen=True):
+	type: str
+	text: str = ""
+	name: str = ""
+	input: dict[str, object] = msgspec.field(default_factory=dict[str, object])
+	is_error: bool | None = None
+
+
+class Message(msgspec.Struct, frozen=True):
+	content: str | list[Block] = ""
+	id: str = ""
+	model: str = ""
+	usage: Usage | None = None
+
+
+class Origin(msgspec.Struct, frozen=True):
+	kind: str
+
+
+class Line(msgspec.Struct, frozen=True, rename="camel"):
+	""" A line of a Claude Code transcript, as far as its measures read it. """
+	type: str = ""
+	timestamp: str = ""
+	is_meta: bool | None = None
+	is_compact_summary: bool | None = None
+	tool_denial_kind: str = ""
+	""" Set on the result of a call the user or a rule refused, which is no error of the tool. """
+	origin: Origin | None = None
+	""" What sent a message: the user, or another session or a background task. """
+	message: Message | None = None
+
+
 @dataclass(frozen=True)
 class Digest:
 	""" What one transcript holds between two of its bytes. """
@@ -68,6 +110,57 @@ def whole_lines(path: Path, start: int) -> tuple[int, bytes]:
 		file.seek(begin)
 		data = file.read()
 	return begin, data[:data.rfind(b"\n") + 1]
+
+
+def measure_transcript(path: Path, begin: int, end: int) -> Session:
+	""" What a Claude Code transcript's lines between two bytes cost and how its tasks went, an agent's holding no task. """
+	agent = path.parent.name == "subagents"
+	spans = [Span("")]
+	seen: set[str] = set()
+	with path.open("rb") as file:
+		file.seek(begin)
+		data = file.read(end - begin)
+	for line in filter(None, map(decoded, data.splitlines())):
+		spans[0].start = spans[0].start or line.timestamp
+		if line.message is None:
+			continue
+		content = line.message.content
+		blocks = [Block("text", text=content)] if isinstance(content, str) else content
+		if line.type == "user":
+			asked(spans, line, blocks, agent=agent)
+		elif line.type == "assistant":
+			replied(spans[-1], line.message, blocks, seen)
+	return Session(CLAUDE, path.stem, path.parents[1].name if agent else "", spans)
+
+
+def asked(spans: list[Span], line: Line, blocks: list[Block], *, agent: bool) -> None:
+	""" Counts a line the session got: the errors of its tool results, or a task when the user typed it, which an agent never does. """
+	spans[-1].errors += sum(bool(block.is_error) and not line.tool_denial_kind for block in blocks if block.type == "tool_result")
+	human = (line.origin is None or line.origin.kind == "human") and not (line.is_meta or line.is_compact_summary)
+	if not agent and human and (text := next((block.text.strip() for block in blocks if block.type == "text"), "")):
+		typed(spans, text, line.timestamp)
+
+
+def decoded(line: bytes) -> Line | None:
+	""" A line of a transcript, None for one whose message takes a shape the measures do not read. """
+	try:
+		return msgspec.json.decode(line, type=Line)
+	except msgspec.ValidationError:
+		return None
+
+
+def replied(span: Span, message: Message, blocks: list[Block], seen: set[str]) -> None:
+	""" Counts a line of the model's reply: its tool calls, and its tokens once per message, which is written once per block. """
+	for block in blocks:
+		if block.type == "tool_use":
+			command = block.input.get("command") if block.name in SHELLS else ""
+			span.call(command if isinstance(command, str) else "")
+	if message.usage is None or message.id in seen:
+		return
+	seen.add(message.id)
+	usage = message.usage
+	tokens = Tokens(usage.cache_read_input_tokens, usage.input_tokens, usage.cache_creation_input_tokens, usage.output_tokens)
+	span.reply("" if message.model == "<synthetic>" else message.model, tokens)
 
 
 def digest_lines(row: JsonDict) -> list[str]:

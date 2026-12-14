@@ -9,14 +9,16 @@ import shutil
 import time
 from pathlib import Path
 
+import msgspec
 import stouputils as stp
 
-from clairechan.claude_code import PROJECTS
+from clairechan.claude_code import PROJECTS, SESSION_ID
 from clairechan.face.actions.agents.children import CHILDREN
+from clairechan.face.actions.dream.measures import Pass, Session, compare, measure
 from clairechan.face.actions.dream.memory import HOME, REPO, STATE, git, read_state
 from clairechan.face.actions.dream.proposals import INDEX, PROPOSALS, has_main, pending
-from clairechan.face.actions.dream.rollouts import SESSIONS, read_rollout
-from clairechan.face.actions.dream.transcripts import Digest, batches, first_dream_start, read_transcript
+from clairechan.face.actions.dream.rollouts import SESSIONS, measure_rollout, read_rollout
+from clairechan.face.actions.dream.transcripts import Digest, batches, first_dream_start, measure_transcript, read_transcript
 from clairechan.i18n import tr
 
 # Constants
@@ -40,7 +42,8 @@ Rules:
 
 Steps:
 1. Call dream_digest. It answers with the digest files, the size of MEMORY.md against what a session loads of it,
-	and the proposals the user refused before. The first dream has no digest: go on with the memory alone.
+	the proposals the user refused before, and the measures of this pass against the last one.
+	The first dream has no digest: go on with the memory alone.
 2. Start one fresh Sonnet agent per digest file, all in the same message. Give each the path of its digest file,
 	the path of {REPO / "memory" / "MEMORY.md"} to read first, since an agent does not load the memory by itself,
 	the paths of {REPO / "CLAUDE.md"}, {REPO / "rules"} and {REPO / "skills"} to check a session against,
@@ -64,7 +67,8 @@ Steps:
 4. Call dream_propose once per change, with every file of the change in that one call, its line of MEMORY.md included.
 	Follow the memory format of your own instructions. Write a memory as what is true now, not as the story of a session.
 	Never propose again what a refusal turned down, unless its reason asks for it.
-5. Write rapport.md in the language the user writes in: the number of sessions read, then each proposal under the number
+5. Write rapport.md in the language the user writes in: the number of sessions read, the measures dream_digest gave,
+	copied as they are, a line on what moved most, then each proposal under the number
 	dream_propose gave it, with the sessions and a quote that support it, then what no proposal can carry
 	(a hook, settings.json, a script), as suggestions the user applies by hand.
 	End by saying that "applique la proposition N" and "refuse la proposition N" decide each one.
@@ -128,9 +132,13 @@ def digest() -> str:
 	)
 	since = time.time() - FIRST_DREAM_DAYS * 86400
 	reads: list[Digest] = []
-	for read, paths in ((read_transcript, transcripts), (read_rollout, sorted(SESSIONS.glob("*/*/*/rollout-*.jsonl")))):
+	sessions: list[Session] = []
+	rollouts = sorted(SESSIONS.glob("*/*/*/rollout-*.jsonl"))
+	for read, measured, paths in ((read_transcript, measure_transcript, transcripts), (read_rollout, measure_rollout, rollouts)):
 		known = any(str(path) in offsets for path in paths)
-		reads += [read(path, offsets.get(str(path), 0) if known else first_dream_start(path, since)) for path in paths]
+		engine = [read(path, offsets.get(str(path), 0) if known else first_dream_start(path, since)) for path in paths]
+		reads += engine
+		sessions += [measured(digest.path, digest.begin, digest.end) for digest in engine]
 
 	shutil.rmtree(DIGESTS, ignore_errors=True)
 	DIGESTS.mkdir(parents=True)
@@ -141,6 +149,8 @@ def digest() -> str:
 
 	# Kept aside until the dream is done, so that a dream that fails reads the same transcripts again
 	state["read"] = {str(read.path): read.end for read in reads}
+	measured_pass = measure(sessions, assistant=SESSION_ID.read_text(encoding="utf-8").strip() if SESSION_ID.exists() else "")
+	state["measures"] = msgspec.to_builtins(measured_pass)
 	with stp.super_open(STATE, "w") as file:
 		file.write(json.dumps(state))
 
@@ -148,6 +158,7 @@ def digest() -> str:
 	index_file = REPO / INDEX
 	index = index_file.read_text(encoding="utf-8") if index_file.exists() else ""
 	refused = [f"- {refusal['summary']}: {refusal['reason'] or 'no reason given'}" for refusal in state.get("rejected", [])]
+	passes = msgspec.convert(state.get("passes", []), list[Pass])
 	return "\n".join([
 		f"{megabytes:.1f} MB of transcripts read, {len(said)} of them holding messages." if said
 		else f"No digest file: {megabytes:.1f} MB of transcripts read, no message extracted.",
@@ -156,6 +167,8 @@ def digest() -> str:
 		if index_file.exists() else "MEMORY.md: none yet, the memory is empty.",
 		"Proposals the user refused:" if refused else "No proposal was refused so far.",
 		*refused,
+		"",
+		compare(passes[-1] if passes else None, measured_pass),
 	])
 
 
@@ -165,6 +178,9 @@ def done() -> str:
 	if "read" not in state:
 		return "Refused: no dream is under way, call dream_digest first."
 	state["offsets"] = state.pop("read")
+	# A digest written before the measures existed has none
+	if "measures" in state:
+		state["passes"] = [*state.get("passes", []), state.pop("measures")]
 	with stp.super_open(STATE, "w") as file:
 		file.write(json.dumps(state))
 	return "Done: the next dream starts where this one stopped reading."
