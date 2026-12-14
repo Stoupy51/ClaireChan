@@ -202,17 +202,18 @@ function quotaMeter(period, used, resetAt) {
 	const fill = element("div", used >= 0.9 ? "fill high" : "fill");
 	fill.style.width = `${100 * (used ?? 0)}%`;
 	track.append(fill);
-	meter.append(element("span", "", windowName(period)), track);
+	const label = element("span", "", windowName(period));
+	meter.append(label, track);
 
 	if (resetAt) {
 		const reset = new Date(resetAt * 1000);
 		const clock = element("time");
 		clock.dateTime = reset.toISOString();
-		meter.title = reset.toLocaleString(LOCALE);
+		meter.title = `${label.textContent} · ${reset.toLocaleString(LOCALE)}`;
 		meter.append(clock);
 		if (WINDOWS[period]) {
 			clock.dataset.period = period;
-			meter.append(element("div", "pace"));
+			label.className = "pace";
 		}
 	}
 	meter.append(element("span", "", used == null ? "?" : `${Math.round(used * 100)} %`));
@@ -235,9 +236,10 @@ function updateCountdowns() {
 		const elapsed = Math.max(0, minutes - remaining / 60000);
 		const meter = clock.parentElement;
 		meter.style.setProperty("--elapsed", String(elapsed / minutes));
+		const name = period === "seven_day" ? t("day") : windowName(period);
 		meter.querySelector(".pace").textContent = period === "five_hour"
-			? t("sessionNow", duration(Math.floor(elapsed) * 60000))
-			: t("weekNow", Math.floor(elapsed / 1440) + 1);
+			? `${duration(Math.floor(elapsed) * 60000)} / ${name}`
+			: `${name} ${Math.floor(elapsed / 1440) + 1}/7`;
 	}
 	if (Number.isFinite(next)) countdownTimer = setTimeout(updateCountdowns, next);
 }

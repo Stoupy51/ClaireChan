@@ -10,6 +10,7 @@ import pytest
 from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, loaded, serve, shown
 from stouputils.typing import JsonDict
 from test_pwa_gestures import opened
+from waiting import eventually
 
 from clairechan.hub.store import Conversation, Store
 from clairechan.hub_protocol import to_hub
@@ -390,8 +391,31 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 	assert report["meters"] == ["?", "?", "25 %", "42 %"]
-	assert report["countdowns"] == ["Resets in 1h00", "Resets in 6d 0h34"]
-	assert report["pace"] == [["Now: 4h00 of 5h", 80], ["Now: day 1 of 7", 14]]
+	assert report["countdowns"] == ["in 1h00", "in 6d 0h34"]
+	assert report["pace"] == [["4h00 / 5h", 80], ["Day 1/7", 14]]
+
+
+@pytest.mark.parametrize(("width", "height"), [(1440, 913), (320, 568)])
+def test_expanded_sisters_leave_room_for_conversations_and_all_four_limits(chrome: Devtools, width: int, height: int) -> None:
+	mock = MOCK + """
+	localStorage.setItem("claire.children", "1");
+	for (let i = 0; i < 20; i++) hello.conversations.push({ ...hello.conversations[1], id: "s" + i });
+	hello.accounts.names = ["Pro", "Plus"];
+	const now = Date.now() / 1000;
+	const limits = { used: { five_hour: 0.6, seven_day: 0.73 }, resets: { five_hour: now + 15120, seven_day: now + 448200 } };
+	hello.limits = { Pro: limits, Plus: limits };
+	"""
+	server = serve({**EVENTS}, mock)
+	with opened(chrome, server) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width == 320})
+		loaded(page, f"http://127.0.0.1:{server.server_port}/")
+		eventually(lambda: page.run("document.querySelectorAll('#children .child').length > 20"), "the expanded sister list")
+		assert page.run("document.querySelectorAll('#usage .pace').length === 4")
+		assert page.run("""(() => {
+			const usage = document.getElementById("usage");
+			return usage.scrollHeight === usage.clientHeight && usage.scrollWidth === usage.clientWidth;
+		})()""")
+		assert page.run("document.getElementById('list').clientHeight > document.getElementById('children').clientHeight")
 
 
 def test_codex_shows_the_call_and_shell_command_in_full(chrome: Devtools) -> None:
@@ -409,8 +433,8 @@ def test_a_quota_resets_without_a_new_message_and_keeps_the_week(chrome: Devtool
 	report = shown(chrome, serve({**EVENTS}, MOCK), "?reset")
 	assert report["errors"] == []
 	assert report["meters"] == ["?", "?", "0 %", "42 %"]
-	assert report["countdowns"] == ["Resets in 6d 0h34"]
-	assert report["pace"] == [["Now: day 1 of 7", 14]]
+	assert report["countdowns"] == ["in 6d 0h34"]
+	assert report["pace"] == [["Day 1/7", 14]]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:
