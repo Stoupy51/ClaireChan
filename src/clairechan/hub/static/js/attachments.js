@@ -1,7 +1,7 @@
 // @ts-check
 
 import { state } from "./state.js";
-import { $, element, grow } from "./dom.js";
+import { $, element, grow, onSwipe } from "./dom.js";
 import { t } from "./i18n.js";
 import { api, send } from "./hub.js";
 import { notice } from "./thread.js";
@@ -205,15 +205,5 @@ export function wireViewer() {
 		if (event.key === "ArrowLeft") turnPicture(-1);
 		if (event.key === "ArrowRight") turnPicture(1);
 	};
-	let start = null;
-	dialog.ontouchstart = (event) => { start = event.touches.length === 1 ? event.touches[0] : null; };
-	dialog.ontouchend = (event) => {
-		const end = event.changedTouches[0];
-		if (!start || !end) return;
-		const [dx, dy] = [end.clientX - start.clientX, end.clientY - start.clientY];
-		start = null;
-		if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;
-		event.preventDefault();
-		turnPicture(dx < 0 ? 1 : -1);
-	};
+	onSwipe(dialog, { left: () => turnPicture(1), right: () => turnPicture(-1), down: () => dialog.close() });
 }

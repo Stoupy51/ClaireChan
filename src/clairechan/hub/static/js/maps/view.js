@@ -1,6 +1,6 @@
 // @ts-check
 
-import { $, element } from "../dom.js";
+import { $, PHONE, element } from "../dom.js";
 import { inline } from "../markdown.js";
 import { source } from "../attachments.js";
 import { branch, commit, depth, idea, kids, map, shown, siblings } from "./model.js";
@@ -24,7 +24,6 @@ const MIN_SCALE = 0.15;
 const MAX_SCALE = 3;
 // How fast the view glides to where a zoom sends it: it covers 63% of the way in this time, 95% in three times it
 const GLIDE_MS = 70;
-const PHONE = "(max-width: 760px)";
 
 export const board = {
 	selected: "",
@@ -274,7 +273,7 @@ export function zoom(factor, cx = $("board").clientWidth / 2, cy = $("board").cl
 export function placeTools() {
 	const tools = $("map-tools");
 	const place = board.places.get(board.selected);
-	const phone = matchMedia(PHONE).matches;
+	const phone = PHONE.matches;
 	tools.hidden = !place && !phone;
 	if (!place) return;
 	const [x, top, bottom] = [(place.x + place.w / 2) * board.scale + board.x, place.y * board.scale + board.y, (place.y + place.h) * board.scale + board.y];

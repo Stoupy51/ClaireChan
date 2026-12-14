@@ -64,6 +64,14 @@ class Gestures(Devtools):
 				self.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
 		self.frames()
 
+	def swipe(self, start: tuple[int, int], end: tuple[int, int]) -> None:
+		x, y = start
+		for step in range(6):
+			point = {"x": x + (end[0] - x) * step / 5, "y": y + (end[1] - y) * step / 5}
+			self.call("Input.dispatchTouchEvent", {"type": "touchMove" if step else "touchStart", "touchPoints": [point]})
+		self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+		self.frames()
+
 	def type(self, text: str) -> None:
 		""" Types `text` where the focus is: a key of the PC's keyboard per letter, or as a phone's keyboard composes it. """
 		for letter in text:
@@ -304,6 +312,71 @@ def test_the_mark_stays_under_the_mouse_when_what_whisper_heard_is_longer_or_sho
 			thread.hover(node)
 			assert (heard(thread, mark)["said"], thread.middle(node)) == ([said], before)
 			thread.hover(None)
+
+
+def test_swiping_the_thread_opens_and_closes_one_panel_at_a_time(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".hers", touch=True) as phone:
+		panels = "document.querySelectorAll('#drawer.open, #context:not([hidden])').length"
+		phone.swipe((100, 350), (260, 360))
+		eventually(lambda: phone.run("document.getElementById('drawer').getBoundingClientRect().x === 0"), "menu open")
+		assert phone.run("document.getElementById('scrim').classList.contains('open')")
+		phone.swipe((275, 420), (90, 420))
+		eventually(lambda: phone.run("document.getElementById('drawer').getBoundingClientRect().right <= 0"), "menu closed")
+		assert phone.run(panels) == 0
+		phone.swipe((275, 420), (90, 420))
+		assert phone.run("!document.getElementById('context').hidden")
+		phone.swipe((100, 350), (260, 360))
+		assert phone.run(panels) == 0
+
+
+def test_short_and_diagonal_moves_and_scrolling_code_leave_the_thread_open(chrome: Devtools) -> None:
+	events = [{"id": 1, "kind": "reply", "text": "```\n" + "word " * 80 + "\n```", "at": 1}]
+	with driven(chrome, events, "pre", touch=True) as phone:
+		phone.swipe((100, 340), (130, 340))
+		phone.swipe((100, 340), (170, 520))
+		_, y = phone.middle("document.querySelector('pre')")
+		phone.swipe((290, int(y)), (90, int(y)))
+		assert phone.run("document.querySelector('pre').scrollLeft > 0")
+		assert phone.run("!document.querySelector('#drawer.open, #context:not([hidden])')")
+
+
+@pytest.mark.parametrize("page", ["settings", "consumption", "maps"])
+def test_swiping_right_goes_back_to_the_thread_from_a_menu_page(chrome: Devtools, page: str) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".hers", touch=True) as phone:
+		phone.press("document.getElementById('menu')")
+		eventually(lambda: phone.run("document.getElementById('drawer').getBoundingClientRect().x === 0"), "menu open")
+		phone.press(f"document.getElementById('open-{page}')")
+		assert phone.run(f"!document.getElementById('{page}').hidden")
+		phone.swipe((70, 400), (275, 400))
+		assert phone.run("!document.querySelector('main').hidden && !document.querySelector('#drawer.open')")
+
+
+def test_swiping_a_map_pans_it_and_only_its_header_opens_history(chrome: Devtools) -> None:
+	server = serve({
+		**EVENTS,
+		"/api/maps/a/history": [{"revision": 0, "at": 1, "changes": 1, "device": "pc"}],
+		"/api/maps/a": {"revision": 0, "ideas": [{"id": "root", "title": "Plan"}]},
+		"/api/maps": [{"id": "a", "title": "Plan", "ideas": 1, "updated": 1}],
+	}, QUESTIONS_MOCK)
+	with opened(chrome, server, touch=True) as phone:
+		loaded(phone, f"http://127.0.0.1:{server.server_port}/")
+		eventually(lambda: phone.run("!!document.querySelector('.hers')"), "conversation open")
+		phone.run("document.getElementById('open-maps').click()")
+		eventually(lambda: phone.run("!!document.querySelector('.map-open')"), "list of maps")
+		phone.press("document.querySelector('.map-open')")
+		eventually(lambda: phone.run("!!document.querySelector('.idea')"), "map open")
+		x, _ = phone.middle("document.querySelector('.idea')")
+		phone.swipe((280, 220), (90, 220))
+		assert phone.middle("document.querySelector('.idea')")[0] < x
+		history = "document.getElementById('map-versions').hidden"
+		assert phone.run(history)
+		x, y = phone.middle("document.getElementById('map-title')")
+		phone.swipe((int(x), int(y)), (20, int(y)))
+		eventually(lambda: not phone.run(history), "map history")
+		_, y = phone.middle("document.getElementById('map-versions')")
+		phone.swipe((150, int(y)), (290, int(y)))
+		assert phone.run(history)
+		assert phone.run("!document.getElementById('map-area').hidden && !window.__errors.length")
 
 
 def test_the_mouse_wheel_scrolls_settings_in_both_margins(chrome: Devtools) -> None:

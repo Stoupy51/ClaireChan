@@ -1,7 +1,7 @@
 // @ts-check
 
 import { load, save } from "../state.js";
-import { $, element } from "../dom.js";
+import { $, PHONE, element } from "../dom.js";
 import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
@@ -153,7 +153,7 @@ async function openMap(id) {
 	$("map-title").textContent = data.ideas[0]?.title.split("\n")[0] || t("mapUntitled");
 	if (!first) return;
 	// A whole map is unreadable at a phone's width: it opens on its root instead
-	if (matchMedia("(max-width: 760px)").matches) {
+	if (PHONE.matches) {
 		board.aim.scale = 1;
 		center(map.root);
 	} else fit();

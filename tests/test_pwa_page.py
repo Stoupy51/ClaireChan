@@ -348,6 +348,10 @@ def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtoo
 		assert page.run("document.querySelector('.hers img').alt") == "Quiz"
 		page.press("document.querySelector('.hers img')")
 		assert page.run("document.querySelector('#viewer[open] #viewer-count').textContent") == "2/2"
+		page.swipe((90, 420), (260, 420))
+		assert page.run("document.querySelector('#viewer-count').textContent") == "1/2"
+		page.swipe((200, 320), (200, 570))
+		assert page.run("!document.querySelector('#viewer[open], #drawer.open')")
 
 
 def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:

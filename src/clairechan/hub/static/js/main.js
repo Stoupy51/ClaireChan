@@ -3,7 +3,7 @@
 // Claire's PWA: her conversations on the hub, a thread per conversation, push to talk transcribed by the hub
 
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
-import { $, closeDrawer, grow } from "./dom.js";
+import { $, PHONE, closeDrawer, grow, onSwipe } from "./dom.js";
 import { resetClocks, t, translatePage } from "./i18n.js";
 import { connect, reloadIfIdle, send, signOut } from "./hub.js";
 import { renderThread, toBottom } from "./thread.js";
@@ -18,6 +18,21 @@ import { showMaps, wireMaps } from "./maps/page.js";
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
 const CHILD_HEIGHT = "claire.childHeight";
 
+function swipeRight() {
+	if (!PHONE.matches || $("drawer").classList.contains("open")) return;
+	if (!$("context").hidden) toggleContext();
+	else if (state.page === "maps") $($("map-versions").hidden ? "map-back" : "map-history").click();
+	else if (state.page) showPage("");
+	else $("menu").click();
+}
+
+function swipeLeft() {
+	if (!PHONE.matches) return;
+	if ($("drawer").classList.contains("open")) closeDrawer();
+	else if (state.page === "maps" && !$("map-area").hidden && $("map-versions").hidden) $("map-history").click();
+	else if (!state.page && $("context").hidden && !$("toggle-context").hidden) $("toggle-context").click();
+}
+
 function wire() {
 	translatePage();
 	const thread = $("thread");
@@ -31,6 +46,7 @@ function wire() {
 		$("scrim").classList.add("open");
 	};
 	$("scrim").onclick = closeDrawer;
+	onSwipe(document.querySelector(".app"), { right: swipeRight, left: swipeLeft });
 	$("new").onclick = () => open("");
 	$("search").oninput = search;
 
