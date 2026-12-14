@@ -267,6 +267,16 @@ def test_each_session_has_its_own_prompt_and_settings_removed_once_it_closes(ses
 	assert not session.settings.exists()
 
 
+def test_her_conversations_hand_long_work_to_a_sister_and_a_sister_is_not_told_to(session: StreamSession, tmp_path: Path) -> None:
+	account = Account("test", tmp_path / "config")
+	sister = StreamSession(Conversation("c2", parent="c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
+	told = sister.prompt.read_text(encoding="utf-8")
+	sister.close().result(WAIT_S)
+
+	assert prompt_module.HAND_OFF in session.prompt.read_text(encoding="utf-8")
+	assert prompt_module.HAND_OFF not in told
+
+
 def test_a_closed_session_leaves_its_claude_code_waited_for(session: StreamSession) -> None:
 	process = session.process.process
 	assert process

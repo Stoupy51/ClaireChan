@@ -18,7 +18,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
-from clairechan.app.sessions.prompt import CLAIRE, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
+from clairechan.app.sessions.prompt import CLAIRE, HAND_OFF, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, is_claude, resume, stream, transcripts, trust
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
@@ -130,6 +130,8 @@ class Session(QObject):
 		prompt = self.prompt
 		additions = "\n\n".join(part for part in (instructions(), config.tone.strip(), config.prompt.strip()) if part)
 		intro = self.intro.replace(CLAIRE, opening(config.name, config.intro), 1)
+		if not self.conversation.parent:
+			intro += HAND_OFF
 		if not is_claude(config.agent_model):
 			intro += f"\nDefault background agent: child_session with engine=codex and model={config.agent_model}.\n"
 		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=intro), encoding="utf-8")

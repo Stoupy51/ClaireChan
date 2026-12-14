@@ -65,6 +65,12 @@ SESSION_RULES: str = (
 	"use them rather than writing scripts.\n"
 )
 """ What the app tells a session about itself after what its engine adds. """
+HAND_OFF: str = (
+	"Keep this conversation for quick requests. A request that needs more than a few tool calls, such as writing or changing code, "
+	"research, tests or a job with several steps, goes to a sister session with child_session before you start it: "
+	"never begin it here to hand it over later, since everything you read stays in this conversation and is reread at every reply.\n"
+)
+""" What her own conversations are told, never their sisters, which do the long work. """
 SYSTEM_PROMPT: str = CLAIRE + (
 	"ClaireChan runs this session headless, as one of the user's conversations, "
 	"which they start, name and switch between by voice. It resumes the conversation each time it starts, "
