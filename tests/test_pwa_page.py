@@ -59,7 +59,8 @@ window.WebSocket = class {
 };
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
-if (!["?new", "?codex", "?switch", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
+if (location.search === "?calls") after(1500, () => document.querySelector(".steps summary").click());
+else if (!["?new", "?codex", "?switch", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
 if (location.search === "?search") after(250, () => {
@@ -220,6 +221,10 @@ after(3000, () => {
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
 		countdowns: [...document.querySelectorAll("#usage time[datetime]")].map((node) => node.textContent),
+		pace: [...document.querySelectorAll("#usage .pace")].map((node) => [
+			node.textContent, Math.round(100 * node.parentElement.style.getPropertyValue("--elapsed")),
+		]),
+		calls: [...document.querySelectorAll(".steps li code")].map((node) => node.textContent),
 		meters: [...document.querySelectorAll("#usage .meter > span:last-child")].map((node) => node.textContent),
 		rename: (window.__sent || []).filter((message) => message.kind === "name_machine"),
 		pictured: [...document.querySelectorAll("details.child-prompt:has(.pictures)")].flatMap((node) => [
@@ -385,14 +390,27 @@ def test_a_click_on_an_account_sends_the_new_conversations_there_and_marks_it_on
 	assert report["prefer"] == [{"kind": "prefer", "account": "pro"}]
 	assert report["preferred"] == [[], ["ChatGPT Plus"]]
 	assert report["meters"] == ["?", "?", "25 %", "42 %"]
-	assert report["countdowns"] == ["1h00", "6d 0h34"]
+	assert report["countdowns"] == ["Resets in 1h00", "Resets in 6d 0h34"]
+	assert report["pace"] == [["Now: 4h00 of 5h", 80], ["Now: day 1 of 7", 14]]
+
+
+def test_codex_shows_the_call_and_shell_command_in_full(chrome: Devtools) -> None:
+	source = "await run('git status')\n" * 20
+	command = "powershell.exe -Command Get-Location"
+	events = [
+		{"id": 1, "at": 1, "kind": "tool", "tool": "exec", "input": {"command": source}},
+		{"id": 2, "at": 2, "kind": "tool", "tool": "shell", "input": {"command": command}},
+	]
+	report = shown(chrome, serve({"/api/conversations/c1/events": events}, MOCK), "?calls#conversation=c1")
+	assert report["calls"] == [f"exec · {source}", f"shell · {command}"]
 
 
 def test_a_quota_resets_without_a_new_message_and_keeps_the_week(chrome: Devtools) -> None:
 	report = shown(chrome, serve({**EVENTS}, MOCK), "?reset")
 	assert report["errors"] == []
 	assert report["meters"] == ["?", "?", "0 %", "42 %"]
-	assert report["countdowns"] == ["6d 0h34"]
+	assert report["countdowns"] == ["Resets in 6d 0h34"]
+	assert report["pace"] == [["Now: day 1 of 7", 14]]
 
 
 def test_a_picture_sent_to_a_sister_session_shows_as_a_thumbnail_in_place_of_its_path(chrome: Devtools, tmp_path: Path) -> None:

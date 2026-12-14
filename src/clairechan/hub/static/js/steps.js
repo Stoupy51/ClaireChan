@@ -21,6 +21,10 @@ function site(url) {
 // A tool call as a sentence: the description Claude gives a command, or what the tool does and on what
 function describe(tool, input = {}) {
 	switch (tool) {
+		case "exec":
+			return t("codexCall");
+		case "shell":
+			return t("shellCommand");
 		case "Bash":
 		case "PowerShell":
 			return input.description || t("runCommand", input.command || "");
@@ -58,6 +62,7 @@ function describe(tool, input = {}) {
 // What a tool call does, so that a run of calls reads as one line: its kind, and the file or tool it names
 function kindOf(tool, input = {}) {
 	switch (tool) {
+		case "shell":
 		case "Bash":
 		case "PowerShell":
 			return ["commands"];
@@ -95,7 +100,8 @@ const RECAP = {
 // A run of tool calls in one line, by kind in the order they came: "Ran 4 commands, read server.py, used clairechan 2 times"
 function recap(tools) {
 	const kinds = new Map();
-	for (const tool of tools) {
+	const actions = tools.filter((tool) => tool.tool !== "exec");
+	for (const tool of actions.length ? actions : tools) {
 		const [kind, name] = kindOf(tool.tool, tool.input);
 		const key = kind === "used" ? `used:${name}` : kind;
 		const entry = kinds.get(key) || { kind, count: 0, names: new Set() };
@@ -137,7 +143,10 @@ function step(tool, result) {
 	line.append(element("span", "step-text", describe(tool.tool, tool.input)));
 	if (result?.failed) line.append(element("span", "step-failed", t("toolFailed")));
 	line.append(lines([tool]), thumbnails(result?.images || []), stamp(tool.at));
-	item.append(line, element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
+	const command = ["exec", "shell", "Read", "Grep"].includes(tool.tool) && tool.input?.command;
+	item.append(line, command
+		? element("code", "step-source", `${tool.tool} · ${command}`)
+		: element("code", "", `${tool.tool} · ${summary(tool.input)}`.slice(0, 200)));
 	if (result?.text) item.append(element("pre", "step-error", result.text));
 	return item;
 }

@@ -14,7 +14,7 @@ from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of, tool_of
+from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of
 
 # Constants
 COMMAND: tuple[str, ...] = ("codex", "app-server")
@@ -43,6 +43,8 @@ class CodexProcess(Engine[protocol.Message]):
 		self.began = 0.0
 		self.steps = 0
 		self.compacting = False
+		self.rollout: Path | None = None
+		self.offset: int | None = None
 		self.turn = ""
 		""" The id of the running turn, which a stop interrupts, empty between turns. """
 
@@ -90,6 +92,8 @@ class CodexProcess(Engine[protocol.Message]):
 				raise ConnectionError(response.error or "Codex returned no thread")
 			self.session = str(thread["id"])
 
+		path = response.result["thread"].get("path")
+		self.rollout = Path(path) if path else None
 		self.model = str(response.result.get("model") or params.get("model") or "")
 		self.effort = str(response.result.get("reasoningEffort") or self.choice.effort or "")
 		if self.model:
@@ -144,6 +148,8 @@ class CodexProcess(Engine[protocol.Message]):
 		if self.compacting:
 			answer = await self.call("thread/compact/start", {"threadId": self.session})
 		else:
+			if self.rollout:
+				self.offset, _ = await asyncio.to_thread(protocol.calls, self.rollout, None)
 			answer = await self.call("turn/start", protocol.turn(self.session, text, images))
 		if answer.error:
 			await self.on_message(stream.Finished(failed=True, text=answer.error))
@@ -182,6 +188,11 @@ class CodexProcess(Engine[protocol.Message]):
 		return protocol.read(line)
 
 	async def on_message(self, message: protocol.Message) -> None:
+		if self.rollout and self.turn and isinstance(message, (to_hub.Tool, protocol.Tokens, stream.Finished)) and not self.compacting:
+			self.offset, sources = await asyncio.to_thread(protocol.calls, self.rollout, self.offset)
+			for source in sources:
+				await self.report(to_hub.Tool(tool="exec", input={"command": source}))
+
 		match message:
 			case protocol.Answered(number) if (answer := self.pending.pop(number, None)) and not answer.done():
 				answer.set_result(message)
@@ -201,8 +212,8 @@ class CodexProcess(Engine[protocol.Message]):
 					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name, resets=resets))
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
-			case stream.Used(tool, tool_input):
-				await self.report(tool_of(tool, tool_input))
+			case to_hub.Tool():
+				await self.report(message)
 			case usage.Measured(breakdown):
 				self.context = int(breakdown["used"])
 				self.window = int(breakdown["window"])

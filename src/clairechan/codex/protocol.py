@@ -5,14 +5,17 @@ One JSON object per line, without a "jsonrpc" field: a request has an `id` and a
 """
 # Imports
 import json
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said, Used
+from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said
 from clairechan.claude_code.usage import Measured
-from clairechan.conversations.permission import QUESTION_TOOL
+from clairechan.conversations.permission import QUESTION_TOOL, mask_text
+from clairechan.hub_protocol.to_hub import Tool
 
 # Constants
 CLIENT: dict[str, str] = {"name": "clairechan", "title": "ClaireChan", "version": "1"}
@@ -53,7 +56,7 @@ class Tokens:
 	written: int
 
 
-type Message = Tokens | Answered | Refused | Begun | Event
+type Message = Tokens | Answered | Refused | Begun | Event | Tool
 
 
 # Functions
@@ -188,13 +191,64 @@ def item(entry: JsonDict) -> list[Message]:
 		case "agentMessage" if entry.get("phase") != "final_answer" and entry.get("text"):
 			return [Said(entry["text"])]
 		case "commandExecution":
-			return [Used("shell", {"command": entry.get("command", "")})]
-		case "fileChange":
-			return [Used("edit", {"files": [change.get("path", "") for change in entry.get("changes", [])]})]
+			command = mask_text(entry["command"])
+			match entry.get("commandActions"):
+				case [{"type": "read", "path": str(path)}]:
+					return [Tool(tool="Read", input={"file_path": path, "command": command})]
+				case [{"type": "search", "query": str(query)}]:
+					return [Tool(tool="Grep", input={"pattern": mask_text(query), "command": command})]
+				case _:
+					return [Tool(tool="shell", input={"command": command})]
+		case "fileChange" if entry["status"] == "completed":
+			return [file_edit(change["path"], change["kind"]["type"], change["diff"]) for change in entry["changes"]]
 		case "mcpToolCall":
-			return [Used(f"{entry.get('server', '')}.{entry.get('tool', '')}", {})]
+			return [Tool(tool=f"{entry['server']}.{entry['tool']}", input={})]
 		case _:
 			return []
+
+
+def file_edit(path: str, kind: str, diff: str) -> Tool:
+	""" Codex gives the whole file for a creation or deletion and a unified diff for an update. """
+	if kind == "add":
+		added, removed = len(diff.splitlines()), 0
+	elif kind == "delete":
+		added, removed = 0, len(diff.splitlines())
+	else:
+		body = diff.partition("@@")[2].splitlines()
+		added = sum(line.startswith("+") for line in body)
+		removed = sum(line.startswith("-") for line in body)
+	return Tool(tool="Edit", input={"file_path": path}, added=added, removed=removed)
+
+
+def calls(path: Path, offset: int | None) -> tuple[int | None, list[str]]:
+	""" Read the model's calls from the thread's rollout. One exec can launch several shell commands, or none.
+	A None offset starts at the end so that resuming a thread never publishes its history. """
+	sources: list[str] = []
+	try:
+		with path.open("rb") as file:
+			if offset is None:
+				return file.seek(0, os.SEEK_END), []
+			file.seek(offset)
+			for line in file:
+				if not line.endswith(b"\n"):
+					break
+				offset += len(line)
+				if b'"custom_tool_call"' not in line and b'"function_call"' not in line:
+					continue
+				match json.loads(line):
+					case {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": str(code)}}:
+						sources.append(mask_text(code))
+					case {"type": "response_item", "payload": {
+						"type": "function_call", "name": "exec_command", "arguments": str(args),
+					}}:
+						sources.append(mask_text(args))
+					case _:
+						pass
+	except FileNotFoundError:
+		return offset or 0, sources
+	except (OSError, ValueError):
+		return offset, sources
+	return offset, sources
 
 
 def limits(snapshot: JsonDict) -> Limits:

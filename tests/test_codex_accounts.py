@@ -10,6 +10,7 @@ from clairechan.codex import protocol
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.codex_process import account_list
 from clairechan.engines.sign_in import challenge, register
+from clairechan.hub_protocol.to_hub import Tool
 
 
 def test_a_login_keeps_the_implicit_default_and_never_replaces_an_existing_account(tmp_path: Path) -> None:
@@ -83,4 +84,37 @@ def test_codex_reports_the_context_and_step_usage_separately() -> None:
 	last = {"totalTokens": 120, "inputTokens": 100, "cachedInputTokens": 60, "outputTokens": 20}
 	events = protocol.notified("thread/tokenUsage/updated", {"tokenUsage": {"last": last, "modelContextWindow": 5000}})
 	assert events[-1] == protocol.Tokens(100, 60, 20)
+
+
+def test_codex_calls_skip_history_and_outputs_and_wait_for_a_whole_line(tmp_path: Path) -> None:
+	path = tmp_path / "rollout.jsonl"
+	call = {"type": "custom_tool_call", "name": "exec", "input": "await run('git status')"}
+	row = json.dumps({"type": "response_item", "payload": call}).encode()
+	path.write_bytes(row + b"\n")
+	offset, history = protocol.calls(path, None)
+	assert not history
+	with path.open("ab") as file:
+		file.write(json.dumps({"type": "response_item", "payload": call | {"type": "custom_tool_call_output"}}).encode() + b"\n")
+		file.write(row)
+	offset, pending = protocol.calls(path, offset)
+	assert not pending
+	with path.open("ab") as file:
+		file.write(b"\n")
+	offset, sources = protocol.calls(path, offset)
+	assert sources == [call["input"]]
+	assert protocol.calls(path, offset) == (offset, [])
+
+
+def test_codex_reports_reads_and_counts_only_applied_edits() -> None:
+	read = {"type": "read", "path": "tests/example.py"}
+	command = "Get-Content tests/example.py"
+	assert protocol.item({"type": "commandExecution", "command": command, "commandActions": [read]}) == [
+		Tool(tool="Read", input={"file_path": read["path"], "command": command}),
+	]
+	diff = "--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n+b\n+c\n"
+	change = {"path": "x", "kind": {"type": "update"}, "diff": diff}
+	assert protocol.item({"type": "fileChange", "changes": [change], "status": "declined"}) == []
+	assert protocol.item({"type": "fileChange", "changes": [change], "status": "completed"}) == [
+		Tool(tool="Edit", input={"file_path": "x"}, added=2, removed=1),
+	]
 
