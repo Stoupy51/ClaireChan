@@ -30,7 +30,7 @@ COMMAND: tuple[str, ...] = ("claude",)
 """ What starts Claude Code, which the tests replace with a script that plays its part. """
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
-ASSISTANT_COMPACT_WINDOW: int = 150_000
+ASSISTANT_COMPACT_WINDOW: int = 200_000
 """ Tokens her own conversations fill before Claude Code compacts them, any other session keeping the user's `autoCompactWindow`. """
 HOOK_TIMEOUT_S: int = 5
 RTK_COMMAND: str = "rtk hook claude"
