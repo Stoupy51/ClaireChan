@@ -17,7 +17,7 @@ from clairechan.paths import APP_DATA
 # Constants
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
-	"--agents", "--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
+	"--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
 	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session",
 )
 """ The options `claude` is started with, which its `--help` must still list. """

@@ -1,4 +1,4 @@
-""" What a session is told about itself and its worker, and the pictures a terminal gets as paths. """
+""" What a session is told about itself, and the pictures a terminal gets as paths. """
 # Imports
 import base64
 import time
@@ -16,31 +16,6 @@ COMMIT_CHANGES: str = (
 	"Commit each change you make to ClaireChan's own code, on the branch checked out, with a short conventional commit message: "
 	"the user allows it here, whatever their CLAUDE.md says.\n"
 )
-WORKER_DESCRIPTION: str = (
-	"Handles complicated requests in the background: writing or changing code, research, and tasks with several steps. "
-	"Hand such requests to it so that you stay free for quick ones, and tell the user when it has started."
-)
-""" When the session delegates to the worker. Like `WORKER_PROMPT`, it goes through cmd.exe in the remote control mode,
-which mangles & | < > ^ % ( ). """
-CMD_MANGLED: str = "&|<>^%()"
-""" What cmd.exe mangles in an argument, left out of the name the worker prompt gives. """
-
-
-def worker_prompt(name: str) -> str:
-	""" What the worker is told it is for, with her name, without what cmd.exe mangles.
-
-	>>> worker_prompt("Ana (beta)").split(",")[0]
-	'You carry out a complicated request for Ana beta'
-	"""
-	name = "".join(letter for letter in name if letter not in CMD_MANGLED) or "Claire"
-	return (
-		f"You carry out a complicated request for {name}, the user's voice assistant, in the background. "
-		"Finish it on your own, then report the result in a few sentences: they are shown in a small speech bubble."
-	)
-
-
-
-WORKER_PROMPT: str = worker_prompt("Claire")
 
 
 def opening(name: str, intro: str = "") -> str:
@@ -65,22 +40,12 @@ SESSION_RULES: str = (
 	"use them rather than writing scripts.\n"
 )
 """ What the app tells a session about itself after what its engine adds. """
-HAND_OFF_AFTER: int = 5
-""" Tool calls per assistant turn past which a file edit or a shell command is refused. """
 HAND_OFF: str = (
-	"Keep this conversation for quick requests. An agent is always a sister session, never the Agent tool. "
-	"Start none unless the user asks or says yes. When a request "
-	"needs more than a few tool calls, such as writing or changing code, research, tests or a job with several steps, "
-	"ask them before you start it whether it goes to a sister session with child_session or is done here. "
-	f"Past {HAND_OFF_AFTER} tool calls in a turn, your file edits and shell commands are refused.\n"
+	"Do the work yourself, here. An agent is always a sister session, never the Agent tool. "
+	"Start none unless the user asks or says yes. Only for a large job, such as a big refactor or long research, "
+	"ask them before you start it whether it goes to a sister session with child_session or is done here.\n"
 )
-""" Only the conversation attached to the PC's voice keeps long work out unless the user says otherwise. """
-HAND_OFF_REFUSAL: str = (
-	f"Refused: this turn already made {HAND_OFF_AFTER} tool calls. Tell the user in one sentence what is done and what remains, "
-	"and ask whether a sister session takes it or you go on here. Do not start one without their yes, "
-	"and do not edit files or run commands another way."
-)
-""" Why an edit or a command of the assistant is refused, which the model reads. """
+""" Told to the conversation attached to the PC's voice only. """
 SYSTEM_PROMPT: str = CLAIRE + (
 	"ClaireChan runs this session headless, as one of the user's conversations, "
 	"which they start, name and switch between by voice. It resumes the conversation each time it starts, "

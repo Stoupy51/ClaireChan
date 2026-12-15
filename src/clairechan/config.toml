@@ -74,7 +74,7 @@ permission_wait_s = 0
 # Session model, a Claude alias, full Claude id or Codex model id
 model = "sonnet"
 
-# Default sister model. A Claude model also enables the Claude background worker.
+# Default model of sister sessions, a Claude or Codex model
 agent_model = "opus"
 
 # How she runs Claude Code, read when she starts. true: an interactive `claude --remote-control` per conversation in a hidden terminal,

@@ -19,7 +19,7 @@ RESUME_DIALOG: str = "Resume full session as-is"
 PASTE_DELAY_MS: int = 400
 """ Pause between the text and Enter, so the TUI takes the text as one paste before submitting it. """
 FLAGS: tuple[str, ...] = (
-	"--remote-control", "--permission-mode", "--model", "--agents", "--mcp-config", "--allowedTools", "--settings",
+	"--remote-control", "--permission-mode", "--model", "--mcp-config", "--allowedTools", "--settings",
 	"--append-system-prompt", "--resume", "--session-id", "--add-dir", "--effort",
 )
 """ The options `claude` is started with in this mode, which its `--help` must still list. """

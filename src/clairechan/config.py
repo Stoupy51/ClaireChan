@@ -109,7 +109,7 @@ class Config:
 	model: str
 	""" Claude or Codex model of the session. """
 	agent_model: str
-	""" Default sister model and, for Claude, the background worker model. """
+	""" Default model of sister sessions. """
 	commit_changes: bool
 	""" Whether the session commits its changes to the app's code itself, rather than leaving them for the user to review. """
 	update_branch: str

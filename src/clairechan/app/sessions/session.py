@@ -18,7 +18,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
-from clairechan.app.sessions.prompt import CLAIRE, HAND_OFF, WORKER_DESCRIPTION, opening, system_prompt, worker_prompt
+from clairechan.app.sessions.prompt import CLAIRE, HAND_OFF, opening, system_prompt
 from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, is_claude, resume, stream, transcripts, trust
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
@@ -138,7 +138,7 @@ class Session(QObject):
 		if self.hand_off:
 			intro += HAND_OFF
 		if not is_claude(config.agent_model):
-			intro += f"\nDefault background agent: child_session with engine=codex and model={config.agent_model}.\n"
+			intro += f"\nDefault sister session: child_session with engine=codex and model={config.agent_model}.\n"
 		prompt.write_text(system_prompt(additions, commit=config.commit_changes, intro=intro), encoding="utf-8")
 
 		for folder in (HOME, CAPTURES, SCREENSHOTS):
@@ -154,9 +154,6 @@ class Session(QObject):
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here
 		for folder in (ROOT, CAPTURES, SCREENSHOTS):
 			trust.trust(folder)
-		worker = {
-			"description": WORKER_DESCRIPTION, "prompt": worker_prompt(config.name), "model": config.agent_model, "background": True,
-		}
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
 		picked = self.choice.options(config.model if is_claude(config.model) else "sonnet")
@@ -164,7 +161,6 @@ class Session(QObject):
 			picked.extend(["--effort", self.account.effort])
 		self.options = [
 			"--permission-mode", "auto", *picked,
-			*(["--agents", json.dumps({"worker": worker})] if is_claude(config.agent_model) else []),
 			"--mcp-config", json.dumps({"mcpServers": servers}), "--allowedTools", ",".join(f"mcp__{name}" for name in servers),
 			"--settings", str(self.settings), "--append-system-prompt-file", str(prompt),
 			"--add-dir", str(ROOT), str(CAPTURES), str(SCREENSHOTS),

@@ -95,7 +95,7 @@ HINTS: dict[str, str] = {
 	"Close key": "Keys that do what the cross of her bubble does, from any window.",
 	"On click": "What a click on her does.",
 	"Session model": "The model that answers your requests.",
-	"Agent model": "Default for sister sessions. Claude models also enable the Claude background worker.",
+	"Agent model": "The default model of sister sessions.",
 	"Commit her changes": "When she changes her own code, she commits it herself instead of leaving it for your review.",
 	"Shorter outputs (RTK)": "Shortens what shell commands print before the model reads it, which saves tokens. Needs RTK.",
 	"Tools": "Switches her tools and MCP servers on and off, by group.",
