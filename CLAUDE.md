@@ -76,6 +76,7 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 - A test waits for a condition, never for a time: no `time.sleep` or `qWait` to let something happen.
 - A race gets a rendezvous: an `Event` blocks a simulated I/O while the test plays the other side.
 - The tests run in a random order (pytest-randomly) on every core (pytest-xdist): a test depends on no other. A failure that comes from the order is replayed with the `--randomly-seed` its run printed, `-p no:randomly` keeps the file's order, and `-m "not browser"` leaves Chrome out of a quick run.
+- A change to what the hub's page does or shows (gestures, sizes, layout) is run in Chrome before it is reported done: `tsc` sees neither the rendering nor the pointer events. Reproduce the bug in a `browser` test of `tests/test_pwa_gestures.py` first, see it fail, then fix it.
 
 ## Checks
 
