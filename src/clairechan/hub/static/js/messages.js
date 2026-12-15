@@ -53,6 +53,7 @@ export function receive(message) {
 				renderChildren();
 			} else renderList();
 			if (message.id === state.current && (!message.child || before?.child !== message.child)) renderBar();
+			if (message.id === state.current && contextOpen() && before?.autocompact !== message.autocompact) renderContext();
 			break;
 		}
 		case "queue":
@@ -120,10 +121,13 @@ export function receive(message) {
 		case "usage":
 			onUsage(message);
 			break;
-		case "context":
+		case "context": {
+			const shown = state.contexts[message.conversation]?.model;
 			state.contexts[message.conversation] = message;
 			if (message.conversation === state.current && contextOpen()) renderContext();
+			if (message.conversation === state.current && isChild(state.current) && shown !== message.model) renderBar();
 			break;
+		}
 		case "maps":
 			onMaps(message);
 			break;

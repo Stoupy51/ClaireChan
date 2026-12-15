@@ -73,7 +73,7 @@ export async function open(id, through = 0) {
 	state.stick = true;
 	closeDrawer();
 	renderAll();
-	if (contextOpen()) refreshContext();
+	if (contextOpen() || isChild(id)) refreshContext();
 	if (through && !state.events.get(id)?.some((event) => event.id === through)) await loadHistory(id, through);
 	else if (id && !state.loaded.has(id) && !state.loading.has(id)) await loadHistory(id);
 	if (through && state.current === id) {
@@ -335,7 +335,7 @@ export function renderBar() {
 		const tag = element("span", "info child-tag", t("childSession"));
 		tag.title = t("childSessionTitle");
 		tag.prepend(childIcon());
-		$("where").append(tag, childState(conversation), machineBadge(runner || "pc"));
+		$("where").append(tag, childState(conversation), machineBadge(runner || "pc"), ...modelPickers(conversation));
 		renderPlace(conversation);
 		$("stop").hidden = true;
 		return;

@@ -96,11 +96,46 @@ export function renderContext() {
 	const percent = Math.round((100 * known.used) / Math.max(1, known.window));
 	total.append(element("span", "", t("contextUsed", percent)), element("span", "context-value", `${compact.format(known.used)} / ${compact.format(known.window)}`));
 	body.replaceChildren(
-		total, stack, ...rows.map((row) => contextRow(row, known.window)),
+		total, stack, ...autoCompactRow(), ...rows.map((row) => contextRow(row, known.window)),
 		...[[t("mcpToolsLoaded"), known.mcp_tools], [t("customAgents"), known.agents], [t("mcpToolsDeferred"), known.mcp_deferred]]
 			.filter(([, names]) => names.length).map(([label, names]) => contextCount(label, names)),
 		compactButton(),
 	);
+}
+
+const COMPACT_PRESETS = [[0, ""], [1_000_000, "1M"], [500_000, "500K"], [400_000, "400K"], [300_000, "300K"]];
+const COMPACT_MINIMUM_THOUSANDS = 100;
+const COMPACT_MAXIMUM_THOUSANDS = 1000;
+
+// The window at which the open conversation compacts by itself, a choice only a session of the PC takes at its next message
+function autoCompactRow() {
+	const conversation = state.conversations.get(state.current);
+	if (!conversation || conversation.child || conversation.runner !== "pc") return [];
+	const current = conversation.autocompact || 0;
+	const choose = (autocompact) => {
+		const { id, model = "", effort = "", reviewer = "" } = conversation;
+		if (!send({ kind: "model", conversation: id, model, effort, reviewer, autocompact })) notice(t("noConnection"));
+	};
+	const presets = COMPACT_PRESETS.some(([value]) => value === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
+	const select = element("select", "autocompact");
+	select.ariaLabel = t("autoCompactAt");
+	for (const [value, label] of presets) select.append(new Option(label || t("autoCompactAuto"), String(value)));
+	select.value = String(current);
+	select.onchange = () => choose(Number(select.value));
+	const field = element("input", "autocompact");
+	field.type = "number";
+	field.min = String(COMPACT_MINIMUM_THOUSANDS);
+	field.max = String(COMPACT_MAXIMUM_THOUSANDS);
+	field.placeholder = "K";
+	field.ariaLabel = field.title = t("autoCompactCustom");
+	field.onchange = () => {
+		const thousands = field.valueAsNumber;
+		if (thousands >= COMPACT_MINIMUM_THOUSANDS && thousands <= COMPACT_MAXIMUM_THOUSANDS) choose(Math.round(thousands * 1000));
+		else field.value = "";
+	};
+	const line = element("div", "context-autocompact");
+	line.append(element("span", "", t("autoCompactAt")), select, field);
+	return [line, element("p", "menu-hint", t("autoCompactHint"))];
 }
 
 // A `/compact` sent as a prompt, which every engine and a sister session's terminal take as the command

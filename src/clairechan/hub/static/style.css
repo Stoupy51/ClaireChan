@@ -468,6 +468,11 @@ time.at {
 .context-value { color: var(--muted); font-weight: 400; }
 .context-compact { align-self: stretch; margin-top: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .context-compact:hover { border-color: var(--accent); color: var(--accent-strong); }
+.context-autocompact { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.context-autocompact span { flex: 1; min-width: 0; }
+.context-autocompact select, .context-autocompact input { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; }
+.context-autocompact input { width: 4.5em; }
+.context-autocompact + .menu-hint { margin: 4px 0 12px; }
 .context-share { color: var(--text); }
 .context-share.none { justify-self: end; width: 10px; height: 1px; background: var(--muted); }
 .stack { display: flex; flex: none; gap: 1px; height: 8px; margin: 6px 0 10px; border-radius: 4px; overflow: hidden; background: var(--raised); }

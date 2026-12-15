@@ -442,6 +442,74 @@ def test_the_mouse_wheel_scrolls_settings_in_both_margins(chrome: Devtools) -> N
 		eventually(lambda: page.run(f"{top} === 0"), "the right margin to scroll up")
 
 
+def tell(page: Gestures, message: JsonDict) -> None:
+	""" Delivers `message` to the page as the hub's socket would. """
+	page.run(f"window.__socket.onmessage({{ data: JSON.stringify({json.dumps(message)}) }})")
+	page.frames()
+
+
+CONTEXT: JsonDict = {
+	"kind": "context", "conversation": "c1", "model": "claude-opus-5-5", "used": 120_000, "window": 1_000_000, "added": 0,
+	"estimated": False, "mcp_tools": [], "agents": [], "mcp_deferred": [],
+	"categories": [{"id": "messages", "name": "Messages", "tokens": 120_000, "kind": "used"}],
+}
+
+
+def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_of_thousands(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		tell(page, CONTEXT)
+		eventually(lambda: page.run("!!document.querySelector('#context-body select.autocompact')"), "the selector")
+		options = page.run("[...document.querySelectorAll('#context-body select.autocompact option')].map((each) => each.textContent)")
+		assert options == ["Auto", "1M", "500K", "400K", "300K"]
+
+		def choose(value: str) -> None:
+			page.run(f"""(() => {{
+				const field = document.querySelector("#context-body select.autocompact");
+				field.value = {json.dumps(value)};
+				field.dispatchEvent(new Event("change"));
+			}})()""")
+
+		def number(value: str) -> None:
+			page.run(f"""(() => {{
+				const field = document.querySelector("#context-body input.autocompact");
+				field.value = {json.dumps(value)};
+				field.dispatchEvent(new Event("change"));
+			}})()""")
+
+		def sent() -> list[int]:
+			messages = page.run("window.__sent.filter((each) => each.kind === 'model').map((each) => each.autocompact)")
+			assert stp.is_generic_instance(messages, list[int])
+			return messages
+
+		choose("300000")
+		eventually(lambda: sent() == [300_000], "the preset to be sent")
+		number("50")
+		number("250")
+		eventually(lambda: sent() == [300_000, 250_000], "the number of thousands to be sent, 50 being too small")
+		assert page.run("window.__errors") == []
+
+
+def test_a_sister_session_shows_its_model_and_changes_it_by_typing_the_command_in_its_terminal(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		tell(page, {
+			"kind": "conversation", "id": "child-1", "title": "Reve", "runner": "pc", "child": "running", "updated": 3, "cwd": "",
+			"session": "s2", "account": "",
+		})
+		tell(page, CONTEXT | {"conversation": "child-1"})
+		eventually(lambda: page.run("!!document.querySelector('.item.child')"), "the sister session in the list")
+		page.press("document.querySelector('.item.child')")
+		eventually(lambda: page.run("!!document.querySelector('#where .model-button')"), "the model button")
+		assert "Opus 5.5" in str(page.run("document.querySelector('#where .model-button').textContent"))
+		page.run("""[...document.querySelectorAll("#where .model-menu .menu-item")]
+			.find((each) => each.textContent.endsWith("Sonnet")).click()""")
+		eventually(lambda: page.run("""window.__sent.some(
+			(each) => each.kind === "prompt" && each.conversation === "child-1" && each.text === "/model sonnet"
+		)"""), "the command typed in the sister session")
+		assert page.run("window.__errors") == []
+
+
 def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Devtools) -> None:
 	""" 127.0.0.1 is a secure origin for a browser, so the service worker registers on this plain HTTP server. """
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK, worker=True)

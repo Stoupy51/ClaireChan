@@ -14,7 +14,7 @@ import msgspec
 import stouputils as stp
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from clairechan.claude_code import hooks
+from clairechan.claude_code import NOTES_OPEN, hooks
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.agents.service import describe_tool, log_usage
 from clairechan.face.permission.asker import Asker
@@ -29,8 +29,6 @@ LONG_TASK_MS: int = 20_000
 """ How long a turn runs before she shrinks to the pill. """
 COMPACT_IDLE_MS: int = 55 * 60_000
 """ Quiet time after which a large session is compacted, while its prompt cache (1 h on a subscription) still makes that cheap. """
-NOTES_OPEN: str = "\n\n(Since your last turn:\n"
-""" Opens what a command carries of the sister sessions that ended, after the words of whoever wrote it. """
 DIALOG_TOOLS: frozenset[str] = frozenset({"AskUserQuestion", "ExitPlanMode"})
 """ Tools that ask the user on screen, where typed keys would pick an answer instead of reaching the prompt. """
 

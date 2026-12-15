@@ -113,10 +113,11 @@ class NameMachine(FromClient, tag="name_machine"):
 
 
 class Model(About, tag="model"):
-	""" The user picked the model and effort of the conversation's next turn. """
+	""" The user picked the model, effort and compaction window of the conversation's next turn. """
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
+	autocompact: int = 0
 
 
 # Constants

@@ -55,6 +55,10 @@ MODEL: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
 """ A model's name as `claude --model` or Codex take it, `opus` or `gpt-6.3-astra`, safe on a line cmd.exe reads. """
 EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 """ The levels `claude --effort` takes. """
+AUTOCOMPACT_RANGE: range = range(100_000, 1_000_001)
+""" The tokens `claude --autocompact` takes, from its minimum to the largest window of a model. """
+NOTES_OPEN: str = "\n\n(Since your last turn:\n"
+""" Opens what the app adds to a prompt for the model alone, after the words of whoever wrote it: the sister sessions that ended. """
 
 
 # Classes
@@ -64,22 +68,28 @@ class Choice:
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
+	autocompact: int = 0
+	""" The tokens the context fills before Claude Code compacts it, 0 for the default of the session. """
 
 	@classmethod
-	def offered(cls, model: str, effort: str, reviewer: str = "") -> Choice:
+	def offered(cls, model: str, effort: str, reviewer: str = "", autocompact: int = 0) -> Choice:
 		""" A model and effort, each left out when it is not a valid one, as they reach a line cmd.exe reads.
 
-		>>> Choice.offered("gpt-6.3-astra", "high & del *"), Choice.offered("x & del *", "max")
-		(Choice(model='gpt-6.3-astra', effort='', reviewer=''), Choice(model='', effort='max', reviewer=''))
+		>>> Choice.offered("gpt-6.3-astra", "high & del *").effort, Choice.offered("x & del *", "max").model
+		('', '')
+		>>> Choice.offered("opus", "", autocompact=300_000).autocompact, Choice.offered("opus", "", autocompact=5).autocompact
+		(300000, 0)
 		"""
 		return cls(
 			model if MODEL.fullmatch(model) else "", effort if effort in EFFORTS else "",
-			reviewer if reviewer in ("auto_review", "user") else "",
+			reviewer if reviewer in ("auto_review", "user") else "", autocompact if autocompact in AUTOCOMPACT_RANGE else 0,
 		)
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """
-		return ["--model", self.model if is_claude(self.model) else default_model, *(["--effort", self.effort] if self.effort else [])]
+		effort = ["--effort", self.effort] if self.effort else []
+		window = ["--autocompact", str(self.autocompact)] if self.autocompact else []
+		return ["--model", self.model if is_claude(self.model) else default_model, *effort, *window]
 
 
 # Functions

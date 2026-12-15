@@ -42,7 +42,7 @@ ACTIONS: list[Action] = [
 				choices=("true", "false"),
 			),
 			"context": Parameter(
-				"Tokens before the session compacts, the user's setting when left out. 1000000 only for a very long job, "
+				"Tokens before the session compacts, 400000 when left out. 1000000 only for a very long job, "
 				"such as rendering a video or a big refactor: ask the user first when in doubt.",
 				kind="number",
 			),

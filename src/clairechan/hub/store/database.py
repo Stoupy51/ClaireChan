@@ -70,6 +70,7 @@ STEPS: list[tuple[str, ...]] = [
 		"FROM ideas WHERE ideas.map = maps.id) FROM maps",
 	),
 	("ALTER TABLE maps ADD COLUMN deleted REAL NOT NULL DEFAULT 0",),
+	("ALTER TABLE conversations ADD COLUMN autocompact INTEGER NOT NULL DEFAULT 0",),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

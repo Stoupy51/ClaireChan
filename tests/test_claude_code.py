@@ -16,7 +16,7 @@ from waiting import eventually
 
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import background, hooks, panels, probes, resume, stream, terminal, transcripts, trust
+from clairechan.claude_code import NOTES_OPEN, background, hooks, panels, probes, resume, stream, terminal, transcripts, trust
 from clairechan.hub.store import Store
 
 # Constants
@@ -58,6 +58,11 @@ def test_context_size_is_read_from_the_last_reply_until_a_compaction(tmp_path: P
 	boundary = {"type": "system", "subtype": "compact_boundary"}
 	transcript.write_text("\n".join(json.dumps(entry) for entry in [reply, boundary, {"type": "user"}]), encoding="utf-8")
 	assert transcripts.context_tokens(transcript) == 0
+
+
+def test_the_notes_the_app_adds_to_a_prompt_for_the_model_stay_out_of_its_text() -> None:
+	row = {"message": {"content": "Salut" + NOTES_OPEN + "La session Reve a fini.)"}}
+	assert transcripts.texts_of(row) == ["Salut"]
 
 
 @pytest.fixture

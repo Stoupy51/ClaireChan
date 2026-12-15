@@ -392,7 +392,7 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> None:
 	report = shown(chrome, serve({**EVENTS}, MOCK), "?switch#conversation=c1")
 	assert report["errors"] == []
-	assert report["sent"] == [{"kind": "model", "conversation": "c1", "model": "gpt-6.3-astra", "reviewer": ""}]
+	assert report["sent"] == [{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": ""}]
 
 
 def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(chrome: Devtools, tmp_path: Path) -> None:

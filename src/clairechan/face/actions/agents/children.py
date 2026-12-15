@@ -23,6 +23,8 @@ from clairechan.paths import APP_DATA
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+SISTER_COMPACT_WINDOW: int = 400_000
+""" Tokens a sister session fills before it compacts, when her start names none: its jobs are long and complex. """
 POLL_S: int = 3
 SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
@@ -76,7 +78,7 @@ class Children(QObject):
 		Args:
 			model:   As `claude --model` takes it, empty for the default one.
 			effort:  As `claude --effort` takes it, empty for the default one.
-			context: Tokens the child fills before it compacts, 0 for the user's `autoCompactWindow`.
+			context: Tokens the child fills before it compacts, 0 for `SISTER_COMPACT_WINDOW`.
 			wake:    Whether its end starts a turn of hers. The user is told it either way, and she learns it at her next turn.
 		"""
 		path = Path(folder).resolve()
@@ -87,7 +89,7 @@ class Children(QObject):
 		variables = environment(folder=folder)
 		settings: dict[str, object] = {
 			"env": {key: variables[key] for key in ("PATH", "UV_NO_SYNC") if key in variables},
-			**({"autoCompactWindow": context} if context else {}),
+			"autoCompactWindow": context or SISTER_COMPACT_WINDOW,
 		}
 		options += ["--settings", msgspec.json.encode(settings).decode()]
 		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []

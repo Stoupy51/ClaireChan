@@ -43,6 +43,7 @@ declare namespace Protocol {
 			model?: string;
 			effort?: string;
 			reviewer?: string;
+			autocompact?: number;
 			rewritten?: boolean;
 		}
 		/** What fills the conversation's context, with the tokens it gained since the measure before. */
@@ -146,6 +147,7 @@ declare namespace Protocol {
 			model?: string;
 			effort?: string;
 			reviewer?: string;
+			autocompact?: number;
 		}
 		/** The paths of the items a client dropped into its page, which only the PC can tell. */
 		interface Located {
@@ -298,13 +300,14 @@ declare namespace Protocol {
 			on: boolean;
 			revision?: number;
 		}
-		/** The user picked the model and effort of the conversation's next turn. */
+		/** The user picked the model, effort and compaction window of the conversation's next turn. */
 		interface Model {
 			kind: "model";
 			conversation: string;
 			model?: string;
 			effort?: string;
 			reviewer?: string;
+			autocompact?: number;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {

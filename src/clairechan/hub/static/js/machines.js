@@ -115,11 +115,12 @@ export function modelPickers(conversation) {
 	const claude = !names.length || names.some((name) => !Object.hasOwn(catalogs, name));
 	const offered = [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
-	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(place.model || "") || [];
+	const placed = place.model || state.contexts[conversation.id]?.model || "";
+	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(placed) || [];
 	const named = (model) => MODELS.includes(model)
 		? [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim()
 		: model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`);
-	const effective = offered.includes(conversation.model) ? conversation.model : (chatgpt ? place.model : family);
+	const effective = offered.includes(conversation.model) ? conversation.model : (chatgpt ? placed : family);
 	const model = offered.includes(effective) ? effective : "";
 	const codex = model ? !MODELS.includes(model) : chatgpt;
 	const effort = (conversation.effort || place.effort) in EFFORTS ? conversation.effort || place.effort : "";
@@ -130,15 +131,21 @@ export function modelPickers(conversation) {
 	menu.popover = "auto";
 	const pick = (key, value) => () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
-		if (key === "model" && value && conversation.id && !MODELS.includes(value) !== chatgpt) {
+		if (key === "model" && value && conversation.id && !conversation.child && !MODELS.includes(value) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
 			if (!window.confirm(t("providerConfirm", provider, named(value)))) return;
+		}
+		if (conversation.child) {
+			const command = key === "model" ? `/model ${value || "default"}` : `/effort ${value || "auto"}`;
+			if (!send({ kind: "prompt", conversation: conversation.id, text: command })) notice(t("noConnection"));
+			return;
 		}
 		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
 		if (key !== "reviewer" && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
 		if (!value) place[key] = "";
-		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked })) notice(t("noConnection"));
+		const autocompact = conversation.autocompact || 0;
+		if (conversation.id && !send({ kind: "model", conversation: conversation.id, autocompact, ...picked })) notice(t("noConnection"));
 		if (conversation.id) return;
 		Object.assign(conversation, picked);
 		if (!("reviewer" in picked)) delete conversation.reviewer;
@@ -168,6 +175,7 @@ export function modelPickers(conversation) {
 	button.type = "button";
 	button.ariaLabel = button.title = `${t("modelName")}, ${t("effortName")}`;
 	button.popoverTargetElement = menu;
+	button.disabled = Boolean(conversation.child) && codex;
 	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
 	const placeMenu = () => {
 		const box = button.getBoundingClientRect();

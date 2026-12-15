@@ -15,7 +15,7 @@ from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.remote.session import measure_copy
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROJECTS, Choice, environment, hooks, transcripts
+from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, environment, hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -96,7 +96,7 @@ class HubBridge(QObject):
 			case to_runner.Prompt(conversation=conversation_id):
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
 				text = message.text
-				choice = Choice.offered(message.model, message.effort, message.reviewer)
+				choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 				self.choose(conversation, choice, message.account if message.session else "")
 				session = self.core.session_of(conversation)
 				switched = message.account and self.core.pool.find(message.account).engine != session.account.engine
@@ -111,7 +111,7 @@ class HubBridge(QObject):
 				text = with_pictures(message.text, images_of(message.images))
 				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
-				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer))
+				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer, message.autocompact))
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -196,7 +196,7 @@ class HubBridge(QObject):
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
 		if choice != conversation.choice or (account and account != conversation.account):
 			conversation.account = account or conversation.account
-			conversation.model, conversation.effort, conversation.reviewer = choice.model, choice.effort, choice.reviewer
+			conversation.choice = choice
 			self.core.registry.save()
 
 	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
@@ -218,7 +218,7 @@ class HubBridge(QObject):
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
 		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
-		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer), entry.account)
+		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer, entry.autocompact), entry.account)
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:
@@ -342,9 +342,9 @@ class HubBridge(QObject):
 		if conversation.id == self.core.registry.focused != self.voice:
 			self.voice = conversation.id
 			self.link.send(to_hub.Focus(conversation=conversation.id))
-		origin = self.origin_of(conversation, prompt)
+		prompt = prompt.split(NOTES_OPEN)[0]
 		heard = self.core.listener.corrector.heard_as(prompt)
-		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, origin, heard))
+		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, self.origin_of(conversation, prompt), heard))
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
 		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,

@@ -34,6 +34,8 @@ class Listed(msgspec.Struct, frozen=True):
 	effort: str = ""
 	reviewer: str = ""
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
+	autocompact: int = 0
+	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
 
 
 class Picture(msgspec.Struct, frozen=True):
@@ -88,6 +90,7 @@ class Prompt(About, tag="prompt", kw_only=True):
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
+	autocompact: int = 0
 	notice: str | msgspec.UnsetType = msgspec.UNSET
 	""" What a session that resumes a conversation copied from another machine is told before the prompt. """
 
@@ -114,10 +117,11 @@ class Context(About, tag="context"):
 
 
 class Model(About, tag="model"):
-	""" The user picked the model and effort the conversation's next turn runs with. """
+	""" The user picked the model, effort and compaction window the conversation's next turn runs with. """
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
+	autocompact: int = 0
 
 
 class Rename(About, tag="rename"):

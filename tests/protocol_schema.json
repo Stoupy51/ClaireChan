@@ -133,8 +133,12 @@
 				"type": "object"
 			},
 			"Model": {
-				"description": "The user picked the model and effort of the conversation's next turn. ",
+				"description": "The user picked the model, effort and compaction window of the conversation's next turn. ",
 				"properties": {
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"conversation": {
 						"type": "string"
 					},
@@ -676,6 +680,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"child": {
 						"default": "",
 						"type": "string"
@@ -1117,6 +1125,10 @@
 					"account": {
 						"default": "",
 						"type": "string"
+					},
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
 					},
 					"child": {
 						"default": "",
@@ -3124,6 +3136,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"child": {
 						"default": "",
 						"type": "string"
@@ -3419,6 +3435,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"child": {
 						"default": "",
 						"type": "string"
@@ -3540,8 +3560,12 @@
 				"type": "object"
 			},
 			"Model": {
-				"description": "The user picked the model and effort the conversation's next turn runs with. ",
+				"description": "The user picked the model, effort and compaction window the conversation's next turn runs with. ",
 				"properties": {
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"conversation": {
 						"type": "string"
 					},
@@ -3612,6 +3636,10 @@
 					"account": {
 						"default": "",
 						"type": "string"
+					},
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
 					},
 					"conversation": {
 						"type": "string"
