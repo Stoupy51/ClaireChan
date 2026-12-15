@@ -9,10 +9,11 @@ from clairechan.claude_code import HOME, run
 
 # Constants
 PLAN_USAGE: re.Pattern[str] = re.compile(
-	r"Current session: (?P<window>\d+)% used(?:[^\w\n]+resets (?P<window_reset>[^\n]*))?\n"
-	r"Current week \(all models\): (?P<week>\d+)% used(?:[^\w\n]+resets (?P<week_reset>[^\n]*))?",
+	r"Current session: (?P<window>\d+)% used(?:[^\n]*?resets (?P<window_reset>[^\n]*))?[^\n]*\n"
+	r"Current week \(all models\): (?P<week>\d+)% used(?:[^\n]*?resets (?P<week_reset>[^\n]*))?",
 )
-""" The two limits `/usage` prints, with optional reset dates, such as "Oct 19, 12am (Europe/Paris)". """
+""" The two limits `/usage` prints, with optional reset dates, such as "Oct 19, 12am (Europe/Paris)".
+What Claude Code writes between a share and its reset, such as "day 2 of 7", is skipped. """
 CONTEXT: re.Pattern[str] = re.compile(r"\*\*Model:\*\* (?P<model>\S+)\s+\*\*Tokens:\*\* (?P<tokens>[^\n]*?)\s*\n")
 """ The model and the size of the conversation `/context` prints, such as "107.6k / 1m (11%)". """
 SHARES: re.Pattern[str] = re.compile(r"^\| (?P<name>[^|]+?) \| (?P<tokens>\d\S*) \| (?P<share>\S+) \|$", re.MULTILINE)
@@ -85,7 +86,7 @@ class ContextUsage:
 def read_plan_usage(panel_text: str) -> PlanUsage | None:
 	""" The limits of a `/usage` panel. Idle windows have no reset date.
 
-	>>> read_plan_usage("Current session: 22% used, resets Oct 14\\nCurrent week (all models): 27% used, resets Oct 19")
+	>>> read_plan_usage("Current session: 22% used · 1h of 5h · resets Oct 14\\nCurrent week (all models): 27% used, resets Oct 19")
 	PlanUsage(window=Limit(percent=22, resets='Oct 14'), week=Limit(percent=27, resets='Oct 19'))
 	>>> read_plan_usage("Current session: 0% used\\nCurrent week (all models): 100% used, resets Dec 13")
 	PlanUsage(window=Limit(percent=0, resets=''), week=Limit(percent=100, resets='Dec 13'))

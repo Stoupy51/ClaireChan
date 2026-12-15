@@ -26,8 +26,8 @@ SEEN: Path = APP_DATA / "hook_payloads.json"
 PERMISSION_REQUEST: str = "PermissionRequest"
 """ A tool call waits for the user's permission: posted only by the remote control mode, whose dialogs nobody sees,
 its reply being the user's spoken answer. """
-SOMETIMES_ABSENT: frozenset[str] = frozenset({"request", "agent_id"})
-""" The fields a payload may lack whatever Claude Code's version: `request`, which the app sets itself,
+SOMETIMES_ABSENT: frozenset[str] = frozenset({"request", "spoken", "agent_id"})
+""" The fields a payload may lack whatever Claude Code's version: `request` and `spoken`, which the app sets itself,
 and `agent_id`, sent only for a tool call of one of the session's agents. """
 RECORDING: threading.Lock = threading.Lock()
 """ Held while `SEEN` is read and written, as the hook server records from one thread per request. """
