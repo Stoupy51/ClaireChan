@@ -125,8 +125,7 @@ export function relayout() {
 function fill(node, id) {
 	const { title, image, note, collapsed, width } = idea(id);
 	node.replaceChildren(element("span", "resize"));
-	node.style.width = width ? `${width}px` : "";
-	node.style.maxWidth = width ? "none" : "";
+	node.style.maxWidth = width ? `${width}px` : "";
 	if (image) {
 		const picture = element("img", "idea-image");
 		picture.alt = "";
@@ -382,14 +381,14 @@ function up(event) {
 	} else if (done.kind === "pan" && !done.moved) select("");
 }
 
-// The handle sits on the corner away from the root, so the idea grows away from it on either side
+// The width is a wrapping limit: an idea never grows wider than its text, and on the left of the root it grows leftwards
 function resize(event) {
 	const node = board.nodes.get(gesture.id);
 	const outward = board.places.get(gesture.id).side < 0 ? -1 : 1;
 	const grown = ((event.clientX - gesture.x) / board.scale) * outward;
-	gesture.width = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
-	node.style.width = `${gesture.width}px`;
-	node.style.maxWidth = "none";
+	const wanted = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
+	node.style.maxWidth = `${wanted}px`;
+	gesture.width = Math.min(wanted, node.offsetWidth);
 	board.sizes.set(gesture.id, { w: node.offsetWidth, h: node.offsetHeight });
 	relayout();
 }

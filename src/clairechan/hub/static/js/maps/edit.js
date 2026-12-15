@@ -62,7 +62,7 @@ function editTitle(id, typed, fresh) {
 	editor.rows = 1;
 	editor.style.transform = node.style.transform;
 	editor.style.minWidth = `${Math.max(board.sizes.get(id).w, 120)}px`;
-	if (idea(id).width) editor.style.width = `${idea(id).width}px`;
+	if (idea(id).width) editor.style.maxWidth = `${idea(id).width}px`;
 	editor.dataset.shape = node.dataset.shape;
 	editing = id;
 	$("ideas").append(editor);

@@ -89,7 +89,6 @@
 	border: 2px solid var(--accent); border-radius: 3px; background: var(--map-board); cursor: ew-resize; touch-action: none;
 }
 .idea.selected .resize { display: block; }
-.idea[data-side="left"] .resize { right: auto; left: -6px; }
 .idea[data-drop="child"] { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .idea[data-drop="before"] { box-shadow: 0 -4px 0 var(--accent); }
 .idea[data-drop="after"] { box-shadow: 0 4px 0 var(--accent); }
@@ -188,7 +187,6 @@
 	.idea { max-width: 180px; }
 	.idea[data-shape="root"] { max-width: 220px; }
 	.resize { width: 16px; height: 16px; right: -9px; bottom: -9px; }
-	.idea[data-side="left"] .resize { left: -9px; }
 	.map-tools {
 		left: 50%; top: auto; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
 		max-width: calc(100vw - 24px); overflow-x: auto; border-radius: 18px;
