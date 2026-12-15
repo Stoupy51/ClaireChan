@@ -23,6 +23,14 @@ FLAGS: tuple[str, ...] = (
 	"--append-system-prompt", "--resume", "--session-id", "--add-dir", "--effort", "--autocompact",
 )
 """ The options `claude` is started with in this mode, which its `--help` must still list. """
+BULLET: str = chr(0x2022)
+""" Starts the notice over the prompt box, unlike the bullet of a reply, which may quote it. """
+BLOCKED: re.Pattern[str] = re.compile(
+	rf"^{BULLET} Blocked by auto mode: (.+)\n((?:  .*\n)+?)  .*ctrl\+x o to allow once", re.MULTILINE
+)
+""" The notice Claude Code ends a turn with over a call auto mode blocked: why, the call, then the keys that answer it. """
+ALLOW_ONCE: str = "\x18o"
+""" The keys that have Claude retry that call once, adding no permission rule. No key refuses it. """
 
 
 # Functions
@@ -55,6 +63,19 @@ def takes_input(screen: str) -> bool:
 	False
 	"""
 	return any(above.startswith(RULE) and line.startswith(PROMPT) for above, line in pairwise(screen.splitlines()))
+
+
+def blocked_call(screen: str) -> tuple[str, str] | None:
+	""" Why auto mode blocked the call the screen offers to allow, and that call, None when it offers nothing.
+
+	>>> blocked_call(f"{BULLET} Blocked by auto mode: Destructive  \\n  bash probe.sh  \\n  ctrl+x o to allow once")
+	('Destructive', 'bash probe.sh')
+	>>> blocked_call(f"  {BULLET} Blocked by auto mode: quoted\\n  ls\\n  ctrl+x o to allow once") is None
+	True
+	"""
+	if not (match := BLOCKED.search(screen)):
+		return None
+	return match[1].strip(), "\n".join(line.strip() for line in match[2].splitlines())
 
 
 def asks_to_resume(screen: str) -> bool:

@@ -28,7 +28,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.session import RemoteSession
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks, stream, transcripts
+from clairechan.claude_code import hooks, stream, terminal, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
@@ -213,6 +213,21 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	eventually(lambda: stuck, "the screen she is stuck on")
 	assert FakePty.spawned[-1].typed == ["hello", "\r"]
 	assert "Remote Control active" in stuck[0]
+
+
+def test_a_blocked_call_is_asked_and_allowing_it_types_its_keys(
+	app: QApplication, session: RemoteSession, told: list[Told],
+) -> None:
+	session.hub_listens = True
+	FakePty.spawned[-1].output.put(
+		f"\r\n{terminal.BULLET} Blocked by auto mode: Destructive\r\n  bash probe.sh\r\n  ctrl+x o to allow once\r\n",
+	)
+	eventually(lambda: any(isinstance(item, stream.Asked) for item in told), "the question of the blocked call")
+	asked = next(item for item in told if isinstance(item, stream.Asked))
+	assert asked.input["command"] == "bash probe.sh"
+	session.answer(asked.request, asked.input, allowed=True)
+	assert FakePty.spawned[-1].typed == [terminal.ALLOW_ONCE]
+	assert session.busy
 
 
 def test_a_permission_request_waits_for_the_spoken_answer(app: QApplication, server: HookServer, session: RemoteSession) -> None:

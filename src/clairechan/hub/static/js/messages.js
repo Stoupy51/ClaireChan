@@ -185,7 +185,7 @@ function onEvent({ conversation: id, event }) {
 		return;
 	}
 	const busy = state.busy.has(id);
-	if (["prompt", "said", "tool", "asked"].includes(event.kind)) state.busy.add(id);
+	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
 	if (state.loaded.has(id)) {
 		confirmChildPrompt(id, event);

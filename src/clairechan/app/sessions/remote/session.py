@@ -3,10 +3,10 @@ pseudo-terminal, which Claude's own apps follow and drive. Its permission dialog
 `PermissionRequest` hook. """
 # Imports
 import re
-import subprocess
+import secrets
 import threading
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from typing import ClassVar, override
@@ -21,12 +21,13 @@ from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.answers import settle, wait_for_answer
+from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import PROBE_FLAGS, effort, environment, hooks, stream, terminal, usage
+from clairechan.claude_code import effort, environment, hooks, stream, terminal
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import asked_of, context_of
+from clairechan.hub_protocol.events import asked_of
 from clairechan.hub_protocol.pictures import in_reply
 
 # Constants
@@ -46,8 +47,6 @@ LONGEST_MS: int = 2**31 - 1
 MARGIN_S: float = 10.0
 """ How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
 ESCAPE: str = "\x1b"
-CONTEXT_WAIT_S: float = 60.0
-""" How long the copy of a session that tells what fills its context may take, its MCP servers starting first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
 INTRO: str = CLAIRE + (
@@ -74,6 +73,8 @@ class RemoteSession(Session):
 	""" A pseudo-terminal ended, seen by the thread that reads it. """
 	turn_read = Signal(object)
 	""" What a thread read of a turn that ended (`turns.Read`), applied on the Qt thread. """
+	blocked = Signal(object, object)
+	""" The screen offers to allow a call auto mode blocked: the pseudo-terminal, then what `terminal.blocked_call` read. """
 
 	@override
 	def launch(self, options: list[str], folder: Path, variables: dict[str, str]) -> None:
@@ -86,10 +87,12 @@ class RemoteSession(Session):
 		self.screen_lock = threading.Lock()
 		self.saying: dict[str, str] = {}
 		""" What the messages still being written said so far, by their id. """
+		self.blocked_request, self.blocked_call = "", ("", "")
 		# The reader thread only posts to these, which run on the Qt thread: connected before it starts, and once
 		self.linked.connect(self.on_linked, Qt.ConnectionType.UniqueConnection)
 		self.ended.connect(self.on_ended, Qt.ConnectionType.UniqueConnection)
 		self.turn_read.connect(self.on_turn_read, Qt.ConnectionType.UniqueConnection)
+		self.blocked.connect(self.on_blocked, Qt.ConnectionType.UniqueConnection)
 		self.started.clear()
 		name = session_name(self.conversation.title)
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
@@ -107,7 +110,7 @@ class RemoteSession(Session):
 		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe, and posts what it shows
 		to the Qt thread, which owns the session. It closes the terminal's two sockets once Claude Code ended. """
 		output_stream = pyte.Stream(screen)
-		resume_answered = linked = False
+		resume_answered, linked, call = False, False, None
 		try:
 			while pty.isalive():
 				try:
@@ -125,6 +128,11 @@ class RemoteSession(Session):
 					linked = True
 					self.linked.emit(pty, url)
 
+				# Posted when it appears: the notice stays on screen over many reads
+				drawn, call = call, terminal.blocked_call(shown)
+				if call and call != drawn:
+					self.blocked.emit(pty, call)
+
 			self.ended.emit(pty)
 		finally:
 			# pywinpty's close() does nothing once isalive() saw the end, which leaves its sockets to the garbage collector
@@ -141,6 +149,16 @@ class RemoteSession(Session):
 		""" A death, unless the app closed that Claude Code or the one a restart started since replaced it. """
 		if pty is self.pty and pty is not self.closed:
 			self.happened.emit(self, to_hub.Died())
+
+	def on_blocked(self, pty: PtyProcess, call: tuple[str, str]) -> None:
+		""" Asks the user about a blocked call, which no hook tells, so that only the hub can show it to another device. """
+		if pty is not self.pty or not self.hub_listens or (call == self.blocked_call and self.blocked_request in self.requests):
+			return
+		self.blocked_request, self.blocked_call = secrets.token_hex(8), call
+		self.requests.add(self.blocked_request)
+		tool_input = {"command": call[1], "description": f"Blocked by auto mode: {call[0]}"}
+		self.happened.emit(self, stream.Asked(self.blocked_request, "Bash", tool_input))
+		self.happened.emit(self, asked_of(self.blocked_request, "Bash", tool_input))
 
 	def check_started(self, pty: PtyProcess) -> None:
 		if pty is self.pty and pty is not self.closed and not self.started.is_set():
@@ -237,6 +255,10 @@ class RemoteSession(Session):
 			timer.deleteLater()
 		self.requests.discard(request)
 		settle(request, answered(tool_input, answers) if answers else tool_input, allowed=allowed)
+		# A blocked call has no hook to settle: keys answer it while the screen offers it, and its retry may open with no prompt
+		if allowed and request == self.blocked_request and terminal.blocked_call(self.text()) == self.blocked_call:
+			self.pty.write(terminal.ALLOW_ONCE)
+			self.busy = True
 
 	def on_wait_ended(self) -> None:
 		""" Ends the wait of the request the timer is named after. A `partial` of the session kept by its own timer would make
@@ -275,26 +297,4 @@ def session_name(title: str) -> str:
 	"""
 	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
 	return f"{NAME} - {cleaned}" if cleaned else NAME
-
-
-def measure_copy(
-	session_id: str, folder: Path, env: dict[str, str], tell: Callable[[to_hub.Context], None], options: Sequence[str] = (),
-) -> None:
-	""" Asks a copy of a session what fills its context, on a thread of its own, and tells each answer. Claude Code answers it
-	from the transcript without a model call, keeps the copy nowhere and leaves the session as it was. """
-	def read() -> None:
-		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *options]
-		try:
-			done = subprocess.run(
-				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"), cwd=folder, env=env,
-				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
-				check=False,
-			)
-		except subprocess.TimeoutExpired:
-			return
-		answers = [line for line in done.stdout.splitlines() if "control_response" in line]
-		for event in [event for line in answers for event in stream.read(line) if isinstance(event, usage.Measured)]:
-			tell(context_of(event.breakdown))
-
-	threading.Thread(target=read, daemon=True, name="context").start()
 

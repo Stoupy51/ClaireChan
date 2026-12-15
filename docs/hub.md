@@ -42,6 +42,7 @@ A page that stays empty over an OpenVPN tunnel, from a phone on mobile data, mea
 
 On the PC, the app is itself the `pc` runner once `%APPDATA%\ClaireChan\runner.token` exists.
 Her spoken conversations then show live on the phone, which can go on with them, and a permission is answered by voice or on the phone, whichever comes first.
+A call that auto mode blocked can be allowed once from the phone.
 
 ## The hub alone on a server
 

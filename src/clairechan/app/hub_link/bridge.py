@@ -13,7 +13,7 @@ from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import resumes, took_sent
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
-from clairechan.app.sessions.remote.session import measure_copy
+from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, environment, hooks, transcripts
 from clairechan.conversations import usage_log
