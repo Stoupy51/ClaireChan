@@ -373,7 +373,13 @@ function up(event) {
 	if (pointers.size) return;
 	gesture = null;
 	if (done.kind === "resize") {
-		if (done.width) commit([{ op: "edit", id: done.id, width: done.width }]);
+		if (!done.width) return;
+		const node = board.nodes.get(done.id);
+		node.style.width = "";
+		node.style.maxWidth = `${done.width}px`;
+		board.sizes.set(done.id, { w: node.offsetWidth, h: node.offsetHeight });
+		relayout();
+		commit([{ op: "edit", id: done.id, width: done.width }]);
 	} else if (done.kind === "drag") drop(done);
 	else if (done.kind === "press" && !done.moved) {
 		if (done.id === board.selected && !done.mouse) editIdea(done.id, "title");
@@ -381,13 +387,15 @@ function up(event) {
 	} else if (done.kind === "pan" && !done.moved) select("");
 }
 
-// The width is a wrapping limit: an idea never grows wider than its text. Dragging right widens it on either side of the root
+// The idea follows the handle while it is dragged, then keeps the width of its text: the width is a wrapping limit, never wider than the text
 function resize(event) {
 	const node = board.nodes.get(gesture.id);
 	const grown = (event.clientX - gesture.x) / board.scale;
 	const wanted = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
+	node.style.width = "";
 	node.style.maxWidth = `${wanted}px`;
 	gesture.width = Math.min(wanted, node.offsetWidth);
+	node.style.width = `${wanted}px`;
 	board.sizes.set(gesture.id, { w: node.offsetWidth, h: node.offsetHeight });
 	relayout();
 }
