@@ -26,8 +26,10 @@ MACHINE_TYPED: re.Pattern[str] = re.compile(
 """ The start of a message a session gets that the user did not type: a slash command, what Claude Code or her face writes. """
 CORRECTION: re.Pattern[str] = re.compile(
 	r"je te l'avais|je t'avais|t'avais dit|je t'ai (?:déjà |pourtant )?(?:dit|demandé)|j'avais (?:dit|demandé)"
-	r"|je viens de (?:te )?dire|tu (?:as|n'as) (?:oublié|pas fait|mal )|t'as (?:oublié|pas fait|mal )|toujours pas"
-	r"|c'est (?:faux|pas ça|pas ce que)|pas ce que je|i told you|you forgot|(?:that's|it's) (?:wrong|not what)|still (?:not|doesn't)",
+	r"|je viens de (?:te )?(?:dire|stopper|arrêter)|tu (?:as|n'as) (?:oublié|pas fait|mal )|t'as (?:oublié|pas fait|mal )|toujours pas"
+	r"|c'est (?:faux|pas ça|pas ce que)|pas ce que je|pourquoi (?:t'as|tu as)|n'a rien (?:r[ée]gl|chang|corrig)|mauvais sens"
+	r"|(?:marche|fonctionne) (?:encore |plus )?pas|d'o[uù] tu te permet|^\s*(?:non|no)[.,!]|^\s*(?:probl[eè]me|comment ça)\b|\bwtf\b"
+	r"|i told you|you forgot|(?:that's|it's) (?:wrong|not what)|still (?:not|doesn't)|why did you|(?:doesn't|didn't) (?:work|fix)",
 	re.IGNORECASE,
 )
 """ What a message says when it corrects the task before, taken from the user's own corrections: one said otherwise is missed. """
@@ -169,6 +171,9 @@ def typed(spans: list[Span], text: str, at: str, model: str = "") -> None:
 	...     typed(spans, text, "T")
 	>>> [(span.task, span.correction) for span in spans]
 	[(False, False), (True, False), (True, True), (True, True)]
+	>>> said = ("Non. Ça n'a pas besoin d'opus", "ce que tu as fait n'a rien régler", "D'OU TU TE PERMET", "Problème : trop court")
+	>>> [bool(CORRECTION.search(text)) for text in (*said, "Non merci, c'est parfait", "Pas besoin de tester, ça marche")]
+	[True, True, True, True, False, False]
 	"""
 	if text.startswith(INTERRUPTION):
 		spans[-1].interrupted = True
