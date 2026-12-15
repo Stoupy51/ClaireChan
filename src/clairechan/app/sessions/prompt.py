@@ -68,16 +68,17 @@ SESSION_RULES: str = (
 HAND_OFF_AFTER: int = 5
 """ Tool calls per assistant turn past which a file edit or a shell command is refused. """
 HAND_OFF: str = (
-	"Keep this conversation for quick requests. A request that needs more than a few tool calls, such as writing or changing code, "
-	"research, tests or a job with several steps, goes to a sister session with child_session before you start it: "
-	"never begin it here to hand it over later, since everything you read stays in this conversation and is reread at every reply. "
+	"Keep this conversation for quick requests. An agent is always a sister session, never the Agent tool. "
+	"Start none unless the user asks or says yes. When a request "
+	"needs more than a few tool calls, such as writing or changing code, research, tests or a job with several steps, "
+	"ask them before you start it whether it goes to a sister session with child_session or is done here. "
 	f"Past {HAND_OFF_AFTER} tool calls in a turn, your file edits and shell commands are refused.\n"
 )
-""" Only the conversation attached to the PC's voice hands off long work. """
+""" Only the conversation attached to the PC's voice keeps long work out unless the user says otherwise. """
 HAND_OFF_REFUSAL: str = (
-	f"Refused: this turn already made {HAND_OFF_AFTER} tool calls, so the job is too long for this conversation. "
-	"Hand it to a sister session with child_session now, with a brief that holds what you found so far, "
-	"and tell the user in one sentence. Do not edit files or run commands another way."
+	f"Refused: this turn already made {HAND_OFF_AFTER} tool calls. Tell the user in one sentence what is done and what remains, "
+	"and ask whether a sister session takes it or you go on here. Do not start one without their yes, "
+	"and do not edit files or run commands another way."
 )
 """ Why an edit or a command of the assistant is refused, which the model reads. """
 SYSTEM_PROMPT: str = CLAIRE + (
