@@ -381,11 +381,10 @@ function up(event) {
 	} else if (done.kind === "pan" && !done.moved) select("");
 }
 
-// The width is a wrapping limit: an idea never grows wider than its text, and on the left of the root it grows leftwards
+// The width is a wrapping limit: an idea never grows wider than its text. Dragging right widens it on either side of the root
 function resize(event) {
 	const node = board.nodes.get(gesture.id);
-	const outward = board.places.get(gesture.id).side < 0 ? -1 : 1;
-	const grown = ((event.clientX - gesture.x) / board.scale) * outward;
+	const grown = (event.clientX - gesture.x) / board.scale;
 	const wanted = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
 	node.style.maxWidth = `${wanted}px`;
 	gesture.width = Math.min(wanted, node.offsetWidth);
