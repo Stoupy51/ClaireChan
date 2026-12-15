@@ -302,8 +302,9 @@ export function wireBoard() {
 	surface.addEventListener("pointerup", up);
 	surface.addEventListener("pointercancel", up);
 	surface.addEventListener("dblclick", (event) => {
-		const target = /** @type {HTMLElement} */ (event.target);
-		const node = target.closest(".idea");
+		// The board holds the pointer, so the event's target is the board itself
+		const target = document.elementFromPoint(event.clientX, event.clientY);
+		const node = target?.closest(".idea");
 		if (!(node instanceof HTMLElement)) return;
 		if (target.classList.contains("resize")) commit([{ op: "edit", id: node.dataset.id, width: 0 }]);
 		else editIdea(node.dataset.id, "title");
