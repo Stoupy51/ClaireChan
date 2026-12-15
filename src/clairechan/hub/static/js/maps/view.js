@@ -395,7 +395,8 @@ function resize(event) {
 	const wanted = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
 	node.style.width = "";
 	node.style.maxWidth = `${wanted}px`;
-	gesture.width = Math.min(wanted, node.offsetWidth);
+	// offsetWidth rounds a fractional text width down, which would wrap the last word
+	gesture.width = Math.min(wanted, node.offsetWidth + 1);
 	node.style.width = `${wanted}px`;
 	board.sizes.set(gesture.id, { w: node.offsetWidth, h: node.offsetHeight });
 	relayout();
