@@ -9,7 +9,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import NOTES_OPEN, PROJECTS
+from clairechan.claude_code import NOTES_OPEN, PROJECTS, unwrap_pastes
 
 # Constants
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -119,10 +119,10 @@ def is_prompt(row: JsonDict) -> bool:
 
 
 def texts_of(row: JsonDict) -> list[str]:
-	""" The texts of an entry's message, its tool calls, results and thinking left out, and the notes added to a prompt cut off. """
+	""" The texts of an entry's message, minus its tool calls, results, thinking, the editor's context and the notes the app adds. """
 	content = row.get("message", {}).get("content", "")
 	texts = [content] if isinstance(content, str) else [block.get("text", "") for block in content if block.get("type") == "text"]
-	return [text.split(NOTES_OPEN)[0].strip() for text in texts if text.strip()]
+	return [unwrap_pastes(text).split(NOTES_OPEN)[0].strip() for text in texts if text.strip() and not text.startswith("<ide_")]
 
 
 class Tail:

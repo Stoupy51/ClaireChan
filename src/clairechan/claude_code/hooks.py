@@ -17,6 +17,7 @@ import msgspec
 import stouputils as stp
 from stouputils.typing import JsonDict
 
+from clairechan.claude_code import unwrap_pastes
 from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
 from clairechan.paths import APP_DATA
 
@@ -162,13 +163,18 @@ DECODER: msgspec.json.Decoder[Event] = msgspec.json.Decoder(Event)
 def decode(body: bytes) -> Event:
 	""" A hook's payload, which keeps the fields the app reads and ignores the others.
 
+	The prompt of a `UserPromptSubmit` comes as the text the user sent, without the paste blocks Claude Code wraps around it.
+
 	Raises:
 		msgspec.DecodeError: The payload is no JSON, an event the app does not follow or one that lacks a field it needs.
 
 	>>> decode(b'{"hook_event_name": "PreCompact", "session_id": "a", "transcript_path": "b", "trigger": "auto", "new": 1}')
 	PreCompact(trigger='auto', session_id='a', transcript_path='b', cwd='')
 	"""
-	return DECODER.decode(body)
+	event = DECODER.decode(body)
+	if not isinstance(event, UserPromptSubmit):
+		return event
+	return msgspec.structs.replace(event, prompt=unwrap_pastes(event.prompt))
 
 
 def name_of(body: bytes) -> str | None:

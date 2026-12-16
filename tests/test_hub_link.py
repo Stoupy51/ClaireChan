@@ -239,6 +239,18 @@ def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
 	assert sent == []
 
 
+def test_a_phone_prompt_that_claude_code_echoes_inside_a_paste_block_is_not_shown_twice(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, sent = bridge
+	hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "text": "Ok, alors.\nSuite."}))
+	conversation = core.registry.get("phone-1")
+	assert conversation
+	echo = '\n\n<pasted_content id="7fdb">\nOk, alors.\nSuite. (pictures: C:/captures/pasted-1.png)\n</pasted_content id="7fdb">\n'
+	assert hub.on_hook(conversation, hook("UserPromptSubmit", prompt=echo)) is False
+	assert sent == []
+
+
 def test_a_phone_prompt_sent_while_she_rests_is_shown_once_even_a_picture_sent_alone(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:

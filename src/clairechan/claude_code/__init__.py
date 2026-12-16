@@ -59,6 +59,8 @@ AUTOCOMPACT_RANGE: range = range(100_000, 1_000_001)
 """ The tokens `claude --autocompact` takes, from its minimum to the largest window of a model. """
 NOTES_OPEN: str = "\n\n(Since your last turn:\n"
 """ Opens what the app adds to a prompt for the model alone, after the words of whoever wrote it: the sister sessions that ended. """
+PASTE_BLOCK: re.Pattern[str] = re.compile(r'\n*<pasted_content id="(\w+)">\n?(.*?)\n?</pasted_content id="\1">\n*', re.DOTALL)
+""" The block Claude Code wraps a long or multi-line paste in, which the prompt it echoes to the hooks keeps. """
 
 
 # Classes
@@ -140,4 +142,13 @@ def run(
 		["claude", *arguments], cwd=cwd, env=env or environment(folder=cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True,
 		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
+
+
+def unwrap_pastes(prompt: str) -> str:
+	r""" The prompt with each paste block replaced by the text it holds.
+
+	>>> unwrap_pastes('\n\n<pasted_content id="7fdb">\nLance les tests (pictures: a.png)\n</pasted_content id="7fdb">\n')
+	'Lance les tests (pictures: a.png)'
+	"""
+	return PASTE_BLOCK.sub(r"\2", prompt)
 

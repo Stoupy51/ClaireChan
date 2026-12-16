@@ -43,6 +43,9 @@
 	"test_a_phone_prompt_sent_while_she_rests_is_shown_once_even_a_picture_sent_alone": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_phone_prompt_that_claude_code_echoes_inside_a_paste_block_is_not_shown_twice": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

@@ -65,6 +65,19 @@ def test_the_notes_the_app_adds_to_a_prompt_for_the_model_stay_out_of_its_text()
 	assert transcripts.texts_of(row) == ["Salut"]
 
 
+def test_a_prompt_wrapped_in_a_paste_block_by_claude_code_is_a_prompt_of_the_text_it_holds() -> None:
+	row = {"type": "user", "message": {"content": '\n\n<pasted_content id="7fdb">\nLance les tests.\n</pasted_content id="7fdb">\n'}}
+	assert transcripts.is_prompt(row) and transcripts.texts_of(row) == ["Lance les tests."]
+
+
+def test_the_selection_the_editor_adds_before_a_prompt_is_left_out_of_it() -> None:
+	row = {"type": "user", "message": {"content": [
+		{"type": "text", "text": "<ide_selection>The user selected the lines 76 to 76 from cables.py.</ide_selection>"},
+		{"type": "text", "text": "Lance les tests."},
+	]}}
+	assert transcripts.is_prompt(row) and transcripts.texts_of(row) == ["Lance les tests."]
+
+
 @pytest.fixture
 def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	""" A Claude Code whose surfaces all have the shape the app expects, and the version it reports as the only item of the list. """
