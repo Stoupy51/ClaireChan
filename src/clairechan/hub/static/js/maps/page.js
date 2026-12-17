@@ -1,12 +1,12 @@
 // @ts-check
 
 import { load, save } from "../state.js";
-import { $, PHONE, element } from "../dom.js";
+import { $, element } from "../dom.js";
 import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
 import { map, received, redo, show, undo } from "./model.js";
-import { board, center, fit, hold, render, wireBoard, zoom } from "./view.js";
+import { board, fit, hold, render, wireBoard, zoom } from "./view.js";
 import { onClipboard, onKey, select, status, wireSearch, wireTools } from "./edit.js";
 import { hideHistory, wireHistory } from "./history.js";
 
@@ -152,11 +152,7 @@ async function openMap(id) {
 	map.changed();
 	$("map-title").textContent = data.ideas[0]?.title.split("\n")[0] || t("mapUntitled");
 	if (!first) return;
-	// A whole map is unreadable at a phone's width: it opens on its root instead
-	if (PHONE.matches) {
-		board.aim.scale = 1;
-		center(map.root);
-	} else fit();
+	fit();
 	hold(board.aim);
 }
 
