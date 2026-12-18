@@ -59,7 +59,7 @@ Any other wording goes to the session, which has the same actions as tools (`mcp
 | `minecraft_start`, `minecraft_quit` | (tool only) | Starts a Minecraft 26.4.1 test client of its own (`tools/minecraft/`, never your game) and closes it. Up to three run at once, for sessions testing in parallel, on a hidden desktop at idle priority so they never take your focus or cursor |
 | `minecraft_connect`, `minecraft_disconnect` | (tool only) | Joins a server with a test client, or leaves it |
 | `minecraft_state`, `minecraft_chat` | (tool only) | Read the screen, the position and the health of the player, and the chat |
-| `minecraft_command`, `minecraft_hold`, `minecraft_look`, `minecraft_click` | (tool only) | Run a command, hold a key, turn the player, click in a screen |
+| `minecraft_command`, `minecraft_hold`, `minecraft_look`, `minecraft_move`, `minecraft_click` | (tool only) | Run a command, press a key, turn the player, move the pointer, click in a screen |
 | `minecraft_screenshot`, `minecraft_record_start`, `minecraft_record_stop` | (tool only) | Take a screenshot, or film MP4 videos |
 | `hidden_screenshot` | (tool only) | Looks at a program the session started from its shell on a hidden desktop of its own, such as VS Code or a browser, so a test never takes your screen, focus or cursor |
 | `hidden_click`, `hidden_type`, `hidden_key` | (tool only) | Click, type and press keys in that program, posted as window messages, which a classic menu bar and a game ignore. The sound and the clipboard stay shared with you |

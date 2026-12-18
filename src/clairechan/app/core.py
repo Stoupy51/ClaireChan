@@ -59,8 +59,6 @@ RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
 """ The change line of a restart that applies no change to the code, so the launcher puts nothing aside. """
-CLAUDE_CODE_WEB: str = "https://claude.ai/code"
-""" Where a click on her goes while her session has no Remote Control link yet. """
 
 
 # Classes
@@ -85,7 +83,7 @@ class Core(QObject):
 		self.hub = parts.part("hub_bridge", bridge.HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
 		if self.hub:
-			self.hub.settled.connect(tell_settled)
+			self.hub.settled.connect(self.tell_settled)
 		self.permissions = Permissions(self.registry, self.hub)
 		PEER.received.connect(self.on_message)
 		hooks.posted.connect(self.on_hook)
@@ -135,7 +133,7 @@ class Core(QObject):
 				if session := self.sessions.get(self.registry.focused):
 					session.stop()
 			case to_core.OpenSession():
-				webbrowser.open(self.focused().link or CLAUDE_CODE_WEB)
+				webbrowser.open(self.focused().link or "https://claude.ai/code")
 			case to_core.Compact():
 				if session := self.sessions.get(self.registry.focused):
 					session.compact()
@@ -184,8 +182,7 @@ class Core(QObject):
 		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in offer.phrases.items()}
 		rules_changed = self.switches.take(offer)
 		self.tell_servers()
-		unheard = "main" in self.tools.offer(offer.tools)
-		if not (unheard or rules_changed):
+		if not ("main" in self.tools.offer(offer.tools) or rules_changed):
 			return
 		if live:
 			PEER.send(to_face.RestartWanted())
@@ -432,15 +429,13 @@ class Core(QObject):
 	def close_idle(self) -> None:
 		ready = desktop.ready_ids(self)
 		for conversation_id, session in list(self.sessions.items()):
-			idle = time.monotonic() - session.active_at > IDLE_CLOSE_S
-			if conversation_id not in ready and not session.occupied and idle:
+			if conversation_id not in ready and not session.occupied and time.monotonic() - session.active_at > IDLE_CLOSE_S:
 				self.drop(session)
 
 	def close(self) -> None:
 		""" Closes her sessions as the app quits, and waits a while for the engines that end theirs on the loop. """
 		loop.RELAY.told.disconnect(self.on_told)
-		closing = [future for session in self.sessions.values() if (future := session.close())]
-		concurrent.futures.wait(closing, loop.CLOSE_WAIT_S)
+		concurrent.futures.wait([future for session in self.sessions.values() if (future := session.close())], loop.CLOSE_WAIT_S)
 
 	def reload_config(self, watcher: QFileSystemWatcher) -> None:
 		""" Gives her ears and her voice the saved config. Her face tells the user about it, or that it cannot be read. """
@@ -456,8 +451,7 @@ class Core(QObject):
 		self.voice.set_name(config.name)
 		mixer.name_session(config.name, skins.icon_file(skins.load(config.skin)))
 		self.voice.switch(on=config.speaks, style=config.voice_style)
-		told = ("name", "skin", "glossary", "correct_messages")
-		if self.hub and any(getattr(config, key) != getattr(before, key) for key in told):
+		if self.hub and any(getattr(config, key) != getattr(before, key) for key in ("name", "skin", "glossary", "correct_messages")):
 			self.hub.tell_appearance()
 		self.tell_problems()
 
@@ -466,9 +460,6 @@ class Core(QObject):
 		if problems := modules.told():
 			PEER.send(to_face.ModuleProblems(value=problems))
 
-
-# Functions
-def tell_settled(number: int) -> None:
-	""" Tells her face that the permission request it asks was answered on another device. """
-	PEER.send(to_face.Settled(request=number))
+	def tell_settled(self, number: int) -> None:
+		PEER.send(to_face.Settled(request=number))
 

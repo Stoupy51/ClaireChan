@@ -342,6 +342,7 @@ class HubBridge(QObject):
 		if took_sent(self.from_hub.get(conversation.id, []), prompt):
 			self.remote.add(conversation.id)
 			return
+
 		self.remote.discard(conversation.id)
 		self.adopt(conversation)
 		if conversation.id == self.core.registry.focused != self.voice:
@@ -349,20 +350,14 @@ class HubBridge(QObject):
 			self.link.send(to_hub.Focus(conversation=conversation.id))
 		prompt = prompt.split(NOTES_OPEN)[0]
 		heard = self.core.listener.corrector.heard_as(prompt)
-		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, self.origin_of(conversation, prompt), heard))
+		if found := next((item for item in self.written.get(conversation.id, []) if prompt.startswith(item[0])), None):
+			self.written[conversation.id].remove(found)
+		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, found[1] if found else "", heard))
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
 		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,
 		which the hub then shows apart from the user's prompts. """
 		self.written.setdefault(conversation.id, []).append((text, origin))
-
-	def origin_of(self, conversation: Conversation, prompt: str) -> str:
-		""" Who wrote a prompt that starts a turn, when the app did, forgotten from then on: empty for the user. """
-		written = self.written.get(conversation.id, [])
-		if not (found := next((item for item in written if prompt.startswith(item[0])), None)):
-			return ""
-		written.remove(found)
-		return found[1]
 
 	def hold(self, conversation: Conversation, text: str) -> None:
 		""" Keeps a prompt said during a turn until the turn's next step, and shows it on the hub, which may cancel it until then. """

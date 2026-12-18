@@ -29,7 +29,6 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -37,6 +36,7 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
@@ -53,7 +53,10 @@ public final class Bridge implements ClientModInitializer {
 	/** Every chat, system and action bar line received, in order; the chat route pages through it. */
 	static final List<String> LINES = new ArrayList<>();
 	/** Keys held down by the hold route, with the ticks left. Only the client thread touches it. */
-	static final Map<KeyMapping, Integer> HELD = new HashMap<>();
+	static final Map<InputConstants.Key, Integer> HELD = new HashMap<>();
+	/** The actions KeyboardHandler.keyPress takes: a release is 0, a press 1. */
+	static final int KEY_RELEASE = 0;
+	static final int KEY_PRESS = 1;
 
 	@Override
 	public void onInitializeClient() {
@@ -70,6 +73,7 @@ public final class Bridge implements ClientModInitializer {
 			route(server, "/command", Bridge::command);
 			route(server, "/hold", Bridge::hold);
 			route(server, "/look", Bridge::look);
+			route(server, "/move", Bridge::move);
 			route(server, "/click", Bridge::click);
 			route(server, "/connect", Bridge::connect);
 			route(server, "/disconnect", body -> disconnect());
@@ -205,22 +209,42 @@ public final class Bridge implements ClientModInitializer {
 		return ok();
 	}
 
-	/** Holds a key for some ticks, after one click so that taps such as attack or drop register. */
+	/** Presses a key for some ticks, through the keyboard's own path: an open screen takes it first, then the game's keys. */
 	static JsonObject hold(JsonObject body) {
-		KeyMapping key = KeyMapping.get("key." + body.get("key").getAsString());
-		if (key == null) {
-			return error("Unknown key: forward, back, left, right, jump, sneak, sprint, use, attack, drop, swapOffhand, inventory or hotbar.1 to hotbar.9.");
+		InputConstants.Key key = keyNamed(body.get("key").getAsString());
+		if (key.equals(InputConstants.UNKNOWN)) {
+			return error("Unknown key: a KeyMapping name such as forward or key.jei.showRecipe, or a keyboard key such as r or space.");
 		}
-		KeyMapping.click(InputConstants.getKey(key.saveString()));
-		key.setDown(true);
+		sendKey(key, KEY_PRESS);
 		HELD.put(key, body.has("ticks") ? body.get("ticks").getAsInt() : 1);
 		return ok();
 	}
 
-	/** Pressing again every tick, since the client releases keys on its own when a screen opens or the window loses focus. */
+	/** Sends a press or a release of a key to the client, as GLFW does for the keyboard. */
+	static void sendKey(InputConstants.Key key, int action) {
+		Minecraft client = Minecraft.getInstance();
+		client.keyboardHandler.keyPress(client.getWindow().handle(), action, new KeyEvent(key.getValue(), 0, 0, false));
+	}
+
+	/** A KeyMapping name such as forward or key.jei.showRecipe, else a keyboard key such as r. */
+	static InputConstants.Key keyNamed(String name) {
+		String id = name.startsWith("key.") ? name : "key." + name;
+		KeyMapping mapping = KeyMapping.get(id);
+		if (mapping != null) {
+			return InputConstants.getKey(mapping.saveString());
+		}
+		return InputConstants.getKey(id.startsWith("key.keyboard.") ? id : "key.keyboard." + name);
+	}
+
+	/** Keeps game keys down each tick, since the client releases them when a screen opens or the window loses focus. */
 	static void tickHeldKeys() {
 		HELD.replaceAll((key, ticks) -> ticks - 1);
-		HELD.forEach((key, ticks) -> key.setDown(ticks > 0));
+		HELD.forEach((key, ticks) -> KeyMapping.set(key, ticks > 0));
+		HELD.forEach((key, ticks) -> {
+			if (ticks <= 0) {
+				sendKey(key, KEY_RELEASE);
+			}
+		});
 		HELD.values().removeIf(ticks -> ticks <= 0);
 	}
 
@@ -234,6 +258,12 @@ public final class Bridge implements ClientModInitializer {
 		return ok();
 	}
 
+	/** Moves the pointer to a pixel of the screenshots, where the next key or click acts. */
+	static JsonObject move(JsonObject body) {
+		moveMouse(body);
+		return ok();
+	}
+
 	/** Clicks a pixel of the screenshots straight into the open screen, since SDL drops OS clicks on a window of the hidden desktop. */
 	static JsonObject click(JsonObject body) {
 		Minecraft client = Minecraft.getInstance();
@@ -241,9 +271,10 @@ public final class Bridge implements ClientModInitializer {
 		if (screen == null) {
 			return error("No screen open.");
 		}
+		moveMouse(body);
 		Window window = client.getWindow();
-		double x = MouseHandler.getScaledXPos(window, body.get("x").getAsDouble());
-		double y = MouseHandler.getScaledYPos(window, body.get("y").getAsDouble());
+		double x = client.mouseHandler.getScaledXPos(window);
+		double y = client.mouseHandler.getScaledYPos(window);
 		// SDL numbers the buttons: 1 left, 2 middle, 3 right.
 		int button = body.has("button") ? body.get("button").getAsInt() : InputConstants.MOUSE_BUTTON_LEFT;
 		MouseButtonEvent event = new MouseButtonEvent(x, y, new MouseButtonInfo(button, 0));
@@ -251,6 +282,12 @@ public final class Bridge implements ClientModInitializer {
 		screen.mouseClicked(event, false);
 		screen.mouseReleased(event);
 		return ok();
+	}
+
+	/** MouseHandler keeps its position private, and hover reads that position, so onMove is the only way to set it. */
+	static void moveMouse(JsonObject body) {
+		Minecraft client = Minecraft.getInstance();
+		client.mouseHandler.onMove(client.getWindow().handle(), body.get("x").getAsDouble(), body.get("y").getAsDouble(), 0, 0);
 	}
 
 	static JsonObject connect(JsonObject body) {

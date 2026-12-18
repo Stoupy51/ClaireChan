@@ -62,14 +62,15 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="minecraft_hold",
-		description="Holds a key of the test client for some ticks, after one click: forward, back, left, right, jump, sneak, sprint, "
-		"use, attack, drop, swapOffhand, inventory or hotbar.1 to hotbar.9.",
+		description="Presses a key of the test client for some ticks, after one click: a KeyMapping name such as forward, attack, "
+		"inventory or key.jei.showRecipe, or a keyboard key such as r, u or space. With a screen open, the key goes to it as the "
+		"keyboard does, so minecraft_move first to act on an item under the pointer.",
 		run=lambda arguments: minecraft.call(
 			client_number(arguments), "/hold", {"key": arguments["key"] or "", "ticks": arguments.get("ticks") or "1"}
 		),
 		parameters={
 			"client": CLIENT,
-			"key": Parameter("The key's name.", required=True),
+			"key": Parameter("The key's name, as in the description.", required=True),
 			"ticks": Parameter("How long, in ticks of 1/20 s, 1 by default.", kind="integer"),
 		},
 		threaded=True,
@@ -101,6 +102,21 @@ ACTIONS: list[Action] = [
 			"x": Parameter("Pixel column.", kind="integer", required=True),
 			"y": Parameter("Pixel row.", kind="integer", required=True),
 			"button": Parameter("1 left, 2 middle, 3 right, 1 by default.", kind="integer"),
+		},
+		threaded=True,
+		child=True,
+	),
+	Action(
+		name="minecraft_move",
+		description="Moves the pointer of the test client to a pixel of its open screen, in the coordinates of "
+		"minecraft_screenshot. The next minecraft_hold of a key acts on what lies under it.",
+		run=lambda arguments: minecraft.call(
+			client_number(arguments), "/move", {"x": arguments["x"] or "0", "y": arguments["y"] or "0"}
+		),
+		parameters={
+			"client": CLIENT,
+			"x": Parameter("Pixel column.", kind="integer", required=True),
+			"y": Parameter("Pixel row.", kind="integer", required=True),
 		},
 		threaded=True,
 		child=True,

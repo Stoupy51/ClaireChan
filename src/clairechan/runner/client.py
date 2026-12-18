@@ -69,8 +69,7 @@ class Runner:
 		unsent, self.unsent = self.unsent, []
 		for line in unsent:
 			await self.deliver(line)
-		accounts = account_list(self.pool)
-		await self.deliver(to_hub.ENCODER.encode(accounts).decode())
+		await self.deliver(to_hub.ENCODER.encode(account_list(self.pool)).decode())
 
 	async def signed_in(self, message: to_hub.SignInStatus | to_hub.Accounts) -> None:
 		if self.socket:
@@ -284,8 +283,7 @@ class Runner:
 			return
 		named = self.pool.find(message.account or claude[0].name)
 		account = named if named.engine == "claude" else claude[0]
-		where = folder_of(message.cwd)
-		await asyncio.to_thread(transcripts.place, session, folder, account.projects, where)
+		await asyncio.to_thread(transcripts.place, session, folder, account.projects, folder_of(message.cwd))
 		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
 		await asyncio.to_thread(self.carried.delete, conversation)
 
