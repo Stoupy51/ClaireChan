@@ -466,8 +466,9 @@ time.at {
 .context-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; font-size: 0.85rem; font-weight: 600; }
 .context-value, .context-share { font-variant-numeric: tabular-nums; text-align: right; }
 .context-value { color: var(--muted); font-weight: 400; }
-.context-compact { align-self: stretch; margin-top: 8px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
-.context-compact:hover { border-color: var(--accent); color: var(--accent-strong); }
+.context-actions { display: flex; gap: 8px; margin-top: 8px; }
+.context-action { flex: 1; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.context-action:hover { border-color: var(--accent); color: var(--accent-strong); }
 .context-autocompact { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
 .context-autocompact span { flex: 1; min-width: 0; }
 .context-autocompact select, .context-autocompact input { padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; }
@@ -853,6 +854,8 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 
 /* Where a conversation went, between the messages of the thread */
 .moved { margin: 10px auto; max-width: 90%; font-size: 0.8rem; line-height: 1.5; color: var(--muted); text-align: center; }
+.cleared { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 0.8rem; color: var(--muted); }
+.cleared::before, .cleared::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 
 .machine-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .machine-row:last-child { padding-bottom: 0; }

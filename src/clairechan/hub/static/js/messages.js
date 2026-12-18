@@ -184,6 +184,10 @@ function onEvent({ conversation: id, event }) {
 		if (id === state.current) renderBar();
 		return;
 	}
+	if (event.kind === "cleared") {
+		delete state.contexts[id];
+		if (id === state.current && contextOpen()) renderContext();
+	}
 	const busy = state.busy.has(id);
 	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);

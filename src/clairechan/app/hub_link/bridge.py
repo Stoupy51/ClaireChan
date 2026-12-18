@@ -48,6 +48,8 @@ class Core(Protocol):
 
 	def forget(self, conversation_id: str) -> None: ...
 
+	def clear(self, conversation_id: str, session_id: str) -> None: ...
+
 	def drop(self, session: Session) -> None: ...
 
 	def listen_to(self, conversation: Conversation) -> None: ...
@@ -93,6 +95,9 @@ class HubBridge(QObject):
 
 	def on_message(self, message: to_runner.Message) -> None:
 		match message:
+			case to_runner.Prompt(conversation=conversation_id, text=to_runner.CLEAR):
+				self.told.discard(conversation_id)
+				self.core.clear(conversation_id, message.session)
 			case to_runner.Prompt(conversation=conversation_id):
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
 				text = message.text

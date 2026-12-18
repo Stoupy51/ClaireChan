@@ -8,9 +8,9 @@ from typing import cast  # noqa: TID251 # the fake sockets stand in for starlett
 
 import pytest
 from claude_hooks import payload
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.testclient import TestClient
-from hub_clients import ears, receive_until, runner
+from hub_clients import ears, held_on_the_pc, receive_until, runner
 from stouputils.typing import JsonDict
 from waiting import eventually
 
@@ -52,23 +52,6 @@ def test_a_prompt_goes_to_the_pc_while_it_is_on_and_waits_for_it_while_it_is_awa
 			assert (resumed["text"], resumed["session"]) == ("Et le Bureau ?", "s1")
 			assert receive_until(user, "queue")["items"] == []
 	assert store.conversations()[0].title == "Range le dossier Téléchargements"
-
-
-def held_on_the_pc(store: Store, client: TestClient, grace: float) -> tuple[str, str, str]:
-	""" A conversation of the PC with a session and some history, the PC away and the hub's grace set.
-	Gives the phone's token, the PC's, and the conversation's id. """
-	app = client.app
-	assert isinstance(app, FastAPI)
-	hub = app.state.hub
-	assert isinstance(hub, Hub)
-	hub.grace = grace
-
-	conversation = store.create("Le site")
-	conversation.runner, conversation.session = "pc", "s1"
-	store.save(conversation)
-	store.add_event(conversation.id, "prompt", {"text": "Refais le menu."})
-	store.add_event(conversation.id, "reply", {"text": "Refait."})
-	return store.pair("phone", "client"), store.pair("pc", "runner"), conversation.id
 
 
 def test_a_prompt_whose_machine_stays_away_past_the_grace_keeps_waiting_and_the_phone_is_told_it_is_late(
@@ -345,6 +328,37 @@ def test_the_end_of_a_turn_frees_the_conversation_even_once_it_went_to_another_r
 		assert receive_until(user, "event", "reply")["text"] == "Rangé."
 		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Merci."})
 		assert receive_until(on_pc, "prompt")["text"] == "Merci."
+
+
+def test_a_clear_gives_the_next_prompt_an_empty_history_and_a_session_started_afresh(store: Store, client: TestClient) -> None:
+	phone, pc, conversation = held_on_the_pc(store, client, 0.05)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
+		cleared = receive_until(on_pc, "prompt")
+		assert receive_until(user, "event", "cleared")
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
+		prompt = receive_until(on_pc, "prompt")
+	assert cleared["text"] == to_runner.CLEAR
+	assert cleared["session"] not in ("", "s1")
+	assert (prompt["text"], prompt["history"], prompt["session"]) == ("Et le pied ?", "", cleared["session"])
+
+
+def test_a_clear_is_refused_while_its_conversation_runs_a_turn(store: Store, client: TestClient) -> None:
+	phone, pc, conversation = held_on_the_pc(store, client, 0.05)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
+		assert receive_until(on_pc, "prompt")["text"] == "Et le pied ?"
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
+		assert receive_until(user, "error")["text"] == "It runs a turn: clear it once done."
+	assert store.conversations()[0].session == "s1"
+
+
+def test_a_clear_is_refused_while_the_machine_of_its_conversation_is_away(store: Store, client: TestClient) -> None:
+	phone, _pc, conversation = held_on_the_pc(store, client, 0.05)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
+		assert receive_until(user, "error")["text"] == "Its machine is out of reach: clear it once back."
+	assert store.conversations()[0].session == "s1"
 
 
 def test_a_prompt_with_no_runner_connected_is_answered_with_an_error(store: Store, client: TestClient) -> None:

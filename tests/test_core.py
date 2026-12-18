@@ -90,6 +90,17 @@ def test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_promp
 	assert (second.choice.model, second.choice.effort, second.sent) == ("haiku", "low", ["Encore."])
 
 
+def test_a_clear_closes_the_session_and_the_next_one_starts_from_the_new_id(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	conversation = core_.registry.current()
+	core_.type("Salut.")
+	first = fake(core_.sessions[conversation.id])
+	core_.clear(conversation.id, "fresh")
+	assert (first.closed, conversation.session) == (True, "fresh")
+	core_.type("Encore.")
+	assert fake(core_.sessions[conversation.id]).sent == ["Encore."]
+
+
 def test_a_new_conversation_starts_on_the_account_picked_on_the_hub_and_a_started_one_stays_on_its_own(
 	core: tuple[app_module.Core, Peer],
 ) -> None:

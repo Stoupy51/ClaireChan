@@ -78,8 +78,13 @@ function contextRows(known) {
 export function renderContext() {
 	const body = $("context-body");
 	const known = state.contexts[state.current];
+	const actions = element("div", "context-actions");
+	actions.append(
+		commandButton(t("compactConversation"), t("compactConfirm"), "/compact"),
+		commandButton(t("clearConversation"), t("clearConfirm"), "/clear"),
+	);
 	if (!known) {
-		body.replaceChildren(element("div", "empty-note", t("contextWaiting")), compactButton());
+		body.replaceChildren(element("div", "empty-note", t("contextWaiting")), actions);
 		return;
 	}
 	const rows = contextRows(known);
@@ -99,7 +104,7 @@ export function renderContext() {
 		total, stack, ...autoCompactRow(), ...rows.map((row) => contextRow(row, known.window)),
 		...[[t("mcpToolsLoaded"), known.mcp_tools], [t("customAgents"), known.agents], [t("mcpToolsDeferred"), known.mcp_deferred]]
 			.filter(([, names]) => names.length).map(([label, names]) => contextCount(label, names)),
-		compactButton(),
+		actions,
 	);
 }
 
@@ -138,12 +143,12 @@ function autoCompactRow() {
 	return [line, element("p", "menu-hint", t("autoCompactHint"))];
 }
 
-// A `/compact` sent as a prompt, which every engine and a sister session's terminal take as the command
-function compactButton() {
-	const button = element("button", "context-compact", t("compactConversation"));
+// A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does
+function commandButton(label, confirmation, text) {
+	const button = element("button", "context-action", label);
 	button.onclick = () => {
-		if (!window.confirm(t("compactConfirm"))) return;
-		if (!send({ kind: "prompt", conversation: state.current, text: "/compact" })) notice(t("noConnection"));
+		if (!window.confirm(confirmation)) return;
+		if (!send({ kind: "prompt", conversation: state.current, text })) notice(t("noConnection"));
 	};
 	return button;
 }

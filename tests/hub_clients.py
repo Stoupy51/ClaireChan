@@ -3,10 +3,13 @@
 from collections.abc import Iterable
 
 import msgspec
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from stouputils.typing import JsonDict
 
+from clairechan.hub.server import Hub
+from clairechan.hub.store import Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
 
@@ -18,6 +21,23 @@ def ears(audio: bytes) -> tuple[str, str]:
 
 def runner(client: TestClient, token: str) -> WebSocketTestSession:
 	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"}, subprotocols=[SUBPROTOCOL])
+
+
+def held_on_the_pc(store: Store, client: TestClient, grace: float) -> tuple[str, str, str]:
+	""" A conversation of the PC with a session and some history, the PC away and the hub's grace set.
+	Gives the phone's token, the PC's, and the conversation's id. """
+	app = client.app
+	assert isinstance(app, FastAPI)
+	hub = app.state.hub
+	assert isinstance(hub, Hub)
+	hub.grace = grace
+
+	conversation = store.create("Le site")
+	conversation.runner, conversation.session = "pc", "s1"
+	store.save(conversation)
+	store.add_event(conversation.id, "prompt", {"text": "Refais le menu."})
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	return store.pair("phone", "client"), store.pair("pc", "runner"), conversation.id
 
 
 def receive_until(socket: WebSocketTestSession, kind: str, event: str = "") -> JsonDict:

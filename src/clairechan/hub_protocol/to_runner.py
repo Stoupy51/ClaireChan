@@ -8,6 +8,10 @@ from typing import dataclass_transform
 
 import msgspec
 
+# Constants
+CLEAR: str = "/clear"
+""" The prompt that starts a conversation's context afresh: its agent stops and its next prompt starts with no history. """
+
 
 # Classes
 # Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too

@@ -143,6 +143,8 @@ function renderEvent(event, next, last, expired, brief) {
 			return element("div", "alert", t("died"));
 		case "moved":
 			return movedNote(event);
+		case "cleared":
+			return element("div", "cleared", t("cleared"));
 		default:
 			return null;
 	}

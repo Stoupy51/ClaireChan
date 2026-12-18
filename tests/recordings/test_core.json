@@ -8,6 +8,9 @@
 	"test_a_claude_model_picked_on_the_hub_moves_a_chatgpt_conversation_to_claude_told_what_was_said[sister]": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_clear_closes_the_session_and_the_next_one_starts_from_the_new_id": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

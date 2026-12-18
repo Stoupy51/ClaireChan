@@ -2,6 +2,7 @@
 # Imports
 import re
 import time
+import uuid
 from typing import TYPE_CHECKING
 
 import msgspec
@@ -53,6 +54,9 @@ async def prompt(
 	if conversation.child:
 		await children.prompt_child(hub, conversation, text, images)
 		return
+	if text == to_runner.CLEAR:
+		await clear(hub, conversation)
+		return
 
 	runner = place(hub, conversation)
 	if runner is None:
@@ -93,6 +97,24 @@ async def prompt(
 	)
 	if await hub.send_runner(runner, sent):
 		hub.busy[conversation.id] = runner
+
+
+async def clear(hub: Hub, conversation: Conversation) -> None:
+	""" Starts a conversation's context afresh: its agent stops and its next prompt starts with no history. """
+	if conversation.runner and conversation.runner not in hub.runners:
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="Its machine is out of reach: clear it once back."))
+		return
+
+	# An empty session would resume the transcript of the conversation's own id, so the new one is a fresh uuid
+	conversation.session = str(uuid.uuid4())
+	hub.store.save(conversation)
+	hub.contexts.pop(conversation.id, None)
+	number = hub.store.add_event(conversation.id, "cleared", {})
+	await hub.broadcast(to_client.frame(conversation.id, "cleared", {"id": number, "at": time.time()}))
+	await hub.broadcast(to_client.changed(conversation))
+	await hub.tell_runner(conversation, to_runner.Prompt(
+		conversation=conversation.id, session=conversation.session, title=conversation.title, text=to_runner.CLEAR,
+	))
 
 
 def heard(hub: Hub, prompt: str) -> to_client.Fields:

@@ -62,10 +62,12 @@ async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> No
 async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) -> None:
 	match message:
 		case from_client.Prompt(conversation=conversation_id, text=text, images=images, runner=runner, model=model, effort=effort):
-			if conversation_id in hub.busy or conversation_id in hub.waits:
-				await queues.enqueue(hub, conversation_id, text, images)
-			else:
+			if conversation_id not in hub.busy and conversation_id not in hub.waits:
 				await placement.prompt(hub, conversation_id, text, images, runner, Choice.offered(model, effort, message.reviewer))
+			elif text == to_runner.CLEAR:
+				await hub.broadcast(to_client.Error(conversation=conversation_id, text="It runs a turn: clear it once done."))
+			else:
+				await queues.enqueue(hub, conversation_id, text, images)
 		case from_client.Speak(conversation=conversation_id):
 			voice.listen(hub, socket, conversation_id)
 		case from_client.Unqueue(conversation=conversation_id, id=number):

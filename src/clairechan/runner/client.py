@@ -94,6 +94,8 @@ class Runner:
 				self.copy_all()
 			case to_runner.Copied():
 				self.copier.on_copied(message)
+			case to_runner.Prompt(conversation=conversation, text=to_runner.CLEAR):
+				await self.forget(conversation)
 			case to_runner.Prompt():
 				await self.prompt(message)
 			case to_runner.Verdict(conversation=conversation) if process := self.processes.get(conversation):

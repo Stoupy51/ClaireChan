@@ -155,10 +155,14 @@ class Conversations(Files):
 		]
 
 	def handoff(self, conversation_id: str, *, pictures: bool) -> tuple[str, list[to_runner.Picture]]:
+		""" The history a session that does not resume the conversation is told: what came after its last clear of context. """
 		roles = {"prompt": "User", "reply": "Claire", "said": "Claire"}
 		turns: list[tuple[str, str]] = []
 		images: list[to_runner.Picture] = []
-		for event in self.events(conversation_id):
+		last_clear = self.db.execute(
+			"SELECT COALESCE(MAX(id), 0) FROM events WHERE conversation = ? AND kind = 'cleared'", (conversation_id,),
+		).fetchone()[0]
+		for event in self.events(conversation_id, after=last_clear):
 			kind = str(event["kind"])
 			body = event["text"] if kind in roles else msgspec.json.encode(event).decode()
 			turns.append((roles.get(kind, kind), body))

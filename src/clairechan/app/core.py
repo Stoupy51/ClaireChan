@@ -387,6 +387,15 @@ class Core(QObject):
 		if self.registry.remove(conversation_id):
 			self.refocus()
 
+	def clear(self, conversation_id: str, session_id: str) -> None:
+		""" Closes a conversation's session and forgets its turns: its next session starts from `session_id`, with no transcript. """
+		self.turns.pop(conversation_id, None)
+		if conversation := self.registry.get(conversation_id):
+			conversation.session = session_id
+			self.registry.save()
+		if session := self.sessions.get(conversation_id):
+			self.drop(session)
+
 	def drop(self, session: Session) -> None:
 		""" Closes a session, whose conversation starts again on its next prompt. """
 		session.close()

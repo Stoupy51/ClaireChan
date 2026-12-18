@@ -211,3 +211,15 @@ def test_provider_transfer_keeps_early_messages_tool_results_and_pictures(store:
 	assert history.index("a" * 2000) < history.index("result 0") < history.index("result 24")
 	assert [image.data for image in images] == ["YWJj"]
 
+
+def test_a_clear_cuts_the_history_handed_over_to_what_came_after_it(store: Store) -> None:
+	conversation = store.create("Clear")
+	store.add_event(conversation.id, "prompt", {"text": "Refais le menu."})
+	store.add_event(conversation.id, "reply", {"text": "Refait."})
+	store.add_event(conversation.id, "cleared", {})
+	store.add_event(conversation.id, "prompt", {"text": "Et le pied ?"})
+
+	history, _images = store.handoff(conversation.id, pictures=False)
+	assert "Et le pied ?" in history
+	assert "Refais le menu." not in history
+

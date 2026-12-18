@@ -95,6 +95,11 @@ class FakeCore:
 	def drop(self, session: Session) -> None:
 		del self.sessions[session.conversation.id]
 
+	def clear(self, conversation_id: str, session_id: str) -> None:
+		if conversation := self.registry.get(conversation_id):
+			conversation.session = session_id
+		self.sessions.pop(conversation_id, None)
+
 	def listen_to(self, conversation: Conversation) -> None:
 		self.registry.focus(conversation)
 
@@ -357,6 +362,19 @@ def test_a_conversation_whose_session_left_no_transcript_here_is_told_its_histor
 	history = "User: Range le Bureau.\nClaire: C'est rangé.\n"
 	hub.on_message(decoded({"kind": "prompt", "conversation": "away", "session": "s1", "text": "Et la cuisine ?", "history": history}))
 	assert core.sessions["away"].sent == [history + "Et la cuisine ?"]
+
+
+def test_a_clear_tells_the_session_that_follows_its_history_again(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	history = "User: Range le Bureau.\nClaire: C'est rangé.\n"
+	hub.on_message(decoded({"kind": "prompt", "conversation": "held", "session": "s1", "text": "Et la cuisine ?", "history": history}))
+	hub.on_message(decoded({"kind": "prompt", "conversation": "held", "session": "s1", "text": "Et le salon ?", "history": history}))
+	fresh: JsonDict = {"kind": "prompt", "conversation": "held", "session": "fresh"}
+	hub.on_message(decoded(fresh | {"text": to_runner.CLEAR}))
+	hub.on_message(decoded(fresh | {"text": "Et la cuisine ?", "history": history}))
+	assert core.sessions["held"].sent == [history + "Et la cuisine ?"]
 
 
 def test_a_spoken_prompt_shows_on_the_hub_with_its_conversation(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:

@@ -114,13 +114,14 @@ public record Recording(
 			return;
 		}
 		lastSlot.set(slot);
-		RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, () -> {
+		RenderSystem.getDevice().createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, 0);
+		RenderSystem.queueFencedTask(() -> {
 			try (GpuBufferSlice.MappedView view = buffer.map(true, false)) {
 				view.data().get(0, pixels);
 			}
 			buffers.add(buffer);
 			writer.execute(() -> write(pixels, slot));
-		}, 0);
+		});
 	}
 
 	/** Writes the frame over every slot up to its own, at least once; a slot no frame took shows the frame before it. */
