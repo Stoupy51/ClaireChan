@@ -77,6 +77,8 @@ class Settings(msgspec.Struct, frozen=True, kw_only=True):
 	skin: str
 	sounds: str
 	modules: tuple[str, ...]
+	minecraft_install: str
+	minecraft_packs: dict[str, str]
 
 
 # Functions

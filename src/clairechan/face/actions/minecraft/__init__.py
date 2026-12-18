@@ -2,19 +2,23 @@
 # Imports
 from collections.abc import Mapping
 
+from clairechan.config import Config
 from clairechan.face.actions.base import Action, Group, Parameter
 from clairechan.face.actions.minecraft import service as minecraft
 
 # Constants
 CLIENT: Parameter = Parameter("The test client's number, as minecraft_start gave it.", kind="integer", required=True)
+FOLDER: Parameter = Parameter("The folder your session works in, such as D:\\advanced_desktop\\projects\\Switch.", required=True)
+PACK: Parameter = Parameter("A resource pack file of your Minecraft install, to load instead of the one of the folder's project.")
 GROUP: Group = Group("minecraft", "Minecraft test clients")
 ACTIONS: list[Action] = [
 	Action(
 		name="minecraft_start",
-		description="Starts a test Minecraft client, a game instance of its own, never the user's, and tells its number, "
-		"which the other minecraft tools take. Up to 3 run at once: call it again for more players on your server. "
-		"Ready once minecraft_state says loading: false.",
-		run=lambda _: minecraft.start(),
+		description="Starts a test Minecraft client, a game instance of its own, never the user's, with the options, mods and "
+		"resource pack of the user's install in a 1280x720 window, and tells its number, which the other minecraft tools take. "
+		"Up to 3 run at once: call it again for more players on your server. Ready once minecraft_state says loading: false.",
+		run=lambda arguments: minecraft.start(arguments["folder"] or "", arguments["pack"] or "", Config.load()),
+		parameters={"folder": FOLDER, "pack": PACK},
 		child=True,
 	),
 	Action(

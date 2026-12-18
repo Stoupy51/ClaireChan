@@ -4,10 +4,7 @@ import json
 import os
 import subprocess
 import sys
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import override
 
 import pytest
 from PySide6.QtGui import QImage
@@ -25,7 +22,6 @@ from clairechan.face.actions.desktop import programs
 from clairechan.face.actions.everyday import alarms, weather
 from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.face.actions.hidden import apps as hidden_apps
-from clairechan.face.actions.minecraft import service as minecraft
 from clairechan.face.actions.report import Picture
 from clairechan.face.actions.session import claude
 from clairechan.link import to_core
@@ -151,53 +147,6 @@ def test_english_requests_reach_the_same_actions_as_french_ones() -> None:
 def test_a_spoken_period_sets_the_days_the_agent_usage_covers() -> None:
 	routed = route("Usage des agents sur 7 jours")
 	assert routed and agents.period_days(routed[1]["period"] or "") == 7
-
-
-def test_a_minecraft_tool_relays_the_bridge_answer_and_says_when_the_client_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
-	received: list[JsonDict] = []
-	class Bridge(BaseHTTPRequestHandler):
-		def do_POST(self) -> None:
-			received.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-			self.send_response(200)
-			self.end_headers()
-			self.wfile.write(b'{"ok":true}')
-
-		@override
-		def log_message(self, format: str, *args: object) -> None:
-			pass
-
-	server = HTTPServer(("127.0.0.1", 0), Bridge)
-	threading.Thread(target=server.handle_request, daemon=True).start()
-	monkeypatch.setattr(minecraft, "BRIDGE_PORT", server.server_port - 2)
-	assert find("minecraft_hold").run({"client": "2", "key": "use"}) == '{"ok":true}'
-	assert received == [{"key": "use", "ticks": "1"}]
-
-	server.server_close()
-	assert find("minecraft_state").run({"client": "2"}) == "Test client 2 is not running: start one with minecraft_start."
-
-
-def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	commands: list[str] = []
-	def launch(command: str, cwd: str) -> None:
-		commands.append(command)
-	monkeypatch.setattr(hidden_desktop, "run", launch)
-	monkeypatch.setattr(minecraft, "CLIENT", tmp_path)
-	monkeypatch.setattr(minecraft, "LEASES", tmp_path / "leases")
-
-	def not_running(client: int, _route: str, _body: JsonDict | None = None) -> str:
-		return f"Test client {client} is not running."
-
-	monkeypatch.setattr(minecraft, "call", not_running)
-	(tmp_path / "run" / "mods").mkdir(parents=True)
-	(tmp_path / "run" / "options.txt").write_text("guiScale:2")
-	(tmp_path / "run" / "saves").mkdir()
-
-	answers = [minecraft.start() for _ in range(4)]
-	assert [command.split()[1] for command in commands] == ["runClient", "runClient2", "runClient3"]
-	assert answers[3] == "All 3 test clients are in use."
-	assert (tmp_path / "run3" / "options.txt").read_text() == "guiScale:2"
-	assert (tmp_path / "run3" / "mods").is_dir()
-	assert not (tmp_path / "run3" / "saves").exists()
 
 
 

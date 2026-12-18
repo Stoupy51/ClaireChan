@@ -182,6 +182,14 @@ click = "conversations"
 # Read when she starts, as is a newly installed package.
 modules = []
 
+# The game folder of your Minecraft, whose options, mods and config the test clients of minecraft_start copy, such as "D:/minecraft/latest".
+# Empty, minecraft_start refuses to start a client.
+minecraft_install = ""
+
+# The resource pack each project's test client loads, by the name of its folder under advanced_desktop\projects and the file of the
+# resourcepacks folder of minecraft_install, such as { "Switch" = "Switch_resource_pack_with_libs.zip" }.
+minecraft_packs = {}
+
 # Folders where she may start child sessions: a project below them that Claude Code does not trust yet gets trusted for her, instead of waiting for you to accept the prompt.
 trusted_folders = []
 

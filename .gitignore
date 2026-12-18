@@ -7,6 +7,7 @@ Temp/
 tools/minecraft/.gradle/
 tools/minecraft/build/
 tools/minecraft/run*/
+tools/minecraft/mods/
 tools/minecraft/run_client*.log
 # Built packages
 dist/

@@ -164,6 +164,10 @@ class Config:
 	""" Her chimes, by the id of their `sounds` folder, empty for the default ones. """
 	modules: tuple[str, ...]
 	""" Packages replacing a part of her, by name, in the order their parts apply, the last winning (`clairechan.parts`). """
+	minecraft_install: str
+	""" The game folder of the user's Minecraft, whose options, mods and resource packs the test clients copy, empty for none. """
+	minecraft_packs: dict[str, str]
+	""" The resource pack of each project folder's name, in `minecraft_install`'s `resourcepacks`, which its test clients load. """
 
 	@property
 	def speaks(self) -> bool:
@@ -255,6 +259,8 @@ class Config:
 			skin=file.skin.strip(),
 			sounds=file.sounds.strip(),
 			modules=file.modules,
+				minecraft_install=file.minecraft_install.strip(),
+				minecraft_packs=file.minecraft_packs,
 		)
 
 
