@@ -30,8 +30,6 @@ COMMAND: tuple[str, ...] = ("claude",)
 """ What starts Claude Code, which the tests replace with a script that plays its part. """
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
-ASSISTANT_COMPACT_WINDOW: int = 200_000
-""" Tokens her own conversations fill before Claude Code compacts them, any other session keeping the user's `autoCompactWindow`. """
 HOOK_TIMEOUT_S: int = 5
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
@@ -120,8 +118,6 @@ class Session(QObject):
 			events["PreToolUse"].append(RTK_HOOK)
 		# Without the skill, Claude Code never offers its auto mode setup, a dialog that would take a prompt's Enter
 		settings = {"hooks": events, "skillOverrides": {"auto-mode-setup": "off"}} | self.engine_settings
-		if not self.conversation.parent:
-			settings["autoCompactWindow"] = ASSISTANT_COMPACT_WINDOW
 		if DENIED:
 			settings["permissions"] = {"deny": list(DENIED)}
 		with stp.super_open(self.settings, "w") as file:

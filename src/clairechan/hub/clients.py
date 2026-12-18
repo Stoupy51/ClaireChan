@@ -63,7 +63,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 	match message:
 		case from_client.Prompt(conversation=conversation_id, text=text, images=images, runner=runner, model=model, effort=effort):
 			if conversation_id not in hub.busy and conversation_id not in hub.waits:
-				await placement.prompt(hub, conversation_id, text, images, runner, Choice.offered(model, effort, message.reviewer))
+				choice = Choice.offered(model, effort, message.reviewer, message.autocompact)
+				await placement.prompt(hub, conversation_id, text, images, runner, choice)
 			elif text == to_runner.CLEAR:
 				await hub.broadcast(to_client.Error(conversation=conversation_id, text="It runs a turn: clear it once done."))
 			else:

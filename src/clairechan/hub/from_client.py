@@ -32,6 +32,7 @@ class Prompt(FromClient, tag="prompt"):
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
+	autocompact: int = 0
 
 
 class Speak(FromClient, tag="speak"):

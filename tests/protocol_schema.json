@@ -252,6 +252,10 @@
 			"Prompt": {
 				"description": "A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. ",
 				"properties": {
+					"autocompact": {
+						"default": 0,
+						"type": "integer"
+					},
 					"conversation": {
 						"default": "",
 						"type": "string"

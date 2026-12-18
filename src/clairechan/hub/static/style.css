@@ -140,10 +140,14 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
 .menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--panel); }
 .menu-item svg { flex: none; width: 16px; height: 16px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.menu-item[aria-checked="true"] svg { color: var(--accent); }
-.menu-value { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
-.menu-value + svg { margin-left: 0; color: var(--muted); }
+.menu-item[aria-checked="true"] svg:not(.chevron) { color: var(--accent); }
+.menu-item svg.chevron { margin-left: 0; color: var(--muted); }
+.menu-item:not([aria-checked="true"]) svg.chevron { margin-left: auto; }
 .menu-hint { margin: 4px 10px 6px; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
+.menu-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 6px 4px; }
+.menu-chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.menu-chip:hover { background: var(--panel); }
+.menu-chip[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 600px) {
 	.model-menu:popover-open { flex-direction: column; }
 }

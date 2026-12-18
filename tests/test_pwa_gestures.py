@@ -461,7 +461,7 @@ def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_
 		tell(page, CONTEXT)
 		eventually(lambda: page.run("!!document.querySelector('#context-body select.autocompact')"), "the selector")
 		options = page.run("[...document.querySelectorAll('#context-body select.autocompact option')].map((each) => each.textContent)")
-		assert options == ["Auto", "1M", "500K", "400K", "300K"]
+		assert options == ["Auto", "1M", "500K", "400K", "300K", "200K"]
 
 		def choose(value: str) -> None:
 			page.run(f"""(() => {{

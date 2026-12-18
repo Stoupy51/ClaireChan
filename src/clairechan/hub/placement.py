@@ -46,7 +46,7 @@ async def prompt(
 	if conversation is None:
 		conversation = hub.store.create(title_of(text))
 		conversation.model, conversation.effort = choice.model, choice.effort
-		conversation.reviewer = choice.reviewer
+		conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
 		conversation.runner = picked
 		# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 		conversation.pinned = picked == "server" and "pc" in hub.runners

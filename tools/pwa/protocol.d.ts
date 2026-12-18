@@ -341,6 +341,7 @@ declare namespace Protocol {
 			model?: string;
 			effort?: string;
 			reviewer?: string;
+			autocompact?: number;
 		}
 		interface Rename {
 			kind: "rename";

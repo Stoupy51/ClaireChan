@@ -24,6 +24,12 @@ window.addEventListener("unhandledrejection", (event) => window.__errors.push(St
 // Each step counts from when the test starts the page's virtual clock, once its modules are loaded and its socket open
 const ready = new Promise((resolve) => (window.__go = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
+// Hovering a model row opens the efforts beside it: those are what a test then clicks
+const hoverModel = (label) => {
+	const rows = document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]");
+	[...rows].find((item) => item.textContent === label).dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
+	return document.querySelectorAll("#where .efforts [role=menuitemradio]");
+};
 const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
 	kind: "hello", protocol: 1, runners: ["pc"], limits: {}, voice: "",
@@ -90,14 +96,13 @@ if (location.search === "?codex" || switching) after(1000, () => {
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";
 	reviewer.onchange();
-	document.querySelectorAll("#where .efforts [role=menuitemradio]")[3].click();
+	hoverModel("ChatGPT · GPT-6.3 Astra")[3].click();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 });
 if (location.search === "?new") after(1000, () => {
-	// The default first, then opus, sonnet, fable and haiku; then the default effort, low, medium and high
-	document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")[4].click();
-	document.querySelectorAll("#where .efforts [role=menuitemradio]")[3].click();
+	// Hovering a model opens its efforts: the default, low, medium and high
+	hoverModel("Claude · Haiku")[3].click();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 });

@@ -278,16 +278,6 @@ def test_only_the_assistant_is_told_to_hand_off_long_work(session: StreamSession
 	assert prompt_module.HAND_OFF not in told
 
 
-def test_her_conversations_compact_at_200k_and_a_sister_keeps_the_users_window(session: StreamSession, tmp_path: Path) -> None:
-	account = Account("test", tmp_path / "config")
-	sister = StreamSession(Conversation("c2", parent="c1"), account, kept_hook_server().url, "http://127.0.0.1:2", Config.load())
-	sister_settings = json.loads(sister.settings.read_text(encoding="utf-8"))
-	sister.close().result(WAIT_S)
-
-	assert json.loads(session.settings.read_text(encoding="utf-8"))["autoCompactWindow"] == 200_000
-	assert "autoCompactWindow" not in sister_settings
-
-
 def test_a_closed_session_leaves_its_claude_code_waited_for(session: StreamSession) -> None:
 	process = session.process.process
 	assert process

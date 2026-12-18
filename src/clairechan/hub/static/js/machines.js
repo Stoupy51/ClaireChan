@@ -7,6 +7,7 @@ import { t } from "./i18n.js";
 import { send } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { renderBar, title } from "./conversations.js";
+import { COMPACT_PRESETS } from "./context.js";
 
 // A machine by the name the hub's machines.toml gives it, its id otherwise
 export function machineName(machine) {
@@ -103,7 +104,7 @@ const CHEVRON = "M9 5l7 7-7 7";
 
 // The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
 // Without an id, it is the next new conversation, whose first prompt takes the pick along.
-// One button opens a menu of the models, whose Effort row opens the efforts beside it, as Claude Code's own picker does
+// One button opens a menu of the models, each opening its efforts and context windows beside it while hovered
 export function modelPickers(conversation) {
 	const place = state.places[conversation.id] || {};
 	const runner = conversation.runner || state.picked;
@@ -129,46 +130,77 @@ export function modelPickers(conversation) {
 
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
-	const pick = (key, value) => () => {
+	// `changes` is what a click sets, among model, effort, autocompact and reviewer: the rest stays as it is
+	const choose = (changes) => () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
-		if (key === "model" && value && conversation.id && !conversation.child && !MODELS.includes(value) !== chatgpt) {
+		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
-			if (!window.confirm(t("providerConfirm", provider, named(value)))) return;
+			if (!window.confirm(t("providerConfirm", provider, named(changes.model)))) return;
 		}
 		if (conversation.child) {
-			const command = key === "model" ? `/model ${value || "default"}` : `/effort ${value || "auto"}`;
-			if (!send({ kind: "prompt", conversation: conversation.id, text: command })) notice(t("noConnection"));
+			const commands = [
+				...("model" in changes && changes.model !== model ? [`/model ${changes.model || "default"}`] : []),
+				...("effort" in changes ? [`/effort ${changes.effort || "auto"}`] : []),
+			];
+			if (!commands.every((text) => send({ kind: "prompt", conversation: conversation.id, text }))) notice(t("noConnection"));
 			return;
 		}
-		const picked = { model: conversation.model, effort: conversation.effort, [key]: value };
-		if (key !== "reviewer" && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
+		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
+		if (!("reviewer" in changes) && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
-		if (!value) place[key] = "";
-		const autocompact = conversation.autocompact || 0;
-		if (conversation.id && !send({ kind: "model", conversation: conversation.id, autocompact, ...picked })) notice(t("noConnection"));
+		for (const key of ["model", "effort"]) if (key in changes && !changes[key]) place[key] = "";
+		const autocompact = picked.autocompact ?? conversation.autocompact ?? 0;
+		if (conversation.id && !send({ kind: "model", conversation: conversation.id, ...picked, autocompact })) notice(t("noConnection"));
 		if (conversation.id) return;
 		Object.assign(conversation, picked);
 		if (!("reviewer" in picked)) delete conversation.reviewer;
 		renderBar();
 	};
+
+	// Hovering a model opens its efforts and context windows beside it, one click picking the model with them
 	const models = element("div", "menu-panel");
-	models.append(...["", ...offered].map((value) => menuItem(value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel"), value === model, pick("model", value))));
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
-	efforts.append(
-		element("p", "menu-hint", t("effortHint")),
-		...["", ...Object.keys(EFFORTS)].map((value) => menuItem(value ? t(EFFORTS[value]) : t("defaultEffort"), value === effort, pick("effort", value))),
-	);
-	const effortRow = element("button", "menu-item", t("effortName"));
-	effortRow.type = "button";
-	effortRow.ariaExpanded = "false";
-	effortRow.append(element("span", "menu-value", effortLabel), svgIcon(CHEVRON));
-	effortRow.onclick = () => {
-		efforts.hidden = !efforts.hidden;
-		effortRow.ariaExpanded = String(!efforts.hidden);
-		placeMenu();
+	const values = ["", ...offered];
+	const hasSubmenu = (value) => !conversation.child || value === model;
+	const windowed = runner === "pc" && !conversation.child;
+	const current = conversation.autocompact || 0;
+	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
+	const rows = values.map((value) => {
+		const label = value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");
+		const row = menuItem(label, value === model, (event) => {
+			if (event.pointerType === "touch" && hasSubmenu(value) && row.ariaExpanded !== "true") show(value);
+			else choose({ model: value })();
+		});
+		row.append(svgIcon(CHEVRON, "chevron"));
+		row.onpointerenter = (event) => event.pointerType === "mouse" && show(value);
+		row.onfocus = () => row.matches(":focus-visible") && show(value);
+		return row;
+	});
+	const show = (value) => {
+		const own = value === model;
+		const row = rows[values.indexOf(value)];
+		efforts.hidden = !hasSubmenu(value);
+		rows.forEach((each) => { each.ariaExpanded = String(each === row && !efforts.hidden); });
+		efforts.replaceChildren(element("p", "menu-hint", t("effortHint")));
+		efforts.append(...["", ...Object.keys(EFFORTS)].map((level) =>
+			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === effort, choose({ model: value, effort: level }))));
+		if (windowed && (value ? MODELS.includes(value) : !chatgpt)) {
+			const chips = element("div", "menu-chips");
+			chips.append(...sizes.map(([size, label]) => {
+				const chip = element("button", "menu-chip", label || t("autoCompactAuto"));
+				chip.type = "button";
+				chip.setAttribute("role", "menuitemradio");
+				chip.ariaChecked = String(own && size === current);
+				chip.onclick = choose({ model: value, autocompact: size });
+				return chip;
+			}));
+			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips);
+		}
+		const stacked = getComputedStyle(menu).flexDirection === "column";
+		efforts.style.marginTop = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
 	};
-	models.append(element("hr"), effortRow);
+	models.append(...rows);
 	menu.append(models, efforts);
 
 	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
@@ -183,7 +215,9 @@ export function modelPickers(conversation) {
 		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
 	};
 	menu.ontoggle = (event) => {
-		if (event.newState === "open") placeMenu();
+		if (event.newState !== "open") return;
+		placeMenu();
+		show(model);
 	};
 	if (!codex) return [button, menu];
 	const reviewer = element("select", "info");
@@ -192,7 +226,7 @@ export function modelPickers(conversation) {
 		reviewer.append(new Option(label, value));
 	}
 	reviewer.value = conversation.reviewer || "";
-	reviewer.onchange = () => pick("reviewer", reviewer.value)();
+	reviewer.onchange = () => choose({ reviewer: reviewer.value })();
 	return [button, menu, reviewer];
 }
 
@@ -206,8 +240,9 @@ function menuItem(label, checked, onClick) {
 	return item;
 }
 
-function svgIcon(path) {
+function svgIcon(path, className = "") {
 	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	icon.setAttribute("class", className);
 	icon.setAttribute("viewBox", "0 0 24 24");
 	icon.setAttribute("aria-hidden", "true");
 	const line = document.createElementNS("http://www.w3.org/2000/svg", "path");

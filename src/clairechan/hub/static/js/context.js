@@ -108,7 +108,7 @@ export function renderContext() {
 	);
 }
 
-const COMPACT_PRESETS = [[0, ""], [1_000_000, "1M"], [500_000, "500K"], [400_000, "400K"], [300_000, "300K"]];
+export const COMPACT_PRESETS = [[0, ""], [1_000_000, "1M"], [500_000, "500K"], [400_000, "400K"], [300_000, "300K"], [200_000, "200K"]];
 const COMPACT_MINIMUM_THOUSANDS = 100;
 const COMPACT_MAXIMUM_THOUSANDS = 1000;
 
