@@ -243,7 +243,7 @@ export const en = {
 	settings: "Settings",
 	contextUsed: "{0}% used",
 	contextWaiting: "Known once she answers in this conversation.",
-	compactConversation: "Compact conversation",
+	compactConversation: "Compact",
 	compactConfirm: "Compact this conversation? Its history is replaced with a summary, which frees its context.",
 	clearConversation: "Clear context",
 	clearConfirm: "Clear this conversation's context? Its history stays visible, but the next prompt starts with no memory of what was said before.",

@@ -243,7 +243,7 @@ export const fr = {
 	settings: "Paramètres",
 	contextUsed: "{0} % utilisés",
 	contextWaiting: "Connu dès qu'elle répond dans cette conversation.",
-	compactConversation: "Compacter la conversation",
+	compactConversation: "Compacter",
 	compactConfirm: "Compacter cette conversation ? Son historique est remplacé par un résumé, ce qui libère son contexte.",
 	clearConversation: "Reset le contexte",
 	clearConfirm: "Remettre à zéro le contexte de cette conversation ? Son historique reste visible, mais le prochain message part sans souvenir de ce qui a été dit avant.",
