@@ -2,6 +2,7 @@
 
 import { CHILDREN_KEY, CURRENT_KEY, save, state } from "./state.js";
 import { $, closeDrawer, element } from "./dom.js";
+import { ask, confirmAction } from "./dialog.js";
 import { t, when } from "./i18n.js";
 import { api, reason, send } from "./hub.js";
 import { notice, renderThread, toBottom } from "./thread.js";
@@ -210,15 +211,15 @@ export function prompt(text) {
 	return true;
 }
 
-export function rename() {
+export async function rename() {
 	const conversation = state.conversations.get(state.current);
-	const name = conversation && window.prompt(t("renamePrompt"), conversation.title || "");
+	const name = conversation && await ask(t("renamePrompt"), conversation.title || "");
 	if (name?.trim()) send({ kind: "rename", conversation: conversation.id, title: name.trim() });
 }
 
-export function remove() {
+export async function remove() {
 	const conversation = state.conversations.get(state.current);
-	if (conversation && window.confirm(t("deleteConfirm", title(conversation)))) send({ kind: "delete", conversation: conversation.id });
+	if (conversation && await confirmAction(t("deleteConfirm", title(conversation)))) send({ kind: "delete", conversation: conversation.id });
 }
 
 // Rendering

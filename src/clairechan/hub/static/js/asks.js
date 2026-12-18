@@ -2,6 +2,7 @@
 
 import { state } from "./state.js";
 import { element } from "./dom.js";
+import { confirmAction } from "./dialog.js";
 import { t } from "./i18n.js";
 import { send } from "./hub.js";
 import { renderThread } from "./thread.js";
@@ -9,7 +10,7 @@ import { summary } from "./steps.js";
 
 // The tools that only read: anything else, which writes or runs a command, is allowed from the phone only once confirmed
 const READ_ONLY = new Set(["Read", "Glob", "Grep", "LS", "NotebookRead", "WebSearch", "TodoWrite"]);
-const confirmed = (event) => READ_ONLY.has(event.tool) || window.confirm(t("allowConfirm", event.tool, summary(event.input)));
+const confirmed = async (event) => READ_ONLY.has(event.tool) || await confirmAction(t("allowConfirm", event.tool, summary(event.input)));
 
 function verdict(id, request, allowed, answers) {
 	if (send({ kind: "verdict", conversation: id, request, allowed, answers })) {
@@ -71,7 +72,7 @@ export function renderAsk(event, last, expired) {
 		const yes = element("button", "yes", t("yes"));
 		const no = element("button", "no", t("no"));
 		yes.type = no.type = "button";
-		yes.onclick = () => confirmed(event) && verdict(id, event.request, true);
+		yes.onclick = async () => await confirmed(event) && verdict(id, event.request, true);
 		no.onclick = () => verdict(id, event.request, false);
 		buttons.append(yes, no);
 		card.append(buttons);

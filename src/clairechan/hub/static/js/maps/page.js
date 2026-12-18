@@ -2,6 +2,7 @@
 
 import { load, save } from "../state.js";
 import { $, element } from "../dom.js";
+import { ask, confirmAction } from "../dialog.js";
 import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
@@ -81,7 +82,7 @@ function renderList() {
 	const live = listed.filter((entry) => !entry.deleted);
 	const binned = listed.filter((entry) => entry.deleted);
 	$("maps-cards").replaceChildren(...live.map((entry) => card(entry, t("mapIdeas", entry.ideas, when(entry.updated)), t("mapDelete"), BIN, async () => {
-		if (!window.confirm(t("mapDeleteConfirm", entry.title))) return;
+		if (!await confirmAction(t("mapDeleteConfirm", entry.title))) return;
 		await api(`/api/maps/${entry.id}`, { method: "DELETE" }).catch((error) => status(reason(error)));
 	})));
 	$("maps-bin-cards").replaceChildren(...binned.map((entry) => card(entry, t("mapBinned", when(entry.deleted)), t("mapRestoreMap"), RESTORE, async () => {
@@ -119,7 +120,7 @@ function card(entry, detail, label, icon, act) {
 }
 
 async function newMap() {
-	const title = window.prompt(t("mapNewTitle"))?.trim();
+	const title = (await ask(t("mapNewTitle"), ""))?.trim();
 	if (!title) return;
 	try {
 		const { id } = await (await api("/api/maps", {

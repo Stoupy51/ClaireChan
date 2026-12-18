@@ -2,6 +2,7 @@
 
 import { state, unfolded } from "./state.js";
 import { $, element } from "./dom.js";
+import { confirmAction } from "./dialog.js";
 import { faceImage, hubText, stamp, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
@@ -274,8 +275,8 @@ function lateCard(id) {
 		for (const item of state.queues[id] || []) if (!item.held) send({ kind: "unqueue", conversation: id, id: item.id });
 	});
 	for (const machine of state.runners.filter((machine) => machine !== conversation.runner)) {
-		choice(t("moveTo", machineName(machine)), "no", () => {
-			if (window.confirm(t("moveConfirm", title(conversation), machineName(machine)))) send({ kind: "move", conversation: id, runner: machine });
+		choice(t("moveTo", machineName(machine)), "no", async () => {
+			if (await confirmAction(t("moveConfirm", title(conversation), machineName(machine)))) send({ kind: "move", conversation: id, runner: machine });
 		});
 	}
 	card.append(buttons);

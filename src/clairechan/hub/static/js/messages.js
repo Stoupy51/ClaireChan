@@ -125,7 +125,7 @@ export function receive(message) {
 			const shown = state.contexts[message.conversation]?.model;
 			state.contexts[message.conversation] = message;
 			if (message.conversation === state.current && contextOpen()) renderContext();
-			if (message.conversation === state.current && isChild(state.current) && shown !== message.model) renderBar();
+			if (message.conversation === state.current && shown !== message.model) renderBar();
 			break;
 		}
 		case "maps":

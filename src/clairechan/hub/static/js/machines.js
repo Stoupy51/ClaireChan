@@ -3,6 +3,7 @@
 import { EFFORTS, MODELS } from "./models.js";
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
+import { ask, confirmAction } from "./dialog.js";
 import { t } from "./i18n.js";
 import { send } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
@@ -92,9 +93,9 @@ export function machineMover(conversation) {
 	if (!state.runners.length && !conversation.runner) return element("span", "info", t("noMachine"));
 	const current = conversation.runner || preferred();
 	if (state.runners.length === 1 && state.runners[0] === current) return machineBadge(current);
-	return machineRadios(current, (machine) => {
+	return machineRadios(current, async (machine) => {
 		const asked = t("moveConfirm", title(conversation), machineName(machine));
-		if (!conversation.runner || window.confirm(asked)) send({ kind: "move", conversation: conversation.id, runner: machine });
+		if (!conversation.runner || await confirmAction(asked)) send({ kind: "move", conversation: conversation.id, runner: machine });
 		else renderBar();
 	}, state.busy.has(conversation.id));
 }
@@ -125,17 +126,18 @@ export function modelPickers(conversation) {
 	const model = offered.includes(effective) ? effective : "";
 	const codex = model ? !MODELS.includes(model) : chatgpt;
 	const effort = (conversation.effort || place.effort) in EFFORTS ? conversation.effort || place.effort : "";
-	const modelLabel = model ? named(model) : t("defaultModel");
+	const displayed = model || placed;
+	const modelLabel = displayed ? named(displayed) : t("defaultModel");
 	const effortLabel = effort ? t(EFFORTS[effort]) : t("defaultEffort");
 
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
 	// `changes` is what a click sets, among model, effort, autocompact and reviewer: the rest stays as it is
-	const choose = (changes) => () => {
+	const choose = (changes) => async () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
 		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
-			if (!window.confirm(t("providerConfirm", provider, named(changes.model)))) return;
+			if (!await confirmAction(t("providerConfirm", provider, named(changes.model)))) return;
 		}
 		if (conversation.child) {
 			const commands = [
@@ -205,7 +207,8 @@ export function modelPickers(conversation) {
 
 	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
 	button.type = "button";
-	button.ariaLabel = button.title = `${t("modelName")}, ${t("effortName")}`;
+	button.ariaLabel = `${t("modelName")}: ${modelLabel}, ${t("effortName")}: ${effortLabel}`;
+	button.title = placed || button.ariaLabel;
 	button.popoverTargetElement = menu;
 	button.disabled = Boolean(conversation.child) && codex;
 	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
@@ -267,8 +270,8 @@ function machineRow(machine) {
 	const rename = element("button", "icon small");
 	rename.title = rename.ariaLabel = t("renameMachine", machine);
 	rename.append(svgIcon("M15 5l4 4M4 20l5-1L21 7a2.83 2.83 0 0 0-4-4L5 15z"));
-	rename.onclick = () => {
-		const value = window.prompt(rename.title, name);
+	rename.onclick = async () => {
+		const value = await ask(rename.title, name);
 		if (value !== null && !send({ kind: "name_machine", machine, name: value })) notice(t("noConnection"));
 	};
 	heading.append(element("strong", online ? "chip on" : "chip", name), rename);
@@ -291,8 +294,8 @@ function machineRow(machine) {
 		row.append(add);
 	} else if (machine !== "pc" && machine !== "server") {
 		const forget = element("button", "new", t("forgetMachine"));
-		forget.onclick = () => {
-			if (window.confirm(t("confirmForget", name))) {
+		forget.onclick = async () => {
+			if (await confirmAction(t("confirmForget", name))) {
 				send({ kind: "name_machine", machine, name: "" }) || notice(t("noConnection"));
 			}
 		};

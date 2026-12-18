@@ -46,8 +46,10 @@ const switching = location.search === "?switch";
 if (switching) hello.busy = ["c1"];
 if (location.search === "?forget") {
 	hello.machines.spare = "Spare";
-	window.confirm = () => true;
-	after(800, () => [...document.querySelectorAll("#machines button")].find((node) => node.textContent === "Forget").click());
+	after(800, () => {
+		[...document.querySelectorAll("#machines button")].find((node) => node.textContent === "Forget").click();
+		document.querySelector("dialog[open] button[type=submit]").click();
+	});
 }
 if (location.search === "?codex" || switching) {
 	hello.accounts = { names: ["default", "plus"], preferred: "default", by_runner: { pc: ["default", "plus"] },
@@ -87,12 +89,16 @@ if (location.search === "?codex" || switching) after(1000, () => {
 	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
 	const target = models.find((item) => item.textContent === "ChatGPT · GPT-6.3 Astra");
 	if (switching) {
-		window.confirm = () => false;
 		target.click();
-		window.confirm = (question) => question.includes("ChatGPT") && question.includes("GPT-6.3 Astra");
+		document.querySelector("dialog[open] button[type=button]").click();
+		target.click();
+		const dialog = document.querySelector("dialog[open]");
+		if (dialog.textContent.includes("ChatGPT") && dialog.textContent.includes("GPT-6.3 Astra")) {
+			dialog.querySelector("button[type=submit]").click();
+		}
+		return;
 	}
 	target.click();
-	if (switching) return;
 	const reviewer = document.querySelector("#where select");
 	reviewer.value = "auto_review";
 	reviewer.onchange();

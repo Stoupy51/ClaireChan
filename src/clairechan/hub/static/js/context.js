@@ -2,6 +2,7 @@
 
 import { CONTEXT_KEY, save, state } from "./state.js";
 import { $, element } from "./dom.js";
+import { confirmAction } from "./dialog.js";
 import { LANG, LOCALE, TEXT, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { compact } from "./usage.js";
@@ -146,9 +147,10 @@ function autoCompactRow() {
 // A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does
 function commandButton(label, confirmation, text) {
 	const button = element("button", "context-action", label);
-	button.onclick = () => {
-		if (!window.confirm(confirmation)) return;
-		if (!send({ kind: "prompt", conversation: state.current, text })) notice(t("noConnection"));
+	button.onclick = async () => {
+		const conversation = state.current;
+		if (!await confirmAction(confirmation)) return;
+		if (!send({ kind: "prompt", conversation, text })) notice(t("noConnection"));
 	};
 	return button;
 }

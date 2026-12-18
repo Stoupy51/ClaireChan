@@ -455,6 +455,22 @@ CONTEXT: JsonDict = {
 }
 
 
+def test_delete_with_browser_dialogs_blocked(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.run("window.confirm = () => false; window.prompt = () => null; true")
+		page.press("document.querySelector('#rename')")
+		page.type("Test")
+		page.enter()
+		assert page.run("window.__sent.find(item => item.kind === 'rename')?.title") == "Test"
+		page.press("document.querySelector('#delete')")
+		assert page.run("!!document.querySelector('dialog[open]')")
+		page.press("document.querySelector('dialog[open] button[type=button]')")
+		assert not page.run("window.__sent.some(item => item.kind === 'delete')")
+		page.press("document.querySelector('#delete')")
+		page.press("document.querySelector('dialog[open] button[type=submit]')")
+		assert page.run("window.__sent.filter(item => item.kind === 'delete')") == [{"kind": "delete", "conversation": "c1"}]
+
+
 def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_of_thousands(chrome: Devtools) -> None:
 	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
 		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
@@ -488,6 +504,14 @@ def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_
 		number("250")
 		eventually(lambda: sent() == [300_000, 250_000], "the number of thousands to be sent, 50 being too small")
 		assert page.run("window.__errors") == []
+
+
+def test_the_header_shows_the_running_model_even_outside_the_catalog(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		tell(page, CONTEXT | {"model": "gpt-6.3-astra"})
+		button = "document.querySelector('#where .model-button')"
+		eventually(lambda: page.run(f"{button}.title === 'gpt-6.3-astra'"), "the model reported by Codex")
+		assert "GPT-6.3 Astra" in str(page.run(f"{button}.textContent"))
 
 
 def test_a_sister_session_shows_its_model_and_changes_it_by_typing_the_command_in_its_terminal(chrome: Devtools) -> None:

@@ -779,6 +779,9 @@ time.at {
 .mic.working { opacity: 0.5; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 10px oklch(0.65 0.19 27 / 0.2); } }
 
+.question-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.question-dialog div { display: flex; gap: 10px; }
+.question-dialog button[type=button] { background: var(--raised); color: var(--text); }
 dialog {
 	border: 1px solid var(--line);
 	border-radius: 24px;
