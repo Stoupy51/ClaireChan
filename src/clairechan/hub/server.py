@@ -12,6 +12,8 @@ import contextlib
 import ipaddress
 import json
 import logging
+import math
+import time
 import tomllib
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -51,6 +53,8 @@ GRACE: float = 45.0
 Its prompts still wait there until it comes back, the conversation is moved by hand, or they are cancelled.
 A restart of the PC's app takes 10 to 20 s, and its link tries again within 10 s.
 45 s covers both with room for a slow start, and the user still hears of it within the minute. """
+LIMITS_EVERY_S: float = 60.0
+""" How long the plan limits the PC last read stay current for a client that connects: each read starts a program there. """
 
 
 # Classes
@@ -70,6 +74,8 @@ class Hub:
 		""" One login per client, with its runner and a nonce. Codes never enter history or broadcasts. """
 		self.limits: dict[str, to_client.Limit] = {}
 		""" What each account last told of its limits, by its name. """
+		self.limits_asked = -math.inf
+		""" When a client's connection last had the PC read the limits again, in `time.monotonic` seconds. """
 		self.accounts: dict[str, to_hub.Accounts] = {}
 		""" The accounts each connected runner's new conversations may go to, by runner. """
 		self.preferred = accounts.read_preferred(self)
@@ -118,6 +124,13 @@ class Hub:
 
 	def notifier(self) -> CopyNotifier | None:
 		return self.notifications
+
+	def limits_due(self) -> bool:
+		""" Whether the PC is to read the plan limits again for a client that connects, at most each `LIMITS_EVERY_S`. """
+		if time.monotonic() - self.limits_asked < LIMITS_EVERY_S:
+			return False
+		self.limits_asked = time.monotonic()
+		return True
 
 	async def broadcast(self, message: to_client.Message) -> None:
 		""" Tells every client, and the runners what becomes of the conversations, which the PC's voice lists and picks too:

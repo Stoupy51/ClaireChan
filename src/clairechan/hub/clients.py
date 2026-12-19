@@ -43,6 +43,8 @@ async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> No
 	try:
 		renew = bool(device and hub.store.lifetime and time.time() - device.issued > RENEW_S)
 		await socket.send_text(to_client.encode(msgspec.structs.replace(hub.hello(), renew=renew)))
+		if hub.limits_due():
+			await hub.send_runner("pc", to_runner.Limits())
 		while True:
 			text = await socket.receive_text()
 			try:
@@ -63,7 +65,7 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 	match message:
 		case from_client.Prompt(conversation=conversation_id, text=text, images=images, runner=runner, model=model, effort=effort):
 			if conversation_id not in hub.busy and conversation_id not in hub.waits:
-				choice = Choice.offered(model, effort, message.reviewer, message.autocompact)
+				choice = Choice.offered(model, effort, message.reviewer, message.autocompact, message.advisor)
 				await placement.prompt(hub, conversation_id, text, images, runner, choice)
 			elif text == to_runner.CLEAR:
 				await hub.broadcast(to_client.Error(conversation=conversation_id, text="It runs a turn: clear it once done."))

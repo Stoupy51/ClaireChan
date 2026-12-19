@@ -44,6 +44,8 @@ class Conversation:
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 	autocompact: int = 0
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
+	advisor: str = ""
+	""" The model Claude Code consults mid-turn, empty for none. """
 
 	def public(self) -> to_runner.Listed:
 		""" What a client is told of it. """

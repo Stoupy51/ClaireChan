@@ -18,9 +18,10 @@ from clairechan.app import loop
 from clairechan.app.hub_link.explorer import locate_shown
 from clairechan.app.sessions.remote import turns
 from clairechan.claude_code import PROBE_FLAGS, PROJECTS, panels, transcripts
-from clairechan.conversations.accounts import Pool
+from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
+from clairechan.engines import codex_process
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.hub_protocol.copier import Copier, Sent
@@ -169,8 +170,14 @@ class HubLink(QObject):
 			if plan := panels.plan_usage(PROBE_FLAGS):
 				self.tell("", turns.plan_limits(plan, account))
 
+		async def tell_codex_limits(account: Account) -> None:
+			if limits := await codex_process.plan_limits(account):
+				self.tell("", limits)
+
 		for account in pool.accounts:
-			if account.engine == "claude" and not account.config and not account.token:
+			if account.engine == "codex":
+				asyncio.run_coroutine_threadsafe(tell_codex_limits(account), self.loop)
+			elif not account.config and not account.token:
 				threading.Thread(target=tell_limits, args=(account.name,), daemon=True, name="limits").start()
 
 	def tell(self, conversation: str, event: to_hub.Events) -> None:

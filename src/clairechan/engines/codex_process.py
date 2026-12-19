@@ -12,7 +12,7 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import environment, is_claude, stream, usage
 from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.engines.engine import PROMPT, Engine, Listener
+from clairechan.engines.engine import PROMPT, Engine, Listener, Told
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of
 
@@ -23,6 +23,8 @@ HOME_VAR: str = "CODEX_HOME"
 """ The environment variable that gives Codex another folder of its own, and so another account. """
 CALL_WAIT_S: float = 60.0
 """ How long a request to Codex may take before the runner gives up on it. """
+PROBE_WAIT_S: float = 15.0
+""" How long a `codex app-server` started for one request, with no conversation, has to answer. """
 
 
 # Classes
@@ -168,16 +170,19 @@ class CodexProcess(Engine[protocol.Message]):
 				return f"{self.model}: no context measurement yet."
 			return f"{self.model}: {self.context} / {self.window} tokens ({self.context / self.window:.1%})"
 
-		answer = await self.call("account/rateLimits/read", {})
-		if answer.error:
-			raise ValueError(answer.error)
-		limits = protocol.limits(answer.result["rateLimits"])
+		limits = await self.read_limits()
 		await self.on_message(limits)
 		lines = [f"ChatGPT ({self.account.name})"]
 		for period, share in limits.used.items():
 			reset = datetime.fromtimestamp(at).astimezone().isoformat() if (at := limits.resets.get(period)) else ""
 			lines.append(f"{period}: {share:.0%}" + (f", resets {reset}" if reset else ""))
 		return "\n".join(lines) if limits.used else "No ChatGPT limits reported for this account."
+
+	async def read_limits(self) -> stream.Limits:
+		answer = await self.call("account/rateLimits/read", {})
+		if answer.error:
+			raise ValueError(answer.error)
+		return protocol.limits(answer.result["rateLimits"])
 
 	async def stop(self) -> None:
 		""" Interrupts the running turn, without waiting for Codex's answer: the turn then ends as failed. """
@@ -251,6 +256,25 @@ class CodexProcess(Engine[protocol.Message]):
 
 
 # Functions
+async def ignore(_agent: Engine[protocol.Message], _event: Told) -> None:
+	""" The listener of a `CodexProcess` that only answers a request, whose conversation nobody follows. """
+
+
+async def plan_limits(account: Account) -> to_hub.Limits | None:
+	""" What a Codex account used of its plan's limits, asked of a `codex app-server` started for it alone.
+	None when it did not answer within `PROBE_WAIT_S`. """
+	probe = CodexProcess("limits", "", account, "", ignore)
+	try:
+		async with asyncio.timeout(PROBE_WAIT_S):
+			await probe.initialize()
+			limits = await probe.read_limits()
+	except (TimeoutError, OSError, ValueError):
+		return None
+	finally:
+		await probe.close()
+	return to_hub.Limits(used=limits.used, allowed=limits.allowed, account=account.name, resets=limits.resets)
+
+
 def missing_thread(error: str) -> bool:
 	return "no rollout" in error.lower() or "not found" in error.lower()
 

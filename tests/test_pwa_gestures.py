@@ -548,7 +548,7 @@ def test_a_sister_session_shows_its_model_and_changes_it_by_typing_the_command_i
 		eventually(lambda: page.run("!!document.querySelector('#where .model-button')"), "the model button")
 		assert "Opus 5.5" in str(page.run("document.querySelector('#where .model-button').textContent"))
 		page.run("""[...document.querySelectorAll("#where .model-menu .menu-item")]
-			.find((each) => each.textContent.endsWith("Sonnet")).click()""")
+			.find((each) => each.textContent.endsWith("Sonnet 5.5")).click()""")
 		eventually(lambda: page.run("""window.__sent.some(
 			(each) => each.kind === "prompt" && each.conversation === "child-1" && each.text === "/model sonnet"
 		)"""), "the command typed in the sister session")

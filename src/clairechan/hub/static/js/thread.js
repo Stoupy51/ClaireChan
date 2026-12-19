@@ -7,6 +7,7 @@ import { faceImage, hubText, stamp, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
 import { steps } from "./steps.js";
+import { progress } from "./progress.js";
 import { renderAsk } from "./asks.js";
 import { picture } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
@@ -75,7 +76,7 @@ export function renderThread(append = false) {
 	for (const draft of drafts) nodes.push(childPrompt(draft, true, false));
 	if (isBusy(state.current)) {
 		const typing = element("div", "typing");
-		typing.append(element("span"), element("span"), element("span"));
+		typing.append(element("span"), element("span"), element("span"), progress(state.current));
 		nodes.push(typing);
 	}
 	nodes.push(...(state.queues[state.current] || []).map(queued));

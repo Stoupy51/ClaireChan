@@ -71,6 +71,7 @@ STEPS: list[tuple[str, ...]] = [
 	),
 	("ALTER TABLE maps ADD COLUMN deleted REAL NOT NULL DEFAULT 0",),
 	("ALTER TABLE conversations ADD COLUMN autocompact INTEGER NOT NULL DEFAULT 0",),
+	("ALTER TABLE conversations ADD COLUMN advisor TEXT NOT NULL DEFAULT ''",),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """
@@ -81,6 +82,9 @@ STEP_COLUMNS: tuple[tuple[str, str], ...] = (
 """ The table and the column each step adds, which tell whether a database made before the numbering went through it. """
 BUSY_TIMEOUT_MS: int = 5000
 """ How long a connection waits for another's write, such as an import's, before it fails. """
+SYNCHRONOUS: str = "FULL"
+""" SQLite's `PRAGMA synchronous`: how often a commit waits for the disk. The tests turn it `OFF`, each of the ~12 commits of a
+new database costing a flush otherwise. """
 
 
 # Classes
@@ -96,6 +100,7 @@ class Database:
 		self.db.row_factory = sqlite3.Row
 		self.db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
 		self.db.execute("PRAGMA journal_mode = WAL")
+		self.db.execute(f"PRAGMA synchronous = {SYNCHRONOUS}")
 		self.migrate()
 
 	def migrate(self) -> None:

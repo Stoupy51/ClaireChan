@@ -135,6 +135,10 @@
 			"Model": {
 				"description": "The user picked the model, effort and compaction window of the conversation's next turn. ",
 				"properties": {
+					"advisor": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -252,6 +256,10 @@
 			"Prompt": {
 				"description": "A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. ",
 				"properties": {
+					"advisor": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -681,6 +689,10 @@
 				"description": "A conversation created or changed, as the runners read it, and for a sister session whether the hub rewrote\nthe steps it keeps of it, which the clients then read again. ",
 				"properties": {
 					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"advisor": {
 						"default": "",
 						"type": "string"
 					},
@@ -1127,6 +1139,10 @@
 				"description": "A conversation as the hub lists it, the same record its clients are told. ",
 				"properties": {
 					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"advisor": {
 						"default": "",
 						"type": "string"
 					},
@@ -3140,6 +3156,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"advisor": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -3439,6 +3459,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"advisor": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -3566,6 +3590,10 @@
 			"Model": {
 				"description": "The user picked the model, effort and compaction window the conversation's next turn runs with. ",
 				"properties": {
+					"advisor": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -3638,6 +3666,10 @@
 				"description": "A prompt for a conversation, with the history a session that cannot resume it is told first. ",
 				"properties": {
 					"account": {
+						"default": "",
+						"type": "string"
+					},
+					"advisor": {
 						"default": "",
 						"type": "string"
 					},

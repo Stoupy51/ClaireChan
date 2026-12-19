@@ -101,8 +101,7 @@ class HubBridge(QObject):
 			case to_runner.Prompt(conversation=conversation_id):
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
 				text = message.text
-				choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
-				self.choose(conversation, choice, message.account if message.session else "")
+				self.choose(conversation, message, message.account if message.session else "")
 				session = self.core.session_of(conversation)
 				switched = message.account and self.core.pool.find(message.account).engine != session.account.engine
 				if message.history and (message.moved or switched or (not resumes(session) and conversation_id not in self.told)):
@@ -116,7 +115,7 @@ class HubBridge(QObject):
 				text = with_pictures(message.text, images_of(message.images))
 				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
-				self.choose(conversation, Choice.offered(message.model, message.effort, message.reviewer, message.autocompact))
+				self.choose(conversation, message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -197,8 +196,9 @@ class HubBridge(QObject):
 		if found:
 			self.link.copy_later(conversation_id, found[0], cwd)
 
-	def choose(self, conversation: Conversation, choice: Choice, account: str = "") -> None:
+	def choose(self, conversation: Conversation, message: to_runner.Picked, account: str = "") -> None:
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
+		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact, message.advisor)
 		if choice != conversation.choice or (account and account != conversation.account):
 			conversation.account = account or conversation.account
 			conversation.choice = choice
@@ -223,7 +223,7 @@ class HubBridge(QObject):
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
 		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
-		self.choose(conversation, Choice.offered(entry.model, entry.effort, entry.reviewer, entry.autocompact), entry.account)
+		self.choose(conversation, entry, entry.account)
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:

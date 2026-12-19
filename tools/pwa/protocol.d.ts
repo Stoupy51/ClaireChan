@@ -44,6 +44,7 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
+			advisor?: string;
 			rewritten?: boolean;
 		}
 		/** What fills the conversation's context, with the tokens it gained since the measure before. */
@@ -148,6 +149,7 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
+			advisor?: string;
 		}
 		/** The paths of the items a client dropped into its page, which only the PC can tell. */
 		interface Located {
@@ -308,6 +310,7 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
+			advisor?: string;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {
@@ -342,6 +345,7 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
+			advisor?: string;
 		}
 		interface Rename {
 			kind: "rename";

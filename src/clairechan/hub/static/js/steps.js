@@ -19,7 +19,7 @@ function site(url) {
 }
 
 // A tool call as a sentence: the description Claude gives a command, or what the tool does and on what
-function describe(tool, input = {}) {
+export function describe(tool, input = {}) {
 	switch (tool) {
 		case "exec":
 			return t("codexCall");

@@ -27,7 +27,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines import engine
 from clairechan.hub.server import create_app
-from clairechan.hub.store import Store
+from clairechan.hub.store import Store, database
 from clairechan.link import Link
 
 # Constants
@@ -91,6 +91,12 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 	yield
 	recorder.files(tmp_path)
 	recording.check(recorder.module, recorder.test, recorder.lines())
+
+
+@pytest.fixture(autouse=True)
+def unsynced_database(monkeypatch: pytest.MonkeyPatch) -> None:
+	""" A hub database commits without waiting for the disk: a test's file is thrown away, and the commits of a new one took 1 s. """
+	monkeypatch.setattr(database, "SYNCHRONOUS", "OFF")
 
 
 @pytest.fixture

@@ -46,17 +46,19 @@ class Conversation:
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	advisor: str = ""
 	parent: str = ""
 	""" The conversation that started this sister, whose tools stay restricted to the child role. """
 	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
 
 	@property
 	def choice(self) -> Choice:
-		return Choice(self.model, self.effort, self.reviewer, self.autocompact)
+		return Choice(self.model, self.effort, self.reviewer, self.autocompact, self.advisor)
 
 	@choice.setter
 	def choice(self, choice: Choice) -> None:
 		self.model, self.effort, self.reviewer, self.autocompact = choice.model, choice.effort, choice.reviewer, choice.autocompact
+		self.advisor = choice.advisor
 
 	@property
 	def blank(self) -> bool:

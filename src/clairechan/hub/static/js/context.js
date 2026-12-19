@@ -119,8 +119,8 @@ function autoCompactRow() {
 	if (!conversation || conversation.child || conversation.runner !== "pc") return [];
 	const current = conversation.autocompact || 0;
 	const choose = (autocompact) => {
-		const { id, model = "", effort = "", reviewer = "" } = conversation;
-		if (!send({ kind: "model", conversation: id, model, effort, reviewer, autocompact })) notice(t("noConnection"));
+		const { id, model = "", effort = "", reviewer = "", advisor = "" } = conversation;
+		if (!send({ kind: "model", conversation: id, model, effort, reviewer, advisor, autocompact })) notice(t("noConnection"));
 	};
 	const presets = COMPACT_PRESETS.some(([value]) => value === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
 	const select = element("select", "autocompact");

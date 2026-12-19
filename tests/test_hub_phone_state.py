@@ -41,6 +41,19 @@ def test_the_phone_gets_plan_limits_before_any_conversation(store: Store, client
 			assert other.receive_json()["limits"]["default"]["resets"] == limits["resets"]
 
 
+def test_a_phone_that_connects_has_the_pc_read_the_plan_limits_again_at_most_once_a_minute(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with runner(client, pc) as on_pc:
+		with client.websocket_connect(f"/ws/client?token={phone}"):
+			assert receive_until(on_pc, "limits") == {"kind": "limits"}
+		with client.websocket_connect(f"/ws/client?token={phone}") as user:
+			user.send_json({"kind": "voice", "conversation": ""})
+			told: list[str] = []
+			while (message := on_pc.receive_json())["kind"] != "focus":
+				told.append(message["kind"])
+			assert "limits" not in told
+
+
 def test_the_phone_sees_which_conversation_the_pcs_voice_talks_to_while_the_pc_is_on(store: Store, client: TestClient) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:

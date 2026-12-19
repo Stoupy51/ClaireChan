@@ -40,6 +40,7 @@ class Listed(msgspec.Struct, frozen=True):
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 	autocompact: int = 0
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
+	advisor: str = ""
 
 
 class Picture(msgspec.Struct, frozen=True):
@@ -95,6 +96,7 @@ class Prompt(About, tag="prompt", kw_only=True):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	advisor: str = ""
 	notice: str | msgspec.UnsetType = msgspec.UNSET
 	""" What a session that resumes a conversation copied from another machine is told before the prompt. """
 
@@ -126,6 +128,7 @@ class Model(About, tag="model"):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	advisor: str = ""
 
 
 class Rename(About, tag="rename"):
@@ -236,6 +239,8 @@ Message = (
 	| Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
 )
 """ Every message a runner reads. """
+Picked = Prompt | Model | Listed
+""" The messages that carry the model, effort and context window picked for a conversation. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
 """ Writes a message of the hub, which goes out as a text frame. """

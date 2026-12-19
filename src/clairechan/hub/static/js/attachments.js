@@ -121,6 +121,7 @@ export function renderAttachments() {
 		const image = element("img");
 		image.src = attachment.url;
 		image.alt = t("attachedImage");
+		image.onclick = () => view(attachment.url, state.attachments.map(({ url }) => url));
 		const remove = element("button", "", "\u00d7");
 		remove.type = "button";
 		remove.setAttribute("aria-label", t("removeImage"));
@@ -136,7 +137,7 @@ export function renderAttachments() {
 
 // A picture of the thread, fetched with the token since an <img> cannot send it, then kept for the page's life
 export function source(name) {
-	if (name.startsWith("data:image/")) return Promise.resolve(name);
+	if (name.startsWith("data:image/") || name.startsWith("blob:")) return Promise.resolve(name);
 	if (!pictures.has(name)) {
 		const loading = api(`/api/images/${encodeURIComponent(name)}`)
 			.then((response) => response.blob())
@@ -159,14 +160,18 @@ export function picture(name, alt = t("sentImage")) {
 	return image;
 }
 
-// The viewer goes through every picture of the conversation in the thread's order
+// The viewer goes through every picture of the conversation in the thread's order, or the ones waiting in the composer
 const viewer = { names: [], index: 0 };
 
-function view(name) {
+function threadPictures() {
 	const events = state.events.get(state.current) || [];
-	viewer.names = events.flatMap((event) => (["prompt", "result", "reply"].includes(event.kind) ? event.images || [] : []));
-	for (const draft of state.childDrafts.get(state.current) || []) viewer.names.push(...draft.images);
-	if (!viewer.names.includes(name)) viewer.names = [name];
+	const names = events.flatMap((event) => (["prompt", "result", "reply"].includes(event.kind) ? event.images || [] : []));
+	for (const draft of state.childDrafts.get(state.current) || []) names.push(...draft.images);
+	return names;
+}
+
+function view(name, names = threadPictures()) {
+	viewer.names = names.includes(name) ? names : [name];
 	viewer.index = viewer.names.indexOf(name);
 	showPicture();
 	/** @type {HTMLDialogElement} */ ($("viewer")).showModal();

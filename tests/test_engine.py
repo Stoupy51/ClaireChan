@@ -8,9 +8,10 @@ from pathlib import Path
 import psutil
 import pytest
 from hub_clients import decoded
-from test_runner import FAKE_CLAUDE, WAIT_S, Hub
+from test_runner import FAKE_CLAUDE, FAKE_CODEX, WAIT_S, Hub
 from waiting import eventually_async
 
+import clairechan.engines.codex_process as codex_module
 import clairechan.engines.engine as engine_module
 import clairechan.engines.process as process_module
 from clairechan.claude_code import stream
@@ -138,4 +139,13 @@ def test_prompts_that_come_together_start_one_agent(tmp_path: Path, monkeypatch:
 
 	asyncio.run(scenario())
 	assert len((tmp_path / "seen.argv").read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_a_codex_accounts_plan_limits_are_read_without_any_conversation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(FAKE_CODEX), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	limits = asyncio.run(codex_module.plan_limits(Account("plus", tmp_path / "codex", engine="codex")))
+
+	assert limits == to_hub.Limits(used={"five_hour": 0.37}, allowed=True, account="plus", resets={"five_hour": 1800000000})
 

@@ -135,7 +135,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .model-menu:popover-open { max-height: 75dvh; overflow-y: auto; display: flex; align-items: flex-start; gap: 6px; }
 .menu-panel { flex-shrink: 0; display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
 .menu-panel[hidden] { display: none; }
-.menu-panel.efforts { max-width: 19rem; }
+.menu-panel.efforts, .menu-panel.advisors { max-width: 22rem; }
 .menu-panel hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line); }
 .menu-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
 .menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--panel); }
@@ -691,7 +691,8 @@ time.at {
 .ask.done { box-shadow: none; border-color: var(--line); background: var(--panel); opacity: 0.7; }
 .ask.done .what { font-size: 0.95rem; }
 
-.typing { align-self: flex-start; display: flex; gap: 5px; padding: 12px 14px; border-radius: 14px; background: var(--panel); }
+.typing { align-self: flex-start; display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--panel); }
+.typing .progress { margin-left: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.85em; }
 .typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: 0.2s; }
 .typing span:nth-child(3) { animation-delay: 0.4s; }
@@ -735,7 +736,7 @@ time.at {
 .attachments { display: flex; gap: 10px; padding: 10px 2px 4px; overflow-x: auto; }
 .attachments[hidden] { display: none; }
 .attachment { position: relative; flex: none; }
-.attachment img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; display: block; border: 1px solid var(--line); }
+.attachment img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; display: block; border: 1px solid var(--line); cursor: zoom-in; }
 .attachment button {
 	position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; padding: 0; border: 2px solid var(--bg); border-radius: 50%;
 	background: var(--text); color: var(--bg); font-size: 0.8rem; line-height: 18px; cursor: pointer;

@@ -108,6 +108,9 @@ class Config:
 	""" The user's additions to the system prompt of the hidden session. """
 	model: str
 	""" Claude or Codex model of the session. """
+	effort: str
+	advisor: str
+	""" Effort and advisor of a Claude session whose conversation picks none, empty for Claude Code's own and for no advisor. """
 	agent_model: str
 	""" Default model of sister sessions. """
 	commit_changes: bool
@@ -231,6 +234,7 @@ class Config:
 			apps={program.lower(): level for program, level in file.apps.items()},
 			prompt=file.prompt,
 			model=file.model,
+			effort=file.effort, advisor=file.advisor,
 			agent_model=file.agent_model,
 			commit_changes=file.commit_changes,
 			update_branch=file.update_branch.strip(),

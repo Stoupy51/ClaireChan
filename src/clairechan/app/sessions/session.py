@@ -11,6 +11,7 @@ import threading
 import time
 from collections.abc import Sequence
 from concurrent.futures import Future
+from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -19,7 +20,19 @@ from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
 from clairechan.app.sessions.prompt import CLAIRE, HAND_OFF, opening, system_prompt
-from clairechan.claude_code import CONFIG, HOME, environment, hooks, instructions, is_claude, resume, stream, transcripts, trust
+from clairechan.claude_code import (
+	CONFIG,
+	HOME,
+	Choice,
+	environment,
+	hooks,
+	instructions,
+	is_claude,
+	resume,
+	stream,
+	transcripts,
+	trust,
+)
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
@@ -152,8 +165,10 @@ class Session(QObject):
 			trust.trust(folder)
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
-		picked = self.choice.options(config.model if is_claude(config.model) else "sonnet")
-		if picked[1] == "opus" and not self.choice.effort and self.account.effort:
+		default = Choice.offered("", config.effort, advisor=config.advisor)
+		chosen = replace(self.choice, effort=self.choice.effort or default.effort, advisor=self.choice.advisor or default.advisor)
+		picked = chosen.options(config.model if is_claude(config.model) else "sonnet")
+		if picked[1] == "opus" and not chosen.effort and self.account.effort:
 			picked.extend(["--effort", self.account.effort])
 		self.options = [
 			"--permission-mode", "auto", *picked,

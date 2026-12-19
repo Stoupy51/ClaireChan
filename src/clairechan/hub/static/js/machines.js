@@ -1,6 +1,6 @@
 // @ts-check
 
-import { EFFORTS, MODELS } from "./models.js";
+import { ADVISORS, EFFORTS, MODELS, VERSIONS } from "./models.js";
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { ask, confirmAction } from "./dialog.js";
@@ -103,6 +103,10 @@ export function machineMover(conversation) {
 const CHECK = "M5 12l5 5 9-10";
 const CHEVRON = "M9 5l7 7-7 7";
 
+function nameOf(alias, version) {
+	return `${alias[0].toUpperCase()}${alias.slice(1)} ${version}`;
+}
+
 // The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
 // Without an id, it is the next new conversation, whose first prompt takes the pick along.
 // One button opens a menu of the models, each opening its efforts and context windows beside it while hovered
@@ -120,7 +124,7 @@ export function modelPickers(conversation) {
 	const placed = place.model || state.contexts[conversation.id]?.model || "";
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(placed) || [];
 	const named = (model) => MODELS.includes(model)
-		? [model[0].toUpperCase() + model.slice(1), model === family ? version.replaceAll("-", ".") : ""].join(" ").trim()
+		? nameOf(model, model === family ? version.replaceAll("-", ".") : VERSIONS[model])
 		: model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`);
 	const effective = offered.includes(conversation.model) ? conversation.model : (chatgpt ? placed : family);
 	const model = offered.includes(effective) ? effective : "";
@@ -132,7 +136,7 @@ export function modelPickers(conversation) {
 
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
-	// `changes` is what a click sets, among model, effort, autocompact and reviewer: the rest stays as it is
+	// `changes` is what a click sets, among model, effort, autocompact, reviewer and advisor: the rest stays as it is
 	const choose = (changes) => async () => {
 		if (menu.matches(":popover-open")) menu.hidePopover();
 		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
@@ -147,7 +151,7 @@ export function modelPickers(conversation) {
 			if (!commands.every((text) => send({ kind: "prompt", conversation: conversation.id, text }))) notice(t("noConnection"));
 			return;
 		}
-		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
+		const picked = { model: conversation.model, effort: conversation.effort, advisor: conversation.advisor || "", ...changes };
 		if (!("reviewer" in changes) && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
 		for (const key of ["model", "effort"]) if (key in changes && !changes[key]) place[key] = "";
@@ -163,8 +167,11 @@ export function modelPickers(conversation) {
 	const models = element("div", "menu-panel");
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
+	const advisors = element("div", "menu-panel advisors");
+	advisors.hidden = true;
 	const values = ["", ...offered];
 	const hasSubmenu = (value) => !conversation.child || value === model;
+	const advisable = (value) => !conversation.child && (value ? MODELS.includes(value) : !chatgpt);
 	const windowed = runner === "pc" && !conversation.child;
 	const current = conversation.autocompact || 0;
 	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
@@ -183,6 +190,7 @@ export function modelPickers(conversation) {
 		const own = value === model;
 		const row = rows[values.indexOf(value)];
 		efforts.hidden = !hasSubmenu(value);
+		advisors.hidden = efforts.hidden || !advisable(value);
 		rows.forEach((each) => { each.ariaExpanded = String(each === row && !efforts.hidden); });
 		efforts.replaceChildren(element("p", "menu-hint", t("effortHint")));
 		efforts.append(...["", ...Object.keys(EFFORTS)].map((level) =>
@@ -199,11 +207,16 @@ export function modelPickers(conversation) {
 			}));
 			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips);
 		}
+		advisors.replaceChildren(element("p", "menu-hint", t("advisorHint")));
+		advisors.append(...["", ...ADVISORS].map((advisor) =>
+			menuItem(advisor ? nameOf(advisor, VERSIONS[advisor]) : t("advisorNone"), (conversation.advisor || "") === advisor, choose({ advisor }))));
 		const stacked = getComputedStyle(menu).flexDirection === "column";
-		efforts.style.marginTop = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
+		const offset = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
+		efforts.style.marginTop = offset;
+		advisors.style.marginTop = offset;
 	};
 	models.append(...rows);
-	menu.append(models, efforts);
+	menu.append(models, efforts, advisors);
 
 	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
 	button.type = "button";

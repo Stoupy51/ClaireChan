@@ -26,7 +26,7 @@ const ready = new Promise((resolve) => (window.__go = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 // Hovering a model row opens the efforts beside it: those are what a test then clicks
 const hoverModel = (label) => {
-	const rows = document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]");
+	const rows = document.querySelectorAll("#where .menu-panel:not(.efforts):not(.advisors) [role=menuitemradio]");
 	[...rows].find((item) => item.textContent === label).dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
 	return document.querySelectorAll("#where .efforts [role=menuitemradio]");
 };
@@ -86,7 +86,7 @@ if (location.search === "?search") after(250, () => {
 });
 if (location.search === "?codex" || switching) after(1000, () => {
 	if (document.querySelector("#where .model-button").disabled) return;
-	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")];
+	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts):not(.advisors) [role=menuitemradio]")];
 	const target = models.find((item) => item.textContent === "ChatGPT · GPT-6.3 Astra");
 	if (switching) {
 		target.click();
@@ -108,7 +108,7 @@ if (location.search === "?codex" || switching) after(1000, () => {
 });
 if (location.search === "?new") after(1000, () => {
 	// Hovering a model opens its efforts: the default, low, medium and high
-	hoverModel("Claude · Haiku")[3].click();
+	hoverModel("Claude · Haiku 5.5")[3].click();
 	document.getElementById("text").value = "Salut";
 	document.getElementById("composer").requestSubmit();
 });
@@ -219,6 +219,13 @@ if (location.search === "?dictated") {
 		value: box().value, focused: document.activeElement === box(), grew: box().offsetHeight > before,
 	}));
 }
+if (location.search === "?menu" || location.search === "?advisor") after(1000, () => {
+	document.querySelector("#where .model-button").click();
+});
+if (location.search === "?advisor") after(1500, () => {
+	const items = [...document.querySelectorAll("#where .advisors .menu-item")];
+	items.find((item) => item.textContent === "Fable 5.2").click();
+});
 after(3000, () => {
 	const report = document.createElement("pre");
 	report.id = "report";
@@ -230,6 +237,10 @@ after(3000, () => {
 		banner: text("offline"), pairing: text("pairing-error"), card, copies, dictated, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
+		menu: {
+			labels: [...document.querySelectorAll("#where .model-menu .menu-item")].map((item) => item.textContent),
+			advisors: [...document.querySelectorAll("#where .advisors .menu-item")].map((item) => item.textContent),
+		},
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
 		countdowns: [...document.querySelectorAll("#usage time[datetime]")].map((node) => node.textContent),
@@ -365,6 +376,24 @@ def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtoo
 		assert page.run("!document.querySelector('#viewer[open], #drawer.open')")
 
 
+def test_a_picture_waiting_in_the_composer_opens_in_the_viewer_before_it_is_sent(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/c1/events": []}, MOCK)
+	with opened(chrome, server, touch=True) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
+		page.run("""(async () => {
+			const { state } = await import("/static/js/state.js");
+			const { renderAttachments } = await import("/static/js/attachments.js");
+			const canvas = document.createElement("canvas");
+			const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+			state.attachments.push({ type: "image/png", data: "", url: URL.createObjectURL(blob) });
+			renderAttachments();
+		})()""")
+		page.press("document.querySelector('.attachment img')")
+		opened_picture = "document.querySelector('#viewer[open] #viewer-image')?.src.startsWith('blob:')"
+		eventually(lambda: page.run(opened_picture), "the viewer to show the picture")
+		assert page.run("document.querySelectorAll('.attachment').length") == 1
+
+
 def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:
 	matches = [{"conversation": "c1", "id": 2, "excerpt": "Done."}]
 	report = shown(chrome, serve({**EVENTS, "/api/search": matches}, MOCK), "?search")
@@ -397,20 +426,35 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 	report = report_of(chrome, tmp_path, "?new")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
-		"model": "haiku", "effort": "high"}]
+		"model": "haiku", "effort": "high", "advisor": ""}]
 
 
 def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> None:
 	report = shown(chrome, serve({**EVENTS}, MOCK), "?switch#conversation=c1")
 	assert report["errors"] == []
-	assert report["sent"] == [{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": ""}]
+	assert report["sent"] == [
+		{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": "", "advisor": ""},
+	]
+
+
+def test_the_model_menu_names_each_claude_version_and_offers_the_advisors(chrome: Devtools) -> None:
+	report = shown(chrome, serve({**EVENTS}, MOCK), "?menu#conversation=c1")
+	assert report["errors"] == []
+	assert {"Claude · Opus 5.5", "Claude · Sonnet 5.5", "Claude · Fable 5.2", "Claude · Haiku 5.5"} <= set(report["menu"]["labels"])
+	assert report["menu"]["advisors"] == ["None", "Opus 5.5", "Fable 5.2"]
+
+
+def test_an_advisor_is_sent_alone_with_its_conversation(chrome: Devtools) -> None:
+	report = shown(chrome, serve({**EVENTS}, MOCK), "?advisor#conversation=c1")
+	assert report["errors"] == []
+	assert report["sent"] == [{"kind": "model", "conversation": "c1", "advisor": "fable", "autocompact": 0}]
 
 
 def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(chrome: Devtools, tmp_path: Path) -> None:
 	report = report_of(chrome, tmp_path, "?codex")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
-		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review"}]
+		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review", "advisor": ""}]
 
 
 def test_forgetting_a_disconnected_machine_clears_its_hub_name(chrome: Devtools, tmp_path: Path) -> None:

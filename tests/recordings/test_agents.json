@@ -1,6 +1,6 @@
 {
 	"test_a_broken_file_of_conversations_or_an_account_without_a_name_does_not_stop_the_app": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_file_of_conversations_written_before_is_loaded_and_written_back_as_it_was": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}"
@@ -12,6 +12,6 @@
 		"file alarms: [[number, str]]"
 	],
 	"test_the_conversation_of_an_older_app_is_kept_and_new_ones_are_found_by_number_or_title": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	]
 }

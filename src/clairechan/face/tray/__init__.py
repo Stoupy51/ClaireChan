@@ -10,7 +10,6 @@ from PySide6.QtCore import QRect, QSize, Signal
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QSystemTrayIcon
 
-from clairechan.claude_code import MODELS
 from clairechan.config import (
 	BUBBLE_HEIGHT_CHOICES,
 	BUBBLE_WIDTH_CHOICES,
@@ -20,11 +19,11 @@ from clairechan.config import (
 	ZOOM_CHOICES,
 	Config,
 )
-from clairechan.conversations.accounts import Pool
 from clairechan.face import actions, sounds
 from clairechan.face.avatar import face
 from clairechan.face.menu import Menu
 from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
+from clairechan.face.tray.choices import offered, session_choices
 from clairechan.face.tray.devices import chosen_devices, device_parts, voice_styles
 from clairechan.face.tray.startup import start_with_windows, starts_with_windows
 from clairechan.matrix import SEPARATOR, Theme
@@ -95,6 +94,8 @@ HINTS: dict[str, str] = {
 	"Close key": "Keys that do what the cross of her bubble does, from any window.",
 	"On click": "What a click on her does.",
 	"Session model": "The model that answers your requests.",
+	"Session effort": "How hard it thinks, when its conversation picks none. Claude only, applies when she is idle.",
+	"Session advisor": "A model it consults mid-turn, when its conversation picks none. Claude only, applies when she is idle.",
 	"Agent model": "The default model of sister sessions.",
 	"Commit her changes": "When she changes her own code, she commits it herself instead of leaving it for your review.",
 	"Shorter outputs (RTK)": "Shortens what shell commands print before the model reads it, which saves tokens. Needs RTK.",
@@ -252,12 +253,8 @@ class Tray(QSystemTrayIcon):
 
 	@stp.overridable
 	def agent(self, config: Config) -> list[list[Row]]:
-		models = tuple((m, m.title() if m in MODELS else m) for m in Pool.load().models)
-		model_values, model_labels, model_index = offered(config.model, models)
-		agent_values, agent_labels, agent_index = offered(config.agent_model, models)
 		return [[
-			Choice("Session model", "\ue99a", model_labels, model_index, lambda picked: self.save("model", model_values[picked])),
-			Choice("Agent model", "\ue7ad", agent_labels, agent_index, lambda picked: self.save("agent_model", agent_values[picked])),
+			*session_choices(self.save, config),
 			Switch("Commit her changes", "\ue73e", config.commit_changes, lambda on: self.save("commit_changes", on)),
 			Switch("Shorter outputs (RTK)", "\ue8c6", config.rtk, lambda on: self.save("rtk", on)),
 		]]
@@ -419,19 +416,6 @@ def texts(values: tuple[float, ...], unit: str = "") -> tuple[str, ...]:
 	('3s', '7.5s')
 	"""
 	return tuple(f"{value:g}{unit}" for value in values)
-
-
-def offered(current: str, known: tuple[tuple[str, str], ...]) -> tuple[tuple[str, ...], tuple[str, ...], int]:
-	""" The values a choice offers, their texts, and the index of `current`, added at the end when the menu does not list it,
-	as a full model name written in the config.
-
-	>>> offered("claude-opus-5-5", (("opus", "Opus"),))[1:]
-	(('Opus', 'claude-opus-5-5'), 1)
-	"""
-	values, labels = (tuple(value for value, _ in known), tuple(label for _, label in known))
-	if current not in values:
-		values, labels = (*values, current), (*labels, current)
-	return values, labels, values.index(current)
 
 
 def literal(value: str | float | bool | tuple[str, ...]) -> str:  # noqa: FBT001 # a setting's value, which may be a boolean

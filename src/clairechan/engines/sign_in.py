@@ -11,10 +11,8 @@ from urllib.parse import urlsplit
 import msgspec
 
 from clairechan.claude_code import NO_WINDOW, environment
-from clairechan.codex import protocol
 from clairechan.conversations.accounts import DEFAULT, FILE, Account, AccountsFile, Pool
-from clairechan.engines.codex_process import CodexProcess, account_list
-from clairechan.engines.engine import Engine, Told
+from clairechan.engines.codex_process import CodexProcess, account_list, ignore
 from clairechan.hub_protocol import to_hub, to_runner
 
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_. -]{0,47}")
@@ -62,9 +60,6 @@ def register(pool: Pool, account: Account, file: Path = FILE) -> None:
 
 async def warm_catalog(account: Account) -> None:
 	""" Ask Codex to populate the plan catalog immediately after sign-in, without creating a conversation. """
-	async def ignore(_agent: Engine[protocol.Message], _event: Told) -> None:
-		pass
-
 	probe = CodexProcess("catalog", "", account, "", ignore)
 	try:
 		async with asyncio.timeout(15):

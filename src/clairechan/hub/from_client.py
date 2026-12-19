@@ -33,6 +33,7 @@ class Prompt(FromClient, tag="prompt"):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	advisor: str = ""
 
 
 class Speak(FromClient, tag="speak"):
@@ -119,6 +120,7 @@ class Model(About, tag="model"):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	advisor: str = ""
 
 
 # Constants
