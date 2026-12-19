@@ -2,6 +2,7 @@
 
 import { LANG_KEY, ZONE_KEY, load, save, state } from "./state.js";
 import { $, element } from "./dom.js";
+import { confirmationSettings } from "./dialog.js";
 import { resetClocks, stamp, t } from "./i18n.js";
 import { api, send } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
@@ -47,7 +48,10 @@ export function zonePicker() {
 	};
 }
 
-export const showSettings = (shown) => showPage(shown ? "settings" : "");
+export function showSettings(shown) {
+	if (shown) $("confirmations").replaceChildren(element("h3", "", t("confirmations")), ...confirmationSettings());
+	showPage(shown ? "settings" : "");
+}
 
 // Her tools: the PC's matrix, a switch per themed group, per group of actions or MCP server in it, and per tool.
 // The PC owns it: a switch goes to the PC, which sends the whole matrix back; while the PC is away, it is read only.

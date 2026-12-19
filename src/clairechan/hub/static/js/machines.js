@@ -95,7 +95,7 @@ export function machineMover(conversation) {
 	if (state.runners.length === 1 && state.runners[0] === current) return machineBadge(current);
 	return machineRadios(current, async (machine) => {
 		const asked = t("moveConfirm", title(conversation), machineName(machine));
-		if (!conversation.runner || await confirmAction(asked)) send({ kind: "move", conversation: conversation.id, runner: machine });
+		if (!conversation.runner || await confirmAction(asked, "moveConversation")) send({ kind: "move", conversation: conversation.id, runner: machine });
 		else renderBar();
 	}, state.busy.has(conversation.id));
 }
@@ -137,7 +137,7 @@ export function modelPickers(conversation) {
 		if (menu.matches(":popover-open")) menu.hidePopover();
 		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
-			if (!await confirmAction(t("providerConfirm", provider, named(changes.model)))) return;
+			if (!await confirmAction(t("providerConfirm", provider, named(changes.model)), "changeProvider")) return;
 		}
 		if (conversation.child) {
 			const commands = [
@@ -295,7 +295,7 @@ function machineRow(machine) {
 	} else if (machine !== "pc" && machine !== "server") {
 		const forget = element("button", "new", t("forgetMachine"));
 		forget.onclick = async () => {
-			if (await confirmAction(t("confirmForget", name))) {
+			if (await confirmAction(t("confirmForget", name), "forgetDevice")) {
 				send({ kind: "name_machine", machine, name: "" }) || notice(t("noConnection"));
 			}
 		};

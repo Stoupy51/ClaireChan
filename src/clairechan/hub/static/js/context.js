@@ -81,8 +81,8 @@ export function renderContext() {
 	const known = state.contexts[state.current];
 	const actions = element("div", "context-actions");
 	actions.append(
-		commandButton(t("compactConversation"), t("compactConfirm"), "/compact"),
-		commandButton(t("clearConversation"), t("clearConfirm"), "/clear"),
+		commandButton("compactConversation", t("compactConfirm"), "/compact"),
+		commandButton("clearConversation", t("clearConfirm"), "/clear"),
 	);
 	if (!known) {
 		body.replaceChildren(element("div", "empty-note", t("contextWaiting")), actions);
@@ -145,11 +145,11 @@ function autoCompactRow() {
 }
 
 // A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does
-function commandButton(label, confirmation, text) {
-	const button = element("button", "context-action", label);
+function commandButton(action, confirmation, text) {
+	const button = element("button", "context-action", t(action));
 	button.onclick = async () => {
 		const conversation = state.current;
-		if (!await confirmAction(confirmation)) return;
+		if (!await confirmAction(confirmation, action)) return;
 		if (!send({ kind: "prompt", conversation, text })) notice(t("noConnection"));
 	};
 	return button;

@@ -219,7 +219,7 @@ export async function rename() {
 
 export async function remove() {
 	const conversation = state.conversations.get(state.current);
-	if (conversation && await confirmAction(t("deleteConfirm", title(conversation)))) send({ kind: "delete", conversation: conversation.id });
+	if (conversation && await confirmAction(t("deleteConfirm", title(conversation)), "delete")) send({ kind: "delete", conversation: conversation.id });
 }
 
 // Rendering

@@ -780,6 +780,9 @@ time.at {
 @keyframes pulse { 50% { box-shadow: 0 0 0 10px oklch(0.65 0.19 27 / 0.2); } }
 
 .question-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.question-dialog::backdrop { backdrop-filter: blur(1px); background: oklch(0.15 0.01 45 / 0.35); }
+.question-dialog .toggle { margin-bottom: 12px; text-align: left; font-size: 0.9rem; }
+.question-dialog .toggle input { padding: 0; }
 .question-dialog div { display: flex; gap: 10px; }
 .question-dialog button[type=button] { background: var(--raised); color: var(--text); }
 dialog {

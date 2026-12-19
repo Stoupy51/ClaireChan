@@ -276,7 +276,7 @@ function lateCard(id) {
 	});
 	for (const machine of state.runners.filter((machine) => machine !== conversation.runner)) {
 		choice(t("moveTo", machineName(machine)), "no", async () => {
-			if (await confirmAction(t("moveConfirm", title(conversation), machineName(machine)))) send({ kind: "move", conversation: id, runner: machine });
+			if (await confirmAction(t("moveConfirm", title(conversation), machineName(machine)), "moveConversation")) send({ kind: "move", conversation: id, runner: machine });
 		});
 	}
 	card.append(buttons);

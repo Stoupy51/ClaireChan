@@ -82,7 +82,7 @@ function renderList() {
 	const live = listed.filter((entry) => !entry.deleted);
 	const binned = listed.filter((entry) => entry.deleted);
 	$("maps-cards").replaceChildren(...live.map((entry) => card(entry, t("mapIdeas", entry.ideas, when(entry.updated)), t("mapDelete"), BIN, async () => {
-		if (!await confirmAction(t("mapDeleteConfirm", entry.title))) return;
+		if (!await confirmAction(t("mapDeleteConfirm", entry.title), "mapDelete")) return;
 		await api(`/api/maps/${entry.id}`, { method: "DELETE" }).catch((error) => status(reason(error)));
 	})));
 	$("maps-bin-cards").replaceChildren(...binned.map((entry) => card(entry, t("mapBinned", when(entry.deleted)), t("mapRestoreMap"), RESTORE, async () => {

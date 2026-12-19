@@ -2,12 +2,30 @@
 
 import { element } from "./dom.js";
 import { t } from "./i18n.js";
+import { load, save } from "./state.js";
+
+const actions = ["delete", "mapDelete", "compactConversation", "clearConversation", "moveConversation", "changeProvider", "forgetDevice"];
+const skipKey = (action) => `claire.skip-confirm.${action}`;
+
+export function confirmationSettings() {
+	return actions.map(action => {
+		const label = element("label", "toggle", t(action));
+		const box = element("input");
+		box.id = `confirm-${action}`;
+		box.type = "checkbox";
+		box.checked = !load(skipKey(action));
+		box.onchange = () => save(skipKey(action), box.checked ? "" : "1");
+		label.append(box);
+		return label;
+	});
+}
 
 /** @param {string} message
  * @param {string} [initial]
+ * @param {string} [action]
  * @returns {Promise<string | null>}
  */
-export function ask(message, initial) {
+export function ask(message, initial, action) {
 	const dialog = element("dialog", "question-dialog");
 	dialog.ariaLabel = message;
 	const form = element("form");
@@ -21,15 +39,23 @@ export function ask(message, initial) {
 		form.append(input);
 	}
 
+	const remember = element("input");
+	if (action) {
+		const label = element("label", "toggle", t("skipConfirmation"));
+		remember.type = "checkbox";
+		label.append(remember);
+		form.append(label);
+	}
+
 	const cancel = element("button", "", t("cancel"));
 	cancel.type = "button";
 	cancel.onclick = () => dialog.close();
 	const accept = element("button", "", initial === undefined ? t("yes") : "OK");
 	accept.type = "submit";
 	accept.value = "accept";
-	const actions = element("div");
-	actions.append(cancel, accept);
-	form.append(actions);
+	const buttons = element("div");
+	buttons.append(cancel, accept);
+	form.append(buttons);
 	dialog.append(form);
 	document.body.append(dialog);
 	dialog.showModal();
@@ -38,11 +64,14 @@ export function ask(message, initial) {
 	return new Promise(resolve => {
 		dialog.onclose = () => {
 			dialog.remove();
-			resolve(dialog.returnValue === "accept" ? input.value : null);
+			const accepted = dialog.returnValue === "accept";
+			if (accepted && remember.checked) save(skipKey(action), "1");
+			resolve(accepted ? input.value : null);
 		};
 	});
 }
 
-export async function confirmAction(message) {
-	return await ask(message) !== null;
+export async function confirmAction(message, action = "") {
+	if (action && load(skipKey(action)) === "1") return true;
+	return await ask(message, undefined, action) !== null;
 }

@@ -464,6 +464,7 @@ def test_delete_with_browser_dialogs_blocked(chrome: Devtools) -> None:
 		assert page.run("window.__sent.find(item => item.kind === 'rename')?.title") == "Test"
 		page.press("document.querySelector('#delete')")
 		assert page.run("!!document.querySelector('dialog[open]')")
+		page.press("document.querySelector('dialog[open] input[type=checkbox]')")
 		page.press("document.querySelector('dialog[open] button[type=button]')")
 		assert not page.run("window.__sent.some(item => item.kind === 'delete')")
 		page.press("document.querySelector('#delete')")
@@ -504,6 +505,26 @@ def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_
 		number("250")
 		eventually(lambda: sent() == [300_000, 250_000], "the number of thousands to be sent, 50 being too small")
 		assert page.run("window.__errors") == []
+
+
+def test_delete_confirmation_can_be_restored_in_settings(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		page.frames()
+		delete = "document.querySelector('#delete')"
+		page.press(delete)
+		assert page.run("getComputedStyle(document.querySelector('dialog[open]'), '::backdrop').backdropFilter") == "blur(1px)"
+		page.press("document.querySelector('dialog[open] input[type=checkbox]')")
+		page.press("document.querySelector('dialog[open] button[type=submit]')")
+		page.press(delete)
+		assert page.run("window.__sent.filter(item => item.kind === 'delete').length") == 2
+		page.press("document.querySelector('[data-view=settings]')")
+		page.run("document.querySelector('#confirm-delete').scrollIntoView({block:'center'})")
+		page.press("document.querySelector('#confirm-delete')")
+		page.press("document.querySelector('#close-settings')")
+		page.press(delete)
+		assert page.run("!!document.querySelector('dialog[open]')")
+		assert page.run("window.__sent.filter(item => item.kind === 'delete').length") == 2
 
 
 def test_the_header_shows_the_running_model_even_outside_the_catalog(chrome: Devtools) -> None:
