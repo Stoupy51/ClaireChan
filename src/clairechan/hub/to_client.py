@@ -82,6 +82,8 @@ class Hello(ToClient, tag="hello"):
 	matrix: Switches | None
 	appearance: Look
 	accounts: Accounts
+	live: dict[str, to_hub.Live]
+	""" How far each conversation's turn is, which its `live` events go on telling. """
 	renew: bool | msgspec.UnsetType = msgspec.UNSET
 
 
@@ -228,7 +230,7 @@ def frame(conversation: str, kind: str, fields: Fields) -> Event:
 	return Event(conversation=conversation, event={"kind": kind} | fields)
 
 
-def fields_of(event: to_hub.Events) -> tuple[str, Fields]:
+def fields_of(event: to_hub.Events | to_hub.Live) -> tuple[str, Fields]:
 	""" The `kind` of an event of a runner, and the fields it carries, as the hub keeps them and passes them on.
 
 	>>> fields_of(to_hub.Reply(text="Fait."))

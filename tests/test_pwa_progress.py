@@ -1,4 +1,5 @@
-""" The line under a conversation that works: since when, how many steps, which sister sessions run and what it does now. """
+""" The line under a conversation that works: since when, its tokens and steps, the commands and sister sessions running,
+and what it does now. """
 # Imports
 import re
 from collections.abc import Generator
@@ -21,7 +22,7 @@ def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
 	yield from launched(tmp_path_factory)
 
 
-def test_a_working_conversation_shows_its_time_steps_sister_sessions_and_current_step(chrome: Devtools) -> None:
+def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sessions_and_current_step(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, MOCK)
 	with opened(chrome, server) as page:
 		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
@@ -36,6 +37,7 @@ def test_a_working_conversation_shows_its_time_steps_sister_sessions_and_current
 			]);
 			state.conversations.get("child-1").child = "running";
 			state.busy.add("c1");
+			state.loaded.add("c1");
 			renderThread();
 		})()""")
 		assert re.fullmatch(r"2m \ds · 1 step · 1 sister session running · List files", str(page.run(PROGRESS)))
@@ -43,4 +45,12 @@ def test_a_working_conversation_shows_its_time_steps_sister_sessions_and_current
 		page.run("import('/static/js/state.js').then(({ state }) => state.events.get('c1').pop())")
 		eventually(lambda: str(page.run(PROGRESS)).endswith("Thinking"), "the line to tick again with nothing but the request")
 		assert re.fullmatch(r"2m \ds · 1 sister session running · Thinking", str(page.run(PROGRESS)))
+
+		tell = "window.__socket.onmessage({ data: JSON.stringify({ kind: 'event', conversation: 'c1', event: %s }) })"
+		page.run(tell % "{ kind: 'live', tokens: 4210, tasks: 1 }")
+		eventually(lambda: "4.2K tokens" in str(page.run(PROGRESS)), "the line to tell the tokens")
+		expected = r"2m \ds · 4.2K tokens · 1 task running · 1 sister session running · Thinking"
+		assert re.fullmatch(expected, str(page.run(PROGRESS)))
+		page.run(tell % "{ id: 9, kind: 'prompt', text: 'Next', at: Date.now() / 1000 }")
+		assert re.fullmatch(r"\ds · 1 task running · 1 sister session running · Thinking", str(page.run(PROGRESS)))
 

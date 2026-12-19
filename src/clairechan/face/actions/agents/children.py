@@ -14,7 +14,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from winpty import PtyProcess
 
-from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, trust
+from clairechan.claude_code import ADVISORS, PROBE_FLAGS, background, environment, run, terminal, trust
 from clairechan.config import Config
 from clairechan.face.actions.agents import ending, service as agents
 from clairechan.face.actions.agents.news import News
@@ -71,7 +71,8 @@ class Children(QObject):
 		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
 	def start(
-		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *, wake: bool = False,
+		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *, advisor: str = "",
+		wake: bool = False,
 	) -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
 
@@ -79,12 +80,14 @@ class Children(QObject):
 			model:   As `claude --model` takes it, empty for the default one.
 			effort:  As `claude --effort` takes it, empty for the default one.
 			context: Tokens the child fills before it compacts, 0 for `SISTER_COMPACT_WINDOW`.
+			advisor: One of `ADVISORS`, for this child only, anything else giving it none of its own.
 			wake:    Whether its end starts a turn of hers. The user is told it either way, and she learns it at her next turn.
 		"""
 		path = Path(folder).resolve()
 		if any(path.is_relative_to(root) for root in Config.load().trusted_folders):
 			trust.trust(path)
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
+		options += ["--advisor", advisor] if advisor in ADVISORS else []
 		# The daemon that runs the child ignores this process's environment, which its settings give it
 		variables = environment(folder=folder)
 		settings: dict[str, object] = {

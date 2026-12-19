@@ -26,6 +26,7 @@ from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, serve
 from clairechan.hub_protocol.copier import Copier, Sent
 from clairechan.hub_protocol.mcp_relay import Relay
+from clairechan.hub_protocol.shell_tasks import Pulse
 from clairechan.link import PEER, to_face
 from clairechan.paths import APP_DATA
 
@@ -57,6 +58,7 @@ class HubLink(QObject):
 		self.machine = MACHINE
 		self.socket: Socket | None = None
 		self.loop = loop.loop()
+		self.pulse = Pulse()
 		self.copier = Copier(rules or Rules())
 		self.mirror = Copies(local / "mirror")
 		""" The copies of the conversations the other machines hold, which the PC resumes when one of them fails. """
@@ -180,7 +182,7 @@ class HubLink(QObject):
 			elif not account.config and not account.token:
 				threading.Thread(target=tell_limits, args=(account.name,), daemon=True, name="limits").start()
 
-	def tell(self, conversation: str, event: to_hub.Events) -> None:
+	def tell(self, conversation: str, event: to_hub.Events | to_hub.Live) -> None:
 		""" Tells the hub what happened in a conversation. """
 		self.send(to_hub.Event(conversation=conversation, event=event))
 

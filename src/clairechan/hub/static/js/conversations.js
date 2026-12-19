@@ -315,7 +315,7 @@ export function renderList() {
 export function renderBar() {
 	const conversation = state.conversations.get(state.current);
 	$("title").textContent = title(conversation);
-	$("rename").hidden = $("delete").hidden = $("more").hidden = $("toggle-context").hidden = !conversation;
+	$("tasks").hidden = $("rename").hidden = $("delete").hidden = $("more").hidden = $("toggle-context").hidden = !conversation;
 	placeContext();
 	const child = Boolean(conversation?.child);
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");

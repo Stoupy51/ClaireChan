@@ -9,6 +9,7 @@ from typing import dataclass_transform
 import msgspec
 
 from clairechan.conversations.permission import Detail
+from clairechan.hub_protocol.shell_tasks import Live, Tasks
 from clairechan.hub_protocol.to_runner import Copy, Picture
 
 
@@ -144,7 +145,7 @@ class Focus(ToHub, tag="focus"):
 class Event(ToHub, tag="event"):
 	""" What happened in a conversation the runner holds. """
 	conversation: str
-	event: Events
+	event: Events | Live
 
 
 class Prompt(Happened, tag="prompt"):
@@ -286,12 +287,12 @@ class Died(Happened, tag="died"):
 
 # Constants
 Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp | Matrix | Appearance | Agents | Accounts | Focus
-""" Every message of a runner but its events. The `copy` is the one the hub passes on to the PC as it is. """
+""" Every message of a runner but its events and `Tasks`. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
 )
-""" Every event of a runner. """
-Frame = Message | Event
+""" Every event an agent tells, which its runner passes on. """
+Frame = Message | Tasks | Event
 """ Everything a runner sends. """
 DECODER: msgspec.json.Decoder[Frame] = msgspec.json.Decoder(Frame)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()

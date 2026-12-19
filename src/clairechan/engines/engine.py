@@ -3,10 +3,12 @@ writes read one by one, what it is sent, and how it is stopped with what it star
 # Imports
 import asyncio
 import logging
+import math
 import os
 import signal
 import subprocess
 import sys
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 
@@ -64,6 +66,8 @@ class Engine[Message]:
 		self.resumed = False
 		""" Whether the session given was found and resumed, so that it needs no history of the conversation. """
 		self.process: asyncio.subprocess.Process | None = None
+		self.started_at = math.inf
+		""" When the process started, in seconds since 1970. """
 		self.starting = asyncio.Lock()
 		""" Held while the agent starts, so that prompts that come together start one. """
 		self.closed = False
@@ -151,6 +155,7 @@ class Engine[Message]:
 	async def launch(self, argv: Sequence[str], variables: dict[str, str], *, errors: bool) -> None:
 		""" Starts the agent in its own process group, its errors logged when `errors`, and reads what it writes. """
 		HOME.mkdir(parents=True, exist_ok=True)
+		self.started_at = time.time()
 		self.process = process = await asyncio.create_subprocess_exec(
 			*argv, cwd=self.cwd, env=variables, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE if errors else subprocess.DEVNULL,

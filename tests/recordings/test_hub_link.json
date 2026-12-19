@@ -148,6 +148,11 @@
 		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}",
 		"hub runner>hub matrix: {kind: str, off: [str], revision: number, themes: []}"
 	],
+	"test_the_pc_tells_how_far_a_turn_is_at_its_steps_and_answers_the_commands_it_runs": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}",
+		"hub runner>hub tasks: {files: [{path: str, skipped: number, text: str}], kind: str, request: str, tasks: [{code: null, command: str, description: str, ended: number, id: str, started: number, status: str}]}"
+	],
 	"test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_conversations_on_the_one_picked": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub accounts: {kind: str, models: {openai: [str]}, names: [str]}",

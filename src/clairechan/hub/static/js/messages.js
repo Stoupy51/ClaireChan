@@ -31,6 +31,7 @@ export function receive(message) {
 			state.queues = message.queues || {};
 			state.late = new Set(message.late || []);
 			state.busy = new Set(message.busy || []);
+			state.live = message.live || {};
 			state.matrix = message.matrix || null;
 			applyAppearance(message.appearance);
 			if (message.renew) renew();
@@ -178,6 +179,12 @@ function onEvent({ conversation: id, event }) {
 		renderUsage();
 		return;
 	}
+	// Shown as the line of progress ticks
+	if (event.kind === "live") {
+		state.live[id] = event;
+		return;
+	}
+	if (event.kind === "prompt" && state.live[id]) state.live[id] = { ...state.live[id], tokens: 0 };
 	if (event.kind === "place") {
 		state.places[id] = { cwd: event.cwd || "", branch: event.branch || "", model: event.model || "", effort: event.effort || "" };
 		save(PLACES_KEY, JSON.stringify(state.places));

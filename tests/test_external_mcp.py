@@ -13,8 +13,10 @@ from clairechan.app.sessions import session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import mcp_servers, stream, trust
 from clairechan.config import Config
+from clairechan.face.actions import agents
 from clairechan.face.actions.agents import children
 from clairechan.face.actions.agents.children import Children
+from clairechan.face.actions.tools import tool
 from clairechan.paths import ROOT
 
 # Constants
@@ -67,6 +69,26 @@ def test_her_sister_sessions_get_the_rules(tmp_path: Path, monkeypatch: pytest.M
 	sisters.denied = ["mcp__bot", "mcp__blender__look"]
 	sisters.start("tests", "Run them.", str(tmp_path))
 	assert ran[0][ran[0].index("--disallowedTools") + 1] == "mcp__bot,mcp__blender__look"
+
+
+def test_a_sister_session_gets_the_advisor_its_tool_offers_for_itself_alone(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	ran: list[tuple[str, ...]] = []
+
+	def run(*arguments: str, cwd: str) -> SimpleNamespace:
+		ran.append(arguments)
+		return SimpleNamespace(stdout="", stderr="no")
+
+	monkeypatch.setattr(children, "run", run)
+	action = next(action for action in agents.ACTIONS if action.name == "child_session")
+	assert tool(action)["inputSchema"]["properties"]["advisor"]["enum"] == claude_code.ADVISORS
+
+	asked: dict[str, str | None] = {"name": "tests", "brief": "Run them.", "folder": str(tmp_path)}
+	for advisor in ("fable", "haiku", None):
+		action.run(asked | {"advisor": advisor})
+	assert ran[0][ran[0].index("--advisor") + 1] == "fable"
+	assert not any("--advisor" in arguments for arguments in ran[1:])
 
 
 def test_a_sister_session_gets_its_environment_in_its_settings_and_uv_never_syncs_the_app(

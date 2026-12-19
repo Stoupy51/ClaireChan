@@ -1,6 +1,6 @@
 """ Her background agents and sister sessions: how far they are, starting one, and what they used. """
 # Imports
-from clairechan.claude_code import EFFORTS, REPORTS
+from clairechan.claude_code import ADVISORS, EFFORTS, REPORTS
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import Action, Group, Parameter
@@ -27,7 +27,7 @@ ACTIONS: list[Action] = [
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
 			arguments.get("model") or "", arguments.get("effort") or "", int(arguments.get("context") or 0),
-				wake=arguments.get("wake") == "true",
+			advisor=arguments.get("advisor") or "", wake=arguments.get("wake") == "true",
 		),
 		parameters={
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),
@@ -36,6 +36,10 @@ ACTIONS: list[Action] = [
 			"engine": Parameter("Defaults to the selected model's provider.", choices=("claude", "codex")),
 			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to Agent model when compatible."),
 			"effort": Parameter("The user's default when left out.", choices=EFFORTS),
+			"advisor": Parameter(
+				"A stronger model this session alone consults mid-turn, none when left out. Claude only: refused with engine=codex.",
+				choices=ADVISORS,
+			),
 			"wake": Parameter(
 				"False by default: the user is told its end from its report, and you learn it at your next turn at no cost. "
 				"True only when you must act on its result as soon as it ends.",

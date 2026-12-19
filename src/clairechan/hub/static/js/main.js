@@ -12,6 +12,7 @@ import { showConsumption } from "./usage.js";
 import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
 import { open, prompt, remove, rename, renderAll, search, showPage } from "./conversations.js";
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
+import { showTasks } from "./tasks.js";
 import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
 import { showMaps, wireMaps } from "./maps/page.js";
 
@@ -64,6 +65,7 @@ function wire() {
 		save(CHILD_HEIGHT, `${children.offsetHeight}px`);
 	};
 
+	$("tasks").onclick = () => showTasks(state.current);
 	$("rename").onclick = rename;
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });
 	$("delete").onclick = remove;

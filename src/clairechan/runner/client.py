@@ -25,7 +25,9 @@ from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of
 from clairechan.hub_protocol.copier import Copier, Sent
 from clairechan.hub_protocol.mcp_relay import Relay
+from clairechan.hub_protocol.shell_tasks import Pulse
 from clairechan.paths import APP_DATA
+from clairechan.runner import shell_tasks
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -61,6 +63,9 @@ class Runner:
 		""" The conversations whose copy is being brought up to date. """
 		self.loop: asyncio.AbstractEventLoop | None = None
 		self.relay = Relay(self)
+		self.pulse = Pulse()
+		self.telling: set[asyncio.Future[None]] = set()
+		""" What tells the hub how far the turns are, kept until done. """
 
 	async def connected(self) -> None:
 		""" Sends the hub what it missed while it was out of reach. """
@@ -71,7 +76,8 @@ class Runner:
 			await self.deliver(line)
 		await self.deliver(to_hub.ENCODER.encode(account_list(self.pool)).decode())
 
-	async def signed_in(self, message: to_hub.SignInStatus | to_hub.Accounts) -> None:
+	async def send(self, message: to_hub.Frame) -> None:
+		""" Sends the hub what is worth nothing once it is late, dropped while the hub is out of reach. """
 		if self.socket:
 			await self.socket.send(to_hub.ENCODER.encode(message).decode())
 
@@ -116,11 +122,13 @@ class Runner:
 			case to_runner.Carried():
 				await self.take_carried(message)
 			case to_runner.SignIn():
-				await self.sign_ins.handle(message, self.pool, self.signed_in)
+				await self.sign_ins.handle(message, self.pool, self.send)
 			case to_runner.Prefer(account=account):
 				self.pool.preferred = account
 			case to_runner.McpAnswer():
 				self.relay.answered(message)
+			case to_runner.Tasks():
+				await shell_tasks.answer(self, message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
@@ -194,12 +202,15 @@ class Runner:
 				# Before the await below, in which a prompt may start the conversation's agent again
 				self.processes.pop(engine.conversation, None)
 			case to_hub.Session() if engine.account.engine == "codex":
-				await self.signed_in(account_list(self.pool))
+				await self.send(account_list(self.pool))
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(engine.account.name, used, allowed=allowed)
 			case _:
 				pass
 		await self.deliver(to_hub.ENCODER.encode(to_hub.Event(conversation=engine.conversation, event=told)).decode())
+		telling = asyncio.ensure_future(shell_tasks.tell_live(self, engine.conversation))
+		self.telling.add(telling)
+		telling.add_done_callback(self.telling.discard)
 		match told:
 			case to_hub.Failed() if engine.limited:
 				self.copy_soon(engine.conversation)
@@ -241,24 +252,12 @@ class Runner:
 
 	def copy_now(self, conversation: str) -> None:
 		lower_priority()
-		if not self.copier.known.wait(SEND_WAIT_S) or not (found := self.transcript_of(conversation)):
+		if not self.copier.known.wait(SEND_WAIT_S) or not (found := shell_tasks.transcript_of(self, conversation)):
 			return
 		for piece in self.copier.pieces(conversation, *found):
 			if not self.send_now(piece):
 				self.copier.lost()
 				return
-
-	def transcript_of(self, conversation: str) -> tuple[Path, str] | None:
-		""" The transcript of a conversation's session on this machine, with the folder it works in, None for one of Codex. """
-		process = self.processes.get(conversation)
-		entry = self.known.get(conversation, to_runner.Listed(id=conversation))
-		session = (process.session if process else "") or entry.session
-		if not session or (process and process.account.engine != "claude"):
-			return None
-		cwd = str(process.cwd) if process else entry.cwd
-		claude = [account for account in self.pool.accounts if account.engine == "claude"]
-		found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
-		return (found[0], cwd) if found else None
 
 	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy) -> bool:
 		""" Sends the hub a message from a thread, and says whether it went. """

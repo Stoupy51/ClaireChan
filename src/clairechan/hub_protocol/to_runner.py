@@ -122,6 +122,12 @@ class Context(About, tag="context"):
 	""" The conversation's session is asked what fills its context. """
 
 
+class Tasks(About, tag="tasks"):
+	""" A client asks for the background commands of the conversation, with the output of `task` when it names one. """
+	request: str
+	task: str = ""
+
+
 class Model(About, tag="model"):
 	""" The user picked the model, effort and compaction window the conversation's next turn runs with. """
 	model: str = ""
@@ -237,6 +243,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
 	| Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
+	| Tasks
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

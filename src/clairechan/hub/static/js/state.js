@@ -38,6 +38,9 @@ export const state = {
 	loading: new Map(),
 	unreachable: new Map(),
 	busy: new Set(),
+	/** How far each conversation's turn is, as the hub last told it
+	 * @type {Record<string, {tokens: number, tasks: number}>} */
+	live: {},
 	stick: true,
 	unread: new Set(),
 	answered: new Set(),

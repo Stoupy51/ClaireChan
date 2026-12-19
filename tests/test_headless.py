@@ -32,7 +32,7 @@ from clairechan.config import Config
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
-from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
+from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
 from clairechan.link import Link, to_core, to_face
 from clairechan.voice.correction import Corrector
 
@@ -90,6 +90,8 @@ def headless(
 	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
 	monkeypatch.setattr(stream, "SEEN", tmp_path / "stream_lines.json")
 	monkeypatch.setattr(agent_events, "HOME", tmp_path / "home")
+	# How far a turn is would be told or not by how long the test takes
+	monkeypatch.setattr(shell_tasks, "SETTLE_S", 3600)
 	peer = Peer()
 	for module in (app_module, app_module.desktop, permissions_module):
 		monkeypatch.setattr(module, "PEER", peer)

@@ -969,6 +969,12 @@
 						},
 						"type": "object"
 					},
+					"live": {
+						"additionalProperties": {
+							"$ref": "#/$defs/Live"
+						},
+						"type": "object"
+					},
 					"machines": {
 						"additionalProperties": {
 							"type": "string"
@@ -1027,7 +1033,8 @@
 					"late",
 					"matrix",
 					"appearance",
-					"accounts"
+					"accounts",
+					"live"
 				],
 				"title": "Hello",
 				"type": "object"
@@ -1194,6 +1201,29 @@
 					"id"
 				],
 				"title": "Listed",
+				"type": "object"
+			},
+			"Live": {
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"live"
+						]
+					},
+					"tasks": {
+						"type": "integer"
+					},
+					"tokens": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"tokens",
+					"tasks"
+				],
+				"title": "Live",
 				"type": "object"
 			},
 			"Located": {
@@ -2257,6 +2287,9 @@
 							},
 							{
 								"$ref": "#/$defs/Died"
+							},
+							{
+								"$ref": "#/$defs/Live"
 							}
 						],
 						"discriminator": {
@@ -2267,6 +2300,7 @@
 								"expired": "#/$defs/Expired",
 								"failed": "#/$defs/Failed",
 								"limits": "#/$defs/Limits",
+								"live": "#/$defs/Live",
 								"place": "#/$defs/Place",
 								"prompt": "#/$defs/Prompt",
 								"reply": "#/$defs/Reply",
@@ -2361,6 +2395,27 @@
 				"title": "Field",
 				"type": "object"
 			},
+			"File": {
+				"description": "A file a command's output goes to. ",
+				"properties": {
+					"path": {
+						"type": "string"
+					},
+					"skipped": {
+						"type": "integer"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"path",
+					"text",
+					"skipped"
+				],
+				"title": "File",
+				"type": "object"
+			},
 			"Focus": {
 				"description": "The conversation the PC's voice talks to, none when it is empty. ",
 				"properties": {
@@ -2439,6 +2494,29 @@
 					"account"
 				],
 				"title": "Limits",
+				"type": "object"
+			},
+			"Live": {
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"live"
+						]
+					},
+					"tasks": {
+						"type": "integer"
+					},
+					"tokens": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"kind",
+					"tokens",
+					"tasks"
+				],
+				"title": "Live",
 				"type": "object"
 			},
 			"Located": {
@@ -2796,6 +2874,83 @@
 				"title": "SignInStatus",
 				"type": "object"
 			},
+			"Task": {
+				"description": "A background command, its times in seconds since 1970, `ended` being 0 while it runs. ",
+				"properties": {
+					"code": {
+						"anyOf": [
+							{
+								"type": "integer"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"command": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"ended": {
+						"type": "number"
+					},
+					"id": {
+						"type": "string"
+					},
+					"started": {
+						"type": "number"
+					},
+					"status": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"command",
+					"description",
+					"started",
+					"ended",
+					"status",
+					"code"
+				],
+				"title": "Task",
+				"type": "object"
+			},
+			"Tasks": {
+				"description": "The answer to the `tasks` request of the same `request`: the commands, and the output of the one it named. ",
+				"properties": {
+					"files": {
+						"items": {
+							"$ref": "#/$defs/File"
+						},
+						"type": "array"
+					},
+					"kind": {
+						"enum": [
+							"tasks"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"tasks": {
+						"items": {
+							"$ref": "#/$defs/Task"
+						},
+						"type": "array"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"tasks",
+					"files"
+				],
+				"title": "Tasks",
+				"type": "object"
+			},
 			"Theme": {
 				"description": "A theme of the matrix, with the groups and servers it holds. ",
 				"properties": {
@@ -2997,6 +3152,9 @@
 					"$ref": "#/$defs/Focus"
 				},
 				{
+					"$ref": "#/$defs/Tasks"
+				},
+				{
 					"$ref": "#/$defs/Event"
 				}
 			],
@@ -3015,6 +3173,7 @@
 					"mcp": "#/$defs/Mcp",
 					"mirror": "#/$defs/Mirror",
 					"sign_in_status": "#/$defs/SignInStatus",
+					"tasks": "#/$defs/Tasks",
 					"uncopy": "#/$defs/Uncopy"
 				},
 				"propertyName": "kind"
@@ -3811,6 +3970,33 @@
 				"title": "Stop",
 				"type": "object"
 			},
+			"Tasks": {
+				"description": "A client asks for the background commands of the conversation, with the output of `task` when it names one. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"tasks"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"task": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"request"
+				],
+				"title": "Tasks",
+				"type": "object"
+			},
 			"Uncopy": {
 				"description": "The copy of the conversation is deleted: its rules keep it on its machine. ",
 				"properties": {
@@ -3974,6 +4160,9 @@
 				},
 				{
 					"$ref": "#/$defs/Carried"
+				},
+				{
+					"$ref": "#/$defs/Tasks"
 				}
 			],
 			"discriminator": {
@@ -4001,6 +4190,7 @@
 					"rename": "#/$defs/Rename",
 					"sign_in": "#/$defs/SignIn",
 					"stop": "#/$defs/Stop",
+					"tasks": "#/$defs/Tasks",
 					"uncopy": "#/$defs/Uncopy",
 					"unqueue": "#/$defs/Unqueue",
 					"verdict": "#/$defs/Verdict"

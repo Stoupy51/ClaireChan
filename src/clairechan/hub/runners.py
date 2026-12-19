@@ -69,6 +69,9 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 			await hub.copying.on_uncopy(name, message)
 		case to_hub.Mirror():
 			await hub.copying.on_mirror(name, message)
+		case to_hub.Tasks(request=request):
+			if (waiting := hub.asked.get(request)) and not waiting.done():
+				waiting.set_result(message)
 		case to_hub.Child():
 			await children.on_child(hub, name, message)
 		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
@@ -102,7 +105,7 @@ async def focus(hub: Hub, conversation_id: str) -> None:
 	await hub.broadcast(to_client.Voice(conversation=conversation_id))
 
 
-async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Events) -> None:
+async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Events | to_hub.Live) -> None:
 	""" Keeps what a runner tells of a conversation it holds, or of the turn it runs, and passes it on to the clients. """
 	if isinstance(event, to_hub.Limits) and runner == "pc" and not conversation_id:
 		hub.limits[event.account] = to_client.Limit.of(event)
@@ -136,6 +139,10 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 			return
 		case to_hub.Waiting(text=text, key=key):
 			await queues.hold(hub, conversation.id, text, key)
+			return
+		case to_hub.Live():
+			hub.live[conversation.id] = event
+			await hub.broadcast(to_client.frame(conversation.id, kind, fields))
 			return
 		case to_hub.Limits():
 			hub.limits[event.account] = to_client.Limit.of(event)

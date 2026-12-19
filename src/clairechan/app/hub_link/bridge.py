@@ -9,6 +9,7 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.app import loop
+from clairechan.app.hub_link import shell_tasks
 from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import resumes, took_sent
 from clairechan.app.permissions import Permissions
@@ -153,6 +154,8 @@ class HubBridge(QObject):
 				self.core.pool.preferred = account
 			case to_runner.Limits():
 				self.link.refresh_limits(self.core.pool)
+			case to_runner.Tasks():
+				shell_tasks.answer(self, message)
 			case (
 				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
 				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Context()
@@ -186,15 +189,8 @@ class HubBridge(QObject):
 
 	def copy(self, conversation_id: str) -> None:
 		""" Has the hub's copy of a conversation the PC holds brought up to date: one of hers, a child session's or a terminal's. """
-		conversation = self.core.registry.get(conversation_id)
-		child = self.child_sessions.get(conversation_id)
-		session = (conversation.session if conversation else "") or (child.session if child else "") or conversation_id
-		live = self.core.sessions.get(conversation_id)
-		found = transcripts.sessions(session, live.account.projects if live else None) or transcripts.sessions(session)
-		cwd = (conversation.cwd if conversation else "") or (child.cwd if child else "")
-		cwd = cwd or (entry.cwd if (entry := self.known.get(conversation_id)) else "")
-		if found:
-			self.link.copy_later(conversation_id, found[0], cwd)
+		if found := shell_tasks.transcript_of(self, conversation_id):
+			self.link.copy_later(conversation_id, *found)
 
 	def choose(self, conversation: Conversation, message: to_runner.Picked, account: str = "") -> None:
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
@@ -304,6 +300,8 @@ class HubBridge(QObject):
 		self.link.send(told)
 		if child.state != "running":
 			self.copy(conversation_id)
+		elif found := shell_tasks.transcript_of(self, conversation_id):
+			shell_tasks.tell_live(self, conversation_id, found[0])
 
 	def on_child_refused(self, child: to_core.ChildRefused) -> None:
 		self.link.tell(CHILD_PREFIX + child.id, to_hub.Failed(text=child.text))
@@ -333,6 +331,8 @@ class HubBridge(QObject):
 				pass
 			case _:
 				assert_never(event)
+		if event.transcript_path and not isinstance(event, hooks.MessageDisplay):
+			shell_tasks.tell_live(self, conversation.id, Path(event.transcript_path))
 		if isinstance(event, hooks.Stop) and event.transcript_path:
 			self.link.copy_later(conversation.id, Path(event.transcript_path), event.cwd)
 		return isinstance(event, hooks.TurnEnd) and conversation.id in self.remote

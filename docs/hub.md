@@ -132,6 +132,7 @@ Add the page to the home screen to install Claire as an app. It:
 - takes text, or the microphone held down, transcribed by Whisper `small` on the server (about 5 s) into the message box, to correct before sending it;
 - asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
 - shows the accounts' usage, and reads the replies aloud when that is ticked;
+- shows under a working conversation the time of its turn, the tokens written, its steps and what still runs. Press that line, or **Background commands** in the header, for the shell commands Claude Code left in the background: each with its status, time and output, the last 200 kB of it, and of the file it redirects to. The page names a command, never a path: the machine serves only the files of that command. Codex conversations list none;
 - shows the model and effort of a conversation's last turn and picks those of its next ones, with the models offered by the account on that machine;
 - accepts a file or a folder dropped from the PC's File Explorer: for a conversation on the PC, its absolute path goes into the message, which Claude reads in place. For one on the server, a file of up to 50 MB is sent to the hub and its path there put in, a folder being refused, to be zipped first.
 

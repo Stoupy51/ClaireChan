@@ -151,6 +151,7 @@ def drop(hub: Hub, conversation_id: str) -> None:
 	hub.sent_pictures.pop(conversation_id, None)
 	hub.stopping.discard(conversation_id)
 	hub.contexts.pop(conversation_id, None)
+	hub.live.pop(conversation_id, None)
 	hub.late.discard(conversation_id)
 	if wait := hub.waits.pop(conversation_id, None):
 		wait.cancel()

@@ -107,6 +107,7 @@ declare namespace Protocol {
 			matrix: Switches | null;
 			appearance: Look;
 			accounts: Accounts;
+			live: { [key: string]: Live };
 			renew?: boolean;
 		}
 		/** An idea of a map, its fields empty for the look the page gives it by default. */
@@ -150,6 +151,12 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			advisor?: string;
+		}
+		/** How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. */
+		interface Live {
+			kind: "live";
+			tokens: number;
+			tasks: number;
 		}
 		/** The paths of the items a client dropped into its page, which only the PC can tell. */
 		interface Located {

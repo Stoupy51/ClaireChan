@@ -32,7 +32,7 @@
 	"test_an_install_of_the_web_app_and_the_hubs_ears_take_her_name_and_face_in_a_disc": [
 		"file appearance: {face: str, name: str, skin: str}",
 		"hub hub>client appearance: {appearance: {face: str, name: str, skin: str}, kind: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub appearance: {face: str, icon: str, kind: str, name: str, skin: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
@@ -64,7 +64,7 @@
 		"hub client>hub voice: {conversation: str, kind: str}",
 		"hub hub>client accounts: {by_runner: {pc: [str]}, kind: str, models: {pc: {plus: [str]}}, names: [str], preferred: str}",
 		"hub hub>client conversation: {account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, reviewer: str, runner: str, session: str, title: str, updated: number}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>client voice: {conversation: str, kind: str}",
 		"hub hub>runner conversation: {account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, reviewer: str, runner: str, session: str, title: str, updated: number}",
@@ -106,8 +106,8 @@
 		"hub client>hub matrix_set: {kind: str, on: str, path: str}",
 		"hub hub>client accounts: {kind: str, names: [], preferred: str}",
 		"hub hub>client error: {kind: str, text: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client matrix: {kind: str, matrix: {at: number, off: [str], revision: number, themes: [{id: str, items: [], title: str}]}}",
 		"hub hub>client runners: {kind: str, runners: []}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
@@ -142,8 +142,8 @@
 	],
 	"test_the_phone_gets_plan_limits_before_any_conversation": [
 		"hub hub>client event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, resets: {seven_day: number}, used: {five_hour: number, seven_day: number}}, kind: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {default: {account: str, allowed: bool, resets: {seven_day: number}, used: {five_hour: number, seven_day: number}}}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {default: {account: str, allowed: bool, resets: {seven_day: number}, used: {five_hour: number, seven_day: number}}}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, resets: {seven_day: number}, used: {five_hour: number, seven_day: number}}, kind: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
@@ -200,7 +200,7 @@
 		"sqlite user_version: 11"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[malformed]": [
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index turns: CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
@@ -226,7 +226,7 @@
 		"sqlite user_version: 11"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[named]": [
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {*: str}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {*: str}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index turns: CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
@@ -252,7 +252,7 @@
 		"sqlite user_version: 11"
 	],
 	"test_the_phone_names_each_machine_as_the_hubs_own_file_says[no file]": [
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",
 		"sqlite index turns: CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
@@ -281,7 +281,7 @@
 		"hub client>hub prefer: {account: str, kind: str}",
 		"hub hub>client accounts: {by_runner: {pc: [str], server: [str]}, kind: str, labels: {perso: str, pro: str}, names: [str], preferred: str}",
 		"hub hub>client accounts: {by_runner: {pc: [str]}, kind: str, labels: {perso: str, pro: str}, names: [str], preferred: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>runner conversations: {conversations: [], kind: str}",
 		"hub hub>runner copies: {held: {}, kind: str}",
@@ -314,8 +314,8 @@
 	],
 	"test_the_phone_sees_which_conversation_the_pcs_voice_talks_to_while_the_pc_is_on": [
 		"hub hub>client accounts: {kind: str, names: [], preferred: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>client voice: {conversation: str, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
@@ -347,8 +347,8 @@
 		"file appearance: {face: str, name: str, skin: str}",
 		"hub hub>client accounts: {kind: str, names: [], preferred: str}",
 		"hub hub>client appearance: {appearance: {face: str, name: str, skin: str}, kind: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {face: str, name: str, skin: str}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {face: str, name: str, skin: str}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: []}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",

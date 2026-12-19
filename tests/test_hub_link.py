@@ -15,6 +15,7 @@ from hub_clients import copied, decoded
 from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from test_shell_tasks import launched, prompted, write
 from waiting import WAIT_S, eventually, eventually_async
 
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module
@@ -23,11 +24,11 @@ from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import prompt as prompt_module, session as session_module
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks
+from clairechan.claude_code import hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
-from clairechan.hub_protocol import events as agent_events, to_hub, to_runner
+from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
 from clairechan.link import to_core, to_face
 from clairechan.voice.correction import Corrector
 
@@ -49,6 +50,7 @@ class FakeSession(QObject):
 		self.occupied = True
 		self.stopped = 0
 		self.measured = 0
+		self.started_at = 0.0
 		self.choice = conversation.choice
 
 	def send(self, prompt: str, images: object = ()) -> None:
@@ -335,6 +337,28 @@ def test_a_sister_session_tells_what_fills_its_context_from_a_copy_of_it_when_th
 	hub.on_message(decoded({"kind": "context", "conversation": "child-ab12"}))
 	[measured] = eventually(lambda: steps(sent, "context"), "the sister session's context")
 	assert (measured["conversation"], measured["used"]) == ("child-ab12", 1200)
+
+
+def test_the_pc_tells_how_far_a_turn_is_at_its_steps_and_answers_the_commands_it_runs(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, core, sent = bridge
+	monkeypatch.setattr(shell_tasks, "SETTLE_S", 0)
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path / "projects")
+	transcript = tmp_path / "projects" / "site" / "s1.jsonl"
+	write(transcript, prompted(), *launched("b1", "npm run dev > dev.log", tmp_path))
+	(tmp_path / "dev.log").write_text("ready", encoding="utf-8")
+	conversation = core.registry.adopt("phone-1", "Site", "s1", "")
+	core.session_of(conversation)
+
+	hub.on_hook(conversation, hook("PreToolUse", tool_name="Read", tool_input={}, tool_use_id="t1", transcript_path=str(transcript)))
+	[live] = eventually(lambda: steps(sent, "live"), "how far the turn is")
+	assert (live["conversation"], live["tokens"], live["tasks"]) == ("phone-1", 400, 1)
+
+	hub.on_message(decoded({"kind": "tasks", "conversation": "phone-1", "request": "r1", "task": "b1"}))
+	[answer] = eventually(lambda: [message for message in sent if message["kind"] == "tasks"], "the commands")
+	assert [(task["id"], task["status"]) for task in answer["tasks"]] == [("b1", "running")]
+	assert [(Path(file["path"]).name, file["text"]) for file in answer["files"]] == [("dev.log", "ready")]
 
 
 def test_a_conversation_its_session_resumes_is_not_told_its_history_again(

@@ -48,6 +48,7 @@ const HUB_TEXTS = {
 	"Arrêté.": "stopped",
 	"Conversation compacted.": "compacted",
 	"No runner is connected.": "noRunner",
+	"The machine did not answer.": "machineSilent",
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
 	"The PC is off: its tools can change only while it is connected.": "pcOff",

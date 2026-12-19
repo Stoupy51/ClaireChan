@@ -32,6 +32,7 @@ from clairechan.hub import (
 	queues,
 	runners,
 	security,
+	shell_tasks,
 	terminals,
 	to_client,
 	voice,
@@ -110,6 +111,10 @@ class Hub:
 		""" The sounds of the last replies, by event, ready or being made. """
 		self.contexts: dict[str, to_client.Context] = {}
 		""" What last filled each conversation's context, as its runner told it. """
+		self.live: dict[str, to_hub.Live] = {}
+		""" How far each conversation's turn is, as its runner last told it. """
+		self.asked: dict[str, asyncio.Future[to_hub.Tasks]] = {}
+		""" The answers waited for of the runners asked for background commands, by request. """
 		self.matrix = appearance.read(appearance.matrix_file(self), to_client.Switches)
 		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
 		self.appearance = appearance.read(appearance.appearance_file(self), to_client.Look) or to_client.Look()
@@ -203,6 +208,7 @@ class Hub:
 				conversation: queue for conversation in {*self.queues, *self.held} if (queue := queues.queue_of(self, conversation))
 			},
 			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance, accounts=accounts.listed(self), protocol=PROTOCOL,
+			live=self.live,
 		)
 
 
@@ -236,6 +242,7 @@ def create_app(
 
 	clients.add_clients(app, authorize, hub)
 	clients.add_usage(app, store, authorize)
+	shell_tasks.add_tasks(app, authorize, hub)
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
 	security.add_tokens(app, store, authorize)
