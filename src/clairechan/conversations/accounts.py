@@ -78,6 +78,18 @@ class Account:
 		except (OSError, ValueError, AttributeError, TypeError):
 			return []
 
+	def sister_model(self, requested: str) -> str:
+		if requested != "astra":
+			return requested
+
+		versions = {
+			tuple(map(int, match[1].split("."))): model for model in self.codex_models
+			if (match := re.fullmatch(r"gpt-(\d+(?:\.\d+)*)-astra", model))
+		}
+		if not versions:
+			raise ValueError("No Astra model in this account's Codex catalog. Specify an exact model ID.")
+		return versions[max(versions)]
+
 	@property
 	def projects(self) -> Path:
 		return (self.config or CONFIG) / "projects"

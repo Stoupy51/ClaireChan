@@ -135,7 +135,7 @@ def usage(days: float = 1, *, by_conversation: bool = False) -> Report:
 def session_names(rows: list[JsonDict]) -> dict[str, str]:
 	""" What the sessions of lines of `USAGE_LOG` are called: the conversation's name, a child session's own,
 	or the start of its id, and for the lines from before the log held sessions, a name of their own. """
-	children = {row["agent"]: row["description"] for row in rows if row["agent"] == row.get("session")}
+	children = {row["session"]: row["description"] for row in rows if row["agent"].partition(":")[0] == row.get("session")}
 	known = registry.names_by_session() | children
 	earlier = tr("Before tracking by conversation", "Avant le suivi par conversation")
 	sessions = {row.get("session", "") for row in rows}
@@ -145,10 +145,11 @@ def session_names(rows: list[JsonDict]) -> dict[str, str]:
 def activity(rows: list[JsonDict]) -> str:
 	""" How many agents lines of `USAGE_LOG` stand for, their turns and the largest context one of them reached. """
 	turns = sum(row["turns"] for row in rows)
+	count = len({row["agent"].partition(":")[0] for row in rows})
 	peak = short_count(max(row["peak_context"] for row in rows))
 	return tr(
-		f"{len(rows)} agents, {turns} turns, largest context {peak}",
-		f"{len(rows)} agents, {turns} tours, plus grand contexte {peak}",
+		f"{count} agents, {turns} turns, largest context {peak}",
+		f"{count} agents, {turns} tours, plus grand contexte {peak}",
 	)
 
 

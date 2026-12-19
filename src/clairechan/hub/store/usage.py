@@ -32,7 +32,8 @@ AGENT_INSERT: str = (
 )
 """ Keeps what the PC tells of a background agent, its last line of the usage log, from the fields of `to_hub.Agent`. """
 AGENT_TOTALS: str = (
-	"COUNT(*) AS agents, SUM(agents.turns) AS turns, MAX(agents.peak_context) AS peak_context, SUM(agents.input) AS input, "
+	"COUNT(DISTINCT substr(agents.agent, 1, instr(agents.agent || ':', ':') - 1)) AS agents, "
+	"SUM(agents.turns) AS turns, MAX(agents.peak_context) AS peak_context, SUM(agents.input) AS input, "
 	"SUM(agents.output) AS output, SUM(agents.cache_read) AS cache_read, SUM(agents.cache_write) AS cache_write"
 )
 AGENT_NAMES: tuple[str, ...] = ("agents", "turns", "peak_context", "input", "output", "cache_read", "cache_write")

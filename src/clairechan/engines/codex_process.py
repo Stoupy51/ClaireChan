@@ -44,9 +44,10 @@ class CodexProcess(Engine[protocol.Message]):
 		self.counter = 0
 		self.model = self.effort = self.tools_url = self.instructions = ""
 		self.denied: list[str] = []
-		self.read_tokens = self.cached = self.written = self.context = self.window = 0
+		self.context = self.window = 0
+		self.responses: dict[str, protocol.Tokens] = {}
+		self.estimates: list[protocol.Tokens] = []
 		self.began = 0.0
-		self.steps = 0
 		self.compacting = False
 		self.rollout: Path | None = None
 		self.offset: int | None = None
@@ -75,9 +76,12 @@ class CodexProcess(Engine[protocol.Message]):
 		}
 		if self.tools_url:
 			ours["clairechan"] = {"url": self.tools_url}
+
 		config = settings.overrides(home, ours, self.denied)
 		if self.choice.effort:
 			config["model_reasoning_effort"] = self.choice.effort
+		if self.choice.autocompact:
+			config["model_auto_compact_token_limit"] = self.choice.autocompact
 
 		reviewer = self.choice.reviewer or self.account.reviewer
 		prompt = PROMPT.format(machine=self.machine) + settings.guidance(self.cwd, self.instructions)
@@ -152,14 +156,12 @@ class CodexProcess(Engine[protocol.Message]):
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		self.stopping = False
 		await self.ensure_started()
-		self.steps = self.read_tokens = self.cached = self.written = 0
-		self.began = time.monotonic()
+		if self.rollout and self.offset is None:
+			self.offset, _ = await asyncio.to_thread(protocol.activity, self.rollout, None, "")
 		self.compacting = text == "/compact"
 		if self.compacting:
 			answer = await self.call("thread/compact/start", {"threadId": self.session})
 		else:
-			if self.rollout:
-				self.offset, _ = await asyncio.to_thread(protocol.calls, self.rollout, None)
 			answer = await self.call("turn/start", protocol.turn(self.session, text, images))
 		if answer.error:
 			await self.on_message(stream.Finished(failed=True, text=answer.error))
@@ -201,10 +203,13 @@ class CodexProcess(Engine[protocol.Message]):
 		return protocol.read(line)
 
 	async def on_message(self, message: protocol.Message) -> None:
-		if self.rollout and self.turn and isinstance(message, (to_hub.Tool, protocol.Tokens, stream.Finished)) and not self.compacting:
-			self.offset, sources = await asyncio.to_thread(protocol.calls, self.rollout, self.offset)
-			for source in sources:
-				await self.report(to_hub.Tool(tool="exec", input={"command": source}))
+		if self.rollout and self.turn and isinstance(message, (to_hub.Tool, protocol.Tokens, stream.Finished)):
+			self.offset, items = await asyncio.to_thread(protocol.activity, self.rollout, self.offset, self.turn)
+			for item in items:
+				if isinstance(item, protocol.Tokens):
+					self.responses[item.response] = item
+				else:
+					await self.report(to_hub.Tool(tool="exec", input={"command": item}))
 
 		match message:
 			case protocol.Answered(number) if (answer := self.pending.pop(number, None)) and not answer.done():
@@ -213,6 +218,7 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.write(protocol.answer(number, allowed=False))
 			case protocol.Begun(turn):
 				self.turn = turn
+				self.began = time.monotonic()
 				if self.stopping:
 					await self.stop()
 			case stream.Asked(request, tool, tool_input):
@@ -231,11 +237,8 @@ class CodexProcess(Engine[protocol.Message]):
 				self.context = int(breakdown["used"])
 				self.window = int(breakdown["window"])
 				await self.report(context_of({**breakdown, "model": self.model}))
-			case protocol.Tokens(read, cached, written) if self.turn:
-				self.steps += 1
-				self.read_tokens += max(0, read - cached)
-				self.cached += cached
-				self.written += written
+			case protocol.Tokens() if self.turn:
+				self.estimates.append(message)
 			case stream.Finished(failed, text):
 				await self.finish_turn(failed=failed, text=text)
 			case _:
@@ -243,11 +246,15 @@ class CodexProcess(Engine[protocol.Message]):
 
 	async def finish_turn(self, *, failed: bool, text: str) -> None:
 		text, self.stopping, self.turn = (STOPPED if self.stopping else text), False, ""
-		if self.steps:
+		steps = self.responses.values() or self.estimates
+		if steps:
 			await self.report(to_hub.Usage(
-				input=self.read_tokens, output=self.written, cache_read=self.cached, context=self.context, steps=self.steps,
+				input=sum(step.read - step.cached for step in steps), cache_read=sum(step.cached for step in steps),
+				output=sum(step.written for step in steps), context=self.context, steps=len(steps),
 				model=self.model, account=self.account.name, duration_ms=int((time.monotonic() - self.began) * 1000),
 			))
+			self.responses.clear()
+			self.estimates.clear()
 		if self.compacting and not failed:
 			text = COMPACTED
 		self.compacting = False

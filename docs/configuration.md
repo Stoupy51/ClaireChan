@@ -96,6 +96,7 @@ A change applies as soon as you save the file, and she tells you what changed.
 The agent's model, the commits and the system prompt, which Claude Code reads only when it starts, restart the hidden session on the same conversation once she has nothing running.
 
 - In **Agent**, **Session model** (`model`, default `sonnet`) offers Claude and the models listed by local Codex accounts. **Agent model** (`agent_model`, default `opus`) is the default model of sister sessions.
+- For Codex, ClaireChan budgets 4096 tokens per tool result and asks for a summary at 120000 context tokens. Set `tool_output_token_limit` and `model_auto_compact_token_limit` in the account's `config.toml` to change those defaults. The hub's context panel overrides the threshold for one conversation. Auto restores the default.
 - **Her ears**: the speech recognition language, the wake phrase, the pause and the phrases that end a spoken request.
 - **Her place**: her size, and the room her bubble takes (`bubble_width` and `bubble_height`, in pixels: a longer line wraps, a longer reply scrolls).
 - **What she may do**: `apps`, the applications she may use, and `commit_changes`.

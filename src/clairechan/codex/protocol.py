@@ -54,6 +54,7 @@ class Tokens:
 	read: int
 	cached: int
 	written: int
+	response: str = ""
 
 
 type Message = Tokens | Answered | Refused | Begun | Event | Tool
@@ -220,10 +221,10 @@ def file_edit(path: str, kind: str, diff: str) -> Tool:
 	return Tool(tool="Edit", input={"file_path": path}, added=added, removed=removed)
 
 
-def calls(path: Path, offset: int | None) -> tuple[int | None, list[str]]:
-	""" Read the model's calls from the thread's rollout. One exec can launch several shell commands, or none.
+def activity(path: Path, offset: int | None, turn: str) -> tuple[int | None, list[str | Tokens]]:
+	""" Calls and per-response usage. Only the rollout counts compaction and identifies repeated responses.
 	A None offset starts at the end so that resuming a thread never publishes its history. """
-	sources: list[str] = []
+	items: list[str | Tokens] = []
 	try:
 		with path.open("rb") as file:
 			if offset is None:
@@ -233,22 +234,28 @@ def calls(path: Path, offset: int | None) -> tuple[int | None, list[str]]:
 				if not line.endswith(b"\n"):
 					break
 				offset += len(line)
-				if b'"custom_tool_call"' not in line and b'"function_call"' not in line:
+				if not any(tag in line for tag in (b'"custom_tool_call"', b'"function_call"', b'"token_usage_record"')):
 					continue
 				match json.loads(line):
+					case {"type": "token_usage_record", "payload": {
+						"turn_id": current, "response_id": str(response), "usage": {
+							"input_tokens": int(read), "cached_input_tokens": int(cached), "output_tokens": int(written),
+						},
+					}} if current == turn:
+						items.append(Tokens(read, cached, written, response))
 					case {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": str(code)}}:
-						sources.append(mask_text(code))
+						items.append(mask_text(code))
 					case {"type": "response_item", "payload": {
 						"type": "function_call", "name": "exec_command", "arguments": str(args),
 					}}:
-						sources.append(mask_text(args))
+						items.append(mask_text(args))
 					case _:
 						pass
 	except FileNotFoundError:
-		return offset or 0, sources
+		return offset or 0, items
 	except (OSError, ValueError):
-		return offset, sources
-	return offset, sources
+		pass
+	return offset, items
 
 
 def limits(snapshot: JsonDict) -> Limits:

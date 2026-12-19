@@ -189,6 +189,10 @@ def test_the_hub_sums_what_the_background_agents_used_by_day_model_and_conversat
 		("s1", "c1", "Missions", 2), ("k1", "", "Skills pack", 1),
 	]
 	assert [row["agents"] for row in agents["days"]] == [3]
+	sol = used | {"agent": "k1:gpt-6.2-sol", "session": "k1", "model": "gpt-6.2-sol"}
+	store.set_agents(msgspec.convert([sol], list[to_hub.Agent]))
+	total = store.usage(0)["agents"]["total"]
+	assert (total["agents"], total["turns"], total["input"]) == (3, 13, 20)
 	assert store.usage(time.time() + 10)["agents"]["total"]["agents"] == 0
 
 

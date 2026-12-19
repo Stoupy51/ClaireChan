@@ -291,18 +291,25 @@ def test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_
 
 def test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
 	core_, _peer = core
+	(tmp_path / "models_cache.json").write_text(
+		'{"models":[{"visibility":"list","slug":"gpt-6.9-astra"},{"visibility":"list","slug":"gpt-6.10-astra"},'
+		'{"visibility":"hide","slug":"gpt-7-astra"},{"visibility":"list","slug":"gpt-6-astra"}]}', encoding="utf-8",
+	)
 	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
 	parent = core_.focused()
-	core_.listener.config = replace(core_.listener.config, agent_model="gpt-6.3-astra")
-	task = core_.sisters.resolve({"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "effort": "high"})
+	core_.listener.config = replace(core_.listener.config, agent_model="astra")
+	task = core_.sisters.resolve({
+		"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "effort": "high", "context": 120_000,
+	})
 	assert task["engine"] == "codex"
 	with pytest.raises(ValueError, match="no advisor"):
 		core_.sisters.launch_sister(parent.conversation.id, task | {"advisor": "opus"})
 	assert not any(entry.parent for entry in core_.registry.conversations)
 	core_.sisters.launch_sister(parent.conversation.id, task)
 	child = next(entry for entry in core_.registry.conversations if entry.parent)
-	assert child.cwd == str(tmp_path.resolve()) and child.model == "gpt-6.3-astra"
+	assert child.cwd == str(tmp_path.resolve()) and child.model == "gpt-6.10-astra"
 	assert child.reviewer == "auto_review" and child.account == "plus"
+	assert child.autocompact == 120_000
 	assert fake(core_.sessions[child.id]).sent == ["Check the change"]
 	assert core_.registry.focused == parent.conversation.id
 	core_.on_hook(child.id, event("Stop", last_assistant_message="Looks good"))

@@ -582,9 +582,9 @@ def test_codex_resumes_with_the_picked_model_effort_and_approvals(tmp_path: Path
 		hub = Hub()
 		runner = Runner("pc", "opus", Pool([Account("claude", tmp_path / "claude"), Account("plus", tmp_path, engine="codex")]))
 		runner.socket = hub
-		for reviewer in ("auto_review", "user"):
+		for reviewer, limit in (("auto_review", 150_000), ("user", 0)):
 			await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "hello", "account": "plus",
-				"session": "old", "model": "gpt-6.3-astra", "effort": "high", "reviewer": reviewer}))
+				"session": "old", "model": "gpt-6.3-astra", "effort": "high", "reviewer": reviewer, "autocompact": limit}))
 			await wait_for(hub, "reply")
 			hub.sent.clear()
 		await runner.close()
@@ -594,6 +594,7 @@ def test_codex_resumes_with_the_picked_model_effort_and_approvals(tmp_path: Path
 	for method in ("thread/start", "thread/resume"):
 		params = [row["params"] for row in rows if row.get("method") == method]
 		assert [row["approvalsReviewer"] for row in params] == ["auto_review", "user"]
+		assert [row["config"]["model_auto_compact_token_limit"] for row in params] == [150_000, 120_000]
 		assert all(row["model"] == "gpt-6.3-astra" and row["config"]["model_reasoning_effort"] == "high" for row in params)
 		assert all(row["sandbox"] == "workspace-write" and row["approvalPolicy"] == "on-request" for row in params)
 	assert any(row.get("method") == "thread/inject_items" for row in rows)

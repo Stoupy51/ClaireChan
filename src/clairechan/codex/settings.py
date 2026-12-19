@@ -34,6 +34,11 @@ def overrides(home: Path, ours: dict[str, Server], denied: list[str]) -> dict[st
 	path = home / "config.toml"
 	native = tomllib.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
 	config: dict[str, object] = {"project_doc_fallback_filenames": ["CLAUDE.md"]}
+	if "tool_output_token_limit" not in native:
+		config["tool_output_token_limit"] = 4096
+	if "model_auto_compact_token_limit" not in native:
+		config["model_auto_compact_token_limit"] = 120_000
+
 	if sys.platform == "win32" and not native.get("windows", {}).get("sandbox"):
 		config["windows"] = {"sandbox": "unelevated"}
 
@@ -76,7 +81,11 @@ def guidance(folder: Path, additions: str) -> str:
 	The project's CLAUDE.md is the one part Codex reads itself, as `overrides` tells it to.
 	"""
 	files = [CONFIG / "CLAUDE.md", *sorted((CONFIG / "rules").rglob("*.md"))]
-	parts = [additions or instructions()]
+	parts = [
+		additions or instructions(),
+		"Keep shell commands short. Search for the relevant lines first. Limit long outputs at the source and print only "
+		"the useful parts of tool results. Read another range if needed. Reuse earlier results in this thread.",
+	]
 	parts.extend(f"{path}:\n{path.read_text(encoding='utf-8', errors='replace')[:32000]}" for path in files if path.is_file())
 
 	index = CONFIG / "memory" / "MEMORY.md"

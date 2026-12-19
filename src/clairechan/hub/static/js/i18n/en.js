@@ -278,7 +278,7 @@ export const en = {
 	autoCompactAt: "Auto-compact at",
 	autoCompactAuto: "Auto",
 	autoCompactCustom: "Other, in thousands of tokens (100 or more)",
-	autoCompactHint: "The conversation is summarized by itself once its context reaches this size. Auto lets Claude pick one. A change applies from your next message.",
+	autoCompactHint: "The conversation is summarized when its context reaches this size. Auto lets the model choose. Changes apply from your next message.",
 	mcpToolsLoaded: "MCP tools",
 	mcpToolsDeferred: "MCP tools (deferred)",
 	customAgents: "Custom agents",

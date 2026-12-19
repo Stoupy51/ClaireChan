@@ -40,8 +40,10 @@ class Sisters:
 
 		folder = Path(str(arguments.get("folder") or ""))
 		brief, title = str(arguments.get("brief") or "").strip(), str(arguments.get("name") or "").strip()
-		model, effort = str(arguments.get("model") or ""), str(arguments.get("effort") or "")
-		choice = Choice.offered(model, effort, "auto_review")
+		account = self.core.pool.choose(self.core.pool.preferred, engines=("codex",))
+		model = account.sister_model(str(arguments.get("model") or ""))
+		effort = str(arguments.get("effort") or "")
+		choice = Choice.offered(model, effort, "auto_review", autocompact=int(str(arguments.get("context") or 0)))
 
 		if not folder.is_absolute() or not folder.is_dir() or not brief or not title:
 			raise ValueError("Supply the name, brief and absolute path of an existing project")
@@ -52,14 +54,17 @@ class Sisters:
 
 		child = self.core.registry.adopt(str(uuid.uuid4()), title, "", str(folder.resolve()))
 		child.parent = parent
-		child.account = self.core.pool.choose(self.core.pool.preferred, engines=("codex",)).name
-		child.model, child.effort, child.reviewer = model, effort, choice.reviewer
+		child.account = account.name
+		child.choice = choice
 		self.core.registry.save()
 		self.waiting_sisters.add(child.id)
 		if self.core.hub:
 			self.core.hub.expect(child, brief, "child")
 		self.core.session_of(child).send(brief)
-		return f"Started Codex sister {child.title} ({child.id}). Wait for its report before editing the same files."
+		return (
+			f"Started Codex sister {child.title} ({child.id}) on {model or 'account default'}. "
+			"Wait for its report before editing the same files."
+		)
 
 	def observe(self, child: Conversation, told: Told) -> None:
 		if isinstance(told, to_hub.Tool):
@@ -72,9 +77,13 @@ class Sisters:
 
 	@staticmethod
 	def log_usage(child: Conversation, turn: to_hub.Usage) -> None:
-		previous = next((row for row in usage_log.last_lines() if row["agent"] == child.session), dict[str, int]())
+		by_agent = {row["agent"]: row for row in usage_log.last_lines()}
+		agent = child.session
+		if agent in by_agent and by_agent[agent]["model"] != turn.model:
+			agent = f"{agent}:{turn.model}"
+		previous = by_agent.get(agent, {})
 		usage_log.append(usage_log.USAGE_LOG, {
-			"agent": child.session, "description": child.title, "session": child.session, "model": turn.model,
+			"agent": agent, "description": child.title, "session": child.session, "model": turn.model,
 			"turns": previous.get("turns", 0) + 1, "peak_context": max(previous.get("peak_context", 0), turn.context),
 			"input_tokens": previous.get("input_tokens", 0) + turn.input,
 			"output_tokens": previous.get("output_tokens", 0) + turn.output,

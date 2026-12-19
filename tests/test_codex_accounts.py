@@ -1,4 +1,5 @@
 """ The ChatGPT and Claude sign-in boundary, Codex catalogs, questions and token accounting. """
+import asyncio
 import base64
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.sign_in import challenge, register
-from clairechan.hub_protocol.to_hub import Tool
+from clairechan.hub_protocol.to_hub import Tool, Usage
 
 
 def test_a_login_keeps_the_implicit_default_and_never_replaces_an_existing_account(tmp_path: Path) -> None:
@@ -42,6 +43,7 @@ def test_an_empty_or_partial_cache_still_selects_codex_without_showing_claude(tm
 	assert account_list(pool).models == {"plus": []}
 	cache.write_text('{"models":[{"visibility":"list","slug":"gpt-6.3-astra"},{"visibility":"hide","slug":"x"}]}', encoding="utf-8")
 	assert account_list(pool).models == {"plus": ["gpt-6.3-astra"]}
+	assert pool.find("plus").sister_model("gpt-6-astra") == "gpt-6-astra"
 	assert pool.models == ("opus", "sonnet", "fable", "haiku", "gpt-6.3-astra")
 	assert Pool([pool.accounts[1]]).models == ("gpt-6.3-astra",)
 	assert pool.for_model("plus", "claude-fable-5-2").name == "claude"
@@ -81,6 +83,14 @@ def test_a_codex_thread_is_given_what_a_claude_session_loads_once(tmp_path: Path
 	assert settings.overrides(tmp_path, {}, [])["project_doc_fallback_filenames"] == ["CLAUDE.md"]
 
 
+def test_codex_bounds_tool_history_unless_the_account_sets_its_own_budget(tmp_path: Path) -> None:
+	assert settings.overrides(tmp_path, {}, [])["tool_output_token_limit"] == 4096
+	(tmp_path / "config.toml").write_text(
+		"tool_output_token_limit = 8000\nmodel_auto_compact_token_limit = 160000\n", encoding="utf-8",
+	)
+	assert not {"tool_output_token_limit", "model_auto_compact_token_limit"}.intersection(settings.overrides(tmp_path, {}, []))
+
+
 def test_quota_never_overrides_the_current_or_explicit_provider() -> None:
 	pool = Pool([Account("claude"), Account("plus", engine="codex")])
 	for current, other, model in (("plus", "claude", "gpt-6.3-astra"), ("claude", "plus", "opus")):
@@ -118,23 +128,49 @@ def test_codex_reports_the_context_and_step_usage_separately() -> None:
 	assert events[-1] == protocol.Tokens(100, 60, 20)
 
 
+def test_codex_counts_each_response_once_including_compaction(tmp_path: Path) -> None:
+	told: list[Usage] = []
+
+	async def capture(_agent: object, event: object) -> None:
+		if isinstance(event, Usage):
+			told.append(event)
+
+	async def scenario() -> None:
+		process = CodexProcess("c", "", Account("plus", tmp_path, engine="codex"), "pc", capture, str(tmp_path))
+		process.rollout = tmp_path / "rollout.jsonl"
+		process.offset = 0
+		await process.on_message(protocol.Begun("turn"))
+		with process.rollout.open("w", encoding="utf-8") as file:
+			for turn, response in (("other", "old"), ("turn", "one"), ("turn", "one"), ("turn", "compact")):
+				usage = {"input_tokens": 1000, "cached_input_tokens": 900, "output_tokens": 40}
+				record = {"turn_id": turn, "response_id": response, "usage": usage}
+				print(json.dumps({"type": "token_usage_record", "payload": record}), file=file)
+		for _ in range(3):
+			await process.on_message(protocol.Tokens(1000, 900, 40))
+		await process.on_message(stream.Finished(failed=False, text="OK"))
+
+	asyncio.run(scenario())
+	turn, = told
+	assert (turn.input, turn.cache_read, turn.output, turn.steps) == (200, 1800, 80, 2)
+
+
 def test_codex_calls_skip_history_and_outputs_and_wait_for_a_whole_line(tmp_path: Path) -> None:
 	path = tmp_path / "rollout.jsonl"
 	call = {"type": "custom_tool_call", "name": "exec", "input": "await run('git status')"}
 	row = json.dumps({"type": "response_item", "payload": call}).encode()
 	path.write_bytes(row + b"\n")
-	offset, history = protocol.calls(path, None)
+	offset, history = protocol.activity(path, None, "turn")
 	assert not history
 	with path.open("ab") as file:
 		file.write(json.dumps({"type": "response_item", "payload": call | {"type": "custom_tool_call_output"}}).encode() + b"\n")
 		file.write(row)
-	offset, pending = protocol.calls(path, offset)
+	offset, pending = protocol.activity(path, offset, "turn")
 	assert not pending
 	with path.open("ab") as file:
 		file.write(b"\n")
-	offset, sources = protocol.calls(path, offset)
+	offset, sources = protocol.activity(path, offset, "turn")
 	assert sources == [call["input"]]
-	assert protocol.calls(path, offset) == (offset, [])
+	assert protocol.activity(path, offset, "turn") == (offset, [])
 
 
 def test_codex_reports_reads_and_counts_only_applied_edits() -> None:

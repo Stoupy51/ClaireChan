@@ -34,7 +34,10 @@ ACTIONS: list[Action] = [
 			"brief": Parameter("What the session must do, with the rules and the report path.", required=True),
 			"folder": Parameter("Project folder the session works in.", required=True),
 			"engine": Parameter("Defaults to the selected model's provider.", choices=("claude", "codex")),
-			"model": Parameter("An id for that engine, e.g. opus or gpt-6.3-astra. Defaults to Agent model when compatible."),
+			"model": Parameter(
+				"Use astra for spoken Astra or GPT-6 Astra to pick the latest available Astra. "
+				"Use exact IDs for explicit versions, including gpt-6-astra for the original. Defaults to Agent model when compatible."
+			),
 			"effort": Parameter("The user's default when left out.", choices=EFFORTS),
 			"advisor": Parameter(
 				"A stronger model this session alone consults mid-turn, none when left out. Claude only: refused with engine=codex.",
@@ -46,8 +49,8 @@ ACTIONS: list[Action] = [
 				choices=("true", "false"),
 			),
 			"context": Parameter(
-				"Tokens before the session compacts, 400000 when left out. 1000000 only for a very long job, "
-				"such as rendering a video or a big refactor: ask the user first when in doubt.",
+				"Tokens before compaction. Defaults to 400000 for Claude and the account setting or 120000 for Codex. "
+				"Use 1000000 only for a very long job such as a big refactor. Ask first when in doubt.",
 				kind="number",
 			),
 		},
