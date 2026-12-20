@@ -4,6 +4,7 @@ A runner, or the PC's core, serves them to its sessions on its own loopback (`hu
 JSON-RPC request over its connection to the hub, which answers it here: a session needs no token of its own.
 """
 # Imports
+import asyncio
 import time
 from typing import TYPE_CHECKING, assert_never
 
@@ -11,6 +12,7 @@ import msgspec
 
 from clairechan.hub.maps import change, create
 from clairechan.hub.store.maps import Add, AnyChange, Idea, MindMap, Tree
+from clairechan.hub_protocol.pictures import IMAGES, local_picture
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -22,7 +24,7 @@ class MapList(msgspec.Struct, frozen=True):
 
 
 class MapRead(msgspec.Struct, frozen=True):
-	""" Reads a mind map as an indented outline, one idea per line with the id the changes name it by. """
+	""" Reads an outline with idea ids and the first four attached pictures. Read a branch to see its pictures. """
 	map: str
 	idea: str = ""
 	""" The idea whose branch to read, the root when empty. """
@@ -77,7 +79,7 @@ def tool_list() -> list[dict[str, object]]:
 	return tools
 
 
-async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str:
+async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str | list[dict[str, str]]:
 	""" What a tool answers to a session of `machine`.
 
 	Raises:
@@ -95,7 +97,14 @@ async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str
 			mind_map = hub.store.mind_map(map_id)
 			if mind_map is None:
 				raise KeyError(map_id)
-			return outline(mind_map, arguments.idea, arguments.depth)
+			text, names = outline(mind_map, arguments.idea, arguments.depth)
+			content = [{"type": "text", "text": text}]
+			for filename in names[:IMAGES]:
+				path = hub.store.image(filename)
+				if path and (picture := await asyncio.to_thread(local_picture, path.parent, path.name)):
+					content.append({"type": "text", "text": filename})
+					content.append({"type": "image", "mimeType": picture.type, "data": picture.data})
+			return content
 		case MapChange(map=map_id, changes=changes):
 			revision, made = await change(hub, map_id, changes, machine)
 			added = [done.idea.id for done in made if isinstance(done, Add)]
@@ -106,14 +115,16 @@ async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str
 			assert_never(arguments)
 
 
-def outline(mind_map: MindMap, start: str, depth: int) -> str:
+def outline(mind_map: MindMap, start: str, depth: int) -> tuple[str, list[str]]:
 	""" A map, or the branch of one of its ideas, as the outline `map_read` gives.
 
 	>>> ideas = [Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\\nlines", color="blue", note="Why")]
-	>>> outline(MindMap(id="m", revision=3, ideas=[*ideas, Idea(id="b", parent="a", title="Deep")]), "", 1).splitlines()[1:]
+	>>> text, images = outline(MindMap(id="m", revision=3, ideas=[*ideas, Idea(id="b", parent="a", title="Deep")]), "", 1)
+	>>> text.splitlines()[1:]
 	['- [r] TODO', '  - [a] Two\\\\nlines  (color: blue)', '    > Why', '    (1 more ideas below)']
 	"""
 	tree = Tree.of(mind_map.ideas)
+	images: list[str] = []
 	lines = [
 		f"Map {mind_map.id}, revision {mind_map.revision}. "
 		'Line breaks inside a title are written \\n, a note follows its idea as "> " lines.',
@@ -125,6 +136,9 @@ def outline(mind_map: MindMap, start: str, depth: int) -> str:
 		marks += ["collapsed"] if idea.collapsed else []
 		lines.append(f"{indent}- [{idea.id}] {idea.title.replace('\n', '\\n')}" + (f"  ({', '.join(marks)})" if marks else ""))
 		lines.extend(f"{indent}  > {line}" for line in idea.note.splitlines())
+		if idea.image and idea.image not in images:
+			images.append(idea.image)
+
 		children = tree.children.get(idea_id, [])
 		if depth and level >= depth and children:
 			lines.append(f"{indent}  ({sum(1 for _ in tree.branch(idea_id)) - 1} more ideas below)")
@@ -133,7 +147,7 @@ def outline(mind_map: MindMap, start: str, depth: int) -> str:
 			write(child, level + 1)
 
 	write(start or mind_map.ideas[0].id, 0)
-	return "\n".join(lines)
+	return "\n".join(lines), images
 
 
 async def relayed(hub: Hub, machine: str, request: msgspec.Raw) -> msgspec.Raw:
@@ -158,10 +172,10 @@ async def answer(hub: Hub, request: Rpc, machine: str) -> dict[str, object]:
 			result = {"tools": tool_list()}
 		case "tools/call":
 			try:
-				text, failed = await call(hub, request.params.name, request.params.arguments, machine), False
+				reply, failed = await call(hub, request.params.name, request.params.arguments, machine), False
 			except (KeyError, ValueError) as error:
-				text, failed = f"Failed: {type(error).__name__} {error}", True
-			result = {"content": [{"type": "text", "text": text}], "isError": failed}
+				reply, failed = f"Failed: {type(error).__name__} {error}", True
+			result = {"content": [{"type": "text", "text": reply}] if isinstance(reply, str) else reply, "isError": failed}
 		case "ping":
 			result = {}
 		case method:

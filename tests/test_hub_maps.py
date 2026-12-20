@@ -151,12 +151,19 @@ def test_a_map_made_before_the_history_starts_it_as_it_is(tmp_path: Path) -> Non
 def test_the_sessions_read_and_change_a_map_through_their_runners_connection(client: TestClient, store: Store) -> None:
 	map_id = client.post("/api/maps/import", content=EXPORT, headers=headers(store)).json()["id"]
 
-	added = {"map": map_id, "changes": [{"op": "add", "idea": {"parent": "3", "title": "Infected"}, "index": 0}]}
+	png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	name = store.keep_image("image/png", png)
+	added = {"map": map_id, "changes": [
+		{"op": "add", "idea": {"parent": "3", "title": "Infected"}, "index": 0},
+		{"op": "edit", "id": "2", "image": store.keep_image("image/png", png)},
+		{"op": "edit", "id": "5", "image": name},
+		{"op": "add", "idea": {"parent": "5", "title": "Hidden", "image": store.keep_image("image/png", png)}},
+	]}
 	requests: list[dict[str, object]] = [
 		{"method": "notifications/initialized"},
 		{"id": 1, "method": "tools/list"},
 		{"id": 2, "method": "tools/call", "params": {"name": "map_change", "arguments": added}},
-		{"id": 3, "method": "tools/call", "params": {"name": "map_read", "arguments": {"map": map_id, "idea": "3"}}},
+		{"id": 3, "method": "tools/call", "params": {"name": "map_read", "arguments": {"map": map_id, "idea": "3", "depth": 1}}},
 		{"id": 4, "method": "tools/call", "params": {"name": "map_read", "arguments": {"map": "nope"}}},
 	]
 	answers: list[Result | None] = []
@@ -173,7 +180,8 @@ def test_the_sessions_read_and_change_a_map_through_their_runners_connection(cli
 	assert tools and [tool["name"] for tool in tools.tools] == ["map_list", "map_read", "map_change", "map_create"]
 	assert change and "Added: " in change.content[0]["text"]
 	lines = read.content[0]["text"].splitlines() if read else []
-	assert (lines[1], lines[3]) == ("- [3] Switch 2.0  (color: purple, collapsed)", "  - [5] Maps")
+	assert (lines[1], lines[3]) == ("- [3] Switch 2.0  (color: purple, collapsed)", f"  - [5] Maps  (image: {name})")
+	assert read and read.content[1:] == [{"type": "text", "text": name}, {"type": "image", "mimeType": "image/png", "data": png}]
 	assert lines[2].endswith("] Infected")
 	assert missing and missing.is_error
 	assert store.history(map_id)[-1].device == "server"
