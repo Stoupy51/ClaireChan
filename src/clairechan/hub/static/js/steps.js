@@ -24,7 +24,6 @@ export function describe(tool, input = {}) {
 		case "exec":
 			return t("codexCall");
 		case "shell":
-			return t("shellCommand");
 		case "Bash":
 		case "PowerShell":
 			return input.description || t("runCommand", input.command || "");

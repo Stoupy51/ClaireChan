@@ -14,6 +14,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits, Said
 from clairechan.claude_code.usage import Measured
+from clairechan.codex.shell import unwrapped
 from clairechan.conversations.permission import QUESTION_TOOL, mask_text
 from clairechan.hub_protocol.to_hub import Tool
 
@@ -192,7 +193,7 @@ def item(entry: JsonDict) -> list[Message]:
 		case "agentMessage" if entry.get("phase") != "final_answer" and entry.get("text"):
 			return [Said(entry["text"])]
 		case "commandExecution":
-			command = mask_text(entry["command"])
+			command = mask_text(unwrapped(entry["command"]))
 			match entry.get("commandActions"):
 				case [{"type": "read", "path": str(path)}]:
 					return [Tool(tool="Read", input={"file_path": path, "command": command})]

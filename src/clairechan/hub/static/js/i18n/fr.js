@@ -62,7 +62,6 @@ export const fr = {
 	deviceZone: "Celui de l'appareil ({0})",
 	runCommand: "Lance une commande : {0}",
 	codexCall: "Appel écrit par Codex",
-	shellCommand: "Commande système",
 	read: "Lit {0}",
 	write: "Écrit {0}",
 	edit: "Modifie {0}",

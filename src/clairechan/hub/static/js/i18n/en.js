@@ -62,7 +62,6 @@ export const en = {
 	deviceZone: "The device's ({0})",
 	runCommand: "Runs a command: {0}",
 	codexCall: "Call written by Codex",
-	shellCommand: "Shell command",
 	read: "Reads {0}",
 	write: "Writes {0}",
 	edit: "Edits {0}",
