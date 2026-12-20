@@ -20,6 +20,23 @@ export function confirmationSettings() {
 	});
 }
 
+// A press and its release both on the blurred margin of a dialog close it, as Escape does; the pairing and the note being typed stay
+export function wireBackdrop() {
+	const margin = (event) => {
+		const dialog = event.target;
+		if (!(dialog instanceof HTMLDialogElement) || dialog.matches("#pairing, .map-note")) return null;
+		const { left, right, top, bottom } = dialog.getBoundingClientRect();
+		const inside = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
+		return inside ? null : dialog;
+	};
+	let pressed = null;
+	document.addEventListener("pointerdown", (event) => { pressed = margin(event); });
+	document.addEventListener("click", (event) => {
+		if (pressed && pressed === margin(event)) pressed.close();
+		pressed = null;
+	});
+}
+
 /** @param {string} message
  * @param {string} [initial]
  * @param {string} [action]

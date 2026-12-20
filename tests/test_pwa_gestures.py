@@ -518,3 +518,17 @@ def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sen
 		eventually(lambda: page.run(reloaded), "the page to reload once the draft is sent")
 		assert page.run("window.__errors") == []
 
+
+def test_pressing_the_blurred_margin_of_a_dialog_closes_it_but_pressing_the_dialog_does_not(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
+	with opened(chrome, server) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/")
+		page.run("""import("/static/js/dialog.js").then(({ ask }) => { window.__answer = ask("Sure?"); })""")
+		eventually(lambda: page.run("!!document.querySelector('.question-dialog[open]')"), "the dialog to open")
+		page.press("document.querySelector('.question-dialog p')")
+		assert page.run("!!document.querySelector('.question-dialog[open]')")
+		for kind in ("mousePressed", "mouseReleased"):
+			page.call("Input.dispatchMouseEvent", {"type": kind, "x": 1, "y": 1, "button": "left", "clickCount": 1})
+		eventually(lambda: page.run("!document.querySelector('.question-dialog')"), "the margin to close the dialog")
+		assert page.run("window.__answer.then((answer) => answer === null)")
+

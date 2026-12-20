@@ -12,6 +12,7 @@ import { showConsumption } from "./usage.js";
 import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
 import { open, prompt, remove, rename, renderAll, search, showPage } from "./conversations.js";
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
+import { wireBackdrop } from "./dialog.js";
 import { showTasks } from "./tasks.js";
 import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
 import { showMaps, wireMaps } from "./maps/page.js";
@@ -42,6 +43,7 @@ function wire() {
 	new ResizeObserver(() => state.stick && toBottom()).observe(thread);
 	$("stop").onclick = () => send({ kind: "stop", conversation: state.current });
 	wireViewer();
+	wireBackdrop();
 	$("menu").onclick = () => {
 		$("drawer").classList.add("open");
 		$("scrim").classList.add("open");
