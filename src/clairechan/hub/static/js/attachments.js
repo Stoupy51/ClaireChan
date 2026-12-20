@@ -170,7 +170,7 @@ function threadPictures() {
 	return names;
 }
 
-function view(name, names = threadPictures()) {
+export function view(name, names = threadPictures()) {
 	viewer.names = names.includes(name) ? names : [name];
 	viewer.index = viewer.names.indexOf(name);
 	showPicture();

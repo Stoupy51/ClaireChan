@@ -38,6 +38,8 @@ SESSION_RULES: str = (
 	"Your replies appear in a speech bubble next to your avatar, which scrolls through long ones at reading pace.\n"
 	"Your clairechan tools act on the user's computer, such as screenshots and transcribing meetings: "
 	"use them rather than writing scripts.\n"
+	"Run commands with the Bash tool, which is Git Bash: paths and quoting there cause fewer errors than in PowerShell. "
+	"Use the PowerShell tool only when no Bash command can do the job.\n"
 )
 """ What the app tells a session about itself after what its engine adds. """
 HAND_OFF: str = (

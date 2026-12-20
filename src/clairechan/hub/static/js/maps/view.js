@@ -2,7 +2,7 @@
 
 import { $, PHONE, element } from "../dom.js";
 import { inline } from "../markdown.js";
-import { source } from "../attachments.js";
+import { source, view } from "../attachments.js";
 import { branch, commit, depth, idea, kids, map, shown, siblings } from "./model.js";
 import { layout } from "./layout.js";
 import { editIdea, select } from "./edit.js";
@@ -294,6 +294,8 @@ export function placeTools() {
 
 const pointers = new Map();
 let gesture = null;
+// The picture just tapped, opened by the click that follows the release: a viewer opened any sooner receives that click and closes
+let tapped = "";
 
 export function wireBoard() {
 	const surface = $("board");
@@ -301,6 +303,10 @@ export function wireBoard() {
 	surface.addEventListener("pointermove", move);
 	surface.addEventListener("pointerup", up);
 	surface.addEventListener("pointercancel", up);
+	surface.addEventListener("click", () => {
+		if (tapped) view(tapped);
+		tapped = "";
+	});
 	surface.addEventListener("dblclick", (event) => {
 		// The board holds the pointer, so the event's target is the board itself
 		const target = document.elementFromPoint(event.clientX, event.clientY);
@@ -324,6 +330,7 @@ function down(event) {
 	const target = /** @type {HTMLElement} */ (event.target);
 	if (target.closest("button, a, textarea")) return;
 	$("board").setPointerCapture(event.pointerId);
+	tapped = "";
 	hold();
 	pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 	clearTimeout(gesture?.timer);
@@ -338,7 +345,7 @@ function down(event) {
 		gesture = { kind: "resize", id, x: event.clientX, from: board.sizes.get(id).w, width: 0 };
 		return;
 	}
-	gesture = { kind: id ? "press" : "pan", id, x: event.clientX, y: event.clientY, viewX: board.x, viewY: board.y, moved: false, timer: 0, mouse: event.pointerType === "mouse" };
+	gesture = { kind: id ? "press" : "pan", id, x: event.clientX, y: event.clientY, viewX: board.x, viewY: board.y, moved: false, timer: 0, mouse: event.pointerType === "mouse", picture: target.classList.contains("idea-image") };
 	if (id && !gesture.mouse) gesture.timer = setTimeout(() => startDrag(gesture), HOLD_MS);
 }
 
@@ -383,7 +390,8 @@ function up(event) {
 		commit([{ op: "edit", id: done.id, width: done.width }]);
 	} else if (done.kind === "drag") drop(done);
 	else if (done.kind === "press" && !done.moved) {
-		if (done.id === board.selected && !done.mouse) editIdea(done.id, "title");
+		if (done.picture) tapped = idea(done.id).image;
+		if (done.id === board.selected && !done.mouse && !done.picture) editIdea(done.id, "title");
 		else select(done.id);
 	} else if (done.kind === "pan" && !done.moved) select("");
 }
