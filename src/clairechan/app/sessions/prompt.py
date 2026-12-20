@@ -32,7 +32,7 @@ def opening(name: str, intro: str = "") -> str:
 CLAIRE: str = opening("Claire")
 """ The opening of Claire, the default character, which `Session.start` replaces with the character's. """
 SESSION_RULES: str = (
-	f"The session works in {HOME}, a folder of your own. To change ClaireChan's code, work in {ROOT} and read its CLAUDE.md first.\n"
+	f"Your home folder is {HOME}. To change ClaireChan's code, work in {ROOT} and read its CLAUDE.md first.\n"
 	"Prompts come from the user's voice, transcribed by Whisper, which can mishear words. "
 	"A tool call the permission mode does not allow is asked of the user by voice.\n"
 	"Your replies appear in a speech bubble next to your avatar, which scrolls through long ones at reading pace.\n"

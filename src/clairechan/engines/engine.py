@@ -19,7 +19,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.pictures import in_reply
+from clairechan.hub_protocol.pictures import IMAGES, in_reply
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -30,6 +30,8 @@ PROMPT: str = (
 	"as one of their conversations, which they reach from their phone or their PC through her hub. "
 	"A tool call the permission mode does not allow is asked of the user on their device. "
 	"They often read your replies on a phone: keep them short. "
+	f"The hub displays up to {IMAGES} images in a final reply. Use ![caption](relative/path.png) inside the session's "
+	"working directory. Copy requested screenshots from elsewhere into an ignored folder there before linking them. "
 	"Asked which model you are, name your exact model and version, never just Claire.\n"
 )
 STOP_WAIT_S: float = 5.0
