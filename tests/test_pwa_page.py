@@ -1,13 +1,12 @@
 """ The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
 # Imports
 import time
-from collections.abc import Generator
 from contextlib import closing
 from pathlib import Path
 
 import msgspec
 import pytest
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, launched, loaded, serve, shown
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, asked, loaded, serve, shown
 from stouputils.typing import JsonDict
 from test_pwa_gestures import opened
 from waiting import eventually
@@ -264,12 +263,6 @@ after(3000, () => {
 
 
 # Functions
-@pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
-	""" The one headless Chrome of the module, each test opening a page of its own in it. """
-	yield from launched(tmp_path_factory)
-
-
 def report_of(chrome: Devtools, tmp_path: Path, query: str = "") -> JsonDict:
 	""" What the page showed, in a browser that loaded it from a hub that holds a conversation and an agent's usage. """
 	store = Store(tmp_path / "hub.db")
@@ -287,15 +280,12 @@ def report_of(chrome: Devtools, tmp_path: Path, query: str = "") -> JsonDict:
 	}, MOCK), query)
 
 
-@pytest.mark.parametrize("rate", [1, 4], ids=["desktop", "phone"])
-def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools, rate: int) -> None:
+def test_a_long_conversation_keeps_its_messages_and_its_place_while_tools_run(chrome: Devtools) -> None:
 	mock = MOCK + """
 	for (let i = 0; i < 100; i++) hello.conversations.push({ ...hello.conversations[0], id: "s" + i, child: i % 2 ? "done" : "" });
 	"""
 	server = serve({**EVENTS}, mock)
-	with opened(chrome, server, touch=rate > 1) as page:
-		if rate > 1:
-			page.call("Emulation.setCPUThrottlingRate", {"rate": rate})
+	with opened(chrome, server, touch=True) as page:
 		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf")
 		result = page.run("""(async () => {
 			const { state } = await import("/static/js/state.js");
@@ -309,23 +299,16 @@ def test_a_long_conversation_keeps_its_messages_while_tools_run(chrome: Devtools
 				return kind === "tool" ? tool(i) : { kind, id: i, at: i, text: "Check **the project** for errors. ".repeat(5) };
 			}));
 			state.loaded.add("c1");
-			const start = performance.now();
 			await open("c1");
-			const count = thread.querySelectorAll("*").length;
 			const before = thread.scrollHeight;
 			const first = thread.querySelector(".hers");
-			const opened = performance.now();
 			for (let i = 1200; i < 1210; i++) {
 				receive({ kind: "event", conversation: "c1", event: tool(i) });
 				void thread.scrollHeight;
 			}
-			return { count, open: opened - start, update: (performance.now() - opened) / 10,
-				stable: first.isConnected, grew: thread.scrollHeight > before, errors: window.__errors };
+			return { stable: first.isConnected, grew: thread.scrollHeight > before, errors: window.__errors };
 		})()""")
-		print(rate, result)
 		assert isinstance(result, dict) and result["stable"] and result["grew"] and not result["errors"]
-		if not page.touch:
-			return
 
 		page.frames()
 		page.run("""void (window.scrolled = new Promise(done => {

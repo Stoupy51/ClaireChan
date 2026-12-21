@@ -1,10 +1,8 @@
 """ The mind maps of the hub's page, driven in a headless Chrome with the mouse and a finger. """
 # Imports
-from collections.abc import Generator
-
 import pytest
 import stouputils as stp
-from pwa_pages import EVENTS, QUESTIONS_MOCK, Devtools, launched, loaded, serve
+from pwa_pages import EVENTS, QUESTIONS_MOCK, Devtools, loaded, serve
 from stouputils.typing import JsonDict
 from test_pwa_gestures import Gestures, opened
 from waiting import eventually
@@ -14,12 +12,6 @@ pytestmark: pytest.MarkDecorator = pytest.mark.browser
 
 
 # Functions
-@pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
-	""" The one headless Chrome of the module, driven over the DevTools socket of the browser itself. """
-	yield from launched(tmp_path_factory)
-
-
 def map_opened(page: Gestures, address: str) -> None:
 	""" Opens the page at `address`, then its map list, then the first map. """
 	loaded(page, address)

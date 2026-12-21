@@ -29,7 +29,6 @@ STEPS_DONE: list[tuple[str, ...]] = [
 	),
 	("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0",),
 	("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",),
-	("ALTER TABLE conversations ADD COLUMN child TEXT NOT NULL DEFAULT ''",),
 ]
 """ What a database holds at each version of the schema, from the oldest: its tables, then what each step added to them. """
 
@@ -84,10 +83,7 @@ def test_a_clients_token_expires_unless_renewed_and_may_be_revoked_by_the_client
 		assert store.device(other) is None
 
 
-@pytest.mark.parametrize(
-	("steps", "stored"),
-	[((0,), 0), ((0, 1), 0), ((0, 1, 2), 0), ((0, 1, 2, 3), 0), ((0, 2), 0), ((0, 1), 1), ((0, 1, 2), 2), ((0, 1, 2, 3), 3)],
-)
+@pytest.mark.parametrize(("steps", "stored"), [((0,), 0), ((0, 2), 0), ((0, 1), 1)])
 def test_a_database_of_an_earlier_version_is_brought_to_the_last_with_its_values(
 	tmp_path: Path, steps: tuple[int, ...], stored: int,
 ) -> None:

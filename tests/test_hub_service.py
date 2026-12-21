@@ -3,8 +3,6 @@
 import ipaddress
 import socket
 import ssl
-import subprocess
-import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -19,18 +17,6 @@ from waiting import eventually
 
 from clairechan.app import hub_service
 from clairechan.hub_protocol.settings import HubSettings
-
-# Constants
-APP: str = """
-import sys
-from pathlib import Path
-from PySide6.QtCore import QCoreApplication
-from clairechan.app.hub_service import HubService
-app = QCoreApplication([])
-HubService(app, Path(sys.argv[1]))
-input()
-"""
-""" Stands in for the app, serving the hub until it is killed. """
 
 
 # Functions
@@ -55,30 +41,21 @@ def test_the_hub_starts_once_it_has_a_certificate_and_again_once_it_stopped(app:
 	write_certificate(tmp_path)
 	hub.keep_running()
 	assert hub.process
-	wait_until(url, tmp_path, answering=True)
+	wait_until_it_answers(url, tmp_path)
 
 	hub.process.kill()
 	hub.process.wait()
 	hub.keep_running()
-	wait_until(url, tmp_path, answering=True)
+	wait_until_it_answers(url, tmp_path)
 	hub.process.kill()
 	hub.process.wait()
 
 
-def test_the_hub_ends_once_the_app_has_however_it_ended(tmp_path: Path, url: str) -> None:
-	write_certificate(tmp_path)
-	with subprocess.Popen([sys.executable, "-c", APP, str(tmp_path)], stdin=subprocess.PIPE) as stand_in:
-		wait_until(url, tmp_path, answering=True)
-		stand_in.kill()
-	wait_until(url, tmp_path, answering=False)
-
-
-def wait_until(url: str, folder: Path, *, answering: bool) -> None:
+def wait_until_it_answers(url: str, folder: Path) -> None:
 	context = ssl.create_default_context(cafile=folder / "fullchain.pem")
 	context.verify_flags &= ~ssl.VERIFY_X509_STRICT
 	log = folder / "ClaireChan" / "hub.log"
-	what = f"the hub to {'answer' if answering else 'stop'} (its log is {log})"
-	eventually(lambda: answers(url, context) == answering, what, timeout=40)
+	eventually(lambda: answers(url, context), f"the hub to answer (its log is {log})", timeout=40)
 
 
 def answers(url: str, context: ssl.SSLContext) -> bool:

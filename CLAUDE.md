@@ -46,7 +46,7 @@ Once the session has nothing running, a change applies by itself. A change to a 
 
 ## Replaceable parts
 
-Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so that a package installed beside ClaireChan replaces it with a subclass declared in its `clairechan.parts` entry points, and `part` loads only the entry points of the role it builds. A package gets the class to subclass from `clairechan.api.face` or `clairechan.api.core`, which `ROLES` points at: `clairechan.api` and `clairechan.api.face` load nothing of `clairechan.app`, so the face imports them (two import contracts and a test keep it). A class a marked member names goes in the same module. Mark such a class `@stp.inheritable`, a method that does a job a package may do otherwise `@stp.overridable`, and a method that is not there yet but is useful to a package `@stp.hook`: called at a fixed point of the flow, it does nothing by default, or gives its input back. `@stp.abstract` marks one a subclass must write. Never rename or remove a marked member lightly: `tests/parts_api.txt` keeps them under the major version it was written for, and `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_parts.py` writes it again after a deliberate change, refusing one that drops or changes a member unless the major version of `pyproject.toml` went up first (a snapshot without a version line counts as major 1). A new role goes in `ROLES` and is built with `part`.
+Each class `parts.ROLES` lists is built through `parts.part(role, default)`, so that a package installed beside ClaireChan replaces it with a subclass declared in its `clairechan.parts` entry points, and `part` loads only the entry points of the role it builds. A package gets the class to subclass from `clairechan.api.face` or `clairechan.api.core`, which `ROLES` points at: `clairechan.api` and `clairechan.api.face` load nothing of `clairechan.app`, so the face imports them (two import contracts keep it). A class a marked member names goes in the same module. Mark such a class `@stp.inheritable`, a method that does a job a package may do otherwise `@stp.overridable`, and a method that is not there yet but is useful to a package `@stp.hook`: called at a fixed point of the flow, it does nothing by default, or gives its input back. `@stp.abstract` marks one a subclass must write. Never rename or remove a marked member lightly: `tests/parts_api.txt` keeps them under the major version it was written for, and `CLAIRECHAN_SNAPSHOT=1 uv run pytest tests/test_parts.py` writes it again after a deliberate change, refusing one that drops or changes a member unless the major version of `pyproject.toml` went up first (a snapshot without a version line counts as major 1). A new role goes in `ROLES` and is built with `part`.
 
 ## Architecture rules
 
@@ -76,12 +76,28 @@ Search stouputils before writing a helper, as `CODING.md` says, and call it by i
 - A test checks one behaviour that makes sense and could break. A test that checks nothing useful is deleted, whatever it does to the count.
 - A test waits for a condition, never for a time: no `time.sleep` or `qWait` to let something happen.
 - A race gets a rendezvous: an `Event` blocks a simulated I/O while the test plays the other side.
-- The tests run in a random order (pytest-randomly) on every core (pytest-xdist): a test depends on no other. A failure that comes from the order is replayed with the `--randomly-seed` its run printed, `-p no:randomly` keeps the file's order, and `-m "not browser"` leaves Chrome out of a quick run.
+- The tests run in a random order (pytest-randomly), and on every core with `--numprocesses auto` (pytest-xdist): a test depends on no other. A failure that comes from the order is replayed with the `--randomly-seed` its run printed, `-p no:randomly` keeps the file's order, and `-m "not browser"` leaves Chrome out of a quick run.
 - A change to what the hub's page does or shows (gestures, sizes, layout) is run in Chrome before it is reported done: `tsc` sees neither the rendering nor the pointer events. Reproduce the bug in a `browser` test of `tests/test_pwa_gestures.py` first, see it fail, then fix it.
 
 ## Checks
 
-All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run pytest --doctest-modules src tests --numprocesses auto`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`.
+All must pass before you report: `uv run ruff check`, `uv run pyright`, `uv run lint-imports`, `uv run stouputils check`, `uvx complexipy@9.0.0 src --failed --max-complexity-allowed 15`, and the tests your change reaches.
+
+**Run the tests your change reaches, not the whole suite**, which CI runs on every pull request and push to `main`:
+
+```
+uv run pytest --doctest-modules src/clairechan/claude_code/catalog.py tests/test_menu.py tests/test_claude_code.py tests/test_ratchets.py
+```
+
+- Each `.py` file of `src` you changed, for its doctests.
+- The test files you changed, and those that name a module you changed (`rg -lw catalog tests -g "test_*.py"`). For a name that many modules share, such as `session` or `service`, search its package too and keep the files about your module.
+- What that search misses: a change under `hub/` runs `tests/test_hub_*.py`, one under `hub/static/` runs `tests/test_pwa_*.py`, and one under `hub_protocol/` runs `tests/test_hub_*.py tests/test_runner.py tests/test_protocol_schema.py`.
+- `tests/test_ratchets.py` when `src` changed.
+- Add `--numprocesses auto` for more than a few files.
+
+The whole suite (`src tests --numprocesses auto` in place of the files) is for a change to `tests/conftest.py`, the pytest settings or a helper of `tests/` that many files load. After a push, read what CI says of it (`gh run list`): it is the only run of the whole suite.
+
+Where the temp folder is on a hard disk, point `PYTEST_DEBUG_TEMPROOT` at an existing folder of an SSD: the tests write git repositories, databases and Chrome profiles there, and run 2 to 3 times faster.
 
 While the app runs, write each `uv run` as `uv run --no-sync`: a plain one syncs the venv the app lives in and half-uninstalls it.
 

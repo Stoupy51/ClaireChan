@@ -11,6 +11,7 @@ import pytest
 import recording
 from fastapi.testclient import TestClient
 from hub_clients import ears
+from pwa_pages import Devtools, launched
 from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
 from starlette.types import Message
@@ -44,6 +45,12 @@ def app() -> Iterator[QApplication]:
 	yield QApplication([])
 
 
+@pytest.fixture(scope="session")
+def chrome(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Devtools]:
+	""" One headless Chrome for the process, each test opening a page of its own in it. """
+	yield from launched(tmp_path_factory)
+
+
 @pytest.fixture(autouse=True)
 def english(monkeypatch: pytest.MonkeyPatch) -> None:
 	""" Her lines in English, the language of a fresh app, whatever language an earlier test heard. """
@@ -53,6 +60,12 @@ def english(monkeypatch: pytest.MonkeyPatch) -> None:
 def pytest_runtest_setup(item: pytest.Item) -> None:
 	""" Tells the recording which test runs, as a fixture's request does not type its test. """
 	recording.RECORDER.module, recording.RECORDER.test = item.path.stem, item.name
+
+
+def pytest_collection_finish() -> None:
+	""" Keeps the imports out of the collection after each test, which would spend 120 ms walking them. """
+	gc.collect()
+	gc.freeze()
 
 
 @pytest.fixture(autouse=True)
@@ -147,6 +160,7 @@ def own_model_catalog(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	]
 	answer = json.dumps({"type": "control_response", "response": {"response": {"models": offered}}})
 	monkeypatch.setattr(catalog, "FILE", tmp_path / "claude_models.json")
+	monkeypatch.setattr(catalog, "HOME", tmp_path)
 	monkeypatch.setattr(catalog, "COMMAND", (sys.executable, "-c", f"print({answer!r})"))
 	monkeypatch.setattr(updates, "COMMAND", (sys.executable, "-c", ""))
 

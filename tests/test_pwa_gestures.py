@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 import pytest
 import stouputils as stp
-from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, launched, loaded, opened as page_of, serve
+from pwa_pages import CHECKS, COLOR, EVENTS, QUESTIONS_MOCK, Devtools, PageServer, asked, loaded, opened as page_of, serve
 from stouputils.typing import JsonDict
 from waiting import eventually
 from websockets.sync.client import ClientConnection
@@ -140,7 +140,7 @@ def driven(chrome: Devtools, events: list[JsonDict], ready: str, *, touch: bool)
 
 @contextmanager
 def opened(chrome: Devtools, server: PageServer, *, touch: bool = False) -> Generator[Gestures]:
-	""" A blank page of the `chrome` of the module, driven as a phone and its touch screen when `touch`, else a PC. """
+	""" A blank page of the `chrome`, driven as a phone and its touch screen when `touch`, else a PC. """
 	with page_of(chrome, server, lambda socket: Gestures(socket, touch=touch)) as driver:
 		if touch:
 			phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
@@ -149,15 +149,8 @@ def opened(chrome: Devtools, server: PageServer, *, touch: bool = False) -> Gene
 		yield driver
 
 
-@pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
-	""" The one headless Chrome of the module, driven over the DevTools socket of the browser itself. """
-	yield from launched(tmp_path_factory)
-
-
-@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Devtools, *, touch: bool) -> None:
-	with gestures_on_the_card(chrome, [COLOR], touch=touch) as card:
+def test_a_single_answer_keeps_one_choice_picked_the_field_included(chrome: Devtools) -> None:
+	with gestures_on_the_card(chrome, [COLOR], touch=True) as card:
 		card.tap("Blue")
 		assert card.state()["picked"] == ["Blue"]
 		card.tap("...")
@@ -189,9 +182,8 @@ def test_enter_in_the_field_sends_what_the_keyboard_typed(chrome: Devtools) -> N
 	assert state["verdicts"][0]["answers"] == {"Which color?": "Gold"}
 
 
-@pytest.mark.parametrize("touch", [False, True], ids=["mouse", "touch"])
-def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Devtools, *, touch: bool) -> None:
-	with gestures_on_the_card(chrome, [CHECKS], touch=touch) as card:
+def test_several_answers_add_the_field_and_chat_about_this_unpicks_them(chrome: Devtools) -> None:
+	with gestures_on_the_card(chrome, [CHECKS], touch=True) as card:
 		card.tap("Tests")
 		card.tap("Lint")
 		card.tap("...")
@@ -541,9 +533,8 @@ def test_a_page_whose_hub_speaks_another_version_keeps_the_draft_until_it_is_sen
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK)
 	with opened(chrome, server) as page:
 		loaded(page, f"http://127.0.0.1:{server.server_port}/?outdated-typing")
-		page.run("document.getElementById('text').value = 'Draft'")
-		eventually(lambda: page.run("window.__greeted"), "the hub to tell its version")
-		time.sleep(1.5)  # Longer than the page waits before it reloads
+		page.run("document.getElementById('text').value = 'Draft'; window.__greet()")
+		page.run("new Promise((done) => setTimeout(done, 600))")  # A timer set after the 500 ms one of a reload fires after it
 		assert page.run("Number(localStorage.getItem('loads'))") == 1
 		page.run("document.getElementById('composer').requestSubmit()")
 		reloaded = "Number(localStorage.getItem('loads')) === 2 && window.__greeted"

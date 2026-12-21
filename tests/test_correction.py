@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from waiting import WAIT_S
 
 import clairechan.config
 from clairechan.config import DEFAULTS, Config
@@ -23,7 +24,7 @@ FAKE_CORRECTOR: Path = Path(__file__).with_name("fake_corrector.py")
 def heard(monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Listener, list[str]]]:
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
 	monkeypatch.setattr(correction.stream, "helper", lambda _prompt: [sys.executable, str(FAKE_CORRECTOR)])  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-	monkeypatch.setattr(correction, "CORRECTION_S", 2.0)
+	monkeypatch.setattr(correction, "CORRECTION_S", WAIT_S)
 	config = dataclasses.replace(Config.load(), correct_messages=True, glossary={"Kubernetes": ("Cubernetis",)})
 	listener = Listener(config)
 	sent: list[str] = []
@@ -47,10 +48,14 @@ def test_a_misheard_word_is_corrected_before_the_request_is_sent(
 
 
 @pytest.mark.parametrize("request_text", ["Cubernetis crash maintenant.", "Cubernetis slow maintenant."])
-def test_a_failed_or_late_correction_sends_what_whisper_heard(heard: tuple[Listener, list[str]], request_text: str) -> None:
+def test_a_failed_or_late_correction_sends_what_whisper_heard(
+	heard: tuple[Listener, list[str]], request_text: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
 	listener, sent = heard
 	listener.add(request_text)
-	listener.send()
+	with monkeypatch.context() as patch:
+		patch.setattr(correction, "CORRECTION_S", 0.5)
+		listener.send()
 	listener.add("Cubernetis encore.")
 	listener.send()
 	assert sent == [request_text, "Kubernetes encore."]

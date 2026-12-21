@@ -1,10 +1,9 @@
 """ The background commands of a conversation in the page: their list, and the output of the one that is unfolded. """
 # Imports
 import time
-from collections.abc import Generator
 
 import pytest
-from pwa_pages import Devtools, launched, loaded, serve
+from pwa_pages import Devtools, loaded, serve
 from stouputils.typing import JsonDict
 from test_pwa_gestures import opened
 from test_pwa_page import MOCK
@@ -17,12 +16,6 @@ OUTPUT: str = "[...document.querySelectorAll('.task-output pre')].map((block) =>
 
 
 # Functions
-@pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
-	""" The one headless Chrome of the module, each test opening a page of its own in it. """
-	yield from launched(tmp_path_factory)
-
-
 def task(name: str, command: str, **fields: object) -> JsonDict:
 	running = {"description": "", "started": time.time() - 125, "ended": 0, "status": "running", "code": None}
 	return {"id": name, "command": command} | running | fields

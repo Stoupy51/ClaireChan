@@ -8,7 +8,7 @@ Thank you for helping her grow. This guide tells where a change goes, how Claire
 
 ## 🧪 Checks
 
-Every pull request passes them all, on Windows:
+Every pull request passes them all, on Windows. While you work, run only the tests your change reaches, as [CLAUDE.md](CLAUDE.md#checks) says; CI runs the whole suite:
 
 ```powershell
 uv run ruff check

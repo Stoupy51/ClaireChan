@@ -2,10 +2,9 @@
 and what it does now. """
 # Imports
 import re
-from collections.abc import Generator
 
 import pytest
-from pwa_pages import Devtools, launched, loaded, serve
+from pwa_pages import Devtools, loaded, serve
 from test_pwa_gestures import opened
 from test_pwa_page import MOCK
 from waiting import eventually
@@ -16,12 +15,6 @@ PROGRESS: str = "document.querySelector('.typing .progress').textContent"
 
 
 # Functions
-@pytest.fixture(scope="module")
-def chrome(tmp_path_factory: pytest.TempPathFactory) -> Generator[Devtools]:
-	""" The one headless Chrome of the module, each test opening a page of its own in it. """
-	yield from launched(tmp_path_factory)
-
-
 def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sessions_and_current_step(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, MOCK)
 	with opened(chrome, server) as page:

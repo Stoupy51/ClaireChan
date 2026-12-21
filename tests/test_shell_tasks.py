@@ -160,6 +160,7 @@ def test_a_runner_tells_how_far_its_turn_is_and_the_commands_it_runs(tmp_path: P
 		await told.handle(decoded({"kind": "tasks", "conversation": "c1", "request": "r1"}))
 		answer = next(message for message in hub.sent if message["kind"] == "tasks")
 		assert [(task["id"], task["status"]) for task in answer["tasks"]] == [("b1", "running")]
+		await wait_for(hub, "place")  # The end of the turn, so that what the test sends does not depend on how fast it goes
 		await told.close()
 
 	asyncio.run(scenario())

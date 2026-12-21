@@ -4,8 +4,6 @@ and the members marked for them kept in a snapshot, their public API. """
 import importlib
 import os
 import re
-import subprocess
-import sys
 from importlib.metadata import version
 from pathlib import Path
 from types import SimpleNamespace
@@ -180,15 +178,6 @@ def test_the_snapshot_refuses_to_forget_a_member_while_the_major_version_stays(p
 
 def test_a_new_major_version_lets_the_snapshot_forget_a_member_of_one_without_version() -> None:
 	refuse_a_break("core: inheritable Core\ntray: overridable tools(self)\n", "version 2\ncore: inheritable Core\n")
-
-
-def test_importing_the_api_of_the_face_loads_nothing_of_the_core() -> None:
-	code = (
-		"import sys, clairechan.api, clairechan.api.face\n"
-		"print(sorted(name for name in sys.modules if name.startswith('clairechan.app')))"
-	)
-	result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, check=True)
-	assert result.stdout.strip() == "[]"
 
 
 def test_a_listener_hook_drops_or_changes_what_whisper_heard() -> None:

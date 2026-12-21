@@ -67,12 +67,13 @@ window.WebSocket = class {
 	readyState = 1;
 	constructor() {
 		window.__socket = this;
-		// A page with a draft is given time to get it before the hub tells it its version
-		const wait = location.search === "?outdated-typing" ? 1500 : 100;
-		setTimeout(() => {
+		const greet = () => {
 			this.onmessage({ data: JSON.stringify(hello) });
 			window.__greeted = true;
-		}, wait);
+		};
+		// A page with a draft is greeted by its test once the draft is typed
+		if (location.search === "?outdated-typing" && loads === 1) window.__greet = greet;
+		else setTimeout(greet, 100);
 	}
 	send(data) {
 		sent.push(JSON.parse(data));
@@ -179,7 +180,8 @@ def serve(api: dict[str, object], mock: str, *, worker: bool = False) -> PageSer
 			pass
 
 	server = PageServer(("127.0.0.1", 0), Hub)
-	threading.Thread(target=server.serve_forever, daemon=True).start()
+	# `shutdown` waits for the next poll, half a second apart by default
+	threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
 	return server
 
 
