@@ -8,6 +8,7 @@ import os
 import signal
 import sys
 import threading
+from collections.abc import Callable
 from datetime import datetime
 from functools import partial
 from logging.handlers import RotatingFileHandler
@@ -27,10 +28,11 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import Session, forget_files
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import catalog, panels, probes
+from clairechan.claude_code import panels, probes, updates
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.copies import Rules
 from clairechan.conversations.registry import name
+from clairechan.engines.codex_process import account_list
 from clairechan.hub_protocol.settings import HubSettings, read_token
 from clairechan.i18n import tr
 from clairechan.launcher import READY
@@ -135,14 +137,16 @@ def report_ready(session: Session, listener: Listener, face: Face) -> None:
 	print(READY, end="", flush=True)
 
 
-def report_update(face: Face) -> None:
-	""" Tells her face what broke on a version of Claude Code the probes did not check yet,
-	then reads the versions of the models it offers, which the menu shows. """
-	if not face.ready.wait(STARTUP_S):
-		return
+def follow_claude_code(face: Face, tell_models: Callable[[], object]) -> None:
+	""" Keeps Claude Code up to date once her face is up, which hears what a new version broke. """
+	if face.ready.wait(STARTUP_S):
+		updates.follow(tell_models, report_broken)
+
+
+def report_broken() -> None:
+	""" Tells her face what broke on a version of Claude Code the probes did not check yet. """
 	if (update := probes.after_update()) and update.broken:
 		PEER.send(to_face.ClaudeCodeBroke(version=update.version, broken=update.broken))
-	catalog.refresh()
 
 
 def replace_running_app() -> None:
@@ -237,7 +241,9 @@ def run() -> None:
 	).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
-	threading.Thread(target=report_update, args=(face,), daemon=True).start()
+	tell_models = (lambda: hub.send(account_list(core.pool))) if hub else lambda: None
+	threading.Thread(target=follow_claude_code, args=(face, tell_models), daemon=True).start()
+
 	if settings.listen:
 		hub_service.HubService(app, settings.tls)
 	if hub:

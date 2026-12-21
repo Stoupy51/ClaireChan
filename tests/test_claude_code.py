@@ -16,7 +16,20 @@ from waiting import eventually
 
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import NOTES_OPEN, background, hooks, panels, probes, resume, stream, terminal, transcripts, trust
+from clairechan.claude_code import (
+	NOTES_OPEN,
+	background,
+	catalog,
+	hooks,
+	panels,
+	probes,
+	resume,
+	stream,
+	terminal,
+	transcripts,
+	trust,
+	updates,
+)
 from clairechan.hub.store import Store
 
 # Constants
@@ -118,6 +131,19 @@ def test_probes_stay_quiet_on_a_version_whose_formats_have_not_changed(claude_co
 
 	claude_code[0] = "2.1.323"
 	assert probes.after_update() == probes.Update("2.1.323", {})
+
+
+def test_new_models_are_told_even_when_claude_code_does_not_update(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(updates, "COMMAND", ("no-such-claude",))
+	told: list[dict[str, str]] = []
+
+	def tell() -> None:
+		told.append(catalog.versions())
+		raise SystemExit
+
+	with pytest.raises(SystemExit):
+		updates.follow(tell)
+	assert told == [{"opus": "5.5", "sonnet": "5.5", "fable": "5.2", "haiku": "5.5"}]
 
 
 def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
