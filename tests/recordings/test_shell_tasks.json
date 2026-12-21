@@ -29,6 +29,7 @@
 		"sqlite user_version: 11"
 	],
 	"test_a_runner_tells_how_far_its_turn_is_and_the_commands_it_runs": [
+		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number}}, kind: str}",
 		"hub runner>hub event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}",
 		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
