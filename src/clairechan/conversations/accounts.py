@@ -14,7 +14,7 @@ from pathlib import Path
 
 import msgspec
 
-from clairechan.claude_code import CONFIG, EFFORTS, MODELS, is_claude
+from clairechan.claude_code import CONFIG, EFFORTS, MODELS, is_claude, transcripts
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -195,6 +195,27 @@ class Pool:
 	def models(self) -> tuple[str, ...]:
 		claude = MODELS if any(a.engine == "claude" for a in self.accounts) else ()
 		return tuple(dict.fromkeys(chain(claude, *self.catalogs.values())))
+
+	def for_sister(self, caller: str) -> Account:
+		""" Where a sister session starts: on the account the hub picked when it is a Claude one, else on the caller's,
+		unless that one nears its limits.
+
+		>>> Pool([Account("pro"), Account("max")], preferred="max").for_sister("pro").name
+		'max'
+		>>> Pool([Account("pro"), Account("max")]).for_sister("max").name
+		'max'
+		"""
+		claude = [account.name for account in self.accounts if account.engine == "claude"]
+		return self.choose(self.preferred if self.preferred in claude else caller, engines=("claude",))
+
+	@property
+	def own_projects(self) -> list[Path]:
+		""" The transcript folders of the Claude accounts that have their own, the default login's left out. """
+		return list(dict.fromkeys(account.projects for account in self.accounts if account.engine == "claude" and account.config))
+
+	def transcripts(self, session: str) -> list[Path]:
+		""" The transcripts of a session on whichever Claude account ran it, the default login among them. """
+		return [path for folder in (None, *self.own_projects) for path in transcripts.sessions(session, folder)]
 
 	def for_model(self, current: str, model: str) -> Account:
 		""" An explicit model selects its engine, keeping the preferred compatible account. """

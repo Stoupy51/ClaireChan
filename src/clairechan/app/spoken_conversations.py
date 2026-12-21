@@ -25,6 +25,8 @@ def answer(core: Core, op: str, value: str) -> str:
 			if core.hub:
 				core.hub.adopt(core.registry.current())
 			return tr(f"Renamed: {value}.", f"Renommée : {value}.")
+		case "sister_account":
+			return core.pool.for_sister(core.registry.current().account).name
 		case _:
 			return listing(core)
 

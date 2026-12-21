@@ -27,7 +27,7 @@ ACTIONS: list[Action] = [
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
 			arguments.get("model") or "", arguments.get("effort") or "", int(arguments.get("context") or 0),
-			advisor=arguments.get("advisor") or "", wake=arguments.get("wake") == "true",
+			advisor=arguments.get("advisor") or "", wake=arguments.get("wake") == "true", account=arguments.get("account") or "",
 		),
 		parameters={
 			"name": Parameter("Short name of the session, shown in the user's list.", required=True),

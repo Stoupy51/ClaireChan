@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import SESSION_ID, transcripts
-from clairechan.conversations import registry, usage_log
+from clairechan.conversations import accounts, registry, usage_log
 from clairechan.conversations.usage_log import KINDS, USAGE_LOG, last_lines
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.report import Report, Slice
@@ -73,7 +73,7 @@ def log_usage(session_transcript: str, agent_id: str) -> None:
 
 def log_child_usage(session_id: str, name: str) -> None:
 	""" Appends to `USAGE_LOG` what a child session used so far, then what each of its own agents did. """
-	for transcript in transcripts.sessions(session_id):
+	for transcript in accounts.Pool.load(accounts.FILE).transcripts(session_id):
 		log_transcript(transcript, session_id, name, session_id)
 		for agent_id in transcripts.agent_ids(transcript):
 			log_usage(str(transcript), agent_id)

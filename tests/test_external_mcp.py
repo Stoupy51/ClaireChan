@@ -60,7 +60,7 @@ def test_her_sessions_get_the_rules(started_session: Callable[[Config], StreamSe
 def test_her_sister_sessions_get_the_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	ran: list[tuple[str, ...]] = []
 
-	def run(*arguments: str, cwd: str) -> SimpleNamespace:
+	def run(*arguments: str, **_: object) -> SimpleNamespace:
 		ran.append(arguments)
 		return SimpleNamespace(stdout="", stderr="no")
 
@@ -92,7 +92,7 @@ def test_a_sister_session_gets_the_advisor_its_tool_offers_for_itself_alone(
 ) -> None:
 	ran: list[tuple[str, ...]] = []
 
-	def run(*arguments: str, cwd: str) -> SimpleNamespace:
+	def run(*arguments: str, **_: object) -> SimpleNamespace:
 		ran.append(arguments)
 		return SimpleNamespace(stdout="", stderr="no")
 
@@ -112,7 +112,7 @@ def test_a_sister_session_gets_its_environment_in_its_settings_and_uv_never_sync
 ) -> None:
 	ran: list[tuple[str, ...]] = []
 
-	def run(*arguments: str, cwd: str) -> SimpleNamespace:
+	def run(*arguments: str, **_: object) -> SimpleNamespace:
 		ran.append(arguments)
 		return SimpleNamespace(stdout="", stderr="no")
 

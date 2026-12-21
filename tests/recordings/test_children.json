@@ -1,4 +1,8 @@
 {
+	"test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read_there": [
+		"file children: {}",
+		"link agents_logged: {kind: str}"
+	],
 	"test_a_sister_started_without_waking_her_ends_unannounced_even_after_her_face_started_again[False-told1]": [
 		"file children: {}"
 	],

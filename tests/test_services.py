@@ -209,7 +209,7 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 		def close(self, *, force: bool) -> None:
 			pass
 
-	def sessions() -> dict[str, JsonDict]:
+	def sessions(*_: object, **__: object) -> dict[str, JsonDict]:
 		return {"ab12": {"name": "Rêve", "status": "idle"}, "cd34": {"name": "Tri", "status": "waiting"}}
 	def spawn(*_arguments: object, **_options: object) -> Terminal:
 		return Terminal()
@@ -314,7 +314,10 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	states = iter(["working", "working", "blocked"])
 	monkeypatch.setattr(children, "POLL_S", 0)
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	monkeypatch.setattr(background, "sessions", lambda: {"ab12": {"state": next(states), "sessionId": "ab12-cd34"}})
+	def poll(**_: object) -> dict[str, JsonDict]:
+		return {"ab12": {"state": next(states), "sessionId": "ab12-cd34"}}
+
+	monkeypatch.setattr(background, "sessions", poll)
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0, "output_tokens": 3000}
@@ -352,7 +355,7 @@ def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_la
 	done = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}}
 	growth = iter([[brief, said], [tool], [], [result, done]])
 
-	def poll() -> dict[str, JsonDict]:
+	def poll(**_: object) -> dict[str, JsonDict]:
 		rows = next(growth, None)
 		if rows is not None:
 			with transcript.open("a", encoding="utf-8") as file:
@@ -420,7 +423,7 @@ def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
 ) -> None:
 	polls = iter([None, {"state": "working"}, {"state": "done"}])
 
-	def poll() -> dict[str, JsonDict]:
+	def poll(**_: object) -> dict[str, JsonDict]:
 		if (row := next(polls)) is None:
 			raise OSError("claude --bg list failed")
 		return {"ab12": row}
@@ -449,7 +452,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 	}
 	watched: list[str] = []
 
-	def poll(*_: int) -> dict[str, JsonDict]:
+	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
 		return listed
 
 	def start_watching(_self: object, child_id: str, _name: str) -> None:
@@ -469,7 +472,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
 	]
 	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
-	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True, "wake": False}
+	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True, "wake": False, "config": ""}
 	# Once followed, a later rescan leaves them to their watcher
 	assert sisters.rescan() == []
 
@@ -480,10 +483,10 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	states = iter(["working", "blocked", "working", "working", "blocked"])
 	row: JsonDict = {"state": "blocked", "name": "ComfyUI"}
 
-	def poll(*_: int) -> dict[str, JsonDict]:
+	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
 		return {"915e": row}
 
-	def next_state(*_: int) -> dict[str, JsonDict]:
+	def next_state(*_: int, **__: object) -> dict[str, JsonDict]:
 		row["state"] = next(states)
 		return poll()
 
@@ -526,7 +529,7 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 		"915e": {"state": "done", "sessionId": "915e-0000"}, "ab12": {"state": "failed", "sessionId": "ab12-0000"},
 	}
 
-	def poll(*_: int) -> dict[str, JsonDict]:
+	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
 		return ended
 
 	monkeypatch.setattr(background, "sessions", poll)

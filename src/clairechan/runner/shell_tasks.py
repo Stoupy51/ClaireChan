@@ -5,7 +5,6 @@ import math
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from clairechan.claude_code import transcripts
 from clairechan.hub_protocol import shell_tasks, to_hub, to_runner
 
 if TYPE_CHECKING:
@@ -21,8 +20,7 @@ def transcript_of(runner: Runner, conversation: str) -> tuple[Path, str] | None:
 	if not session or (process and process.account.engine != "claude"):
 		return None
 	cwd = str(process.cwd) if process else entry.cwd
-	claude = [account for account in runner.pool.accounts if account.engine == "claude"]
-	found = [path for account in claude for path in transcripts.sessions(session, account.projects)]
+	found = runner.pool.transcripts(session)
 	return (found[0], cwd) if found else None
 
 

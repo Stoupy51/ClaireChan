@@ -23,8 +23,11 @@ LOG = logging.getLogger("clairechan")
 def session_tool(core: Core, session: Session, name: str, args: dict[str, object]) -> str | CodexProcess | None:
 	conversation = session.conversation
 	match name:
-		case "child_session":
+		case "child_session" if args["engine"] == "codex":
 			return core.sisters.launch_sister(conversation.id, args)
+		# The face starts these sisters, on the account told here
+		case "child_session" | "dream":
+			args["account"] = core.pool.for_sister(session.account.name).name
 		case "model":
 			model = str(args.get("model", ""))
 			if model not in core.pool.models:

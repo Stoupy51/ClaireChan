@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clairechan.claude_code import transcripts
+from clairechan.conversations import accounts
 from clairechan.i18n import tr
 
 # Constants
@@ -70,7 +71,8 @@ class Ending:
 # Functions
 def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, wake: bool) -> Ending:
 	""" Reads the child's transcript and the report its brief names, if it wrote one. """
-	rows = [row for path in transcripts.sessions(session) for row in transcripts.read_rows(path)] if session else []
+	paths = accounts.Pool.load(accounts.FILE).transcripts(session) if session else []
+	rows = [row for path in paths for row in transcripts.read_rows(path)]
 	turns = transcripts.exchanges(rows)
 	prompts = [text for kind, text in turns if kind == "prompt"]
 	reply = next((text for kind, text in reversed(turns) if kind == "reply"), "")

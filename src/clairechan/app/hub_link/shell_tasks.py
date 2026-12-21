@@ -21,7 +21,7 @@ def transcript_of(bridge: HubBridge, conversation_id: str) -> tuple[Path, str] |
 	child = bridge.child_sessions.get(conversation_id)
 	session = (conversation.session if conversation else "") or (child.session if child else "") or conversation_id
 	live = bridge.core.sessions.get(conversation_id)
-	found = transcripts.sessions(session, live.account.projects if live else None) or transcripts.sessions(session)
+	found = (transcripts.sessions(session, live.account.projects) if live else []) or bridge.core.pool.transcripts(session)
 	cwd = (conversation.cwd if conversation else "") or (child.cwd if child else "")
 	cwd = cwd or (entry.cwd if (entry := bridge.known.get(conversation_id)) else "")
 	return (found[0], cwd) if found else None

@@ -28,7 +28,7 @@ def started(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
 	return subprocess.CompletedProcess([], 0, "backgrounded - ab12 - Reticle", "")
 
 
-def listed_done(*_: object) -> dict[str, JsonDict]:
+def listed_done(*_: object, **__: object) -> dict[str, JsonDict]:
 	return {"ab12": {"state": "done", "sessionId": "ab12-0000"}}
 
 
@@ -57,6 +57,45 @@ def test_whether_a_sister_wakes_her_survives_her_face_starting_again(
 	restarted.resume()
 
 	assert [(told.name, told.wake, told.quiet) for told in done] == [("Reticle", wake, False)]
+
+
+def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read_there(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	folder = tmp_path / "max"
+	(tmp_path / "accounts.toml").write_text(f"[[account]]\nname = 'max'\nconfig = '{folder.as_posix()}'\n", encoding="utf-8")
+	(tmp_path / ".claude.json").write_text("{}", encoding="utf-8")
+	(folder / "projects" / "p").mkdir(parents=True)
+	rows = [{"type": "assistant", "message": {"content": [{"type": "text", "text": "Rangé."}]}}]
+	(folder / "projects" / "p" / "ab12-0000.jsonl").write_text(json.dumps(rows[0]), encoding="utf-8")
+	launched_in: list[str] = []
+
+	def run(*_: object, env: dict[str, str], **__: object) -> subprocess.CompletedProcess[str]:
+		launched_in.append(env["CLAUDE_CONFIG_DIR"])
+		return started()
+
+	def listed_there(*_: object, config: Path | None = None) -> dict[str, JsonDict]:
+		return listed_done() if config == folder else {}
+
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(children, "POLL_S", 0)
+	monkeypatch.setattr(children, "run", run)
+	monkeypatch.setattr(children, "lower_priority", never_watched)
+	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
+	monkeypatch.setattr(children.Children, "start_watching", never_watched)
+	children.Children().start("Reticle", "Fais le point.", str(tmp_path), account="max")
+
+	# Her face starts again: only the list of that folder has the child
+	monkeypatch.setattr(background, "sessions", listed_there)
+	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
+	restarted = children.Children()
+	done: list[ending.Ending] = []
+	restarted.finished.connect(done.append)
+	restarted.resume()
+
+	assert launched_in == [str(folder)]
+	assert [(told.name, told.status) for told in done] == [("Reticle", "Rangé.")]
+	assert json.loads((folder / ".claude.json").read_text(encoding="utf-8"))["hasCompletedOnboarding"]
 
 
 def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_it(

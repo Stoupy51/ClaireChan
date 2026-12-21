@@ -22,7 +22,7 @@ from clairechan.app.sessions import prompt, session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import catalog, hooks, mcp_servers, trust, updates
 from clairechan.config import DEFAULTS, Config
-from clairechan.conversations import registry, usage_log
+from clairechan.conversations import accounts, registry, usage_log
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines import engine
@@ -120,6 +120,12 @@ def own_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	"""
 	monkeypatch.setattr(registry, "HOME", tmp_path / "home")
 
+
+
+@pytest.fixture(autouse=True)
+def own_accounts(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The accounts in a file of the test, so that no test reads or writes the folder of one of the user's logins. """
+	monkeypatch.setattr(accounts, "FILE", tmp_path / "accounts.toml")
 
 
 @pytest.fixture(autouse=True)

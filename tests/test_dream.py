@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from stouputils.typing import JsonDict
 
+from clairechan.conversations import accounts
 from clairechan.face.actions import find, route
 from clairechan.face.actions.dream import memory as dream_memory, proposals, rollouts, service as dream, transcripts
 from clairechan.face.actions.report import Answer
@@ -118,6 +119,30 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 		file.write('age": {"content": "Et maintenant ?"}, "cwd": "D:/repo", "timestamp": "2026-11-12T12:00:00Z"}\n')
 	find("dream_digest").run({})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8").endswith("to 2026-11-12T12:00:00Z\nUSER: Et maintenant ?")
+
+
+def test_a_digest_reads_every_claude_account_and_a_conversation_that_changed_account_once(memory: Path, tmp_path: Path) -> None:
+	accounts.FILE.write_text(f'[[account]]\nname = "max"\nconfig = "{(tmp_path / "max").as_posix()}"\n', encoding="utf-8")
+
+	def said(text: str) -> str:
+		return json.dumps({"type": "user", "message": {"content": text}, "cwd": "D:/repo", "timestamp": "T"}) + "\n"
+
+	before = dream.PROJECTS / "project" / "abc.jsonl"
+	before.parent.mkdir(parents=True)
+	before.write_text(said("Hier"), encoding="utf-8", newline="\n")
+	find("dream_digest").run({})
+	find("dream_done").run({})
+
+	max_project = tmp_path / "max" / "projects" / "project"
+	max_project.mkdir(parents=True)
+	(max_project / "abc.jsonl").write_text(said("Hier") + said("Et sur Max ?"), encoding="utf-8", newline="\n")
+	(max_project / "def.jsonl").write_text(said("Une soeur"), encoding="utf-8", newline="\n")
+	find("dream_digest").run({})
+
+	digest = (dream.DIGESTS / "1.md").read_text(encoding="utf-8")
+	assert "Et sur Max ?" in digest
+	assert "Une soeur" in digest
+	assert "Hier" not in digest
 
 
 def test_the_first_dream_reads_the_transcripts_written_in_its_last_days(memory: Path) -> None:

@@ -5,6 +5,7 @@ import json
 import msgspec
 
 from clairechan.claude_code import stream, transcripts
+from clairechan.conversations import accounts
 from clairechan.hub_protocol.events import outcome_of, tool_of
 from clairechan.link import to_core
 
@@ -26,7 +27,7 @@ class News:
 		""" What changed since the last poll, None when nothing did. """
 		before = (self.session, self.cwd, self.state)
 		self.session, self.state = session or self.session, state
-		if self.tail is None and self.session and (paths := transcripts.sessions(self.session)):
+		if self.tail is None and self.session and (paths := accounts.Pool.load(accounts.FILE).transcripts(self.session)):
 			self.tail = transcripts.Tail(paths[0], self.session)
 		rows = self.tail.read() if self.tail else []
 		self.cwd = self.cwd or transcripts.folder_of_session(rows)

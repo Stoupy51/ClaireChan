@@ -12,7 +12,9 @@ ACTIONS: list[Action] = [
 		description="Starts the dream: a sister session that reads what every session did since the last dream and proposes changes "
 		r"to the shared memory, numbered in the rapport.md of %APPDATA%\ClaireChan\dream. Only if the user asks.",
 		phrases=r"(?:lance|démarre|commence|start|run) (?:le |un |the |a )?(?:rêve|dream)",
-		run=lambda arguments: dream.launch(arguments.get("model") or "", arguments.get("effort") or "high"),
+		run=lambda arguments: dream.launch(
+			arguments.get("model") or "", arguments.get("effort") or "high", account=arguments.get("account") or "",
+		),
 		parameters={
 			"model": Parameter(f"{', '.join(MODELS)}, or a full Claude id. The user's default when left out."),
 			"effort": Parameter("high when left out.", choices=EFFORTS),

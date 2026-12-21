@@ -33,7 +33,7 @@ from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
-from clairechan.link import Link, to_core, to_face
+from clairechan.link import Link, Reply, to_core, to_face
 from clairechan.voice.correction import Corrector
 
 # Constants
@@ -278,6 +278,33 @@ def test_a_compaction_the_phone_asked_for_ends_on_the_hub_without_a_prompt_and_f
 	assert headless.core.hub.from_hub[headless.conversation.id] == []
 	assert not headless.session.occupied
 	assert [type(message.event) for message in hook_messages(headless)] == [hooks.PreCompact, hooks.PostCompact]
+
+
+@pytest.mark.parametrize(("name", "arguments"), [("child_session", {"model": "opus"}), ("dream", {})])
+def test_her_face_is_asked_for_a_sister_on_the_account_picked_on_the_hub(
+	headless: Headless, monkeypatch: pytest.MonkeyPatch, name: str, arguments: dict[str, object],
+) -> None:
+	core = headless.core
+	core.tools = ActionServer(Link())
+	core.tools.core = core
+	core.pool.accounts.append(Account("max", headless.seen.parent / "max"))
+	core.pool.preferred = "max"
+	asked: list[object] = []
+
+	def call(_name: str, args: dict[str, object]) -> dict[str, object]:
+		asked.append(args["account"])
+		return {}
+
+	monkeypatch.setattr(core.tools, "call", call)
+	core.tools.dispatch(name, arguments, headless.conversation.id)
+	assert asked == ["max"]
+
+
+def test_a_sister_asked_aloud_is_told_the_account_picked_on_the_hub(headless: Headless) -> None:
+	headless.core.pool.accounts.append(Account("max", headless.seen.parent / "max"))
+	headless.core.pool.preferred = "max"
+	headless.core.on_message(to_core.Converse(ask=7, op="sister_account"))
+	eventually(lambda: any(isinstance(message, Reply) and message.text == "max" for message in headless.peer.sent), "the account")
 
 
 @pytest.fixture

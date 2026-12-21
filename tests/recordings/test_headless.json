@@ -69,6 +69,9 @@
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
+	"test_a_sister_asked_aloud_is_told_the_account_picked_on_the_hub": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_spoken_turn_reaches_the_hub_once_each_in_order_with_the_tools_of_its_agent": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"file hook_payloads: {*: [str]}",
@@ -206,6 +209,12 @@
 		"hub runner>hub event/tool: {conversation: str, event: {input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}",
 		"hub runner>hub event/usage: {conversation: str, event: {account: str, cache_read: number, cache_write: number, context: number, cost: number, duration_ms: number, input: number, kind: str, model: str, output: number, steps: number}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
+	],
+	"test_her_face_is_asked_for_a_sister_on_the_account_picked_on_the_hub[child_session-arguments0]": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_her_face_is_asked_for_a_sister_on_the_account_picked_on_the_hub[dream-arguments1]": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_stopping_a_turn_ends_it_on_the_hub_and_on_her_face_and_keeps_the_session": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",

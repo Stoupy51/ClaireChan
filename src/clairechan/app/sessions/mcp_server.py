@@ -170,11 +170,9 @@ class ActionServer(QObject):
 
 		if name == "child_session":
 			args = self.core.sisters.resolve(args)
-			if args["engine"] == "claude":
-				return self.call(name, args)
-			if not parent:
+			if args["engine"] == "codex" and not parent:
 				raise ValueError("Codex needs a parent session on the PC")
-		elif not parent or name not in ("model", "stop_all", "context", "plan_usage", "agent_progress"):
+		if not parent or name not in ("child_session", "dream", "model", "stop_all", "context", "plan_usage", "agent_progress"):
 			return self.call(name, args)
 
 		result: Future[str | CodexProcess | None] = Future()

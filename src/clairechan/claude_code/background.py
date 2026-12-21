@@ -4,10 +4,11 @@ and the command that opens one in a terminal. """
 import json
 import re
 import subprocess
+from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import run
+from clairechan.claude_code import environment, run
 
 # Constants
 STARTED: re.Pattern[str] = re.compile(r"backgrounded\W+(?P<id>[0-9a-f]+)")
@@ -37,14 +38,15 @@ def started_id(output: str) -> str | None:
 	return match["id"] if (match := STARTED.search(output)) else None
 
 
-def rows(creationflags: int = subprocess.CREATE_NO_WINDOW) -> list[JsonDict]:
-	""" Every session `claude agents` lists. """
-	return json.loads(run("agents", "--json", creationflags=creationflags).stdout)
+def rows(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None) -> list[JsonDict]:
+	""" Every session `claude agents` lists for the account of `config`, which has a daemon and a list of its own. """
+	env = environment(config) if config else None
+	return json.loads(run("agents", "--json", creationflags=creationflags, env=env).stdout)
 
 
-def sessions(creationflags: int = subprocess.CREATE_NO_WINDOW) -> dict[str, JsonDict]:
+def sessions(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None) -> dict[str, JsonDict]:
 	""" What `claude agents` tells about each background session, its `state` and `sessionId` among it, by id. """
-	return {row["id"]: row for row in rows(creationflags) if row["kind"] == "background"}
+	return {row["id"]: row for row in rows(creationflags, config=config) if row["kind"] == "background"}
 
 
 def awake(row: JsonDict) -> bool:
