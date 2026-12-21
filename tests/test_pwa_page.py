@@ -413,9 +413,15 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 
 
 def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> None:
-	report = shown(chrome, serve({**EVENTS}, MOCK), "?switch#conversation=c1")
-	assert report["errors"] == []
-	assert report["sent"] == [
+	# The pick is sent on a dialog's `close`, which waits for a frame: the virtual clock of `shown` would not wait for it
+	server = serve({**EVENTS}, MOCK)
+	with opened(chrome, server) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?switch#conversation=c1")
+		page.run("window.__go()")
+		picks = "JSON.stringify((window.__sent || []).filter((message) => message.kind === 'model'))"
+		sent = eventually(lambda: msgspec.json.decode(str(page.run(picks))), "the pick to be sent")
+		assert page.run("window.__errors.length") == 0
+	assert sent == [
 		{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": "", "advisor": ""},
 	]
 
