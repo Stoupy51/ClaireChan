@@ -212,6 +212,22 @@ def test_the_address_a_terminal_shows_after_a_restart_replaced_it_leaves_the_new
 	assert session.link != "https://claude.ai/code/session_old"
 
 
+@pytest.mark.parametrize("ending", ["stop_hook_summary", "turn_duration"])
+def test_the_stop_hooks_of_a_turn_run_until_its_transcript_holds_their_end(
+	app: QApplication, session: RemoteSession, tmp_path: Path, ending: str,
+) -> None:
+	transcript = tmp_path / "turn.jsonl"
+	transcript.write_text('{"type": "assistant"}\n', encoding="utf-8")
+	# A Codex turn ends with no transcript
+	session.on_hook(hooks.Stop(session_id="c1", transcript_path="", last_assistant_message="Done."))
+	assert not session.stop_hooks_running()
+
+	session.on_hook(hooks.Stop(session_id="c1", transcript_path=str(transcript), last_assistant_message="Done."))
+	assert session.stop_hooks_running()
+	transcript.write_text(f'{{"type": "assistant"}}\n{{"type": "system", "subtype": "{ending}"}}\n', encoding="utf-8")
+	assert not session.stop_hooks_running()
+
+
 def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_screen(
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

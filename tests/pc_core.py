@@ -46,7 +46,7 @@ class FakeSession(QObject):
 		self.conversation, self.account = conversation, account
 		self.hand_off = hand_off
 		self.choice = conversation.choice
-		self.busy = self.taking = False
+		self.busy = self.taking = self.hooks_running = False
 		self.sent: list[str] = []
 		self.answers: list[tuple[str, bool | None]] = []
 		self.closed = False
@@ -57,6 +57,9 @@ class FakeSession(QObject):
 	@property
 	def occupied(self) -> bool:
 		return self.busy or self.taking
+
+	def stop_hooks_running(self) -> bool:
+		return self.hooks_running
 
 	def send(self, prompt: str, _images: object = ()) -> None:
 		self.sent.append(prompt)

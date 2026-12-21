@@ -1,7 +1,7 @@
 """ What Claude Code reports of a turn's cost and context: the tokens it used, what they would cost, and what fills its window. """
 # Imports
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -151,6 +151,19 @@ def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str, str]
 	)
 	effort = next((str(row["effort"]) for row in reversed(turn) if row["type"] == "assistant" and row.get("effort")), "")
 	return spent, context_size(usages[-1]) if usages else 0, model, effort
+
+
+def stop_hooks_ended(turn: Sequence[Mapping[str, object]]) -> bool:
+	""" Whether the Stop hooks of a turn, its entries given by `transcripts.last_turn`, ran to their end.
+	Claude Code then writes their summary or the turn's duration after the last reply, a headless session the first only.
+
+	>>> reply, ended = {"type": "assistant"}, {"type": "system", "subtype": "stop_hook_summary"}
+	>>> stop_hooks_ended([reply, ended]), stop_hooks_ended([ended, reply]), stop_hooks_ended([])
+	(True, False, False)
+	"""
+	ends = ("stop_hook_summary", "turn_duration")
+	marks = (row for row in reversed(turn) if row.get("subtype") in ends or row["type"] == "assistant")
+	return next((row.get("subtype") in ends for row in marks), False)
 
 
 def first_context(transcript: Path) -> int:

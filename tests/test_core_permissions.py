@@ -8,6 +8,7 @@ from claude_hooks import event
 from pc_core import Peer, Stub, fake, started_core
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import eventually
 
 import clairechan.app.core as app_module
 from clairechan.app import spoken_conversations
@@ -187,18 +188,31 @@ def test_a_conversation_that_only_waits_for_a_permission_does_not_hold_back_a_ch
 	assert isinstance(face, Stub)
 	asking = fake(core_.focused())
 	asking.busy = True
-	core_.apply_when_free()
-	assert face.applied == 0 and core_.changes_waiting
+	core_.reload.apply_when_free()
+	assert face.applied == 0 and core_.reload.waiting
 
 	core_.permissions.add(asking, "r1", "Write", {"file_path": "a.txt"})  # type: ignore[arg-type]
-	core_.apply_when_free()
-	assert face.applied == 1 and not core_.changes_waiting
+	core_.reload.apply_when_free()
+	assert face.applied == 1 and not core_.reload.waiting
 
 	spoken_conversations.answer(core_, "new", "la météo")
 	other = fake(core_.focused())
 	other.busy = True
-	core_.apply_when_free()
-	assert face.applied == 1 and core_.changes_waiting
+	core_.reload.apply_when_free()
+	assert face.applied == 1 and core_.reload.waiting
+
+
+def test_a_change_of_code_waits_for_the_stop_hooks_of_a_turn_that_ended(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	face = core_.face
+	assert isinstance(face, Stub)
+	ended = fake(core_.focused())
+	ended.hooks_running = True
+	core_.reload.apply_when_free()
+	assert face.applied == 0
+
+	ended.hooks_running = False
+	eventually(lambda: face.applied, "the change to be applied")
 
 
 def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tuple[app_module.Core, Peer]) -> None:

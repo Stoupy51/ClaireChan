@@ -7,7 +7,6 @@ import base64
 import concurrent.futures
 import logging
 import re
-import threading
 import time
 import webbrowser
 from functools import partial
@@ -17,12 +16,13 @@ import stouputils as stp
 from PySide6.QtCore import QFileSystemWatcher, QObject, QTimer
 from stouputils.typing import JsonDict
 
-from clairechan import matrix, modules, parts, updater
+from clairechan import matrix, modules, parts
 from clairechan.app import loop, spoken_conversations
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
 from clairechan.app.quitting import shut_down
+from clairechan.app.reload import Reload
 from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
@@ -41,7 +41,6 @@ from clairechan.hub_protocol.events import STOPPED
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.link import PEER, Reply, to_core, to_face
 from clairechan.modules import skins
-from clairechan.paths import ROOT
 from clairechan.voice import mixer
 from clairechan.voice.listener import Listener
 from clairechan.voice.meeting import MEETING
@@ -77,8 +76,8 @@ class Core(QObject):
 		self.sessions: dict[str, Session] = {}
 		self.sisters = Sisters(self)
 		tools.core = self
-		self.changes_waiting = False
-		""" Her face was free while another conversation ran a turn: the code changed is reloaded once that turn ends. """
+		self.reload = Reload(self)
+		""" Takes in new code: the followed branch and the changes to it. """
 		self.switches = Switches()
 		self.hub = parts.part("hub_bridge", bridge.HubBridge)(hub, self) if hub else None
 		""" The PC as the hub's runner, when it was paired: the phone's conversations run here, and every conversation shows there. """
@@ -92,26 +91,7 @@ class Core(QObject):
 		self.tidy.timeout.connect(self.close_idle)
 		self.tidy.timeout.connect(self.refresh)
 		self.tidy.start()
-		self.updating = threading.Thread()
-		self.follower = QTimer(self, interval=1000 * updater.CHECK_S)
-		self.follower.timeout.connect(self.follow_branch)
-		self.follower.start()
 		desktop.start_sessions(self)
-
-	def follow_branch(self) -> None:
-		""" Pulls the followed branch in a thread, as git may take seconds: `apply_changes` reloads the changed files. """
-		if (branch := self.listener.config.update_branch) and not self.updating.is_alive():
-			verify = {"verify": self.listener.config.update_verify_signatures}
-			self.updating = threading.Thread(target=updater.update, args=(ROOT, branch), kwargs=verify, daemon=True)
-			self.updating.start()
-
-	def apply_when_free(self) -> None:
-		""" Reloads the code changed once no conversation runs a turn, as restarting the core would cut the turn of another
-		conversation than the one her face shows. A turn that only waits for permission answers does not hold it back. """
-		asked = {request.session for request in self.permissions.open.values()}
-		self.changes_waiting = any(session.occupied and session not in asked for session in self.sessions.values())
-		if not self.changes_waiting:
-			self.face.apply_changes()
 
 	def on_message(self, message: to_core.Message) -> None:
 		match message:
@@ -164,7 +144,7 @@ class Core(QObject):
 				if self.hub:
 					self.hub.tell_agent_usage()
 			case to_core.Free():
-				self.apply_when_free()
+				self.reload.apply_when_free()
 			case to_core.Quit():
 				shut_down(self)
 			case to_core.RestartApp():
@@ -292,8 +272,8 @@ class Core(QObject):
 			self.listener.corrector.remember(self.listener.config.name, event.text)
 		elif not focused and not remote:
 			PEER.send(to_face.Background(title=name(session.conversation), reply=event.text, failed=event.failed))
-		if self.changes_waiting and not focused:
-			self.apply_when_free()
+		if self.reload.waiting and not focused:
+			self.reload.apply_when_free()
 
 	def on_told(self, engine: Engine[stream.Event] | CodexProcess, told: Told) -> None:
 		desktop.on_told(self, engine, told)

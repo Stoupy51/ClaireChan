@@ -6,6 +6,7 @@ JSON lines, or in the remote control mode `remote.RemoteSession`, an interactive
 """
 # Imports
 import json
+import math
 import shutil
 import threading
 import time
@@ -33,6 +34,7 @@ from clairechan.claude_code import (
 	transcripts,
 	trust,
 )
+from clairechan.claude_code.usage import stop_hooks_ended
 from clairechan.config import SCREENSHOTS, Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation, folder_of
@@ -44,6 +46,8 @@ COMMAND: tuple[str, ...] = ("claude",)
 COMPACT_ABOVE_TOKENS: int = 100_000
 """ Context size worth a `/compact`: a fresh session already holds about 50k tokens of system prompt and tools. """
 HOOK_TIMEOUT_S: int = 5
+STOP_HOOKS_S: float = 60.0
+""" The longest the Stop hooks of a turn are waited for, as a transcript may never tell their end. """
 RTK_COMMAND: str = "rtk hook claude"
 RTK_HOOK: JsonDict = {"matcher": "Bash", "hooks": [{"type": "command", "command": RTK_COMMAND, "timeout": HOOK_TIMEOUT_S}]}
 """ RTK (rtk-ai/rtk, its Apache-2.0 edition rtk-oss), when installed: the session's shell commands are rewritten to go through it,
@@ -107,6 +111,8 @@ class Session(QObject):
 		""" Whether a prompt was sent that no turn took or ended yet, as while a long conversation is resumed. """
 		self.active_at = time.monotonic()
 		""" When the session last started, or started or ended a turn, in `time.monotonic` seconds. """
+		self.stopped_at = -math.inf
+		""" When the last turn that ran its Stop hooks ended, in `time.monotonic` seconds. """
 		self.started = threading.Event()
 		""" Set once Claude Code runs, ready for prompts. """
 		self.start(config)
@@ -225,6 +231,9 @@ class Session(QObject):
 			case hooks.TurnEnd():
 				self.busy = self.taking = False
 				self.active_at = time.monotonic()
+				# Codex tells its turns as these events too, with no transcript
+				if isinstance(event, hooks.Stop) and event.transcript_path:
+					self.stopped_at = self.active_at
 				self.after_turn(event)
 			# Claude Code compacts on its own during a turn, which stays busy
 			case hooks.PreCompact(trigger=trigger) if trigger != "auto":
@@ -240,6 +249,12 @@ class Session(QObject):
 	def occupied(self) -> bool:
 		""" Whether closing the session would lose a turn, running or about to start. """
 		return self.busy or self.taking
+
+	def stop_hooks_running(self) -> bool:
+		""" Whether the Stop hooks of a turn that ended still run, which closing the session would cut. """
+		if time.monotonic() - self.stopped_at > STOP_HOOKS_S:
+			return False
+		return not stop_hooks_ended(transcripts.last_turn(Path(self.transcript)))
 
 	def compact(self) -> bool:
 		""" Sends `/compact` when the conversation is large enough to be worth that request, and says whether it did. """
