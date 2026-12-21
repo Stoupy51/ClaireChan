@@ -20,7 +20,7 @@ import clairechan.config
 from clairechan import i18n, matrix, modules
 from clairechan.app.sessions import prompt, session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import hooks, mcp_servers, trust
+from clairechan.claude_code import catalog, hooks, mcp_servers, trust
 from clairechan.config import DEFAULTS, Config
 from clairechan.conversations import registry, usage_log
 from clairechan.conversations.accounts import Account
@@ -129,6 +129,18 @@ def own_tool_matrix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(mcp_servers, "KNOWN", tmp_path / "mcp_servers.json")
 	monkeypatch.setattr(trust, "FILE", tmp_path / ".claude.json")
 	session.DENIED.clear()
+
+
+@pytest.fixture(autouse=True)
+def own_model_catalog(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The versions of Claude's models in a file of the test, told by a stand-in for `claude` initializing. """
+	offered = [
+		{"value": model, "resolvedModel": f"claude-{model}-{version}"}
+		for model, version in (("opus", "5-5"), ("sonnet", "5-5"), ("fable", "5-2"), ("haiku", "5-5"))
+	]
+	answer = json.dumps({"type": "control_response", "response": {"response": {"models": offered}}})
+	monkeypatch.setattr(catalog, "FILE", tmp_path / "claude_models.json")
+	monkeypatch.setattr(catalog, "COMMAND", (sys.executable, "-c", f"print({answer!r})"))
 
 
 @pytest.fixture

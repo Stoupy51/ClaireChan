@@ -13,6 +13,7 @@ from clairechan.claude_code import (
 	PROJECTS,
 	SESSION_ID,
 	background,
+	catalog,
 	environment,
 	hooks,
 	panels,
@@ -125,6 +126,10 @@ def measure_copy(session: str) -> str:
 	return done.stdout
 
 
+def probe_models() -> str | None:
+	return None if catalog.refresh() else "initialize does not list the models"
+
+
 def probe_config() -> str | None:
 	return trust.broken_file(trust.read())
 
@@ -136,7 +141,7 @@ def probe_hooks() -> str | None:
 PROBES: dict[str, Callable[[], str | None]] = {
 	"usage": probe_usage, "context": probe_context, "stream": probe_stream, "terminal": probe_terminal,
 	"background": probe_background, "transcripts": probe_transcripts,
-	"resume_elsewhere": probe_resume_elsewhere, "config": probe_config, "hooks": probe_hooks,
+	"resume_elsewhere": probe_resume_elsewhere, "config": probe_config, "hooks": probe_hooks, "models": probe_models,
 }
 """ What each surface's probe returns: why it is broken, None when it works. """
 

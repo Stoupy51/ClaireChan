@@ -1,6 +1,6 @@
 // @ts-check
 
-import { ADVISORS, EFFORTS, MODELS, VERSIONS } from "./models.js";
+import { ADVISORS, EFFORTS, MODELS } from "./models.js";
 import { state } from "./state.js";
 import { $, element } from "./dom.js";
 import { ask, confirmAction } from "./dialog.js";
@@ -104,7 +104,7 @@ const CHECK = "M5 12l5 5 9-10";
 const CHEVRON = "M9 5l7 7-7 7";
 
 function nameOf(alias, version) {
-	return `${alias[0].toUpperCase()}${alias.slice(1)} ${version}`;
+	return `${alias[0].toUpperCase()}${alias.slice(1)} ${version || ""}`.trimEnd();
 }
 
 // The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
@@ -123,8 +123,9 @@ export function modelPickers(conversation) {
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const placed = place.model || state.contexts[conversation.id]?.model || "";
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(placed) || [];
+	const versions = state.accounts.versions?.[runner] || {};
 	const named = (model) => MODELS.includes(model)
-		? nameOf(model, model === family ? version.replaceAll("-", ".") : VERSIONS[model])
+		? nameOf(model, model === family ? version.replaceAll("-", ".") : versions[model])
 		: model.replace(/^gpt/, "GPT").replace(/-([a-z])([a-z]*)$/, (_, first, rest) => ` ${first.toUpperCase()}${rest}`);
 	const effective = offered.includes(conversation.model) ? conversation.model : (chatgpt ? placed : family);
 	const model = offered.includes(effective) ? effective : "";
@@ -209,7 +210,7 @@ export function modelPickers(conversation) {
 		}
 		advisors.replaceChildren(element("p", "menu-hint", t("advisorHint")));
 		advisors.append(...["", ...ADVISORS].map((advisor) =>
-			menuItem(advisor ? nameOf(advisor, VERSIONS[advisor]) : t("advisorNone"), (conversation.advisor || "") === advisor, choose({ advisor }))));
+			menuItem(advisor ? nameOf(advisor, versions[advisor]) : t("advisorNone"), (conversation.advisor || "") === advisor, choose({ advisor }))));
 		const stacked = getComputedStyle(menu).flexDirection === "column";
 		const offset = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
 		efforts.style.marginTop = offset;

@@ -25,13 +25,51 @@ export function element(tag, className, text) {
 export const PHONE = matchMedia("(max-width: 760px)");
 
 /**
+ * A panel on a side of the screen, which a swipe pulls in or pushes back with the finger.
+ * `settle` keeps it shown or hidden once the finger lifts, `shade` darkens the page as far as the panel covers it.
+ * @typedef {{panel: HTMLElement, opening: boolean, settle: (shown: boolean) => void, shade?: HTMLElement}} Drag
+ */
+
+/**
+ * @param {Drag} drag
+ * @param {number} direction Where the finger goes: 1 to the right, -1 to the left
+ * @param {number} travelled Pixels the finger went that way
+ */
+function follow({ panel, opening, shade }, direction, travelled) {
+	const travel = Math.min(1, Math.max(0, travelled / panel.offsetWidth));
+	const shown = opening ? travel : 1 - travel;
+	const side = opening ? -direction : direction;
+	panel.style.transition = "none";
+	panel.style.transform = `translateX(${side * (1 - shown) * 100}%)`;
+	if (shade) Object.assign(shade.style, { transition: "none", opacity: String(shown) });
+}
+
+/**
+ * Lets the panel go where its styles put it, from where the finger left it
+ * @param {Drag} drag
+ * @param {boolean} shown
+ */
+function letGo({ panel, shade, settle }, shown) {
+	panel.style.transition = panel.style.transform = "";
+	if (shade) shade.style.transition = shade.style.opacity = "";
+	settle(shown);
+}
+
+/**
+ * `drag` gives the panel a swipe in that direction moves, when there is one, in place of `left` and `right`
  * @param {HTMLElement} surface
- * @param {{left: () => void, right: () => void, down?: () => void}} actions
+ * @param {{left: () => void, right: () => void, down?: () => void, drag?: (direction: number) => Drag | null}} actions
  */
 export function onSwipe(surface, actions) {
 	let start = null;
+	/** @type {{drag: Drag, direction: number, x: number, at: number, speed: number} | null} */
+	let held = null;
+	const drop = () => {
+		if (held) letGo(held.drag, !held.drag.opening);
+		held = start = null;
+	};
 	surface.addEventListener("touchstart", (event) => {
-		start = null;
+		drop();
 		if (event.touches.length !== 1 || window.visualViewport?.scale > 1 || !window.getSelection().isCollapsed) return;
 		const target = /** @type {Element} */ (event.target);
 		if (target.closest("input, textarea, select, [contenteditable], [popover], #mic, #child-grip, .board, .map-tools")) return;
@@ -42,18 +80,42 @@ export function onSwipe(surface, actions) {
 	}, { passive: true });
 	surface.addEventListener("touchmove", (event) => {
 		if (!start) return;
-		const dx = Math.abs(event.touches[0].clientX - start.clientX);
-		const dy = Math.abs(event.touches[0].clientY - start.clientY);
-		if (dy > 8 && dy > dx && !actions.down) start = null;
-		if (dx > 6 && dx > 1.5 * dy && event.cancelable) event.preventDefault();
+		const { clientX, clientY } = event.touches[0];
+		const dx = clientX - start.clientX;
+		const dy = Math.abs(clientY - start.clientY);
+		if (!held) {
+			if (dy > 8 && dy > Math.abs(dx) && !actions.down) start = null;
+			if (Math.abs(dx) <= 6 || Math.abs(dx) <= 1.5 * dy || !event.cancelable) return;
+			const direction = Math.sign(dx);
+			const drag = actions.drag?.(direction);
+			if (drag) held = { drag, direction, x: start.clientX, at: event.timeStamp, speed: 0 };
+		}
+		if (event.cancelable) event.preventDefault();
+		if (!held) return;
+		follow(held.drag, held.direction, held.direction * dx);
+		held.speed = held.direction * (clientX - held.x) / Math.max(1, event.timeStamp - held.at);
+		held.x = clientX;
+		held.at = event.timeStamp;
 	}, { passive: false });
-	surface.ontouchcancel = () => { start = null; };
+	surface.ontouchcancel = drop;
 	surface.ontouchend = (event) => {
 		if (!start) return;
 		const end = event.changedTouches[0];
 		const dx = end.clientX - start.clientX;
 		const dy = end.clientY - start.clientY;
 		start = null;
+		if (held) {
+			const { drag, direction, at } = held;
+			const travelled = direction * dx;
+			// A finger that rested before lifting throws nothing
+			const speed = event.timeStamp - at > 100 ? 0 : held.speed;
+			held = null;
+			// Past 40% of the panel or thrown, unless thrown back
+			const done = speed > -0.3 && (travelled >= 0.4 * drag.panel.offsetWidth || (speed > 0.3 && travelled >= 50));
+			letGo(drag, done ? drag.opening : !drag.opening);
+			if (event.cancelable) event.preventDefault();
+			return;
+		}
 		if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) (dx > 0 ? actions.right : actions.left)();
 		else if (actions.down && dy >= 50 && dy > 1.5 * Math.abs(dx)) actions.down();
 		else return;

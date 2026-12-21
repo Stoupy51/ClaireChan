@@ -608,6 +608,16 @@
 					},
 					"preferred": {
 						"type": "string"
+					},
+					"versions": {
+						"additionalProperties": {
+							"additionalProperties": {
+								"type": "string"
+							},
+							"type": "object"
+						},
+						"default": {},
+						"type": "object"
 					}
 				},
 				"required": [
@@ -1818,6 +1828,13 @@
 							"type": "string"
 						},
 						"type": "array"
+					},
+					"versions": {
+						"additionalProperties": {
+							"type": "string"
+						},
+						"default": {},
+						"type": "object"
 					}
 				},
 				"required": [

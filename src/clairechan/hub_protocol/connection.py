@@ -11,6 +11,7 @@ import msgspec
 from websockets.exceptions import WebSocketException
 from websockets.typing import Subprotocol
 
+from clairechan.claude_code import catalog
 from clairechan.claude_code.stream import Image
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
@@ -74,6 +75,8 @@ async def serve(runner: Handler, url: str, token: str, on_outdated: Callable[[],
 					LOG.warning("Connected to the hub as %s", runner.machine)
 					failures, outdated = 0, False
 					runner.socket = socket
+					# Read here, so that the accounts told next show the models of a Claude Code updated meanwhile
+					await asyncio.to_thread(catalog.refresh)
 					await runner.connected()
 					async for message in socket:
 						await carry_out(runner, socket, message)

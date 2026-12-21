@@ -23,7 +23,7 @@ from clairechan.face import actions, sounds
 from clairechan.face.avatar import face
 from clairechan.face.menu import Menu
 from clairechan.face.menu.rows import Checklist, Choice, Entry, KeyPicker, Row, Slider, Submenu, Switch
-from clairechan.face.tray.choices import offered, session_choices
+from clairechan.face.tray.choices import offered, session_choices, tools_of
 from clairechan.face.tray.devices import chosen_devices, device_parts, voice_styles
 from clairechan.face.tray.startup import start_with_windows, starts_with_windows
 from clairechan.matrix import SEPARATOR, Theme
@@ -159,6 +159,7 @@ class Tray(QSystemTrayIcon):
 		self.microphones = Checklist("Microphones", "\ue720", (), set(), self.pick_microphones)
 		self.speakers = Checklist("Speakers", "\ue7f5", (), set(), self.pick_speakers)
 		self.tools_menu = Submenu("Tools", "\ue71d", [], self.show_tools)
+		self.agent_menu = Submenu("Agent", "\ue99a", self.agent(config), self.show_agent)
 		self.styles_found.connect(self.show_styles)
 		self.find_styles()
 		self.menu = part("menu", Menu)([
@@ -177,7 +178,7 @@ class Tray(QSystemTrayIcon):
 				Submenu("Listening", "\ue1d6", self.listening(config)),
 				Submenu("Meetings", "\ue716", self.meetings(config), self.find_devices),
 				Submenu("Controls", "\ue765", self.controls(config)),
-				Submenu("Agent", "\ue99a", self.agent(config)),
+				self.agent_menu,
 				self.tools_menu,
 				Submenu("System", "\ue713", self.system()),
 			],
@@ -250,6 +251,10 @@ class Tray(QSystemTrayIcon):
 			KeyPicker("Close key", "\ue711", config.close_key, self.close_key_changed.emit),
 			Choice("On click", "\ue962", CLICKS, CLICK_CHOICES.index(config.click), self.pick_click),
 		]]
+
+	def show_agent(self) -> None:
+		""" Lists the session's settings as they stand, with the versions of the models last read, as the Agent submenu opens. """
+		self.agent_menu.sections[:] = self.agent(Config.load())
 
 	@stp.overridable
 	def agent(self, config: Config) -> list[list[Row]]:
@@ -375,13 +380,6 @@ class Tray(QSystemTrayIcon):
 
 
 # Functions
-def tools_of(item: str) -> list[str]:
-	""" The tools of a group of actions, or else of an MCP server as far as a session showed them. """
-	if names := [action.name for action in actions.ACTIONS if action.group == item]:
-		return names
-	return actions.SERVERS.get(item, [])
-
-
 def notch[T: float](value: T, choices: tuple[T, ...]) -> float:
 	""" Where a slider across `choices` stands for the one closest to `value`, which the config may hold between two of them.
 

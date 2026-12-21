@@ -135,6 +135,8 @@ class Accounts(ToHub, tag="accounts", omit_defaults=True):
 	labels: dict[str, str] = {}
 	models: dict[str, list[str]] = {}
 	""" The models its Codex account offers, which the hub offers in place of Claude's, none when it runs Claude. """
+	versions: dict[str, str] = {}
+	""" The version each alias of Claude's models resolves to on that machine, such as 5.6 for `opus`. """
 
 
 class Focus(ToHub, tag="focus"):
@@ -288,9 +290,7 @@ class Died(Happened, tag="died"):
 # Constants
 Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp | Matrix | Appearance | Agents | Accounts | Focus
 """ Every message of a runner but its events and `Tasks`. The `copy` is the one the hub passes on to the PC as it is. """
-Events = (
-	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
-)
+Events = Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
 """ Every event an agent tells, which its runner passes on. """
 Frame = Message | Tasks | Event
 """ Everything a runner sends. """

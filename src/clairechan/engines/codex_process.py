@@ -9,7 +9,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import environment, is_claude, stream, usage
+from clairechan.claude_code import catalog, environment, is_claude, stream, usage
 from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener, Told
@@ -291,5 +291,6 @@ def account_list(pool: Pool) -> to_hub.Accounts:
 		names=[account.name for account in pool.accounts],
 		labels={account.name: label for account in pool.accounts if (label := account.plan_label)},
 		models=pool.catalogs,
+		versions=catalog.versions(),
 	)
 

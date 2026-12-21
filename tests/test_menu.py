@@ -7,6 +7,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QToolTip
 from waiting import eventually
 
+from clairechan.claude_code import catalog
 from clairechan.config import Config
 from clairechan.face import menu as menu_module, tray as tray_module
 from clairechan.face.menu import Menu
@@ -221,6 +222,7 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 	monkeypatch.setattr(tray_module, "device_names", device_names)
 	monkeypatch.setattr(tray_module, "voice_styles", lambda: [(1, "Mai (Normal)"), (1431611904, "Mai (Calm)")])
 	tray = tray_module.Tray(Config.load())
+	catalog.refresh()  # the Agent submenu shows versions read after the tray was built
 	saved: list[tuple[str, str]] = []
 
 	def save(key: str, value: str) -> None:

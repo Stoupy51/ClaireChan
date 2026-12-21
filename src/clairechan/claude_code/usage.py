@@ -14,7 +14,9 @@ from clairechan.claude_code.transcripts import context_size, is_prompt, replies
 USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 PRICES: dict[str, tuple[float, float, float, float]] = {
 	"claude-fable-5-2": (8.0, 40.0, 0.20, 16.0),
+	"claude-opus-5-6": (4.0, 20.0, 0.20, 8.0),
 	"claude-opus-5-5": (4.0, 20.0, 0.20, 8.0),
+	"claude-sonnet-5-6": (2.0, 10.0, 0.10, 4.0),
 	"claude-sonnet-5-5": (2.0, 10.0, 0.10, 4.0),
 	"claude-haiku-5-5": (0.10, 0.50, 0.01, 0.20),
 }

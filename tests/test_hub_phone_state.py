@@ -122,10 +122,11 @@ def test_the_phone_picks_the_account_of_new_conversations_for_every_runner_and_t
 		assert user.receive_json()["accounts"] == {"kind": "accounts", "names": [], "preferred": ""}
 		with runner(client, pc) as on_pc:
 			labels = {"perso": "Claude Pro", "pro": "ChatGPT Plus"}
-			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"], "labels": labels})
+			versions = {"opus": "5.6"}
+			on_pc.send_json({"kind": "accounts", "names": ["perso", "pro"], "labels": labels, "versions": versions})
 			assert receive_until(user, "accounts") == {
 				"kind": "accounts", "names": ["perso", "pro"], "preferred": "", "labels": labels,
-				"by_runner": {"pc": ["perso", "pro"]},
+				"by_runner": {"pc": ["perso", "pro"]}, "versions": {"pc": versions},
 			}
 			user.send_json({"kind": "prefer", "account": "pro"})
 			assert receive_until(on_pc, "prefer") == {"kind": "prefer", "account": "pro"}

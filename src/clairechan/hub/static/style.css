@@ -836,8 +836,10 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 @media (max-width: 760px) {
 	#menu { display: grid; }
 	.views { display: none; }
-	/* The context covers the right of the conversation, closed by its own button or the header's */
-	.side { position: fixed; inset: 0 0 0 auto; z-index: 3; width: min(92vw, 380px); box-shadow: var(--shadow); }
+	/* The context covers the right of the conversation, closed by its own button, the header's or a swipe */
+	.side { position: fixed; inset: 0 0 0 auto; z-index: 3; width: min(92vw, 380px); box-shadow: var(--shadow); transition: transform 0.3s var(--ease), display 0.3s allow-discrete; }
+	.side[hidden] { transform: translateX(100%); }
+	@starting-style { .side { transform: translateX(100%); } }
 	.bar { gap: 2px; padding-left: 4px; padding-right: 6px; }
 	.bar .icon.small { width: 34px; height: 34px; }
 	/* Rename and delete wait under "...", leaving their width to the title */
@@ -859,8 +861,11 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.composer { margin-inline: 8px; margin-bottom: calc(8px + env(safe-area-inset-bottom)); }
 	.away, .attachments { margin-inline: 8px; }
 	.drawer { position: fixed; inset: 0 auto 0 0; z-index: 3; width: min(86vw, 330px); transform: translateX(-100%); transition: transform 0.3s var(--ease); }
-	.drawer.open { transform: none; box-shadow: var(--shadow); }
-	.scrim.open { display: block; position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); }
+	.drawer.open { transform: none; }
+	.drawer.open, .drawer[style*="transform"] { box-shadow: var(--shadow); }
+	.scrim { position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease), display 0.3s allow-discrete; }
+	.scrim.open { display: block; opacity: 1; pointer-events: auto; }
+	@starting-style { .scrim.open { opacity: 0; } }
 }
 
 .msg.queued {

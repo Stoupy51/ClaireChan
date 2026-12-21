@@ -22,17 +22,35 @@ const CHILD_HEIGHT = "claire.childHeight";
 
 function swipeRight() {
 	if (!PHONE.matches || $("drawer").classList.contains("open")) return;
-	if (!$("context").hidden) toggleContext();
-	else if (state.page === "maps") $($("map-versions").hidden ? "map-back" : "map-history").click();
+	if (state.page === "maps") $($("map-versions").hidden ? "map-back" : "map-history").click();
 	else if (state.page) showPage("");
-	else $("menu").click();
 }
 
 function swipeLeft() {
-	if (!PHONE.matches) return;
-	if ($("drawer").classList.contains("open")) closeDrawer();
-	else if (state.page === "maps" && !$("map-area").hidden && $("map-versions").hidden) $("map-history").click();
-	else if (!state.page && $("context").hidden && !$("toggle-context").hidden) $("toggle-context").click();
+	if (PHONE.matches && state.page === "maps" && !$("map-area").hidden && $("map-versions").hidden) $("map-history").click();
+}
+
+/**
+ * The drawer or the context panel, which a swipe on the conversation moves with the finger
+ * @param {number} direction
+ * @returns {import("./dom.js").Drag | null}
+ */
+function swipedPanel(direction) {
+	if (!PHONE.matches) return null;
+	const settle = (/** @type {boolean} */ shown) => (shown ? $("menu").click() : closeDrawer());
+	const drawer = { panel: $("drawer"), shade: $("scrim"), settle };
+	if ($("drawer").classList.contains("open")) return direction < 0 ? { ...drawer, opening: false } : null;
+	if (state.page) return null;
+
+	const context = { panel: $("context"), settle: (/** @type {boolean} */ shown) => { if (contextOpen() !== shown) toggleContext(); } };
+	if (!$("context").hidden) return direction > 0 ? { ...context, opening: false } : null;
+	if (direction > 0) {
+		$("scrim").classList.add("open");
+		return { ...drawer, opening: true };
+	}
+	if ($("toggle-context").hidden) return null;
+	toggleContext();
+	return { ...context, opening: true };
 }
 
 function wire() {
@@ -49,7 +67,7 @@ function wire() {
 		$("scrim").classList.add("open");
 	};
 	$("scrim").onclick = closeDrawer;
-	onSwipe(document.querySelector(".app"), { right: swipeRight, left: swipeLeft });
+	onSwipe(document.querySelector(".app"), { right: swipeRight, left: swipeLeft, drag: swipedPanel });
 	$("new").onclick = () => open("");
 	$("search").oninput = search;
 

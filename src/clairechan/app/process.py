@@ -27,7 +27,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import Session, forget_files
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import panels, probes
+from clairechan.claude_code import catalog, panels, probes
 from clairechan.config import USER_CONFIG, Config
 from clairechan.conversations.copies import Rules
 from clairechan.conversations.registry import name
@@ -136,11 +136,13 @@ def report_ready(session: Session, listener: Listener, face: Face) -> None:
 
 
 def report_update(face: Face) -> None:
-	""" Tells her face what broke on a version of Claude Code the probes did not check yet. """
+	""" Tells her face what broke on a version of Claude Code the probes did not check yet,
+	then reads the versions of the models it offers, which the menu shows. """
 	if not face.ready.wait(STARTUP_S):
 		return
 	if (update := probes.after_update()) and update.broken:
 		PEER.send(to_face.ClaudeCodeBroke(version=update.version, broken=update.broken))
+	catalog.refresh()
 
 
 def replace_running_app() -> None:

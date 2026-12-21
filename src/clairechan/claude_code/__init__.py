@@ -51,8 +51,6 @@ GIT_BIN: Path | None = next(
 )
 """ The `bin` folder of Git for Windows, whose `bash.exe` an agent needs ahead of the WSL launcher that `System32` holds. """
 MODELS: tuple[str, ...] = ("opus", "sonnet", "fable", "haiku")
-VERSIONS: dict[str, str] = {"opus": "5.5", "sonnet": "5.5", "fable": "5.2", "haiku": "5.5"}
-""" The version each of `MODELS` resolves to today, which the page shows beside its name. """
 ADVISORS: tuple[str, ...] = ("opus", "fable")
 """ The advisors the page offers, which `claude --advisor` takes beside a session's model. """
 MODEL: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")

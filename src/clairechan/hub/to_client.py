@@ -139,6 +139,8 @@ class Accounts(ToClient, tag="accounts", omit_defaults=True):
 	labels: dict[str, str] = {}
 	models: dict[str, dict[str, list[str]]] = {}
 	""" The models each runner of a Codex account offers, by runner. """
+	versions: dict[str, dict[str, str]] = {}
+	""" The version each alias of Claude's models resolves to, by runner. """
 
 
 class Machines(ToClient, tag="machines"):

@@ -10,6 +10,7 @@ declare namespace Protocol {
 			by_runner?: { [key: string]: string[] };
 			labels?: { [key: string]: string };
 			models?: { [key: string]: { [key: string]: string[] } };
+			versions?: { [key: string]: { [key: string]: string } };
 		}
 		/** A new idea, at `index` among its siblings, last when it is -1 or past them. An empty id is given one by the hub. */
 		interface Add {

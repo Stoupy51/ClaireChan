@@ -65,10 +65,20 @@ class Gestures(Devtools):
 		self.frames()
 
 	def swipe(self, start: tuple[int, int], end: tuple[int, int]) -> None:
+		self.drag(start, end)
+		self.release()
+
+	def drag(self, start: tuple[int, int], end: tuple[int, int], *, pace: float = 0) -> None:
+		""" Moves a finger without lifting it, its five moves dated `pace` seconds apart, 0 for as fast as they are sent. """
 		x, y = start
+		began = time.time()
 		for step in range(6):
 			point = {"x": x + (end[0] - x) * step / 5, "y": y + (end[1] - y) * step / 5}
-			self.call("Input.dispatchTouchEvent", {"type": "touchMove" if step else "touchStart", "touchPoints": [point]})
+			dated: JsonDict = {"timestamp": began + step * pace} if pace else {}
+			self.call("Input.dispatchTouchEvent", {"type": "touchMove" if step else "touchStart", "touchPoints": [point]} | dated)
+		self.frames()
+
+	def release(self) -> None:
 		self.call("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 		self.frames()
 
@@ -327,6 +337,28 @@ def test_swiping_the_thread_opens_and_closes_one_panel_at_a_time(chrome: Devtool
 		assert phone.run("!document.getElementById('context').hidden")
 		phone.swipe((100, 350), (260, 360))
 		assert phone.run(panels) == 0
+
+
+def test_the_menu_and_the_context_panel_follow_the_finger_and_stay_where_it_left_them_past_halfway(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".hers", touch=True) as phone:
+		for panel, start, short, far, hidden in (
+			("drawer", (50, 350), (150, 350), (290, 350), "box.right <= 0"),
+			("context", (340, 420), (240, 420), (80, 420), "box.width === 0"),
+		):
+			box = f"(() => {{ const box = document.getElementById('{panel}').getBoundingClientRect(); return %s; }})()"
+			partly = box % "box.width > 0 && box.right > 0 && box.x < innerWidth && (box.x < 0 || box.right > innerWidth)"
+			whole = box % "box.width > 0 && box.x >= 0 && box.right <= innerWidth"
+			phone.drag(start, short, pace=0.1)  # 20 px every 100 ms is no flick
+			assert phone.run(partly), f"the {panel} to follow the finger"
+			phone.release()
+			eventually(lambda box=box, hidden=hidden: phone.run(box % hidden), f"the {panel} back after a short drag")
+			phone.drag(start, far, pace=0.1)
+			phone.release()
+			eventually(lambda whole=whole: phone.run(whole), f"the {panel} open after a long drag")
+			phone.drag(far, start, pace=0.1)
+			assert phone.run(partly), f"the {panel} to follow the finger back"
+			phone.release()
+			eventually(lambda box=box, hidden=hidden: phone.run(box % hidden), f"the {panel} closed")
 
 
 def test_short_and_diagonal_moves_and_scrolling_code_leave_the_thread_open(chrome: Devtools) -> None:
