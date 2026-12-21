@@ -331,10 +331,15 @@ def test_her_session_tells_what_fills_its_context_when_the_phone_asks(
 def test_a_sister_session_tells_what_fills_its_context_from_a_copy_of_it_when_the_phone_asks(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	hub, _core, sent = bridge
+	hub, core, sent = bridge
 	seen = tmp_path / "seen.jsonl"
-	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	# The session is one of the second account's: a copy run on another would not find it
+	write(core.pool.accounts[1].projects / "site" / "s1.jsonl", prompted())
+	code = "import os, runpy, sys; assert os.environ['CLAUDE_CONFIG_DIR'].endswith('pro'); sys.argv = sys.argv[1:]; "
+	code += "runpy.run_path(sys.argv[0], run_name='__main__')"
+	monkeypatch.setattr(session_module, "COMMAND", (sys.executable, "-c", code, str(FAKE_CLAUDE), str(seen)))
 	hub.on_child(to_core.Child(id="ab12", name="Tests", state="running", session="s1", cwd=str(tmp_path)))
+	eventually(lambda: steps(sent, "live"), "how far the sister is, read from the same transcript")
 	hub.on_message(decoded({"kind": "context", "conversation": "child-ab12"}))
 	[measured] = eventually(lambda: steps(sent, "context"), "the sister session's context")
 	assert (measured["conversation"], measured["used"]) == ("child-ab12", 1200)

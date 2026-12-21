@@ -16,7 +16,7 @@ from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, environment, hooks, transcripts
+from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -142,12 +142,12 @@ class HubBridge(QObject):
 			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
 				session.measure()
 			case to_runner.Context(conversation=conversation_id) if child := self.child_sessions.get(conversation_id):
-				measure_copy(child.session, folder_of(child.cwd), environment(), lambda told: self.link.tell(conversation_id, told))
+				env = self.core.pool.environment_of(child.session)
+				measure_copy(child.session, folder_of(child.cwd), env, lambda told: self.link.tell(conversation_id, told))
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
-				held = self.held.get(conversation_id, [])
-				self.held[conversation_id] = [(number, text) for number, text in held if number != key]
+				self.held[conversation_id] = [(number, text) for number, text in self.held.get(conversation_id, []) if number != key]
 			case to_runner.SignIn():
 				loop.submit(self.sign_ins.handle(message, self.core.pool, self.signed_in))
 			case to_runner.Prefer(account=account):

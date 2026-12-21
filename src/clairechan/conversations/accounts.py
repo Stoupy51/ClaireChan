@@ -14,7 +14,7 @@ from pathlib import Path
 
 import msgspec
 
-from clairechan.claude_code import CONFIG, EFFORTS, MODELS, is_claude, transcripts
+from clairechan.claude_code import CONFIG, EFFORTS, MODELS, environment, is_claude, transcripts
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -212,6 +212,12 @@ class Pool:
 	def own_projects(self) -> list[Path]:
 		""" The transcript folders of the Claude accounts that have their own, the default login's left out. """
 		return list(dict.fromkeys(account.projects for account in self.accounts if account.engine == "claude" and account.config))
+
+	def environment_of(self, session: str) -> dict[str, str]:
+		""" The environment of a `claude` that resumes the session, on the account whose folder holds its transcript. """
+		own = (account for account in self.accounts if account.engine == "claude" and account.config)
+		held = next((account for account in own if transcripts.sessions(session, account.projects)), Account(DEFAULT))
+		return environment(held.config, held.token)
 
 	def transcripts(self, session: str) -> list[Path]:
 		""" The transcripts of a session on whichever Claude account ran it, the default login among them. """

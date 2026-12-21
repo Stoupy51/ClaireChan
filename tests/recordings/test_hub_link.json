@@ -79,7 +79,8 @@
 	"test_a_sister_session_tells_what_fills_its_context_from_a_copy_of_it_when_the_phone_asks": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub child: {conversation: str, cwd: str, events: [], kind: str, session: str, start: number, state: str, title: str}",
-		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}"
+		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
+		"hub runner>hub event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}"
 	],
 	"test_a_spoken_prompt_shows_on_the_hub_with_its_conversation": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
