@@ -75,12 +75,17 @@ def test_a_codex_thread_is_given_what_a_claude_session_loads_once(tmp_path: Path
 	(tmp_path / "project" / "CLAUDE.md").write_text("Project rules.", encoding="utf-8")
 	monkeypatch.setattr(settings, "CONFIG", config)
 
-	given = settings.guidance(tmp_path / "project", "Be Claire.")
+	given = settings.guidance(tmp_path, tmp_path / "project", "Be Claire.")
 	assert given.count("Use tabs.") == given.count("Type everything.") == 1
 	assert given.endswith(f"- pixel-art: Draw textures. ({config / 'skills' / 'pixel-art' / 'SKILL.md'})")
 	assert given.count("- [Cache](cache.md)") == settings.MEMORY_LINES
 	assert "Project rules." not in given
 	assert settings.overrides(tmp_path, {}, [])["project_doc_fallback_filenames"] == ["CLAUDE.md"]
+
+	# Codex reads the AGENTS.md of its home itself
+	(tmp_path / "AGENTS.md").hardlink_to(config / "CLAUDE.md")
+	linked = settings.guidance(tmp_path, tmp_path / "project", "Be Claire.")
+	assert "Use tabs." not in linked and "Type everything." in linked
 
 
 def test_codex_bounds_tool_history_unless_the_account_sets_its_own_budget(tmp_path: Path) -> None:

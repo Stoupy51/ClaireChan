@@ -84,7 +84,7 @@ class CodexProcess(Engine[protocol.Message]):
 			config["model_auto_compact_token_limit"] = self.choice.autocompact
 
 		reviewer = self.choice.reviewer or self.account.reviewer
-		prompt = PROMPT.format(machine=self.machine) + settings.guidance(self.cwd, self.instructions)
+		prompt = PROMPT.format(machine=self.machine) + settings.guidance(home, self.cwd, self.instructions)
 		params = protocol.thread(str(self.cwd), prompt, reviewer=reviewer)
 		if config:
 			params["config"] = config

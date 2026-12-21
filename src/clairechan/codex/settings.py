@@ -76,17 +76,22 @@ def shared_servers() -> dict[str, Server]:
 	return result
 
 
-def guidance(folder: Path, additions: str) -> str:
+def guidance(home: Path, folder: Path, additions: str) -> str:
 	""" What a Claude Code session loads of the user's files, for a Codex thread: their instructions, rules, memory index and skills.
-	The project's CLAUDE.md is the one part Codex reads itself, as `overrides` tells it to.
+	Codex reads the project's CLAUDE.md itself, as `overrides` tells it to.
+	It reads the AGENTS.md of its `home` too, so a user's file linked there is left out.
 	"""
 	files = [CONFIG / "CLAUDE.md", *sorted((CONFIG / "rules").rglob("*.md"))]
+	native = home / "AGENTS.md"
 	parts = [
 		additions or instructions(),
 		"Keep shell commands short. Search for the relevant lines first. Limit long outputs at the source and print only "
 		"the useful parts of tool results. Read another range if needed. Reuse earlier results in this thread.",
 	]
-	parts.extend(f"{path}:\n{path.read_text(encoding='utf-8', errors='replace')[:32000]}" for path in files if path.is_file())
+	parts.extend(
+		f"{path}:\n{path.read_text(encoding='utf-8', errors='replace')[:32000]}"
+		for path in files if path.is_file() and not (native.is_file() and path.samefile(native))
+	)
 
 	index = CONFIG / "memory" / "MEMORY.md"
 	if index.is_file():
