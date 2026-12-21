@@ -167,8 +167,7 @@ class Session(QObject):
 
 		self.write_settings(config)
 		# Claude Code asks before working in an --add-dir folder it does not trust, in a dialog nobody sees here
-		for folder in (ROOT, CAPTURES, SCREENSHOTS):
-			trust.trust(folder)
+		trust.prepare(self.account.config, ROOT, CAPTURES, SCREENSHOTS)
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
 		default = Choice.offered("", config.effort, advisor=config.advisor)

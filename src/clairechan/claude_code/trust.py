@@ -4,6 +4,7 @@ Claude Code's trust dialog defaults to "No, exit", so the app never answers it: 
 """
 # Imports
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 import stouputils as stp
@@ -20,6 +21,24 @@ def is_trusted(folder: Path) -> bool:
 	return any(settings.get(KEY) for settings in matching(read().get("projects", {}), folder).values())
 
 
+def prepare(config: Path | None, *folders: Path) -> None:
+	""" Has Claude Code trust the folders before a session starts, and for an account of its own folder, skip its first launch
+	and trust what the user trusts, as a session nobody sees would wait in those dialogs. """
+	for folder in folders:
+		trust(folder)
+	if not config:
+		return
+
+	file = config / ".claude.json"
+	before = read(file) if file.exists() else {}
+	after = json.loads(json.dumps(before)) | {"hasCompletedOnboarding": True}
+	for folder, settings in read().get("projects", {}).items():
+		if settings.get(KEY):
+			after.setdefault("projects", {}).setdefault(folder, {})[KEY] = True
+	if after != before:
+		write(file, after)
+
+
 def trust(folder: Path) -> None:
 	""" Has Claude Code trust the folder, as `claude --bg` needs. """
 	settings = read()
@@ -30,9 +49,7 @@ def trust(folder: Path) -> None:
 
 	for key in keys:
 		projects.setdefault(key, {})[KEY] = True
-	# Claude Code rewrites this file too: writing it whole never leaves it half written
-	with stp.super_open(FILE, "w") as file:
-		file.write(json.dumps(settings, indent=2))
+	write(FILE, settings)
 
 
 def matching(projects: JsonDict, folder: Path) -> JsonDict:
@@ -44,8 +61,14 @@ def matching(projects: JsonDict, folder: Path) -> JsonDict:
 	return {key: settings for key, settings in projects.items() if key.lower() == folder.as_posix().lower()}
 
 
-def read() -> JsonDict:
-	return json.loads(FILE.read_text(encoding="utf-8"))
+def read(path: Path | None = None) -> JsonDict:
+	return json.loads((path or FILE).read_text(encoding="utf-8"))
+
+
+def write(path: Path, settings: Mapping[str, object]) -> None:
+	# Claude Code rewrites this file too: writing it whole never leaves it half written
+	with stp.super_open(path, "w") as file:
+		file.write(json.dumps(settings, indent=2))
 
 
 def broken_file(settings: JsonDict) -> str | None:

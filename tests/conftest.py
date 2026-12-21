@@ -148,7 +148,7 @@ def own_model_catalog(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 @pytest.fixture
 def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	""" What a session writes, in the test's folder, with the default config and no folder trusted in the user's Claude Code. """
-	def trust_nothing(_folder: Path) -> None:
+	def trust_nothing(*_: object) -> None:
 		""" Stands in for trusting a folder, which would write in the user's Claude Code settings. """
 
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", DEFAULTS)
@@ -158,6 +158,7 @@ def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(prompt, "CAPTURES", tmp_path / "captures")
 	(tmp_path / "app_data").mkdir()
 	monkeypatch.setattr(trust, "trust", trust_nothing)
+	monkeypatch.setattr(trust, "prepare", trust_nothing)
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
 
 

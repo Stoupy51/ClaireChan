@@ -244,3 +244,19 @@ def test_the_hubs_terminal_hooks_log_a_payload_they_do_not_follow_and_answer_not
 		assert client.post("/api/hook", json=payload("UserPromptSubmit", prompt="Range tout."), headers=headers).status_code == 204
 		assert receive_until(user, "event", "prompt")["text"] == "Range tout."
 
+
+def test_an_account_of_its_own_folder_skips_the_first_launch_and_trusts_what_the_user_trusts(
+	monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+	monkeypatch.setattr(trust, "FILE", tmp_path / "claude.json")
+	trust.FILE.write_text(json.dumps({"projects": {"d:/repo": {trust.KEY: True}, "d:/other": {}}}), encoding="utf-8")
+	account = tmp_path / "account"
+	account.mkdir()
+	(account / ".claude.json").write_text('{"userID": "u"}', encoding="utf-8")
+
+	trust.prepare(account, tmp_path / "work")
+
+	own = trust.read(account / ".claude.json")
+	assert own["userID"] == "u" and own["hasCompletedOnboarding"]
+	assert set(own["projects"]) == {"d:/repo", (tmp_path / "work").as_posix()}
+
