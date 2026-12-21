@@ -24,6 +24,7 @@ from clairechan.app.sessions.remote.answers import settle, wait_for_answer
 from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import effort, environment, hooks, stream, terminal
+from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
@@ -182,8 +183,7 @@ class RemoteSession(Session):
 			# What a turn used and where it ended is for the hub only, and measuring the context starts a `claude`
 			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
 				self.measure()
-				due = turns.limits_due(self.account)
-				read = partial(self.read_turn, Path(folder), Path(transcript), limits_due=due)
+				read = partial(self.read_turn, Path(folder), Path(transcript), limits_of=turns.limits_due(self.account))
 				threading.Thread(target=read, daemon=True, name="turn").start()
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
@@ -216,9 +216,9 @@ class RemoteSession(Session):
 	def show_reply(self, text: str, folder: Path) -> None:
 		self.happened.emit(self, to_hub.Reply(text=text, images=in_reply(text, folder)))
 
-	def read_turn(self, folder: Path, transcript: Path, *, limits_due: bool) -> None:
+	def read_turn(self, folder: Path, transcript: Path, *, limits_of: Account | None) -> None:
 		""" Reads what a turn left, on a thread of its own, and posts it: it writes nothing of the session. """
-		self.turn_read.emit(turns.read(folder, transcript, limits_due=limits_due))
+		self.turn_read.emit(turns.read(folder, transcript, limits_of=limits_of))
 
 	def on_turn_read(self, read: turns.Read) -> None:
 		""" Tells what a turn used, where it ended and the plan's limits, which a thread read. """

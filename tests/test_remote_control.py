@@ -28,7 +28,7 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.session import RemoteSession
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks, stream, terminal, transcripts
+from clairechan.claude_code import CONFIG_VAR, hooks, stream, terminal, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
@@ -503,16 +503,16 @@ def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_
 def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_for_each_account_in_a_while(
 	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	read: list[int] = []
+	read: list[str] = []
 
-	def full_week(flags: int) -> PlanUsage:
-		read.append(flags)
+	def full_week(_flags: int, *, env: dict[str, str]) -> PlanUsage:
+		read.append(env[CONFIG_VAR])
 		return PlanUsage(Limit(40, ""), Limit(100, ""))
 
 	monkeypatch.setattr(turns.panels, "plan_usage", full_week)
 	monkeypatch.setattr(turns, "LIMITS_READ", {})
 	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
-	session.account = Account("default")
+	session.account = Account("second", tmp_path / "second")
 
 	def end_turn() -> None:
 		session.on_hook(event("Stop", cwd=str(tmp_path), last_assistant_message="Salut", transcript_path=str(transcript)))
@@ -526,6 +526,6 @@ def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_f
 	end_turn()
 	eventually(lambda: sum(isinstance(item, to_hub.Place) for item in told) == 2, "the turns to be read")
 	limits = [item for item in told if isinstance(item, to_hub.Limits)]
-	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="default")]
-	assert (len(read), measured) == (1, [1, 1])
+	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="second")]
+	assert (read, measured) == ([str(tmp_path / "second")], [1, 1])
 

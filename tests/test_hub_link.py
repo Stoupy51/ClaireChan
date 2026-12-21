@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import sys
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -24,7 +25,7 @@ from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import prompt as prompt_module, session as session_module
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import hooks, transcripts
+from clairechan.claude_code import CONFIG_VAR, hooks, panels, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
@@ -681,6 +682,31 @@ def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_
 	assert accounts["models"] == {"openai": ["gpt-6.3-astra"]}
 	link_bridge.on_message(decoded({"kind": "prefer", "account": "pro"}))
 	assert core.pool.preferred == "pro"
+
+
+def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_with_a_token_alone_tells_none(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	def usage(_command: str, *_options: str, env: dict[str, str], **_how: object) -> str:
+		used = 7 if env.get(CONFIG_VAR) == str(tmp_path / "second") else 40
+		return f"Current session: {used}% used\nCurrent week (all models): {used}% used"
+
+	told: list[tuple[str, float]] = []
+
+	def tell(_conversation: str, event: to_hub.Limits) -> None:
+		told.append((event.account, event.used["five_hour"]))
+
+	monkeypatch.delenv(CONFIG_VAR, raising=False)
+	monkeypatch.setattr(panels, "panel", usage)
+	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
+	monkeypatch.setattr(link, "tell", tell)
+
+	accounts = [Account("first"), Account("second", tmp_path / "second"), Account("keyed", token=tmp_path / "token")]
+	link.refresh_limits(Pool(accounts))
+	for thread in threading.enumerate():
+		if thread.name == "limits":
+			thread.join(timeout=WAIT_S)
+	assert sorted(told) == [("first", 0.4), ("second", 0.07)]
 
 
 def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops(

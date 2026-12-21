@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 
 import clairechan.config
+from clairechan.claude_code import panels
 from clairechan.config import DEFAULTS, Config
 from clairechan.face import avatar, sounds, turn
 from clairechan.face.assistant import Assistant
@@ -36,6 +37,15 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 	monkeypatch.setattr(avatar, "QSettings", settings)
 	monkeypatch.setattr(pill, "QSettings", settings)
+
+
+@pytest.fixture(autouse=True)
+def no_plan_panels(monkeypatch: pytest.MonkeyPatch) -> None:
+	""" No test has a real `claude` print `/usage` or `/context`, which would read the user's accounts. """
+	def nothing(*_: object, **__: object) -> str:
+		return ""
+
+	monkeypatch.setattr(panels, "panel", nothing)
 
 
 @pytest.fixture(autouse=True)

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from clairechan.claude_code import PROBE_FLAGS, hooks, panels, transcripts
+from clairechan.claude_code import PROBE_FLAGS, environment, hooks, panels, transcripts
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Told
@@ -67,18 +67,25 @@ def told_by(event: hooks.Event, saying: dict[str, str]) -> Told | None:
 			return None
 
 
-def limits_due(account: Account) -> bool:
-	""" Whether the plan's limits are read from `/usage` for a turn of this account, at most each `LIMITS_EVERY_S`. """
-	# `/usage` reads the account Claude Code signs in with by default
-	if account.config or time.monotonic() - LIMITS_READ.get(account.name, -math.inf) < LIMITS_EVERY_S:
-		return False
+def limits_due(account: Account) -> Account | None:
+	""" The account when a turn of it is to read its limits from `/usage`, which happens at most each `LIMITS_EVERY_S`. """
+	if time.monotonic() - LIMITS_READ.get(account.name, -math.inf) < LIMITS_EVERY_S:
+		return None
 	LIMITS_READ[account.name] = time.monotonic()
-	return True
+	return account
 
 
-def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
+def plan_usage(account: Account) -> panels.PlanUsage | None:
+	""" The limits of a Claude account, which `/usage` reads with the login of its config folder.
+	None for an account signed in by a token file alone, whose `/usage` would be the default account's. """
+	if account.token and not account.config:
+		return None
+	return panels.plan_usage(PROBE_FLAGS, env=environment(account.config))
+
+
+def read(folder: Path, transcript: Path, *, limits_of: Account | None) -> Read:
 	""" What a turn that ended in `folder` left: its use, read in the `transcript` once it holds the turn's end,
-	and the plan's limits from `/usage` when they are `limits_due`. """
+	and the plan's limits of the account `limits_of`, if any. """
 	deadline = time.monotonic() + TRANSCRIPT_WAIT_S
 	while True:
 		spent, context, model, effort = spent_in_transcript(transcripts.last_turn(transcript))
@@ -86,7 +93,7 @@ def read(folder: Path, transcript: Path, *, limits_due: bool) -> Read:
 			break
 		time.sleep(TRANSCRIPT_POLL_S)
 
-	return Read(folder, branch_of(folder), spent, context, model, effort, panels.plan_usage(PROBE_FLAGS) if limits_due else None)
+	return Read(folder, branch_of(folder), spent, context, model, effort, plan_usage(limits_of) if limits_of else None)
 
 
 def plan_limits(plan: panels.PlanUsage, account: str) -> to_hub.Limits:
