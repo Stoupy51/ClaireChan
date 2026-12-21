@@ -26,6 +26,8 @@ class Welcome(ToFace, tag="welcome"):
 	tools_url: str
 	terminal: bool
 	""" Whether her session is the terminal of the remote control mode. """
+	hub_servers: dict[str, dict[str, str]]
+	""" The hub's MCP servers the sister sessions take too, none without a hub. """
 
 
 class TellChild(ToFace, tag="tell_child"):

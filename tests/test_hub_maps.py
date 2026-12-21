@@ -230,3 +230,12 @@ def test_the_relay_hands_a_sessions_request_to_the_hub_and_its_answer_back() -> 
 	assert (away, post(b'{"id": 1}')) == ((503, b""), (200, b'{"echo": {"id": 1}}'))
 	machine.loop.call_soon_threadsafe(machine.loop.stop)
 
+
+def test_a_relay_kept_by_name_serves_the_same_address_at_the_next_start() -> None:
+	machine = Machine()
+	first = Relay(machine, "maps")
+	first.server.shutdown()
+	first.server.server_close()
+	assert Relay(machine, "maps").servers == first.servers
+	machine.loop.call_soon_threadsafe(machine.loop.stop)
+

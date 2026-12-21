@@ -162,8 +162,8 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 	if isinstance(message, to_face.Ear):
 		i18n.heard = message.language
 	match message:
-		case to_face.Welcome(tools_url=tools_url, terminal=terminal):
-			CHILDREN.tools_url = tools_url
+		case to_face.Welcome(tools_url=tools_url, terminal=terminal, hub_servers=hub_servers):
+			CHILDREN.tools_url, CHILDREN.hub_servers = tools_url, hub_servers
 			assistant.turn.terminal = terminal
 		case to_face.TellChild(id=child_id, text=text):
 			CHILDREN.tell(child_id, text)

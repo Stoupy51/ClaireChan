@@ -3,14 +3,13 @@ over the machine's own connection to the hub, so that a session needs no token a
 # Imports
 import asyncio
 import json
-import secrets
-import threading
 import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import override
 
 import msgspec
 
+from clairechan import loopback
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Handler
 
@@ -23,15 +22,16 @@ CALL_TIMEOUT_S: float = 60.0
 class Relay:
 	""" Serves the hub's tools at an address of this machine that no other program knows, on threads of its own. """
 
-	def __init__(self, handler: Handler) -> None:
+	def __init__(self, handler: Handler, kept: str = "") -> None:
+		""" `kept` names the address a later start serves again, for the sessions that outlive their host. """
 		self.handler = handler
 		self.waiting: dict[str, asyncio.Future[msgspec.Raw]] = {}
 		""" The requests sent to the hub, by the `call` its answer names, kept on the handler's loop. """
-		token, relay = secrets.token_urlsafe(24), self
+		address, relay = loopback.kept(kept), self
 
 		class Request(BaseHTTPRequestHandler):
 			def do_POST(self) -> None:
-				if self.path.strip("/") != token:
+				if self.path.strip("/") != address.token:
 					self.send_error(403)
 					return
 				try:
@@ -54,10 +54,10 @@ class Relay:
 			def log_message(self, format: str, *args: object) -> None:
 				pass
 
-		server = ThreadingHTTPServer(("127.0.0.1", 0), Request)
-		self.servers = {"maps": {"type": "http", "url": f"http://127.0.0.1:{server.server_port}/{token}"}}
+		self.server = loopback.serve(Request, address, kept)
+		url = f"http://127.0.0.1:{self.server.server_port}/{address.token}"
+		self.servers = {"maps": {"type": "http", "url": url}}
 		""" The MCP servers a session takes in its `--mcp-config`, whose tools its `--allowedTools` allows as `mcp__<name>`. """
-		threading.Thread(target=server.serve_forever, daemon=True).start()
 
 	def options(self) -> list[str]:
 		""" The options of `claude` that give a session the hub's tools. """

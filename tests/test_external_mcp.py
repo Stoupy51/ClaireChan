@@ -71,6 +71,22 @@ def test_her_sister_sessions_get_the_rules(tmp_path: Path, monkeypatch: pytest.M
 	assert ran[0][ran[0].index("--disallowedTools") + 1] == "mcp__bot,mcp__blender__look"
 
 
+def test_a_sister_session_takes_the_hubs_tools_beside_hers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	ran: list[tuple[str, ...]] = []
+
+	def run(*arguments: str, **_: object) -> SimpleNamespace:
+		ran.append(arguments)
+		return SimpleNamespace(stdout="", stderr="no")
+
+	monkeypatch.setattr(children, "run", run)
+	sisters = Children()
+	sisters.hub_servers = {"maps": {"type": "http", "url": "http://127.0.0.1:3/maps"}}
+	sisters.start("tests", "Note it on the map.", str(tmp_path))
+
+	servers = json.loads(ran[0][ran[0].index("--mcp-config") + 1])["mcpServers"]
+	assert (list(servers), ran[0][ran[0].index("--allowedTools") + 1]) == (["clairechan", "maps"], "mcp__clairechan,mcp__maps")
+
+
 def test_a_sister_session_gets_the_advisor_its_tool_offers_for_itself_alone(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

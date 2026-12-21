@@ -67,6 +67,8 @@ class Children(QObject):
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
+		self.hub_servers: dict[str, dict[str, str]] = {}
+		""" The hub's MCP servers a child takes too, such as the mind maps', set at startup. """
 		self.denied: list[str] = []
 		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
@@ -96,10 +98,10 @@ class Children(QObject):
 		}
 		options += ["--settings", msgspec.json.encode(settings).decode()]
 		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
-		tools = msgspec.json.encode(
-			{"mcpServers": {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}}},
-		).decode()
-		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", "mcp__clairechan", "--", brief, cwd=folder)
+		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
+		tools = msgspec.json.encode({"mcpServers": servers}).decode()
+		allowed = ",".join(f"mcp__{server}" for server in servers)
+		result = run("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", allowed, "--", brief, cwd=folder)
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
 			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")

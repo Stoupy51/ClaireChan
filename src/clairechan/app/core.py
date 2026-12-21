@@ -97,7 +97,7 @@ class Core(QObject):
 		match message:
 			case to_core.Hello() as offer:
 				self.take_tools(offer)
-				PEER.send(to_face.Welcome(tools_url=self.tools.urls["child"], terminal=self.engine.terminal))
+				PEER.send(to_face.Welcome(self.tools.urls["child"], self.engine.terminal, desktop.hub_servers(self)))
 				self.permissions.replay()
 				self.face.on_hello()
 				self.tell_problems()

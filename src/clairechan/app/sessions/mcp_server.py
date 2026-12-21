@@ -5,7 +5,7 @@ import queue
 import secrets
 import threading
 from concurrent.futures import Future
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from io import BufferedIOBase
 from typing import TYPE_CHECKING, override
 
@@ -13,6 +13,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
+from clairechan import loopback
 from clairechan.app import loop
 from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import is_local_request
@@ -50,7 +51,9 @@ class ActionServer(QObject):
 		self.streams: list[tuple[str, queue.Queue[JsonDict]]] = []
 		""" The streams the sessions keep open to be told their tools changed. """
 		self.offered = threading.Event()
-		roles = {secrets.token_urlsafe(16): "main", secrets.token_urlsafe(16): "child"}
+		# Her sister sessions outlive the app, which serves them again at the address of its last start
+		child = loopback.kept("tools")
+		roles = {secrets.token_urlsafe(16): "main", child.token: "child"}
 		answer, stream, parents = self.answer, self.stream, self.parents
 
 		class Handler(BaseHTTPRequestHandler):
@@ -83,10 +86,9 @@ class ActionServer(QObject):
 			def log_message(self, format: str, *args: object) -> None:
 				pass
 
-		server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-		self.urls = {role: f"http://127.0.0.1:{server.server_port}/{token}" for token, role in roles.items()}
+		self.server = loopback.serve(Handler, child, "tools")
+		self.urls = {role: f"http://127.0.0.1:{self.server.server_port}/{token}" for token, role in roles.items()}
 		""" The address of each role. """
-		threading.Thread(target=server.serve_forever, daemon=True).start()
 
 	def for_session(self, conversation: str) -> str:
 		""" Bind callbacks to the originating conversation, even if the user focuses another one. """

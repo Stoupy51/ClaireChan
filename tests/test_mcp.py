@@ -101,6 +101,20 @@ def test_a_stream_closing_as_the_tools_are_offered_does_not_make_another_one_mis
 	assert not kept.empty()
 
 
+def test_a_sister_session_finds_her_tools_at_the_same_address_once_the_app_started_again(links: tuple[Link, Link]) -> None:
+	first = ActionServer(links[0])
+	first.server.shutdown()
+	first.server.server_close()
+	second = ActionServer(links[0])
+	assert second.urls["child"] == first.urls["child"]
+	assert second.urls["main"] != first.urls["main"]
+
+
+def test_her_tools_move_to_another_port_while_a_program_holds_theirs(links: tuple[Link, Link]) -> None:
+	first, beside = ActionServer(links[0]), ActionServer(links[0])
+	assert beside.urls["child"] != first.urls["child"]
+
+
 def test_a_tool_tells_the_types_of_its_arguments() -> None:
 	schema = tools.tool(find("timer"))["inputSchema"]
 	assert schema["required"] == ["amount"]

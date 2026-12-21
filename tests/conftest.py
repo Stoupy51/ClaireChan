@@ -17,7 +17,7 @@ from starlette.types import Message
 from waiting import WAIT_S
 
 import clairechan.config
-from clairechan import i18n, matrix, modules
+from clairechan import i18n, loopback, matrix, modules
 from clairechan.app.sessions import prompt, session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import catalog, hooks, mcp_servers, trust, updates
@@ -185,6 +185,12 @@ def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" The user's config in a file of the test, so that no test reads or migrates the real one. """
 	monkeypatch.setattr(clairechan.config, "USER_CONFIG", tmp_path / "user" / "config.toml")
 	monkeypatch.setattr(clairechan.config, "APP_DATA", tmp_path / "user")
+
+
+@pytest.fixture(autouse=True)
+def own_addresses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The addresses the named servers keep in the test's folder, so that no test takes the port of the running app. """
+	monkeypatch.setattr(loopback, "FOLDER", tmp_path / "user")
 
 
 @pytest.fixture(autouse=True)

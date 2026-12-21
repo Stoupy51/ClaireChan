@@ -216,6 +216,16 @@ def test_a_session_is_told_whether_the_hub_listens_as_it_starts(core: tuple[app_
 	assert core_.focused().hub_listens
 
 
+def test_her_face_is_told_the_hubs_tools_its_sister_sessions_take(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	servers = {"maps": {"type": "http", "url": "http://127.0.0.1:3/maps"}}
+	link = SimpleNamespace(relay=SimpleNamespace(servers=servers))
+	core_.hub = SimpleNamespace(link=link, tell_matrix=lambda: None)  # type: ignore[assignment]
+	core_.face = SimpleNamespace(on_hello=lambda: None)  # type: ignore[assignment]
+	core_.on_message(to_core.Hello(tools={}, phrases={}, matrix={}, groups=[]))
+	assert [message.hub_servers for message in peer.sent if isinstance(message, to_face.Welcome)] == [servers]
+
+
 def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	core_.engine = TerminalSession  # type: ignore[assignment]

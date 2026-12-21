@@ -101,7 +101,7 @@ class HubLink(QObject):
 	@functools.cached_property
 	def relay(self) -> Relay:
 		""" The hub's mind map tools for the PC's Claude sessions, served once the first one starts. """
-		return Relay(self)
+		return Relay(self, kept="maps")
 
 	async def keep(self, message: to_runner.Copy | to_runner.Uncopy | to_runner.Carry | to_runner.Carried) -> None:
 		""" Keeps here, off the Qt thread, the copies the hub sends: of a conversation another machine holds (`copy`, `uncopy`),

@@ -134,6 +134,11 @@ def ready_ids(core: Core) -> set[str]:
 	return set(ready.values())
 
 
+def hub_servers(core: Core) -> dict[str, dict[str, str]]:
+	""" The hub's MCP servers her sessions take, none without a hub. """
+	return core.hub.link.relay.servers if core.hub else {}
+
+
 def session_of(core: Core, conversation: Conversation, account: Account | None = None) -> Session:
 	""" The conversation's Claude Code, started on the account the pool chooses when it does not run. """
 	live = core.sessions.get(conversation.id)
@@ -154,8 +159,7 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 
 	url = core.tools.urls["child"] if conversation.parent else core.tools.for_session(conversation.id)
 	engine = StreamSession if core.engine.terminal and account.engine == "codex" else core.engine
-	hub_servers = core.hub.link.relay.servers if core.hub else None
-	session = engine(conversation, account, core.hooks.url, url, core.listener.config, hub_servers, hand_off=hand_off)
+	session = engine(conversation, account, core.hooks.url, url, core.listener.config, hub_servers(core), hand_off=hand_off)
 	session.hub_listens = core.hub is not None
 	session.happened.connect(core.on_happened)
 	session.stopped.connect(core.on_stopped)
