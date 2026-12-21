@@ -10,6 +10,7 @@ import { map, received, redo, show, undo } from "./model.js";
 import { board, fit, hold, render, wireBoard, zoom } from "./view.js";
 import { onClipboard, onKey, select, status, wireSearch, wireTools } from "./edit.js";
 import { hideHistory, wireHistory } from "./history.js";
+import { wireExport } from "./export.js";
 
 // The maps page: the list of maps, and the open map, which every change of another device reaches as the hub tells it
 
@@ -34,6 +35,7 @@ export function wireMaps() {
 	wireTools();
 	wireSearch();
 	wireHistory(openMap);
+	wireExport();
 	document.addEventListener("keydown", onKey);
 	for (const kind of ["copy", "cut", "paste"]) document.addEventListener(kind, onClipboard);
 	$("map-undo").onclick = undo;

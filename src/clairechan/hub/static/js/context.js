@@ -20,6 +20,17 @@ export function placeContext() {
 	$("toggle-context").setAttribute("aria-pressed", String(shown));
 }
 
+// The ring of the header's button fills as the open conversation's context did at its last measure
+export function renderGauge() {
+	const known = state.contexts[state.current];
+	const percent = known ? Math.round((100 * known.used) / Math.max(1, known.window)) : 0;
+	const button = $("toggle-context");
+	button.querySelector(".gauge-fill").setAttribute("stroke-dasharray", `${Math.min(100, percent)} 100`);
+	button.querySelector(".gauge").classList.toggle("full", percent >= 80);
+	button.title = known ? `${t("context")}: ${t("contextUsed", percent)}` : t("context");
+	button.ariaLabel = button.title;
+}
+
 // Opens or closes the open conversation's panel, which each conversation remembers on this device
 export function toggleContext() {
 	if (!state.current) return;

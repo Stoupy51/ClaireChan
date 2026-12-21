@@ -126,12 +126,17 @@ export function steps(tools, results, live) {
 	if (failed) head.append(element("span", "step-failed", t("failedCount", failed)));
 	head.append(lines(tools), thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
 	group.append(head);
-	group.ontoggle = () => {
-		unfolded.set(key, group.open);
+	const fill = () => {
 		if (!group.open || group.querySelector("ol")) return;
 		const list = element("ol");
 		tools.forEach((tool, index) => list.append(step(tool, outcomes[index])));
 		group.append(list);
+	};
+	// Already unfolded, it takes its height before the thread scrolls to its end, which `toggle` would tell too late
+	fill();
+	group.ontoggle = () => {
+		unfolded.set(key, group.open);
+		fill();
 	};
 	return group;
 }

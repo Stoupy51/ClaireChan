@@ -6,7 +6,8 @@ import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, rememberLimits, renderUsage } from "./usage.js";
-import { contextOpen, renderContext } from "./context.js";
+import { contextOpen, renderContext, renderGauge } from "./context.js";
+import { $ } from "./dom.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
 import { renderTools } from "./settings.js";
@@ -119,13 +120,19 @@ export function receive(message) {
 		case "event":
 			onEvent(message);
 			break;
-		case "usage":
+		case "usage": {
 			onUsage(message);
+			// A turn's end tells the tokens its context holds, not the window a measure gave
+			const known = state.contexts[message.conversation];
+			if (known) state.contexts[message.conversation] = { ...known, used: message.context };
+			if (message.conversation === state.current) renderGauge();
 			break;
+		}
 		case "context": {
 			const shown = state.contexts[message.conversation]?.model;
 			state.contexts[message.conversation] = message;
 			if (message.conversation === state.current && contextOpen()) renderContext();
+			if (message.conversation === state.current) renderGauge();
 			if (message.conversation === state.current && shown !== message.model) renderBar();
 			break;
 		}
@@ -194,6 +201,7 @@ function onEvent({ conversation: id, event }) {
 	if (event.kind === "cleared") {
 		delete state.contexts[id];
 		if (id === state.current && contextOpen()) renderContext();
+		if (id === state.current) renderGauge();
 	}
 	const busy = state.busy.has(id);
 	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
@@ -207,6 +215,7 @@ function onEvent({ conversation: id, event }) {
 	if (active) {
 		renderThread(event.kind !== "expired");
 		if (event.kind === "reply" && !isChild(id)) say(id, event);
+		if (["reply", "asked", "failed"].includes(event.kind) && !state.stick) $("jump").classList.add("new");
 	} else if (["reply", "asked", "failed"].includes(event.kind)) {
 		state.unread.add(id);
 		renderList();

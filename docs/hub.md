@@ -127,13 +127,15 @@ The WSL runner logs to `%APPDATA%\ClaireChan\wsl_runner.log`.
 On a network the hub answers, `clairechan-hub pair phone --qr` prints a QR code that opens the hub's URL with its token, kept after the `#` and never sent to the server.
 Add the page to the home screen to install Claire as an app. It:
 
-- lists live conversations and searches their titles, prompts and replies. Select an excerpt to jump to the message. Scroll up and choose **Load earlier messages** to read older turns;
+- lists live conversations under their day and searches their titles, prompts and replies. Select an excerpt to jump to the message. Scroll up and choose **Load earlier messages** to read older turns. The bin of a day deletes its conversations, after listing them;
 - switches the PC's push to talk to the selected conversation with **Assistant**. Close a terminal holding the same Codex thread before speaking. Select **Assistant** again to detach;
 - takes text, or the microphone held down, transcribed by Whisper `small` on the server (about 5 s) into the message box, to correct before sending it;
 - asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
 - shows the accounts' usage, and reads the replies aloud when that is ticked;
 - shows under a working conversation the time of its turn, the tokens written, its steps and what still runs. Press that line, or **Background commands** in the header, for the shell commands Claude Code left in the background: each with its status, time and output, the last 200 kB of it, and of the file it redirects to. The page names a command, never a path: the machine serves only the files of that command. Codex conversations list none;
-- shows the model and effort of a conversation's last turn and picks those of its next ones, with the models offered by the account on that machine;
+- shows the model and effort of a conversation's last turn and picks those of its next ones, with the models offered by the account on that machine. A phone asks for the model, its effort, then its advisor in one sheet;
+- shows how full the context is as a ring on its button, offers a way back to the end of the thread, with a dot when a reply or a question arrived below, and wraps the long lines of code at a tap;
+- on a phone, a long press on a message of yours copies it, sends it again or takes it back into the message box, a swipe to the right on a conversation of the list renames or deletes it, and Android's back button closes what is on top before it leaves the app;
 - accepts a file or a folder dropped from the PC's File Explorer: for a conversation on the PC, its absolute path goes into the message, which Claude reads in place. For one on the server, a file of up to 50 MB is sent to the hub and its path there put in, a folder being refused, to be zipped first.
 
 Its chart button opens the consumption of every turn of every machine over the last 7, 30 or 90 days: tokens read, written, their cost through the API (a way to compare on a subscription, not a bill), working time, by day, conversation, model, account and machine, and the background agents the PC's usage log holds.
@@ -154,6 +156,7 @@ A deleted map waits 30 days in the bin under the list, where it can be restored 
 - **Keys**: those of MindMeister. Tab adds a child, Enter a sibling, F2 or typing edits, Delete removes a branch, Space folds it, the arrows move, Ctrl+Z undoes, Ctrl+F finds, Ctrl+0 shows the whole map, Alt+1, Alt+2 and Alt+0 show one level, two or all.
 - **Mouse and fingers**: drag the board to move it, the wheel or two fingers to zoom toward the pointer, an idea to put it elsewhere (a finger rests on it first). Shift with the wheel, or a trackpad's two fingers going sideways, move the map. The square on the selected idea's corner sets its width, a double click on it gives the automatic width back.
 - **Text**: an idea's title takes Markdown on several lines (Shift+Enter), its links open. Ctrl+V of a picture puts it on the selected idea, Ctrl+V of indented lines adds them as a branch, Ctrl+C copies a branch as such lines.
+- **Export**: the button beside the zoom gives the map as a PNG or JPG picture, or prints it (a PDF from the print dialog), folded branches staying folded. **Markdown**, with notes and pictures, and **Mermaid**, a `mindmap` block, take every branch.
 - **History**: the clock button lists every change kept, with its time and the device or machine that made it. A moment shows the map as it was then, read only, and **Restore this version** makes the map so again in one step that Ctrl+Z takes back.
 - **Sessions**: the Claude and Codex sessions of the PC and of the runners read and edit the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create`, with nothing to pair: each machine serves them on its loopback and relays the calls over its own connection to the hub.
 

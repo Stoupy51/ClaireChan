@@ -1,6 +1,7 @@
 // @ts-check
 
 import { CHILDREN_KEY, CURRENT_KEY, save, state } from "./state.js";
+import { dayRows } from "./days.js";
 import { $, closeDrawer, element } from "./dom.js";
 import { ask, confirmAction } from "./dialog.js";
 import { t, when } from "./i18n.js";
@@ -8,7 +9,7 @@ import { api, reason, send } from "./hub.js";
 import { notice, renderThread, toBottom } from "./thread.js";
 import { clearAttachments, renderAttachments } from "./attachments.js";
 import { renderUsage } from "./usage.js";
-import { contextOpen, placeContext, refreshContext } from "./context.js";
+import { contextOpen, placeContext, refreshContext, renderGauge } from "./context.js";
 import { machineBadge, machineMover, machineName, machinePicker, modelPickers, renderRunners } from "./machines.js";
 import { showSettings } from "./settings.js";
 import { listen } from "./voice.js";
@@ -75,6 +76,8 @@ export async function open(id, through = 0) {
 	closeDrawer();
 	renderAll();
 	if (contextOpen() || isChild(id)) refreshContext();
+	// The gauge of the header shows what the panel would, asked once: measuring costs the conversation's machine a process
+	else if (id && !state.contexts[id]) send({ kind: "context", conversation: id });
 	if (through && !state.events.get(id)?.some((event) => event.id === through)) await loadHistory(id, through);
 	else if (id && !state.loaded.has(id) && !state.loading.has(id)) await loadHistory(id);
 	if (through && state.current === id) {
@@ -189,9 +192,10 @@ export function confirmChildPrompt(id, event) {
 	if (!drafts.length) state.childDrafts.delete(id);
 }
 
-export function prompt(text) {
+/** Sends `text` to the open conversation, with `pictures`, or else the ones waiting in the composer. */
+export function prompt(text, pictures) {
 	text = text.trim();
-	const images = state.attachments.map(({ type, data }) => ({ type, data }));
+	const images = pictures || state.attachments.map(({ type, data }) => ({ type, data }));
 	if (!text && !images.length) return false;
 	const first = state.current ? {} : { runner: state.picked || "", ...state.draft };
 	if (!send({ kind: "prompt", conversation: state.current, text, images, ...first })) {
@@ -206,19 +210,17 @@ export function prompt(text) {
 		state.childDrafts.set(state.current, drafts);
 		renderThread(true);
 	}
-	if (images.length) clearAttachments();
+	if (images.length && !pictures) clearAttachments();
 	toBottom();
 	return true;
 }
 
-export async function rename() {
-	const conversation = state.conversations.get(state.current);
+export async function rename(conversation) {
 	const name = conversation && await ask(t("renamePrompt"), conversation.title || "");
 	if (name?.trim()) send({ kind: "rename", conversation: conversation.id, title: name.trim() });
 }
 
-export async function remove() {
-	const conversation = state.conversations.get(state.current);
+export async function remove(conversation) {
 	if (conversation && await confirmAction(t("deleteConfirm", title(conversation)), "delete")) send({ kind: "delete", conversation: conversation.id });
 }
 
@@ -308,7 +310,8 @@ export function renderChildren() {
 
 export function renderList() {
 	const items = [...state.conversations.values()].filter((item) => !item.child).sort(newest);
-	$("list").replaceChildren(...items.map(conversationItem));
+	// A row under the finger is not replaced: the list is drawn again once it is lifted
+	if (!$("list").querySelector(".swipe-row.dragging")) $("list").replaceChildren(...dayRows(items, conversationItem));
 	renderChildren();
 }
 
@@ -317,6 +320,7 @@ export function renderBar() {
 	$("title").textContent = title(conversation);
 	$("tasks").hidden = $("rename").hidden = $("delete").hidden = $("more").hidden = $("toggle-context").hidden = !conversation;
 	placeContext();
+	renderGauge();
 	const child = Boolean(conversation?.child);
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	const assistant = /** @type {HTMLButtonElement} */ ($("listen"));
@@ -330,6 +334,8 @@ export function renderBar() {
 	const away = Boolean(runner) && !child && !state.runners.includes(runner);
 	$("away").hidden = !away;
 	$("away").textContent = away ? t("awayNote", machineName(runner)) : "";
+	// News of the hub must not take the model menu from under the finger: the bar is drawn again once it closes
+	if ($("where").querySelector(".model-menu:popover-open")?.getAttribute("data-conversation") === state.current) return;
 	$("where").replaceChildren();
 	renderAttachments();
 	if (child) {

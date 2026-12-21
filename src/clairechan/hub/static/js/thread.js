@@ -3,6 +3,7 @@
 import { state, unfolded } from "./state.js";
 import { $, element } from "./dom.js";
 import { confirmAction } from "./dialog.js";
+import { wireMessageMenu } from "./message-menu.js";
 import { faceImage, hubText, stamp, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
@@ -111,6 +112,7 @@ function renderEvent(event, next, last, expired, brief) {
 			const node = element("div", "msg mine");
 			if (event.images?.length) node.append(pictureRow(event.images));
 			const text = event.text || "";
+			wireMessageMenu(node, text, event.images);
 			if (event.heard) {
 				const heard = element("div", "heard");
 				heard.append(element("div", "version", t("heardAs")), element("div", "", event.heard));
@@ -293,4 +295,11 @@ export function notice(text) {
 export function toBottom() {
 	state.stick = true;
 	$("thread").scrollTop = $("thread").scrollHeight;
+	showJump();
+}
+
+// The button back down shows while the reader is above the end, and drops its dot once back there
+export function showJump() {
+	$("jump").hidden = state.stick;
+	if (state.stick) $("jump").classList.remove("new");
 }

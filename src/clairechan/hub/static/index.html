@@ -62,7 +62,10 @@
 				</div>
 				<button class="assistant-toggle" id="listen" type="button" aria-pressed="false" data-i18n="assistant" hidden>Assistant</button>
 				<button class="icon small" id="toggle-context" type="button" aria-label="Context" title="Context" data-i18n-aria-label="context" data-i18n-title="context" aria-pressed="false" hidden>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/></svg>
+					<svg class="gauge" viewBox="0 0 24 24" aria-hidden="true">
+						<circle class="gauge-track" cx="12" cy="12" r="8.5"/>
+						<circle class="gauge-fill" cx="12" cy="12" r="8.5" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 12 12)"/>
+					</svg>
 				</button>
 				<button class="icon small" id="more" type="button" aria-label="More" data-i18n-aria-label="more" aria-haspopup="true" aria-expanded="false" hidden>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
@@ -84,6 +87,11 @@
 				</div>
 			</header>
 			<div class="thread" id="thread" aria-live="polite"></div>
+			<div class="jump-anchor">
+				<button class="icon jump" id="jump" type="button" aria-label="Back to the latest messages" title="Back to the latest messages" data-i18n-aria-label="jumpDown" data-i18n-title="jumpDown" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+				</button>
+			</div>
 			<div class="attachments" id="attachments" hidden></div>
 			<div class="away" id="away" role="status" hidden></div>
 			<form class="composer" id="composer">
@@ -240,6 +248,14 @@
 					<span id="map-zoom-level">100%</span>
 					<button type="button" id="map-zoom-in" aria-label="Zoom in" data-i18n-aria-label="mapZoomIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
 					<button type="button" id="map-fit" title="Show the whole map (Ctrl+0)" aria-label="Show the whole map" data-i18n-title="mapFit" data-i18n-aria-label="mapFit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+					<button type="button" id="map-export" popovertarget="map-export-menu" aria-label="Export" title="Export" data-i18n-aria-label="mapExport" data-i18n-title="mapExport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+				</div>
+				<div class="menu-panel map-export-menu" id="map-export-menu" popover>
+					<button class="menu-item" type="button" data-format="png">PNG</button>
+					<button class="menu-item" type="button" data-format="jpg">JPG</button>
+					<button class="menu-item" type="button" data-format="print" data-i18n="mapPrint">PDF or print</button>
+					<button class="menu-item" type="button" data-format="md">Markdown</button>
+					<button class="menu-item" type="button" data-format="mermaid">Mermaid</button>
 				</div>
 				<input id="map-file" type="file" accept="image/*" hidden>
 			</div>

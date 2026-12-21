@@ -36,6 +36,16 @@
 .map-find input:focus { border-color: var(--accent); }
 #map-found { font-size: 0.75rem; color: var(--muted); white-space: nowrap; }
 
+/* The formats a map leaves as, beside the zoom buttons: above them, below on a phone where they sit at the top */
+.map-export-menu { position: fixed; inset: auto 12px calc(64px + env(safe-area-inset-bottom)) auto; margin: 0; }
+.map-export-menu:not(:popover-open) { display: none; }
+.print-map { display: none; }
+@media print {
+	body > :not(.print-map) { display: none !important; }
+	body { overflow: visible; }
+	.print-map { display: block; max-width: 100%; max-height: 100vh; margin: auto; }
+}
+
 /* The list of maps */
 .map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .map-actions .new { width: auto; }
@@ -196,6 +206,7 @@
 	}
 	.map-tools button { width: 44px; height: 44px; padding: 10px; flex: none; }
 	.map-zoom { top: 12px; bottom: auto; }
+	.map-export-menu { inset: calc(124px + env(safe-area-inset-top)) 12px auto auto; }
 	.map-versions { top: auto; left: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: auto; max-height: 42%; }
 	.map-past { top: 64px; left: 12px; transform: none; flex-wrap: wrap; }
 	.map-past span { flex-basis: 100%; }

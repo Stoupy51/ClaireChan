@@ -92,6 +92,13 @@ export function when(seconds) {
 	return (today(date) ? clock.time : clock.date).format(date);
 }
 
+// The day of a moment in the chosen time zone, as the drawer heads its conversations
+export function dayName(seconds) {
+	const date = new Date(seconds * 1000);
+	if (today(date)) return t("today");
+	return clock.day.format(date) === clock.day.format(Date.now() - 86_400_000) ? t("yesterday") : clock.date.format(date);
+}
+
 export function stamp(at) {
 	const node = element("time", "at");
 	if (!at) return node;

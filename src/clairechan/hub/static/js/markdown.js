@@ -3,6 +3,7 @@
 import { element } from "./dom.js";
 import { t } from "./i18n.js";
 import { picture } from "./attachments.js";
+import { load, save } from "./state.js";
 
 // What Claude Code hands the session as a prompt nobody typed: another session's message, a subagent's report, a background task's end
 export const FOREIGN = /^\s*<(cross-session-message|agent-message|task-notification)\b[^>]*>/;
@@ -60,16 +61,38 @@ export function foreign(text) {
 // Markdown with its ``` code blocks, built as elements and text nodes only: nothing the model writes becomes markup
 export function rich(node, text) {
 	text.split("```").forEach((part, index) => {
-		if (index % 2) {
-			const pre = element("pre");
-			pre.textContent = part.replace(/^[\w-]*\n/, "");
-			pre.append(copyButton(() => pre.firstChild?.textContent || ""));
-			node.append(pre);
-		} else if (part.trim()) {
-			markdown(node, part);
-		}
+		if (index % 2) node.append(codeBlock(part.replace(/^[\w-]*\n/, "")));
+		else if (part.trim()) markdown(node, part);
 	});
 	return node;
+}
+
+// Whether the long lines of the code blocks wrap, one choice for every block, kept on this device
+const WRAP_KEY = "claire.wrap";
+document.documentElement.classList.toggle("wrap-code", load(WRAP_KEY) === "1");
+
+// A block says whether a line of it is wider than it is, whether it wraps or not: its button shows then
+const widths = new ResizeObserver((entries) => {
+	for (const { target } of entries) {
+		const root = document.documentElement.classList;
+		const wrapped = root.contains("wrap-code");
+		root.remove("wrap-code");
+		target.parentElement.classList.toggle("long", target.scrollWidth > target.clientWidth);
+		root.toggle("wrap-code", wrapped);
+	}
+});
+
+function codeBlock(code) {
+	const block = element("div", "code");
+	const pre = element("pre", "", code);
+	const wrap = element("button", "wrap", t("wrapLines"));
+	wrap.type = "button";
+	wrap.onclick = () => save(WRAP_KEY, document.documentElement.classList.toggle("wrap-code") ? "1" : "");
+	const tools = element("div", "code-tools");
+	tools.append(wrap, copyButton(() => code));
+	block.append(pre, tools);
+	widths.observe(pre);
+	return block;
 }
 
 const INLINE = /(`[^`\n]+`)|(\*\*[^\n]+?\*\*|__[^_\n]+?__)|(~~[^~\n]+?~~)|(\*[^*\s][^*\n]*?\*|\b_[^_\s][^_\n]*?_\b)|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|!\[([^\]\n]*)\]\(([^)\n]+)\)/g;

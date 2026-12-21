@@ -6,7 +6,7 @@ import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY
 import { $, PHONE, closeDrawer, grow, onSwipe } from "./dom.js";
 import { resetClocks, t, translatePage } from "./i18n.js";
 import { connect, reloadIfIdle, send, signOut } from "./hub.js";
-import { renderThread, toBottom } from "./thread.js";
+import { renderThread, showJump, toBottom } from "./thread.js";
 import { attach, dropped, wireViewer } from "./attachments.js";
 import { showConsumption } from "./usage.js";
 import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
@@ -16,6 +16,7 @@ import { wireBackdrop } from "./dialog.js";
 import { showTasks } from "./tasks.js";
 import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
 import { showMaps, wireMaps } from "./maps/page.js";
+import { wireBack } from "./back.js";
 
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
 const CHILD_HEIGHT = "claire.childHeight";
@@ -56,7 +57,11 @@ function swipedPanel(direction) {
 function wire() {
 	translatePage();
 	const thread = $("thread");
-	thread.onscroll = () => (state.stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80);
+	thread.onscroll = () => {
+		state.stick = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
+		showJump();
+	};
+	$("jump").onclick = toBottom;
 	thread.addEventListener("load", () => state.stick && toBottom(), true);
 	new ResizeObserver(() => state.stick && toBottom()).observe(thread);
 	$("stop").onclick = () => send({ kind: "stop", conversation: state.current });
@@ -86,9 +91,9 @@ function wire() {
 	};
 
 	$("tasks").onclick = () => showTasks(state.current);
-	$("rename").onclick = rename;
+	$("rename").onclick = () => rename(state.conversations.get(state.current));
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });
-	$("delete").onclick = remove;
+	$("delete").onclick = () => remove(state.conversations.get(state.current));
 	$("more").onclick = (event) => {
 		event.stopPropagation();
 		$("more").setAttribute("aria-expanded", String($("more-menu").classList.toggle("open")));
@@ -132,6 +137,7 @@ function wire() {
 	});
 	$("open-maps").onclick = showMaps;
 	wireMaps();
+	wireBack();
 	const views = { "": () => showPage(""), maps: showMaps, consumption: showConsumption, settings: () => showSettings(true) };
 	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
 	/** @type {HTMLSelectElement} */
@@ -177,6 +183,8 @@ function wire() {
 		file.value = "";
 	};
 	document.addEventListener("paste", (event) => {
+		// A page that took the place of the conversation keeps what is pasted on it, as a map gives it to its idea
+		if (state.page) return;
 		const files = [...(event.clipboardData?.files || [])].filter((file) => file.type.startsWith("image/"));
 		if (files.length) {
 			event.preventDefault();

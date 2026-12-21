@@ -137,9 +137,9 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-panel[hidden] { display: none; }
 .menu-panel.efforts, .menu-panel.advisors { max-width: 22rem; }
 .menu-panel hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line); }
-.menu-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.menu-item, .menu-step { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
 .menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--panel); }
-.menu-item svg { flex: none; width: 16px; height: 16px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.menu-item svg, .menu-step svg { flex: none; width: 16px; height: 16px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu-item[aria-checked="true"] svg:not(.chevron) { color: var(--accent); }
 .menu-item svg.chevron { margin-left: 0; color: var(--muted); }
 .menu-item:not([aria-checked="true"]) svg.chevron { margin-left: auto; }
@@ -148,8 +148,17 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 0.8rem; cursor: pointer; }
 .menu-chip:hover { background: var(--panel); }
 .menu-chip[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
-@media (max-width: 600px) {
-	.model-menu:popover-open { flex-direction: column; }
+.menu-step { display: none; }
+/* A sheet rising from the bottom of a phone, showing one panel at a time: the header has no room for three side by side */
+@media (max-width: 760px) {
+	.model-menu:popover-open { inset: auto 0 0; width: 100%; max-height: 75dvh; flex-direction: column; align-items: stretch; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--raised); }
+	.model-menu::backdrop { background: oklch(0 0 0 / 0.5); }
+	.model-menu > .menu-panel { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
+	.model-menu[data-step=""] > .menu-panel:not(:first-child), .model-menu:not([data-step=""]) > .menu-panel:first-child,
+	.model-menu[data-step="efforts"] > .advisors, .model-menu[data-step="advisors"] > .efforts { display: none; }
+	.menu-item, .menu-step { min-height: 44px; }
+	.menu-step { display: flex; color: var(--muted); }
+	.menu-step.back svg { margin: 0; transform: rotate(180deg); }
 }
 /* One segmented pill: each machine a segment, the checked one in its colour */
 .machines { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 999px; background: var(--raised); }
@@ -178,6 +187,20 @@ button:not(:disabled):active { transform: scale(0.97); }
 .new svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 
 .list { display: flex; flex-direction: column; gap: 1px; flex: 1; min-height: 80px; margin: 0 -4px; padding: 0 4px; overflow-y: auto; overscroll-behavior: contain; }
+.day { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 6px 2px 0 10px; color: var(--muted); font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+/* A row dragged rightwards uncovers its actions, the list scrolling up and down as ever */
+.swipe-row { position: relative; flex: none; overflow: hidden; border-radius: 12px; touch-action: pan-y; }
+.swipe-row > .item { width: 100%; transition: transform 0.15s var(--ease); }
+.swipe-row.revealed > .item { transform: translateX(112px); }
+.swipe-row.dragging > .item { transition: none; }
+.row-actions { position: absolute; inset: 0 auto 0 0; display: flex; width: 112px; visibility: hidden; }
+.row-actions > button { flex: 1; height: auto; }
+.swipe-row:is(.revealed, .dragging) > .row-actions { visibility: visible; }
+.bulk h1 { color: var(--danger); font-size: 1.5rem; }
+.bulk ul { max-height: 30dvh; margin: 0 0 18px; padding-left: 20px; overflow-y: auto; text-align: left; font-size: 0.9rem; }
+.bulk button + button { margin-top: 8px; }
+.bulk button:not(.danger) { background: var(--raised); color: var(--text); }
+.bulk button.danger { background: var(--danger); color: var(--bg); }
 
 #search { padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
 .list[hidden], .children[hidden] { display: none; }
@@ -224,6 +247,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .children { display: flex; flex-direction: column; max-height: min(20%, 11rem); margin: 0 -4px; padding: 4px 4px 0; border-top: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .children:has(.open) { height: var(--child-height); min-height: 3.75rem; max-height: var(--child-height, min(20%, 11rem)); }
 .children:empty { display: none; }
+/* A short phone gives the sisters less, so that the conversations keep the larger share under the two rows of actions */
+@media (max-width: 760px) and (max-height: 640px) { .children:has(.open) { max-height: var(--child-height, 15%); } }
 .section-head {
 	display: flex;
 	align-items: center;
@@ -537,6 +562,11 @@ time.at {
 .icon.small { width: 36px; height: 36px; border-radius: 10px; color: var(--muted); }
 .icon.small svg { width: 20px; height: 20px; }
 .icon.small:hover { color: var(--text); background: var(--raised); }
+/* The context's icon is a ring that fills as the context does */
+.icon.small .gauge circle { stroke-width: 3.5; stroke-linecap: butt; }
+.gauge .gauge-track { opacity: 0.3; }
+.gauge .gauge-fill { stroke: var(--accent); }
+.gauge.full .gauge-fill { stroke: var(--danger); }
 #delete:hover { color: var(--danger); background: oklch(from var(--danger) l c h / 0.1); }
 .icon[hidden] { display: none; }
 .more { display: contents; }
@@ -553,6 +583,11 @@ time.at {
 	gap: 14px;
 	overscroll-behavior: contain;
 }
+
+/* Floats over the end of the thread while the reader is above it, with a dot once something arrived down there */
+.jump-anchor { position: relative; z-index: 1; height: 0; margin-inline: max(12px, (100% - var(--measure)) / 2); }
+.icon.jump { position: absolute; right: 4px; bottom: 6px; width: 40px; height: 40px; border: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow); }
+.jump.new::after { content: ""; position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
 
 .empty { margin: auto; text-align: center; color: var(--muted); max-width: min(560px, 100%); text-wrap: balance; }
 .empty:has(.launch) > img + div { font-family: var(--display); font-size: clamp(1.5rem, 4vw, 2rem); font-weight: 650; line-height: 1.15; letter-spacing: -0.02em; color: var(--text); }
@@ -762,17 +797,37 @@ time.at {
 .msg.hearing .heard-box { margin-top: auto; }
 .msg .version { color: var(--muted); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; }
 
-.msg pre { position: relative; }
 /* At the bottom right, on the line of the time, so that it never covers the text */
 .copy {
 	position: absolute; bottom: 4px; right: 0; border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px;
 	background: var(--bg); color: var(--muted); font-size: 0.72rem;
 	cursor: pointer; opacity: 0; transition: opacity 0.15s var(--ease);
 }
-.msg pre > .copy { top: 6px; bottom: auto; right: 6px; }
 .copy:hover { color: var(--text); }
-.msg.hers:hover > .copy, .msg pre:hover > .copy, .copy:focus-visible { opacity: 1; }
-@media (hover: none) { .copy { opacity: 0.8; } }
+/* The buttons of a code block, over its top right corner, its long lines wrapping once asked for every block */
+.msg .code { position: relative; margin: 10px 0; }
+.msg .code pre { margin: 0; }
+.code-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+.code-tools .copy { position: static; }
+.wrap { display: none; }
+.code.long .wrap { display: block; }
+.wrap-code .msg .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.wrap-code .wrap { color: var(--accent-strong); border-color: currentColor; }
+.wrap { border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px; background: var(--bg); color: var(--muted); font-size: 0.72rem; cursor: pointer; }
+.msg.hers:hover > .copy, .code:hover .copy, .copy:focus-visible { opacity: 1; }
+/* The choices for a message held under a finger, which no longer selects its text */
+dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; background: var(--raised); }
+dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color: var(--text); font-weight: normal; }
+@media (hover: none) { .msg.mine { user-select: none; -webkit-touch-callout: none; } }
+/* A finger has no hover: the buttons always show, under the text of a reply and above the code, covering neither */
+@media (hover: none), (max-width: 760px) {
+	.copy { opacity: 0.8; }
+	.msg.hers > .copy { position: static; display: block; margin: 6px 0 0 auto; }
+	/* A row of their own, as a finger near a button laid over the code is taken for a tap on it and scrolls nothing */
+	.msg .code { display: flex; flex-direction: column; }
+	.code-tools { position: static; order: -1; justify-content: flex-end; margin-bottom: 4px; }
+	.code-tools > button { min-height: 26px; }
+}
 
 .main.dropping .thread { outline: 2px dashed var(--accent); outline-offset: -10px; background: var(--accent-soft); }
 .mic { color: var(--muted); touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -863,6 +918,10 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.drawer { position: fixed; inset: 0 auto 0 0; z-index: 3; width: min(86vw, 330px); transform: translateX(-100%); transition: transform 0.3s var(--ease); }
 	.drawer.open { transform: none; }
 	.drawer.open, .drawer[style*="transform"] { box-shadow: var(--shadow); }
+	/* The new conversation on a line of its own, the three pages of the drawer sharing the one below */
+	.drawer-actions { flex-wrap: wrap; }
+	.drawer-actions .new { flex-basis: 100%; min-height: 44px; font-size: 0.95rem; }
+	.drawer-actions .icon.small.gear { flex: 1; height: 40px; }
 	.scrim { position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease), display 0.3s allow-discrete; }
 	.scrim.open { display: block; opacity: 1; pointer-events: auto; }
 	@starting-style { .scrim.open { opacity: 0; } }

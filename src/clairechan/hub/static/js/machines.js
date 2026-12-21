@@ -2,7 +2,7 @@
 
 import { ADVISORS, EFFORTS, MODELS } from "./models.js";
 import { state } from "./state.js";
-import { $, element } from "./dom.js";
+import { $, PHONE, element } from "./dom.js";
 import { ask, confirmAction } from "./dialog.js";
 import { t } from "./i18n.js";
 import { send } from "./hub.js";
@@ -137,8 +137,12 @@ export function modelPickers(conversation) {
 
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
+	menu.dataset.conversation = conversation.id || "";
+	/** @type {{model: string, effort: string} | null} What the sheet holds until its last step, the advisor, is answered or it closes */
+	let pending = null;
 	// `changes` is what a click sets, among model, effort, autocompact, reviewer and advisor: the rest stays as it is
 	const choose = (changes) => async () => {
+		pending = null;
 		if (menu.matches(":popover-open")) menu.hidePopover();
 		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
@@ -176,10 +180,22 @@ export function modelPickers(conversation) {
 	const windowed = runner === "pc" && !conversation.child;
 	const current = conversation.autocompact || 0;
 	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
+	const labelled = (value) => value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");
+	const advisorLabel = (advisor) => advisor ? nameOf(advisor, versions[advisor]) : t("advisorNone");
+	// The sheet of a phone goes from one panel to another by these rows, which the panels side by side do without
+	const stepRow = (step, label, back = false) => {
+		const row = element("button", back ? "menu-step back" : "menu-step", label);
+		row.type = "button";
+		row.onclick = () => (menu.dataset.step = step);
+		row[back ? "prepend" : "append"](svgIcon(CHEVRON));
+		return row;
+	};
 	const rows = values.map((value) => {
-		const label = value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");
-		const row = menuItem(label, value === model, (event) => {
-			if (event.pointerType === "touch" && hasSubmenu(value) && row.ariaExpanded !== "true") show(value);
+		const row = menuItem(labelled(value), value === model, (event) => {
+			if (PHONE.matches && hasSubmenu(value)) {
+				show(value);
+				menu.dataset.step = "efforts";
+			} else if (event.pointerType === "touch" && hasSubmenu(value) && row.ariaExpanded !== "true") show(value);
 			else choose({ model: value })();
 		});
 		row.append(svgIcon(CHEVRON, "chevron"));
@@ -193,9 +209,19 @@ export function modelPickers(conversation) {
 		efforts.hidden = !hasSubmenu(value);
 		advisors.hidden = efforts.hidden || !advisable(value);
 		rows.forEach((each) => { each.ariaExpanded = String(each === row && !efforts.hidden); });
-		efforts.replaceChildren(element("p", "menu-hint", t("effortHint")));
+		const toModels = stepRow("", labelled(value), true);
+		toModels.onclick = () => {
+			pending = null;
+			menu.dataset.step = "";
+		};
+		// On a phone the advisor is the next question after the effort
+		const takeEffort = (level) => PHONE.matches && advisable(value) ? () => {
+			pending = { model: value, effort: level };
+			menu.dataset.step = "advisors";
+		} : choose({ model: value, effort: level });
+		efforts.replaceChildren(toModels, element("p", "menu-hint", t("effortHint")));
 		efforts.append(...["", ...Object.keys(EFFORTS)].map((level) =>
-			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === effort, choose({ model: value, effort: level }))));
+			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === effort, takeEffort(level))));
 		if (windowed && (value ? MODELS.includes(value) : !chatgpt)) {
 			const chips = element("div", "menu-chips");
 			chips.append(...sizes.map(([size, label]) => {
@@ -208,15 +234,18 @@ export function modelPickers(conversation) {
 			}));
 			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips);
 		}
-		advisors.replaceChildren(element("p", "menu-hint", t("advisorHint")));
+		const fromAdvisor = stepRow("", t("advisorName"), true);
+		fromAdvisor.onclick = () => (menu.dataset.step = pending ? "efforts" : "");
+		advisors.replaceChildren(fromAdvisor, element("p", "menu-hint", t("advisorHint")));
 		advisors.append(...["", ...ADVISORS].map((advisor) =>
-			menuItem(advisor ? nameOf(advisor, versions[advisor]) : t("advisorNone"), (conversation.advisor || "") === advisor, choose({ advisor }))));
+			menuItem(advisorLabel(advisor), (conversation.advisor || "") === advisor, () => choose({ ...pending, advisor })())));
 		const stacked = getComputedStyle(menu).flexDirection === "column";
 		const offset = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
 		efforts.style.marginTop = offset;
 		advisors.style.marginTop = offset;
 	};
 	models.append(...rows);
+	if (advisable(model)) models.append(stepRow("advisors", `${t("advisorName")}: ${advisorLabel(conversation.advisor || "")}`));
 	menu.append(models, efforts, advisors);
 
 	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
@@ -227,12 +256,19 @@ export function modelPickers(conversation) {
 	button.disabled = Boolean(conversation.child) && codex;
 	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
 	const placeMenu = () => {
+		if (PHONE.matches) return;
 		const box = button.getBoundingClientRect();
 		menu.style.top = `${box.bottom + 6}px`;
 		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
 	};
 	menu.ontoggle = (event) => {
-		if (event.newState !== "open") return;
+		if (event.newState !== "open") {
+			// Left on the advisor step, the model and effort still apply
+			if (pending) choose(pending)();
+			// The bar takes in what the hub told while the menu was open
+			return renderBar();
+		}
+		menu.dataset.step = "";
 		placeMenu();
 		show(model);
 	};
@@ -257,7 +293,7 @@ function menuItem(label, checked, onClick) {
 	return item;
 }
 
-function svgIcon(path, className = "") {
+export function svgIcon(path, className = "") {
 	const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 	icon.setAttribute("class", className);
 	icon.setAttribute("viewBox", "0 0 24 24");
