@@ -33,6 +33,8 @@ class Ending:
 	""" Whether the user wrote to it themselves, so that it needs no announcing. """
 	wake: bool
 	""" Whether she asked to be woken for its end. """
+	dream: bool = False
+	""" Whether it is the dream of the shared memory. """
 
 	@property
 	def shown(self) -> str:
@@ -69,7 +71,7 @@ class Ending:
 
 
 # Functions
-def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, wake: bool) -> Ending:
+def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, wake: bool, dream: bool = False) -> Ending:
 	""" Reads the child's transcript and the report its brief names, if it wrote one. """
 	paths = accounts.Pool.load(accounts.FILE).transcripts(session) if session else []
 	rows = [row for path in paths for row in transcripts.read_rows(path)]
@@ -80,7 +82,7 @@ def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, w
 	status, to_do, decisions = summary(report.read_text(encoding="utf-8")) if report else (reply.partition("\n")[0], (), ())
 	return Ending(
 		name=name, id=child_id, asked=(prompts[-1] if prompts else "")[:ASKED_CHARS], status=status or tr("Ended.", "Terminé."),
-		to_do=to_do, decisions=decisions, failed=failed, quiet=quiet, wake=wake,
+		to_do=to_do, decisions=decisions, failed=failed, quiet=quiet, wake=wake, dream=dream,
 	)
 
 

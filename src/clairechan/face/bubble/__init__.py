@@ -1,8 +1,6 @@
 """ Claire's speech bubble: warm paper with a shimmering rim, her name tag, and the text typed with its last letters fading in. """
 # Imports
-import html
 import math
-from collections.abc import Sequence
 
 import stouputils as stp
 from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF
@@ -14,7 +12,8 @@ from PySide6.QtGui import (
 	QTextDocument,
 )
 
-from clairechan.face.actions.report import Report, Slice
+from clairechan.face.actions.report import Report
+from clairechan.face.bubble import choices as buttons
 from clairechan.face.bubble.paper import (
 	BUTTON_RADIUS,
 	NAME,
@@ -27,8 +26,9 @@ from clairechan.face.bubble.paper import (
 	paint_tag,
 	paint_twinkles,
 )
+from clairechan.face.bubble.report import report_markup
 from clairechan.face.effects import overshoot
-from clairechan.face.markdown import INK, Typing, render, reveal, shown_text
+from clairechan.face.markdown import Typing, render, reveal, shown_text
 
 # Constants
 WIDTH: int = 400
@@ -37,12 +37,6 @@ TEXT_HEIGHT: int = 210
 """ Tallest the text area gets, a longer text scrolling inside it, until the config's `bubble_height` replaces it. """
 REPORT_EXTRA: float = 80.0
 """ How much taller it gets for a report, which is read at a glance rather than line by line. """
-SLICE_COLORS: dict[str, str] = {
-	"Messages": "#3b82f6", "System tools": "#ea5a2b", "Memory files": "#1fa97a", "Skills": "#d99a1e", "System prompt": "#9ca3af",
-	"MCP tools": "#8b5cf6", "MCP server instructions": "#6b7280", "Autocompact buffer": "#4b5563", "Free space": "#e3dccf",
-	"Window": "#ea5a2b", "Week": "#3b82f6", "opus": "#8b5cf6", "sonnet": "#3b82f6", "haiku": "#1fa97a",
-}
-""" The color of each part of the context, in the order of the usual `/context` bar. """
 TOP_MARGIN: float = 18.0
 """ Room kept above the bubble for its name tag: a bubble taller than the room above `bottom` stops there and grows down. """
 SUBPIXEL_SCALE: float = 1.0001
@@ -112,6 +106,9 @@ class Bubble:
 		""" Where the text was last drawn, in the coordinates the bubble is painted in. """
 		self.buttons: dict[str, QRectF] = {}
 		""" Where its "close" and "hide" buttons were last drawn, in the coordinates the bubble is painted in. """
+		self.choices: tuple[buttons.Choice, ...] = ()
+		""" The buttons under the text, which a new text takes away. """
+		self.choice_boxes: list[QRectF] = []
 
 	@property
 	def max_text_width(self) -> float:
@@ -148,6 +145,8 @@ class Bubble:
 		"""
 		previous = self.source
 		self.source = text
+		if text != previous:
+			self.offer(())
 		self.report = text if isinstance(text, Report) else None
 		if isinstance(text, Report):
 			shown = str(text).strip()
@@ -172,6 +171,15 @@ class Bubble:
 			self.dragged = self.read_since = None
 		self.text = shown
 
+	def offer(self, choices: tuple[buttons.Choice, ...]) -> None:
+		""" Puts buttons under the shown text, until another text is shown. """
+		self.choices = choices
+		self.choice_boxes = []
+
+	def choice_at(self, point: QPointF) -> buttons.Picked | None:
+		""" What the button under `point` picks, in the coordinates the bubble is painted in. """
+		return buttons.under(point, self.choices[:len(self.choice_boxes)], self.choice_boxes)
+
 	def type(self, seconds: float) -> None:
 		speed = max(self.typing_speed, len(self.text) / TYPING_S)
 		self.revealed = min(len(self.text) + FADE_CHARS, self.revealed + speed * seconds)
@@ -180,11 +188,13 @@ class Bubble:
 		""" The bubble with its bottom edge at `bottom`, growing upward, popping out once and then easing to each new text size. """
 		self.lay_out()
 		height = self.document.size().height()
-		visible = min(height, self.text_height + REPORT_EXTRA if self.report else self.text_height)
+		row = buttons.ROW if self.choices else 0.0
+		visible = min(height, (self.text_height + REPORT_EXTRA if self.report else self.text_height) - row)
 		self.max_scroll = height - visible
 		automatic = SCROLL_SPEED * max(0.0, now - self.started_at - SCROLL_DELAY_S)
 		scrolled = self.scrolled = min(self.max_scroll, automatic if self.dragged is None else self.dragged)
-		size = self.eased_size(QSizeF(self.text_width + 2 * PADDING, visible + 2 * PADDING), now)
+		width = max(self.text_width, buttons.row_width(self.choices))
+		size = self.eased_size(QSizeF(width + 2 * PADDING, visible + row + 2 * PADDING), now)
 		box = QRectF(self.right_edge - size.width(), max(TOP_MARGIN, bottom - size.height()), size.width(), size.height())
 		shape = outline(box)
 		tip = QPointF(box.right() + 18, box.bottom() - 14)
@@ -206,9 +216,11 @@ class Bubble:
 		paint_tag(painter, box, now, self.name)
 		paint_button(painter, centers["hide"], hide=True)
 		paint_button(painter, centers["close"], hide=False)
-		if self.revealed >= len(self.text) + FADE_CHARS:
+		if self.revealed >= len(self.text) + FADE_CHARS and not self.choices:
 			paint_next_mark(painter, box, now)
-		self.text_area = box.adjusted(PADDING, PADDING, -PADDING, -PADDING)
+		self.choice_boxes = buttons.boxes(self.choices, box.left() + PADDING, box.bottom() - PADDING - buttons.HEIGHT)
+		buttons.paint(painter, self.choices, self.choice_boxes)
+		self.text_area = box.adjusted(PADDING, PADDING, -PADDING, -PADDING - row)
 		self.paint_text(painter, self.text_area, scrolled)
 		painter.restore()
 
@@ -292,36 +304,4 @@ def on_whole_pixels(painter: QPainter, point: QPointF) -> QPointF:
 	on_screen = to_screen.map(point)
 	inverse, _ = to_screen.inverted()
 	return inverse.map(QPointF(round(on_screen.x()), round(on_screen.y())))
-
-
-def report_markup(report: Report) -> str:
-	""" The title, a bar of the colored slices, and a table of them, each part in the color of its slice. """
-	title = markup(report.title)
-	rows = "".join(
-		f'<tr><td><span style="color: {SLICE_COLORS.get(part.key, "#9ca3af")}">&#9632;</span> {markup(part.label)}</td>'
-		f'<td align="right">{markup(part.amount)}</td><td align="right">{markup(part.share)}</td></tr>'
-		+ ("" if report.stacked else f'<tr><td colspan="3">{bar_markup([part])}</td></tr>')
-		for part in report.slices
-	)
-	return (
-		f'<p style="line-height: 118%; color: {INK.name()}">{title}</p>'
-		+ (bar_markup(report.slices) if report.stacked else "")
-		+ f'<table width="100%" cellspacing="0" cellpadding="2" style="font-size: 10pt; color: {INK.name()}">{rows}</table>'
-	)
-
-
-def bar_markup(parts: Sequence[Slice]) -> str:
-	""" A bar made of the parts side by side, each as wide as its fraction, the rest left empty. """
-	cells = "".join(
-		f'<td width="{100 * part.fraction:.1f}%" bgcolor="{SLICE_COLORS.get(part.key, "#9ca3af")}" style="font-size: 9pt">&nbsp;</td>'
-		for part in parts if part.fraction >= 0.005
-	)
-	rest = 1 - sum(part.fraction for part in parts)
-	empty = f'<td width="{100 * rest:.1f}%" bgcolor="#e3dccf" style="font-size: 9pt">&nbsp;</td>'
-	track = empty if len(parts) == 1 and rest > 0.005 else ""
-	return f'<table width="100%" cellspacing="0" cellpadding="0"><tr>{cells}{track}</tr></table>'
-
-
-def markup(text: str) -> str:
-	return html.escape(text).replace("\n", "<br>")
 

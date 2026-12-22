@@ -119,7 +119,7 @@ def launch(model: str = "", effort: str = "", *, account: str = "") -> str:
 	HOME.mkdir(parents=True, exist_ok=True)
 	# A dream asked aloud comes without the account the core gives a session's call
 	account = account or ask_core(to_core.Converse(op="sister_account"))
-	return CHILDREN.start(tr("Dream", "Rêve"), BRIEF, str(HOME), model, effort, wake=True, account=account)
+	return CHILDREN.start(tr("Dream", "Rêve"), BRIEF, str(HOME), model, effort, wake=True, account=account, dream=True)
 
 
 def digest() -> str:

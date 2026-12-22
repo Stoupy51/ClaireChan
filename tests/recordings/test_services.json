@@ -21,7 +21,7 @@
 		"file alarms: []"
 	],
 	"test_after_a_restart_every_background_session_still_working_is_followed_again_quietly": [
-		"file children: {*: {config: str, name: str, quiet: bool, wake: bool}}"
+		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}"
 	],
 	"test_an_agent_that_stops_is_logged_and_summed_by_model": [
 		"link agents_logged: {kind: str}"

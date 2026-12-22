@@ -25,6 +25,8 @@ class Presence(QObject):
 		self.dismiss.setSingleShot(True)
 		self.listening = False
 		""" Whether the push to talk keys are down: she stays on screen until their release, whatever the session does meanwhile. """
+		self.dreaming = False
+		""" Whether the dream runs: she gives way to her pill rather than leave. """
 
 	def stay(self, ms: int) -> None:
 		""" Keeps what she shows up for `ms` milliseconds, then `dismiss` times out. """
@@ -54,8 +56,15 @@ class Presence(QObject):
 		self.pill.show_at(self.avatar.home() + QPoint(self.avatar.width(), self.avatar.height()))
 
 	def away(self) -> None:
+		if self.dreaming:
+			self.shrink()
+			return
 		self.pill.hide()
 		self.avatar.pop_out()
+
+	def set_dreaming(self, *, dreaming: bool) -> None:
+		self.dreaming = dreaming
+		self.pill.set_dreaming(dreaming=dreaming)
 
 	def on_open_requests(self, count: int) -> None:
 		""" Requests stay open: her pill counts them, and shows when she has nothing else up. """

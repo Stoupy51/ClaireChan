@@ -87,6 +87,8 @@ def run(core: str) -> None:
 	ALARMS.rang.connect(partial(notices.tell_alarm, assistant))
 	ALARMS.resume()
 	CHILDREN.finished.connect(partial(notices.tell_sister_ended, assistant))
+	CHILDREN.finished.connect(windows.dreams.on_ended)
+	CHILDREN.dreaming.connect(windows.dreams.on_started)
 	CHILDREN.changed.connect(PEER.send)
 	CHILDREN.refused.connect(tell_refused)
 	CHILDREN.resume()

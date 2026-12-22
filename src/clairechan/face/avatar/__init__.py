@@ -20,20 +20,17 @@ from PySide6.QtCore import (
 	QRect,
 	QRectF,
 	QSettings,
-	QSizeF,
 	Qt,
 	QTimer,
 	QUrl,
 	Signal,
 )
 from PySide6.QtGui import (
-	QColor,
 	QDesktopServices,
 	QGuiApplication,
 	QHideEvent,
 	QMouseEvent,
 	QPainter,
-	QPainterPath,
 	QPaintEvent,
 	QPixmap,
 	QShowEvent,
@@ -44,8 +41,9 @@ from PySide6.QtWidgets import QWidget
 from clairechan.config import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, frame_interval_ms
 from clairechan.face import sounds
 from clairechan.face.actions.report import Report
+from clairechan.face.avatar.vanish import LIGHTS_UNTIL, SHARD_SIZE, VANISHES, paint_vanish
 from clairechan.face.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
-from clairechan.face.effects import Shard, Spark, burst, flutter, glow, halo, mote, overshoot, shards, silhouette
+from clairechan.face.effects import Scene, Shard, Spark, burst, flutter, glow, mote, overshoot, shards, silhouette
 from clairechan.modules import skins
 from clairechan.parts import part
 from clairechan.voice.engines.base import Vowels
@@ -78,15 +76,6 @@ POP_S: float = 0.45
 BREATH_S: float = 3.8
 """ Period of her breathing, a slight swell of the sprite from its bottom edge. """
 MOTE_EVERY_S: float = 0.7
-VANISHES: dict[str, float] = {"pixels": 1.0, "lights": 2.0, "crt": 0.5}
-""" The ways she leaves, one picked at random each time, and how many seconds each takes. """
-SHARD_SIZE: int = 8
-SHARD_LIFE: float = 0.4
-""" Fraction of `VANISHES["pixels"]` a square takes to fly off and fade once it has left. """
-LIGHTS_UNTIL: float = 0.35
-""" Fraction of `VANISHES["lights"]` she takes to turn into sparks, which then live out the rest of it. """
-CRT_SQUASH: float = 0.5
-""" Fraction of `VANISHES["crt"]` she takes to flatten into a line, which then shrinks to a dot. """
 
 
 # Classes
@@ -99,6 +88,8 @@ class Avatar(QWidget):
 	""" The cross of her bubble was clicked. """
 	hidden = Signal()
 	""" The dash of her bubble was clicked. """
+	chosen = Signal(object)
+	""" A button under her bubble's text was clicked: what it picks (`bubble.choices.Picked`). """
 	heard_marked = Signal()
 	""" The mark of a request Haiku corrected was clicked (`HEARD_LINK`). """
 	read = Signal()
@@ -137,6 +128,8 @@ class Avatar(QWidget):
 		self.vanishing = ""
 		""" How she is leaving, a key of `VANISHES`, empty while she stays. """
 		self.vanished_at = 0.0
+		self.scene: Scene | None = None
+		""" What is drawn around her until she shows something else. """
 		self.shards: list[Shard] = []
 		self.silhouette = QPixmap()
 		self.sparks: list[Spark] = []
@@ -145,6 +138,7 @@ class Avatar(QWidget):
 		self.press_offset: QPoint | None = None
 		self.press_origin = QPoint()
 		self.dragging = False
+		self.setMouseTracking(True)
 
 		self.motion = QPropertyAnimation(self, b"pos")
 		self.fade = QPropertyAnimation(self, b"windowOpacity")
@@ -408,10 +402,25 @@ class Avatar(QWidget):
 		center = self.face_center() + QPointF(0, 0.1 * SPRITE_HEIGHT)
 		painter.drawPixmap(center - QPointF(self.halo.width(), self.halo.height()) / (2 * self.halo.devicePixelRatio()), self.halo)
 		painter.setOpacity(1)
+
+		head = self.face_center()
+		if self.scene:
+			painter.setOpacity(1 - progress)
+			self.scene.behind(painter, now, head)
+			painter.setOpacity(1)
+
 		if self.vanishing:
-			self.paint_vanish(painter, progress)
+			paint_vanish(
+				painter, self.vanishing, progress, sprite=self.sprite(self.frame),
+				origin=QPointF(self.sprite_left, SPRITE_TOP), shards=self.shards, silhouette=self.silhouette,
+			)
 		else:
 			self.paint_sprite(painter, now, breath)
+
+		if self.scene:
+			painter.setOpacity(1 - progress)
+			self.scene.front(painter, now, head)
+			painter.setOpacity(1)
 		for spark in self.sparks:
 			spark.paint(painter, now)
 		painter.restore()
@@ -439,57 +448,6 @@ class Avatar(QWidget):
 		painter.drawPixmap(top_left, self.sprite(self.frame))
 		painter.restore()
 
-	def paint_vanish(self, painter: QPainter, progress: float) -> None:
-		sprite = self.sprite(self.frame)
-		origin = QPointF(self.sprite_left, SPRITE_TOP)
-		match self.vanishing:
-			case "pixels":
-				side = SHARD_SIZE
-				half = side / 2
-				ratio = sprite.devicePixelRatio()
-				intact = QPainterPath()
-				for shard in self.shards:
-					flight = (progress - shard.delay) / SHARD_LIFE
-					if flight <= 0:
-						intact.addRect(QRectF(origin + QPointF(shard.x, shard.y), QSizeF(side, side)))
-					elif flight < 1:
-						painter.save()
-						painter.translate(origin + QPointF(shard.x + half + shard.dx * flight, shard.y + half + shard.dy * flight))
-						painter.rotate(shard.spin * flight)
-						painter.scale(1 - 0.5 * flight, 1 - 0.5 * flight)
-						painter.setOpacity(1 - flight)
-						source = QRectF(shard.x * ratio, shard.y * ratio, side * ratio, side * ratio)
-						painter.drawPixmap(QRectF(-half, -half, side, side), sprite, source)
-						painter.restore()
-				painter.setClipPath(intact)
-				painter.drawPixmap(origin, sprite)
-				painter.setClipping(False)
-			case "lights":
-				painter.setOpacity(max(0.0, 1 - progress / LIGHTS_UNTIL))
-				painter.drawPixmap(origin, sprite)
-			case _:
-				squash = min(1.0, progress / CRT_SQUASH)
-				shrink = max(0.0, (progress - CRT_SQUASH) / (1 - CRT_SQUASH))
-				left, right = min(shard.x for shard in self.shards), max(shard.x for shard in self.shards) + SHARD_SIZE
-				center = origin + QPointF((left + right) / 2, SPRITE_HEIGHT / 2)
-				width = (right - left) * (1 + 0.05 * squash)
-				if squash < 1:
-					painter.save()
-					painter.translate(center)
-					painter.scale(1 + 0.05 * squash, 1 - squash**3)
-					painter.translate(-center)
-					painter.drawPixmap(origin, sprite)
-					painter.setOpacity(squash)
-					painter.drawPixmap(origin, self.silhouette)
-					painter.restore()
-				line = QRectF(0, 0, max(6.0, width * (1 - shrink) ** 3), 4)
-				line.moveCenter(center)
-				painter.setOpacity(squash**2 * (1 - shrink**4))
-				painter.drawPixmap(line.adjusted(-30, -18, 30, 18), halo(QColor(255, 255, 255).rgb()), QRectF(0, 0, 64, 64))
-				painter.setPen(Qt.PenStyle.NoPen)
-				painter.setBrush(Qt.GlobalColor.white)
-				painter.drawRoundedRect(line, 2, 2)
-
 	@override
 	def wheelEvent(self, event: QWheelEvent) -> None:
 		self.bubble.scroll(-event.angleDelta().y() / 120 * WHEEL_STEP / self.text_zoom, self.now())
@@ -507,6 +465,9 @@ class Avatar(QWidget):
 			self.move(cursor - self.press_offset)
 		elif self.long_press.isActive() and (cursor - self.press_origin).manhattanLength() > CLICK_SLOP:
 			self.long_press.stop()
+		elif not event.buttons():
+			over = self.bubble.choice_at(event.position() / self.text_zoom)
+			self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
 
 	@override
 	def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -516,7 +477,9 @@ class Avatar(QWidget):
 			button = next((name for name, box in self.bubble.buttons.items() if box.contains(point)), None)
 			signals = {"close": self.closed, "hide": self.hidden}
 			link = self.bubble.link_at(point) if self.bubble.text else ""
-			if link == HEARD_LINK:
+			if picked := self.bubble.choice_at(point):
+				self.chosen.emit(picked)
+			elif link == HEARD_LINK:
 				self.heard_marked.emit()
 			elif link:
 				QDesktopServices.openUrl(QUrl(link))
@@ -541,12 +504,12 @@ class Avatar(QWidget):
 
 
 # Functions
-def face(size: int, skin: skins.Skin | None = None) -> QPixmap:
-	""" Her face cropped from `idle` of `skin`, the one she wears by default, `size` device-independent pixels wide. """
+def face(size: int, skin: skins.Skin | None = None, pose: str = "idle") -> QPixmap:
+	""" Her face cropped from `pose` of `skin`, the one she wears by default, `size` device-independent pixels wide. """
 	skin = skin or skins.current()
 	ratio = QGuiApplication.primaryScreen().devicePixelRatio()
 	pixels = round(size * ratio)
-	cropped = QPixmap(str(skin.path / "idle.png")).copy(skin.face)
+	cropped = QPixmap(str(skin.path / f"{skin.sprite(pose)}.png")).copy(skin.face)
 	pixmap = cropped.scaled(pixels, pixels, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 	pixmap.setDevicePixelRatio(ratio)
 	return pixmap

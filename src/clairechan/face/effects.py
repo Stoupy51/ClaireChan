@@ -4,6 +4,7 @@ import math
 import random
 from dataclasses import dataclass
 from functools import cache
+from typing import Protocol
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -16,6 +17,17 @@ GLOW_COLOR: QColor = QColor(255, 150, 96)
 
 
 # Classes
+class Scene(Protocol):
+	""" What is drawn around her beyond her sprite, such as her night while she dreams.
+
+	`now` is the second of the avatar's clock, `head` the middle of her face. The painter holds the opacity to draw at.
+	"""
+
+	def behind(self, painter: QPainter, now: float, head: QPointF) -> None: ...
+
+	def front(self, painter: QPainter, now: float, head: QPointF) -> None: ...
+
+
 @dataclass(frozen=True)
 class Spark:
 	""" A four-pointed star flying off from its origin, slowing down and twinkling until it fades out.

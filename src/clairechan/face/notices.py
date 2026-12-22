@@ -44,7 +44,8 @@ def tell_background(assistant: Assistant, title: str, reply: str, *, failed: boo
 def tell_sister_ended(assistant: Assistant, ending: Ending) -> None:
 	""" A sister session ended: she tells the user its report, read without her session, unless the user drove it themselves. """
 	assistant.turn.on_sister_ended(ending)
-	if ending.quiet or assistant.asking:
+	# The dream that did not fail is told by her morning, `dreaming.Dreams.on_ended`
+	if ending.quiet or assistant.asking or (ending.dream and not ending.failed):
 		return
 	avatar_module.chime("done")
 	assistant.appear("sad" if ending.failed else "present", bubble=ending.shown)

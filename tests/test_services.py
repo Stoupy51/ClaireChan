@@ -472,7 +472,7 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 		("915e", "ComfyUI : skins", "running"), ("a1b2", "Asks a permission", "running"),
 	]
 	saved = json.loads((tmp_path / "children.json").read_text(encoding="utf-8"))
-	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True, "wake": False, "config": ""}
+	assert saved["915e"] == {"name": "ComfyUI : skins", "quiet": True, "wake": False, "config": "", "dream": False}
 	# Once followed, a later rescan leaves them to their watcher
 	assert sisters.rescan() == []
 

@@ -45,6 +45,8 @@ class Pill(QWidget):
 		super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool)
 		self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 		self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+		self.dreaming = False
+		""" Whether the dream runs, which she wears on her pill: her eyes closed under a crescent moon. """
 		self.set_zoom(zoom)
 		self.settings = QSettings("ClaireChan", "overlay")
 		self.press_origin = QPoint()
@@ -69,7 +71,7 @@ class Pill(QWidget):
 	def set_zoom(self, zoom: float) -> None:
 		self.zoom = zoom
 		self.resize(round(PILL_SIZE * zoom), round(PILL_SIZE * zoom))
-		self.face = face(round(PILL_SIZE * zoom))
+		self.face = face(round(PILL_SIZE * zoom), pose="idle_blink" if self.dreaming else "idle")
 
 	def show_at(self, corner: QPoint) -> None:
 		""" Shows the pill with its bottom-right corner where it was dropped while that screen is plugged in, else on `corner`. """
@@ -84,6 +86,11 @@ class Pill(QWidget):
 
 	def set_waiting(self, count: int) -> None:
 		self.waiting = count
+		self.update()
+
+	def set_dreaming(self, *, dreaming: bool) -> None:
+		self.dreaming = dreaming
+		self.set_zoom(self.zoom)
 		self.update()
 
 	def turn(self) -> None:
@@ -107,8 +114,8 @@ class Pill(QWidget):
 		painter.drawPixmap(ring.toRect(), self.face)
 		painter.setClipping(False)
 		rim = QLinearGradient(ring.topLeft(), ring.bottomRight())
-		rim.setColorAt(0, QColor(255, 220, 180))
-		rim.setColorAt(1, QColor(158, 62, 28))
+		rim.setColorAt(0, QColor(120, 140, 235) if self.dreaming else QColor(255, 220, 180))
+		rim.setColorAt(1, QColor(22, 30, 86) if self.dreaming else QColor(158, 62, 28))
 		painter.setPen(QPen(QBrush(rim), 4))
 		painter.drawEllipse(ring)
 		# A comet: bright at the head of the arc, fading out along its tail
@@ -118,6 +125,8 @@ class Pill(QWidget):
 		sweep.setColorAt(0.31, QColor(ACCENT.red(), ACCENT.green(), ACCENT.blue(), 0))
 		painter.setPen(QPen(QBrush(sweep), 4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
 		painter.drawArc(ring, round(self.angle * 16), 110 * 16)
+		if self.dreaming:
+			paint_crescent(painter)
 		if self.waiting:
 			badge = QRectF(PILL_SIZE - 26, 0, 26, 26)
 			painter.setPen(Qt.PenStyle.NoPen)
@@ -164,4 +173,18 @@ class Pill(QWidget):
 		self.long_press.stop()
 		self.dragging = False
 		self.unsetCursor()
+
+
+# Functions
+def paint_crescent(painter: QPainter) -> None:
+	""" A crescent moon on a night disc, at the top left of the pill. """
+	painter.setPen(Qt.PenStyle.NoPen)
+	painter.setBrush(QColor(22, 30, 86))
+	painter.drawEllipse(QRectF(0, 0, 26, 26))
+	moon = QPainterPath()
+	moon.addEllipse(QRectF(5, 5, 16, 16))
+	shade = QPainterPath()
+	shade.addEllipse(QRectF(10, 2, 15, 15))
+	painter.setBrush(QColor(247, 231, 166))
+	painter.drawPath(moon.subtracted(shade))
 

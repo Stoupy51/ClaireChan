@@ -11,7 +11,8 @@ from PySide6.QtWidgets import QApplication
 
 from clairechan.face.actions.report import Report, Slice
 from clairechan.face.avatar import Avatar
-from clairechan.face.bubble import FADE_CHARS, SCROLL_DELAY_S, SLICE_COLORS, TYPING_S, Bubble
+from clairechan.face.bubble import FADE_CHARS, SCROLL_DELAY_S, TYPING_S, Bubble
+from clairechan.face.bubble.report import SLICE_COLORS
 
 REPLY: str = "## Why MCP\nIt is **open**, and *plain*.\n- one\n  - nested\n1. first\n2. second\n\n> quoted\n\n```\nx = 1\n```"
 

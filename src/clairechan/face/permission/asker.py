@@ -15,6 +15,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from clairechan.config import Config
 from clairechan.conversations.permission import QUESTION_TOOL, questions_of
 from clairechan.face.actions.agents.service import describe_tool
+from clairechan.face.bubble.choices import Choice, Permit
 from clairechan.face.permission.questions import Questionnaire
 from clairechan.face.permission.view import bubble_markdown, question_markdown
 from clairechan.i18n import tr
@@ -142,6 +143,22 @@ class Asker(QObject):
 		else:
 			self.closed.emit("idle", tr("Got it, I'll leave it alone.", "Compris, je n'y touche pas."))
 		self.settle()
+
+	def choices(self) -> tuple[Choice, ...]:
+		""" The buttons of the request she asks, none for Claude's questions, whose options are said. """
+		if not self.pending or self.questionnaire:
+			return ()
+		number = self.pending.request
+		return (
+			Choice(tr("Yes", "Oui"), Permit(request=number, allowed=True)),
+			Choice(tr("No", "Non"), Permit(request=number, allowed=False)),
+		)
+
+	def on_click(self, request: int, *, allowed: bool) -> None:
+		""" A button of her bubble answers the request it was drawn for, at once: a click is never heard by mistake. """
+		if self.pending and self.pending.request == request:
+			self.answer_from = 0.0
+			self.on_verdict(verdict=allowed)
 
 	def on_reply(self, text: str) -> None:
 		""" A sentence said while she asks Claude's questions: the answer to the one shown, a refusal to talk them over, or

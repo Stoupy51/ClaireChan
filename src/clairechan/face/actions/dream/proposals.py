@@ -95,6 +95,11 @@ def changed_index(index: str, before: str, after: str) -> str:
 	return "\n".join(lines) + "\n"
 
 
+def summaries() -> dict[int, str]:
+	""" The first line of each proposal waiting for the user's word, by its number. """
+	return {number: git(REPO, "log", "-1", "--format=%s", commit).stdout.strip() for number, commit in pending().items()}
+
+
 def review() -> str:
 	""" The proposals waiting for the user's word, each with its number, its reason, its sessions and its diff. """
 	shown = [

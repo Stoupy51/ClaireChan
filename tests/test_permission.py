@@ -3,13 +3,16 @@
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 from clairechan.conversations.permission import MASK, PREVIEW_CHARS, detail_of
 from clairechan.face.assistant import Assistant
+from clairechan.face.bubble.choices import Permit
 from clairechan.face.permission import view as permission_view
 from clairechan.face.permission.view import bubble_markdown
 from clairechan.hub_protocol.events import asked_of
-from clairechan.link import to_face
+from clairechan.link import to_core, to_face
 
 
 # Functions
@@ -61,6 +64,32 @@ def test_a_secret_is_masked_by_its_name_and_by_its_look_everywhere_it_is_shown(w
 	assert token not in shown
 	assert f"--password={MASK}" in shown
 	assert detail_of("mcp__deploy__run", call)["fields"][1]["preview"] == MASK
+
+
+def test_a_button_of_her_bubble_answers_the_request_it_was_drawn_for_and_no_later_one(
+	assistant: Assistant, core: list[to_core.ToCore],
+) -> None:
+	assistant.permissions.on_request(to_face.Permission(request=1, tool="Bash", input={"command": "ls"}, title=""))
+	yes, no = assistant.avatar.bubble.choices
+	assert (yes.label, no.label) == ("Yes", "No")
+
+	# A button drawn for another request answers nothing
+	assistant.permissions.on_click(0, allowed=True)
+	assert assistant.asking
+	assistant.permissions.on_click(1, allowed=False)
+	assert not assistant.asking
+	assert to_core.Verdict(request=1, allowed=False) in core
+	assert not assistant.avatar.bubble.choices
+
+
+def test_a_mouse_click_on_the_painted_button_picks_it(assistant: Assistant) -> None:
+	assistant.permissions.on_request(to_face.Permission(request=1, tool="Bash", input={"command": "ls"}, title=""))
+	picked: list[object] = []
+	assistant.avatar.chosen.connect(picked.append)
+	# Painting lays the buttons out
+	assistant.avatar.grab()
+	QTest.mouseClick(assistant.avatar, Qt.MouseButton.LeftButton, pos=assistant.avatar.bubble.choice_boxes[1].center().toPoint())
+	assert picked == [Permit(request=1, allowed=False)]
 
 
 def test_her_bubble_asks_with_the_detail_of_the_call(assistant: Assistant) -> None:

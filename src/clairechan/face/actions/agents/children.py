@@ -49,6 +49,7 @@ class Followed(msgspec.Struct, frozen=True):
 	wake: bool = False
 	config: str = ""
 	""" The folder of the Claude account it runs on, empty for the default login. """
+	dream: bool = False
 
 
 class Children(QObject):
@@ -58,6 +59,8 @@ class Children(QObject):
 	""" What a child did since it was last told, as `News` tells it in a `to_core.Child`: the hub shows it among the conversations. """
 	refused = Signal(str, str)
 	""" A message did not reach a child, with the child's id and why. """
+	dreaming = Signal()
+	""" The dream of the shared memory is now watched: it runs. """
 
 	def __init__(self) -> None:
 		super().__init__()
@@ -70,6 +73,7 @@ class Children(QObject):
 		their end is not announced, and she learns it with her next turn. The hub shows their turn all the same. """
 		self.waking: set[str] = set()
 		""" The children she asked to be woken for. """
+		self.dreams: set[str] = set()
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
@@ -80,7 +84,7 @@ class Children(QObject):
 
 	def start(
 		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *, advisor: str = "",
-		wake: bool = False, account: str = "",
+		wake: bool = False, account: str = "", dream: bool = False,
 	) -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
 
@@ -118,7 +122,7 @@ class Children(QObject):
 			failure = f"{result.stdout} {result.stderr}"
 			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")
 		lower_priority(child_id)
-		self.follow(child_id, name, config=login.config, wake=wake)
+		self.follow(child_id, name, config=login.config, wake=wake, dream=dream)
 		told = (
 			tr("Its end wakes you with its report.", "Sa fin te réveillera avec son rapport.") if wake
 			else tr("The user is told its end, you at your next turn.", "L'utilisateur est prévenu, toi à ton prochain tour.")
@@ -151,7 +155,7 @@ class Children(QObject):
 				self.follow(child_id, entry)
 			else:
 				config = Path(entry.config) if entry.config else None
-				self.follow(child_id, entry.name, config=config, quiet=entry.quiet, wake=entry.wake)
+				self.follow(child_id, entry.name, config=config, quiet=entry.quiet, wake=entry.wake, dream=entry.dream)
 
 	def keep_rescanning(self) -> None:
 		""" Rescans now, then every `RESCAN_S`, on a thread of its own. """
@@ -176,7 +180,10 @@ class Children(QObject):
 			self.follow(child_id, children[child_id].name, config=children[child_id].config, quiet=True)
 		return found
 
-	def follow(self, child_id: str, name: str, *, config: Path | None = None, quiet: bool = False, wake: bool = False) -> None:
+	def follow(
+		self, child_id: str, name: str, *, config: Path | None = None, quiet: bool = False, wake: bool = False,
+		dream: bool = False,
+	) -> None:
 		""" Has the child watched, once: a child she starts herself is never quiet, even when a rescan found it first. """
 		with self.lock:
 			watched = child_id in self.waiting
@@ -186,6 +193,8 @@ class Children(QObject):
 				self.quiet.add(child_id)
 			if wake:
 				self.waking.add(child_id)
+			if dream:
+				self.dreams.add(child_id)
 			self.waiting.setdefault(child_id, name)
 			self.configs.setdefault(child_id, config)
 			self.save()
@@ -193,6 +202,8 @@ class Children(QObject):
 			if told := News(child_id, name).of("", "running"):
 				self.changed.emit(told)
 			self.start_watching(child_id, name)
+			if dream:
+				self.dreaming.emit()
 
 	def start_watching(self, child_id: str, name: str) -> None:
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
@@ -202,6 +213,7 @@ class Children(QObject):
 		saved = {
 			child_id: Followed(
 				name, quiet=child_id in self.quiet, wake=child_id in self.waking, config=str(self.configs.get(child_id) or ""),
+				dream=child_id in self.dreams,
 			)
 			for child_id, name in self.waiting.items()
 		}
@@ -236,12 +248,13 @@ class Children(QObject):
 		with self.lock:
 			self.waiting.pop(child_id, None)
 			self.configs.pop(child_id, None)
-			quiet, wake = child_id in self.quiet, child_id in self.waking
+			quiet, wake, dream = child_id in self.quiet, child_id in self.waking, child_id in self.dreams
+			self.dreams.discard(child_id)
 			self.quiet.discard(child_id)
 			self.waking.discard(child_id)
 			self.save()
 		agents.log_child_usage(session, name)
-		self.finished.emit(ending.read(name, child_id, session, failed=failed, quiet=quiet, wake=wake))
+		self.finished.emit(ending.read(name, child_id, session, failed=failed, quiet=quiet, wake=wake, dream=dream))
 
 
 # Functions

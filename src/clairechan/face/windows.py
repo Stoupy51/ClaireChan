@@ -14,6 +14,8 @@ from clairechan.face import actions, avatar as avatar_module, sounds, tray as tr
 from clairechan.face.actions.desktop.presence import full_screen
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar.pill import Pill
+from clairechan.face.bubble.choices import Keeping, Permit, Picked
+from clairechan.face.dreaming import Dreams
 from clairechan.i18n import tr
 from clairechan.link import PEER, to_core
 from clairechan.modules import skins
@@ -52,6 +54,8 @@ class Windows:
 	def wire(self, assistant: Assistant) -> None:
 		""" Connects the windows to her reactions and, through the link, to the session, her ears and her voice. """
 		self.assistant = assistant
+		self.dreams = Dreams(assistant)
+		self.avatar.chosen.connect(self.on_choice)
 		self.tray.quit_requested.connect(self.quit)
 		self.tray.action_requested.connect(self.announce)
 		self.tray.open_session.connect(self.open_session)
@@ -85,8 +89,12 @@ class Windows:
 
 	@stp.overridable
 	def on_click(self) -> None:
-		""" Asks an open permission request again, else does what the config's `click` asks of a click on her or on her pill. """
+		""" Asks an open permission request again, or shows her night when she dreams behind her pill,
+		else does what the config's `click` asks of a click on her or on her pill. """
 		if self.assistant.permissions.reask():
+			return
+		if self.assistant.presence.dreaming and self.pill.isVisible() and not self.dreams.busy:
+			self.dreams.fall_asleep()
 			return
 		match self.assistant.config.click:
 			case "agent_usage":
@@ -97,6 +105,15 @@ class Windows:
 				self.avatar.closed.emit()
 			case _:
 				self.open_session()
+
+	def on_choice(self, picked: Picked) -> None:
+		""" A button of her bubble was clicked: she stops saying what it asked, and does what it picks. """
+		self.assistant.hush.emit()
+		match picked:
+			case Permit(request=request, allowed=allowed):
+				self.assistant.permissions.on_click(request, allowed=allowed)
+			case Keeping():
+				self.dreams.decide(picked)
 
 	def follow_skin(self) -> None:
 		""" Has her pill and her tray icon show the face of the skin she now wears. """

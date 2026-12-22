@@ -106,7 +106,7 @@ def hub_choices(choices: setup.Choices, settings: HubSettings, *, server: bool, 
 		question = "Run conversations in WSL too, through a runner the app starts beside itself"
 		settings = replace(settings, wsl=choices.decide("wsl", question, current=settings.wsl))
 	if serving:
-		question = "Say her replies in Japanese on the phone, through an AivisSpeech Engine on this machine (see the README)"
+		question = "Say her replies in Japanese on the phone, through an AivisSpeech Engine on this machine (see docs/hub.md)"
 		settings = replace(settings, voice=choices.decide("phone_voice", question, current=settings.voice))
 	if server:
 		settings = replace(settings, update_branch=choices.branch(settings.update_branch))

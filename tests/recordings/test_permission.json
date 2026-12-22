@@ -1,4 +1,7 @@
 {
+	"test_a_mouse_click_on_the_painted_button_picks_it": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
 	"test_her_bubble_asks_with_the_detail_of_the_call": [
 		"link asking: {kind: str, on: bool, questions: bool}"
 	]

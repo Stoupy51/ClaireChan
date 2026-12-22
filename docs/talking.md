@@ -28,7 +28,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
 
 - **Dictation**: held with Ctrl, the push to talk keys type what you say where the keyboard focus is (a chat, a search field) as you speak, a few words behind, instead of sending it, and she does not show up.
   A word is typed once two hearings agree on it, and nothing typed is erased or sends itself with Enter. It does not work when the keys themselves include Ctrl, nor in a window run as administrator.
-- **Permissions**: when she asks your permission, say *"yes"* or *"no"* as a sentence of its own. A request of another conversation names it, and waits until you answered the one she asks.
+- **Permissions**: when she asks your permission, say *"yes"* or *"no"* as a sentence of its own, or click *Yes* or *No* in her bubble. A request of another conversation names it, and waits until you answered the one she asks.
   A request takes a spoken answer for `permission_voice_s` (15 s) once her voice has said it, so that a word meant for the last request never answers the next one. Then it stays open for the phone, a click on her, or Claude Code's own dialog.
   `permission_wait_s` bounds the wait: past it, the request is refused, or handed to Claude Code's dialog in the Remote Control mode, and the phone shows it expired.
 - **Questions**: when Claude asks you a question, her bubble lists its options, then *Other* and *Chat about this*, marked ○ for a single choice and ☐ for several.
