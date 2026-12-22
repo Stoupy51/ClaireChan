@@ -97,7 +97,8 @@ export function actor(stage, poses, style = "") {
 		// `faces` gives each pose its share of the picture, so that a change of pose is a crossfade
 		place(x, height, faces, { drop = 0, opacity = 1 } = {}) {
 			Object.assign(box.style, { height: `${height}px`, left: `${x - (height * 850) / 608 / 2}px`, bottom: `${-8 - drop}px` });
-			for (const [pose, picture] of Object.entries(pictures)) picture.style.opacity = String(faces[pose] ?? 0);
+			const total = Object.values(faces).reduce((sum, share) => sum + share, 0);
+			for (const [pose, picture] of Object.entries(pictures)) picture.style.opacity = String((faces[pose] ?? 0) / total);
 			show(box, opacity);
 		},
 	};

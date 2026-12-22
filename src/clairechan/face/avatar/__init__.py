@@ -43,7 +43,7 @@ from clairechan.face import sounds
 from clairechan.face.actions.report import Report
 from clairechan.face.avatar.vanish import LIGHTS_UNTIL, SHARD_SIZE, VANISHES, paint_vanish
 from clairechan.face.bubble import TEXT_HEIGHT, TOP_MARGIN, WIDTH as BUBBLE_WIDTH, Bubble, tallest
-from clairechan.face.effects import Scene, Shard, Spark, burst, flutter, glow, mote, overshoot, shards, silhouette
+from clairechan.face.effects import Scene, Shard, Spark, burst, crossfaded, flutter, glow, mote, overshoot, shards, silhouette
 from clairechan.modules import skins
 from clairechan.parts import part
 from clairechan.voice.engines.base import Vowels
@@ -115,8 +115,8 @@ class Avatar(QWidget):
 		# Her window had no size to tell the screen she stands on until laid out once
 		if self.misfits():
 			self.lay_out(zoom, text_zoom)
-		self.expression = "idle"
-		self.frame = "idle"
+		self.expression = self.pose = self.frame = "idle"
+		""" What she expresses, the variant of it she shows, and the sprite on screen: that variant, its blink or a mouth of it. """
 		self.clock = QElapsedTimer()
 		self.clock.start()
 		self.speech: tuple[float, Vowels] | None = None
@@ -244,12 +244,13 @@ class Avatar(QWidget):
 		if expression != self.expression:
 			self.previous_frame = self.frame
 			self.changed_at = now
+			self.pose = self.skin.pick(expression)
 			if expression in CELEBRATIONS and self.isVisible():
 				self.sparks += burst(self.face_center(), now, count=18)
 		self.expression = expression
-		mouths = self.skin.talk.get(expression)
+		mouths = self.skin.talk.get(self.pose)
 		if not talking or not mouths:
-			self.frame = expression
+			self.frame = self.pose
 		elif self.frame not in mouths:
 			self.frame = random.choice(mouths)
 		self.bubble.say(bubble, now)
@@ -257,8 +258,9 @@ class Avatar(QWidget):
 
 	def speak(self, vowels: Vowels) -> None:
 		""" Moves her mouth on the vowels of the line her voice starts saying, in a pose that can talk. """
-		if self.expression not in self.skin.talk:
+		if self.pose not in self.skin.talk:
 			self.set_expression("idle", bubble=self.bubble.source)
+			self.pose = self.frame = "idle"
 		self.speech = (self.now(), vowels)
 
 	def pop_in(self) -> None:
@@ -319,8 +321,8 @@ class Avatar(QWidget):
 		self.blink.start(random.randint(2500, 6000))
 
 	def close_eyes(self) -> None:
-		blink = f"{self.expression}_blink"
-		if self.frame == self.expression and blink in self.sprites:
+		blink = f"{self.pose}_blink"
+		if self.frame == self.pose and blink in self.sprites:
 			self.frame = blink
 			self.update()
 			QTimer.singleShot(130, self.open_eyes)
@@ -328,7 +330,7 @@ class Avatar(QWidget):
 
 	def open_eyes(self) -> None:
 		if self.frame.endswith("_blink"):
-			self.frame = self.expression
+			self.frame = self.pose
 			self.update()
 
 	def now(self) -> float:
@@ -385,8 +387,8 @@ class Avatar(QWidget):
 		if said >= vowels[-1][0]:
 			self.speech = None
 		shape = MOUTHS.get(vowel)
-		mouth = f"{self.expression}_talk_{shape}"
-		self.frame = (mouth if mouth in self.sprites else f"{self.expression}_talk_open") if shape else self.expression
+		mouth = f"{self.pose}_talk_{shape}"
+		self.frame = (mouth if mouth in self.sprites else f"{self.pose}_talk_open") if shape else self.pose
 
 	@override
 	def paintEvent(self, event: QPaintEvent) -> None:
@@ -439,13 +441,11 @@ class Avatar(QWidget):
 		painter.translate(anchor)
 		painter.scale(scale, scale)
 		painter.translate(-anchor)
-		top_left = QPointF(self.sprite_left, SPRITE_TOP)
 		fade = min(1.0, (now - self.changed_at) / CROSSFADE_S)
+		sprite = self.sprite(self.frame)
 		if fade < 1 and self.previous_frame:
-			painter.setOpacity(1 - fade * fade)
-			painter.drawPixmap(top_left, self.sprite(self.previous_frame))
-			painter.setOpacity(fade)
-		painter.drawPixmap(top_left, self.sprite(self.frame))
+			sprite = crossfaded(self.sprite(self.previous_frame), sprite, fade)
+		painter.drawPixmap(QPointF(self.sprite_left, SPRITE_TOP), sprite)
 		painter.restore()
 
 	@override

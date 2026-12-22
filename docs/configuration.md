@@ -121,5 +121,6 @@ CONTRIBUTING.md says where each is searched, and the docstring at the top of eac
   A change of name, `intro` or `tone` starts her session again on the same conversation once she has nothing running.
 - **Skin**: *Skin* in the Appearance menu, or the `skin` key, picks the sprites she wears (`skin.toml`, `modules/skins.py`), and the change shows at once on her, her pill and her tray icon.
   It is one PNG of 850x608 px per pose. `idle.png`, `idle_blink.png` and `idle_talk_open.png` are required, and a pose a skin lacks shows as `idle`.
+  To give a pose more versions, number them: with `thanks_2.png` and `thanks_3.png` beside `thanks.png`, she shows one of the three at random. `thanks_2_blink.png` and `idle_2_talk_open.png` are the eyes and mouths of a version, and she keeps its eyes open without them.
 - **Chimes**: *Chimes* in the Voice menu, or the `sounds` key, picks what she rings as she starts listening (`wake`) and as a reply or a task ends (`done`), as notes in Hz or WAV files (`sounds.toml`, `face/sounds.py`).
 

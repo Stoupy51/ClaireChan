@@ -99,6 +99,31 @@ def test_a_pose_the_skin_lacks_shows_as_idle_and_she_talks_with_the_mouths_it_ha
 	avatar.close()
 
 
+def test_a_numbered_picture_of_a_pose_shows_now_and_then_and_blinks_with_its_own_eyes(app: QApplication) -> None:
+	plain_skin(poses=(*POSES, "idle_2", "happy", "happy_blink", "happy_2", "happy_2_blink", "happy_10"))
+	skins.use("plain")
+	avatar = Avatar()
+	blinks: dict[str, str] = {}
+	while len(blinks) < 3:
+		avatar.set_expression("idle", bubble="One line.")
+		avatar.set_expression("happy", bubble="One line.")
+		assert avatar.expression == "happy"
+		shown = avatar.frame
+		avatar.set_expression("happy", bubble="Another line.")
+		assert avatar.frame == shown
+		avatar.close_eyes()
+		blinks[shown] = avatar.frame
+		avatar.open_eyes()
+		assert avatar.frame == shown
+	assert blinks == {"happy": "happy_blink", "happy_2": "happy_2_blink", "happy_10": "happy_10"}
+
+	said: Vowels = ((0.0, "a"), (1.0, ""))
+	avatar.speak(said)
+	avatar.move_mouth(0.5, said)
+	assert avatar.frame == "idle_talk_open"
+	avatar.close()
+
+
 def test_a_skin_set_in_the_config_is_worn_at_once_by_her_pill_and_her_tray_icon(app: QApplication) -> None:
 	plain_skin()
 	config = Config.load()

@@ -96,9 +96,9 @@ canvas.layer { width: 1920px; height: 1080px }
 .phone .pages { flex: 1; position: relative; overflow: hidden }
 .phone iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #111113 }
 
-/* Claire as one actor, the pictures of her poses stacked and crossfaded */
-.actor { position: absolute; aspect-ratio: 850 / 608 }
-.actor .cutout { position: absolute; inset: 0; width: 100% }
+/* Claire as one actor, the pictures of her poses stacked and crossfaded: adding them up keeps her opaque in between */
+.actor { position: absolute; aspect-ratio: 850 / 608; isolation: isolate }
+.actor .cutout { position: absolute; inset: 0; width: 100%; mix-blend-mode: plus-lighter }
 
 /* A block of the phone's page lifted out of it: a second page, clipped to the block, its shadow on the wrapper */
 .lifted { position: absolute; inset: 0; filter: drop-shadow(0 24px 50px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 18px rgba(255, 210, 63, 0.4)) }

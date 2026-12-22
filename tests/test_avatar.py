@@ -17,7 +17,7 @@ from clairechan.conversations import registry
 from clairechan.face import reconfigure, windows as windows_module
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.assistant import Assistant
-from clairechan.face.avatar import Avatar
+from clairechan.face.avatar import CROSSFADE_S, Avatar
 from clairechan.face.avatar.pill import Pill
 from clairechan.face.bubble import TOP_MARGIN
 from clairechan.face.bubble.paper import PADDING
@@ -147,6 +147,18 @@ def test_her_mouth_follows_the_vowels_her_voice_says_in_a_pose_that_can_talk(app
 	assert frames == ["idle_talk_wide", "idle_talk_open", "idle", "idle"]
 	assert avatar.speech is None
 
+
+
+def test_her_face_stays_opaque_while_she_changes_pose(app: QApplication) -> None:
+	avatar = Avatar()
+	avatar.set_expression("hello")
+	canvas = QImage(avatar.size(), QImage.Format.Format_ARGB32_Premultiplied)
+	canvas.fill(Qt.GlobalColor.transparent)
+	painter = QPainter(canvas)
+	avatar.paint_sprite(painter, now=avatar.changed_at + CROSSFADE_S / 2, breath=0)
+	painter.end()
+
+	assert canvas.pixelColor(avatar.face_center().toPoint()).alpha() >= 253
 
 
 def test_the_buttons_of_her_bubble_close_or_hide_her_and_a_click_elsewhere_opens_the_session(app: QApplication) -> None:

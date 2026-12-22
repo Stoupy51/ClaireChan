@@ -1,6 +1,8 @@
 """ Cutting her out of a frame with ToonOut, a BiRefNet fine-tuned on anime characters. """
 # Imports
+import urllib.request
 from functools import cache
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -8,11 +10,9 @@ import torch
 from cv2.typing import MatLike
 from transformers import AutoConfig, AutoModelForImageSegmentation
 
-from sources import fetch
-
 # Constants
-type Box = tuple[int, int, int, int]
-""" Left, top, right and bottom edges, in frame pixels. """
+WORK: Path = Path(__file__).resolve().parent / ".work"
+""" Where the matting model is kept once downloaded, ignored by git. """
 TOONOUT_URL: str = "https://huggingface.co/joelseytre/toonout/resolve/main/birefnet_finetuned_toonout.pth"
 INPUT_SIZE: int = 1024
 MEAN: MatLike = np.array([0.485, 0.456, 0.406], np.float32)
@@ -22,7 +22,7 @@ STD: MatLike = np.array([0.229, 0.224, 0.225], np.float32)
 
 # Functions
 def matte(frame: MatLike) -> MatLike:
-	""" Her alpha over the frame.
+	""" Her alpha over the frame, whose background is plain.
 
 	A first pass finds her, a second pass on a crop around her gives the model more pixels for the edges.
 	"""
@@ -33,7 +33,18 @@ def matte(frame: MatLike) -> MatLike:
 
 	alpha = np.zeros(frame.shape[:2], np.float32)
 	alpha[by0:by1, bx0:bx1] = largest_components(predict(frame[by0:by1, bx0:bx1]))
-	return alpha
+
+	return np.maximum(alpha, mistaken_holes(frame, alpha))
+
+
+def mistaken_holes(frame: MatLike, alpha: MatLike) -> MatLike:
+	""" The holes of `alpha` that show her, such as the white of her sweater between an arm and her hair, not the background. """
+	differs = np.abs(frame.astype(np.float32) - np.median(frame[:40], axis=(0, 1))).max(axis=2) > 8
+	count, labels, stats, _ = cv2.connectedComponentsWithStats((alpha < 0.9).astype(np.uint8), connectivity=4)
+	# Smaller holes are mostly the blended edges of her hair, which differ from the background too
+	large = [label for label in range(1, count) if stats[label, cv2.CC_STAT_AREA] > 400]
+	hers = [label for label in large if differs[labels == label].mean() > 0.9]
+	return cv2.dilate(np.isin(labels, hers).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
 
 
 def predict(rgb: MatLike) -> MatLike:
@@ -46,9 +57,13 @@ def predict(rgb: MatLike) -> MatLike:
 
 @cache
 def model() -> torch.nn.Module:
+	weights = WORK / TOONOUT_URL.rsplit("/", 1)[-1]
+	if not weights.exists():
+		WORK.mkdir(exist_ok=True)
+		urllib.request.urlretrieve(TOONOUT_URL, weights)
 	config = AutoConfig.from_pretrained("ZhengPeng7/BiRefNet", trust_remote_code=True)
 	net = AutoModelForImageSegmentation.from_config(config, trust_remote_code=True)
-	state: dict[str, torch.Tensor] = torch.load(fetch(TOONOUT_URL), map_location="cpu", weights_only=True)
+	state: dict[str, torch.Tensor] = torch.load(weights, map_location="cpu", weights_only=True)
 	net.load_state_dict({key.removeprefix("module._orig_mod.").removeprefix("module."): value for key, value in state.items()})
 	return net.to("cuda").eval().half()
 

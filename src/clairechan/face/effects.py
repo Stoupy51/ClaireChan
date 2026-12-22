@@ -137,6 +137,18 @@ def silhouette(sprite: QPixmap) -> QPixmap:
 	return white
 
 
+def crossfaded(previous: QPixmap, sprite: QPixmap, progress: float) -> QPixmap:
+	""" The two sprites mixed, where what they share stays as it is and as opaque, `progress` going from 0 to 1. """
+	mixed = QPixmap(previous)
+	painter = QPainter(mixed)
+	# With an opacity, Source is a linear mix of the two pictures, alpha included
+	painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+	painter.setOpacity(progress)
+	painter.drawPixmap(0, 0, sprite)
+	painter.end()
+	return mixed
+
+
 def flutter(at: QPointF, center: QPointF, now: float) -> Spark:
 	""" A spark leaving the sprite at `at`, drifting around `center` while it rises. """
 	angle = math.atan2(at.y() - center.y(), at.x() - center.x()) + math.pi / 2

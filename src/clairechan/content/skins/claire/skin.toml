@@ -1,11 +1,7 @@
-# Claire's own skin, ClaireChan's default, drawn by tools/sprites from one frame of a video and redrawn by an image editor.
+# Claire's own skin, ClaireChan's default, drawn with WAI-Anima and built by tools/sprites.
 format = 1
 name = "Claire"
 author = "Stoupy51"
 license = "All rights reserved by Stoupy51, apart from the MIT license of ClaireChan's code"
 canvas = [850, 608]
 face = [300, 160, 240, 240]
-
-[talk]
-idle = ["idle_talk_open", "idle_talk_o", "idle_talk_wide"]
-hello = ["hello_talk_open", "hello_talk_wide"]

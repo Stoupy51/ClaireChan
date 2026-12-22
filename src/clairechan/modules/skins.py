@@ -14,10 +14,13 @@
 
 A sprite is a PNG named after its pose, such as `idle.png`, `happy_blink.png` or `idle_talk_wide.png`.
 `idle`, `idle_blink` and `idle_talk_open` are required; a pose the skin lacks shows as the pose it derives from, else as `idle`.
+A number after the pose makes a variant, such as `thanks_2.png` with its own `thanks_2_blink.png`: she shows one of them at random.
 A skin that breaks these rules is skipped, her face tells why, and she keeps the default one.
 """
 # Imports
 import itertools
+import random
+import re
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -64,10 +67,13 @@ class Skin:
 		>>> skin.sprite("happy_blink"), skin.sprite("idle_blink"), skin.sprite("sad")
 		('happy', 'idle_blink', 'idle')
 		"""
-		if frame in self.poses:
-			return frame
-		pose = frame.split("_")[0]
-		return pose if pose in self.poses else "idle"
+		while frame and frame not in self.poses:
+			frame = frame.rpartition("_")[0]
+		return frame or "idle"
+
+	def pick(self, pose: str) -> str:
+		""" `pose` or one of its numbered variants, such as `thanks_2`, each as likely as the others. """
+		return random.choice([pose, *(name for name in self.poses if re.fullmatch(rf"{pose}_\d+", name))])
 
 
 # Functions
