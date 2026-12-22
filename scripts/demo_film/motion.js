@@ -4,7 +4,10 @@ const DECELERATE = "cubic-bezier(0.05, 0.7, 0.1, 1)";
 const STANDARD = "cubic-bezier(0.2, 0, 0, 1)";
 
 export function animate(element, keyframes, at, duration = 0.4, easing = DECELERATE) {
-	return element.animate(keyframes, { delay: at * 1000, duration: duration * 1000, easing, fill: "both" });
+	const animation = element.animate(keyframes, { delay: at * 1000, duration: duration * 1000, easing, fill: "both" });
+	// An act that waits for a page lets its animations run, and Chrome drops a finished one that a later one covers, which a seek back needs
+	animation.persist();
+	return animation;
 }
 
 // Enters by rising and fading in, 400 ms decelerated as Material motion has it

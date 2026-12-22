@@ -62,7 +62,18 @@ export function floor(context, { horizon = 640, glow = [255, 170, 80], lightX = 
 }
 
 // A picture redrawn as an LED matrix: one dot per cell, its size from the brightness, its colour from the picture
-export function halftone(context, image, { x = 0, y = 0, width = W, height = H, cell = 9, gain = 1.25, floorLevel = 0.06 }) {
+export function halftone(context, image, options) {
+	for (const [x, y, radius, color] of dotsOf(image, options)) {
+		context.fillStyle = color;
+		context.beginPath();
+		context.arc(x, y, radius, 0, Math.PI * 2);
+		context.fill();
+	}
+}
+
+// Its dots as [x, y, radius, color], which the film also flies around
+export function dotsOf(image, { x = 0, y = 0, width = W, height = H, cell = 9, gain = 1.25, floorLevel = 0.06 }) {
+	const dots = [];
 	const columns = Math.ceil(width / cell);
 	const rows = Math.ceil(height / cell);
 	const sample = document.createElement("canvas");
@@ -77,12 +88,11 @@ export function halftone(context, image, { x = 0, y = 0, width = W, height = H, 
 			const [red, green, blue] = [pixels[index], pixels[index + 1], pixels[index + 2]];
 			const brightness = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
 			const radius = (cell / 2) * Math.min(1, floorLevel + brightness ** 0.9 * gain);
-			context.fillStyle = `rgb(${Math.min(255, red * gain)},${Math.min(255, green * gain)},${Math.min(255, blue * gain)})`;
-			context.beginPath();
-			context.arc(x + column * cell + cell / 2, y + row * cell + cell / 2, radius, 0, Math.PI * 2);
-			context.fill();
+			const color = `rgb(${Math.min(255, red * gain)},${Math.min(255, green * gain)},${Math.min(255, blue * gain)})`;
+			dots.push([x + column * cell + cell / 2, y + row * cell + cell / 2, radius, color]);
 		}
 	}
+	return dots;
 }
 
 // Buildings of lit windows, the neon city of gain 2
@@ -107,17 +117,6 @@ export function city(context, { horizon = 640, seed = 7, hues = ["#ff5fd2", "#6f
 			}
 			context.globalAlpha = 1;
 		}
-	}
-}
-
-// Specks blowing off the right edge of a box, the origin video's words dissolving into particles
-export function sparks(context, { left, top, width, height, color = "255,210,63", count = 420, seed = 9 }) {
-	const next = random(seed);
-	for (let index = 0; index < count; index++) {
-		const reach = next() ** 2.2;
-		const size = 1.5 + next() * 5 * (1 - reach);
-		context.fillStyle = `rgba(${color},${(1 - reach) * (0.4 + next() * 0.6)})`;
-		context.fillRect(left + width * 0.82 + reach * width * 0.9, top + next() * height - reach * height * 0.4, size, size);
 	}
 }
 

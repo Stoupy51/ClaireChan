@@ -15,7 +15,6 @@
 		const query = new URLSearchParams(location.search);
 		const stage = document.getElementById("stage");
 		const shot = Number(query.get("shot") || 1);
-		stage.dataset.look = query.get("look") || "night";
 		stage.dataset.font = query.get("font") || "b";
 		stage.dataset.who = query.get("who") || "me";
 		stage.dataset.caption = query.get("caption") || "serif";

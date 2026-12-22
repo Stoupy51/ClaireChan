@@ -9,7 +9,7 @@ A voice and a face for Claude Code on Windows, on your own Claude subscription.
 
 </div>
 
-https://github.com/user-attachments/assets/aa96f23f-de15-49b6-aca3-930d36a95323
+https://github.com/user-attachments/assets/4cd66997-2fbe-4cf5-a00c-addd1059a5ff
 
 - 🗣️ **Say it from anywhere.** *"Hey Claire, fix the export bug."* Whisper hears you on your own GPU, a hidden Claude Code session does the work, and she asks before anything risky: answer *"yes"* from across the room.
 - 📱 **Run five jobs. Follow them anywhere.** Conversations and sister sessions run side by side, and a hub on your own network puts them on your phone, permissions included.

@@ -1,7 +1,7 @@
-""" Renders the style frames of the demo film: each shot of `film/shots.js` in each look and font pairing, shot by a headless Chrome.
+""" Renders the style frames of the demo film: the last frame of each act in each font pairing, shot by a headless Chrome.
 
-Run from the ClaireChan folder: .venv\\Scripts\\python.exe scripts/demo_film/render.py [shot ...] [night|day] [a|b|c]
-The frames land in scripts/demo_film/frames/<shot>-<look>-<font>[-<character>].webp.
+Run from the ClaireChan folder: .venv\\Scripts\\python.exe scripts/demo_film/render.py [act ...] [a|b|c]
+The frames land in scripts/demo_film/frames/<act>-<font>[-<character>].webp.
 `--serve` only serves the pages, to open them in a browser.
 """
 # Imports
@@ -29,10 +29,9 @@ ROOT: Path = HERE.parents[1]
 STATIC: Path = ROOT / "src" / "clairechan" / "hub" / "static"
 SKIN: Path = ROOT / "src" / "clairechan" / "content" / "skins" / "claire"
 FRAMES: Path = HERE / "frames"
-SHOTS: range = range(1, 13)
-LOOKS: tuple[str, ...] = ("night", "day")
-PEOPLE: dict[int, tuple[str, ...]] = dict.fromkeys((3, 4, 5), ("man", "woman", "me"))
-""" The shots that show the user, rendered once per character; their frames end with the character's name. """
+SHOTS: range = range(1, 6)
+PEOPLE: dict[int, tuple[str, ...]] = {2: ("man", "woman", "me")}
+""" The acts that show the user, rendered once per character; their frames end with the character's name. """
 FONTS: tuple[str, ...] = ("a", "b", "c")
 KINDS: dict[str, str] = {
 	".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webp": "image/webp", ".woff2": "font/woff2",
@@ -75,6 +74,11 @@ class Page(BaseHTTPRequestHandler):
 		pass
 
 
+class Server(ThreadingHTTPServer):
+	# The hub's page loads dozens of modules at once, past the 5 connections the default backlog holds
+	request_queue_size = 128
+
+
 class Devtools:
 	""" A page of Chrome driven over its DevTools socket. """
 
@@ -95,24 +99,24 @@ class Devtools:
 
 
 # Functions
-def main(shots: list[int], looks: list[str], fonts: list[str], caption: str, *, serve_only: bool) -> None:
+def main(shots: list[int], fonts: list[str], caption: str, *, serve_only: bool) -> None:
 	server = serve(8765 if serve_only else 0)
 	if serve_only:
-		print(f"http://127.0.0.1:{server.server_port}/film/index.html?shot=1&look=night&font=a")
+		print(f"http://127.0.0.1:{server.server_port}/film/index.html?shot=1&font=a")
 		threading.Event().wait()
 	FRAMES.mkdir(exist_ok=True)
 	with chrome() as page:
-		for shot, look, font in product(shots, looks, fonts):
+		for shot, font in product(shots, fonts):
 			for who in PEOPLE.get(shot, ("",)):
-				name: str = "-".join(filter(None, (f"{shot:02d}", look, font, who, "" if caption == "serif" else caption)))
-				query: str = f"shot={shot}&look={look}&font={font}&who={who or 'me'}&caption={caption}"
+				name: str = "-".join(filter(None, (f"{shot:02d}", font, who, "" if caption == "serif" else caption)))
+				query: str = f"shot={shot}&font={font}&who={who or 'me'}&caption={caption}"
 				open_shot(page, server.server_port, query)
 				shoot(page, FRAMES / f"{name}.webp")
 	server.shutdown()
 
 
 def serve(port: int) -> ThreadingHTTPServer:
-	server = ThreadingHTTPServer(("127.0.0.1", port), Page)
+	server = Server(("127.0.0.1", port), Page)
 	threading.Thread(target=server.serve_forever, daemon=True).start()
 	return server
 
@@ -152,7 +156,8 @@ def open_page(profile: Path) -> Devtools:
 
 def open_shot(page: Devtools, port: int, query: str) -> None:
 	page.call("Page.navigate", {"url": f"http://127.0.0.1:{port}/film/index.html?{query}"})
-	deadline: float = time.monotonic() + 30
+	# An act with six copies of the hub's page is slow to load on a busy PC
+	deadline: float = time.monotonic() + 90
 	while page.evaluate("window.__ready === true") is not True:
 		assert time.monotonic() < deadline, f"{query} never got ready"
 		time.sleep(0.1)
@@ -167,7 +172,6 @@ def shoot(page: Devtools, out: Path) -> None:
 if __name__ == "__main__":
 	arguments: list[str] = sys.argv[1:]
 	shots: list[int] = [int(shot) for shot in arguments if shot.isdigit()] or list(SHOTS)
-	looks: list[str] = [look for look in LOOKS if look in arguments] or list(LOOKS)
 	fonts: list[str] = [font for font in FONTS if font in arguments] or list(FONTS)
-	main(shots, looks, fonts, "sans" if "sans" in arguments else "serif", serve_only="--serve" in arguments)
+	main(shots, fonts, "sans" if "sans" in arguments else "serif", serve_only="--serve" in arguments)
 
