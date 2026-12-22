@@ -77,8 +77,16 @@ canvas.layer { width: 1920px; height: 1080px }
 .cursor { position: absolute; width: 46px; height: 46px; background: url("img/cursor.svg") 0 0 / contain no-repeat; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)) }
 .halo { position: absolute; border-radius: 50%; pointer-events: none }
 
-/* The phone holding the hub's real page */
-.phone { position: absolute; width: 430px; height: 900px; border-radius: 64px; background: #101012; padding: 14px; box-shadow: 0 50px 120px rgba(0, 0, 0, 0.7), inset 0 0 0 2px #3a3a40, inset 0 0 0 5px #121214 }
+/* The phone holding the hub's real page: its handset places it on the stage, the phone turns in 3D inside */
+.handset { position: absolute; left: 0; top: 0; width: 430px; height: 900px; transform-origin: 50% 0 }
+.phone { position: absolute; inset: 0; border-radius: 64px; background: #101012; padding: 14px; box-shadow: inset 0 0 0 2px #3a3a40, inset 0 0 0 5px #121214; transform-style: preserve-3d }
+/* Its thickness: slices stacked behind the face, and the keys standing out of its sides */
+.phone .edge { position: absolute; inset: 0; border-radius: 64px; background: linear-gradient(#56555f, #34343d 30%, #2b2b33 70%, #4a4952) }
+.phone .edge.rim { background: linear-gradient(#b9b7c4, #807e8a 30%, #6d6b77 70%, #a19fac) }
+.phone .edge.back { background: #1b1b20; box-shadow: 0 50px 120px rgba(0, 0, 0, 0.7), 0 0 80px rgba(190, 80, 255, 0.28) }
+.phone .key { position: absolute; width: 22px; border-radius: 11px; background: #9b99a6; transform: translateZ(-31px) rotateY(90deg) }
+/* The glass catching the light across the page */
+.phone .screen::after { content: ""; position: absolute; inset: 14px; border-radius: 50px; pointer-events: none; background: linear-gradient(118deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025) 34%, transparent 35%) }
 /* The status bar keeps the page clear of the camera, as a phone's safe area does */
 .phone .screen { height: 100%; border-radius: 50px; overflow: hidden; background: #111113; display: flex; flex-direction: column }
 .phone .status { flex: 0 0 58px; display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 40px; font: 600 17px var(--ui); color: #f2f2f2 }
