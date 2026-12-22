@@ -31,8 +31,6 @@ if TYPE_CHECKING:
 	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
 	from clairechan.voice.listener import Listener
 
-# Constants
-
 
 # Classes
 class Core(Protocol):
@@ -88,7 +86,8 @@ class HubBridge(QObject):
 		""" The conversation the hub was last told her voice talks to, empty while it is blank. """
 		self.sign_ins = SignIns()
 		self.child_sessions: dict[str, to_hub.Child] = {}
-		""" What the hub was last told of each child session, by its conversation's id, told again when the connection opens. """
+		""" Each child session with all of its steps, by its conversation's id. """
+		self.teller = sisters.Teller(link.send)
 		link.received.connect(self.on_message)
 		link.opened.connect(self.adopt_all)
 
@@ -134,6 +133,9 @@ class HubBridge(QObject):
 			case to_runner.Deleted(conversation=conversation_id):
 				self.known.pop(conversation_id, None)
 				self.child_sessions.pop(conversation_id, None)
+				self.teller.kept.pop(conversation_id, None)
+			case to_runner.Held(steps=kept):
+				self.teller.on_held(kept, self.child_sessions.values())
 			case to_runner.Stop(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.held.pop(conversation_id, None)
 				session = self.core.session_of(conversation)
@@ -158,7 +160,7 @@ class HubBridge(QObject):
 				shell_tasks.answer(self, message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Held() | to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
 				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
@@ -251,8 +253,6 @@ class HubBridge(QObject):
 			if conversation.title or conversation.session:
 				self.adopt(conversation)
 				self.copy(conversation.id)
-		for child in self.child_sessions.values():
-			self.link.send(child)
 		self.tell_matrix()
 		self.tell_appearance()
 		self.tell_agent_usage()
@@ -291,13 +291,13 @@ class HubBridge(QObject):
 		""" Tells the hub what a child session her face follows has done since the last time. All of its events are kept,
 		told again once reconnected. """
 		conversation_id = CHILD_PREFIX + child.id
+		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
 		told = to_hub.Child(
 			conversation=conversation_id, title=child.name, state=child.state, session=child.session, cwd=child.cwd,
-			start=child.start, events=child.events,
+			events=known[:child.start] + child.events,
 		)
-		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
-		self.child_sessions[conversation_id] = msgspec.structs.replace(told, start=0, events=known[:child.start] + child.events)
-		self.link.send(told)
+		self.child_sessions[conversation_id] = told
+		self.teller.tell(told)
 		if child.state != "running":
 			self.copy(conversation_id)
 		elif found := shell_tasks.transcript_of(self, conversation_id):

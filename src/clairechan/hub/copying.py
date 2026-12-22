@@ -18,7 +18,7 @@ from stouputils.typing import JsonDict
 from clairechan.claude_code import transcripts, usage
 from clairechan.conversations.copies import PIECE_BYTES, TIDY_EVERY_S, Copies
 from clairechan.conversations.disk import lower_priority
-from clairechan.hub import runners, to_client
+from clairechan.hub import children, runners, to_client
 from clairechan.hub.push import notification
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_hub, to_runner
@@ -63,9 +63,10 @@ class Copying:
 
 	# The copies
 	async def connected(self, runner: str) -> None:
-		""" Tells a runner that connects the sizes held of the conversations it holds, which it goes on from. """
-		held = [conversation.id for conversation in self.hub.store.conversations() if conversation.runner == runner]
-		await self.hub.send_runner(runner, to_runner.Held(held=await asyncio.to_thread(self.copies.held, held)))
+		""" Tells a runner that connects what is held of the conversations it holds, which it goes on from. """
+		ids = [conversation.id for conversation in self.hub.store.conversations() if conversation.runner == runner]
+		held = await asyncio.to_thread(self.copies.held, ids)
+		await self.hub.send_runner(runner, to_runner.Held(held=held, steps=children.recent_steps(self.hub.store, runner)))
 		if self.tidying is None:
 			self.tidying = asyncio.create_task(self.tidy())
 

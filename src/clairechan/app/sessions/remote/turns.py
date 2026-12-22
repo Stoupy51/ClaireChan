@@ -2,7 +2,9 @@
 left in its transcript, in git and in `/usage` is read on a thread of its own, as each may take seconds. That thread only reads:
 the Qt thread, which owns the session, applies what it posts. """
 # Imports
+import logging
 import math
+import subprocess
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -16,6 +18,7 @@ from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, place_of, tool_of, usage_of
 
 # Constants
+LOG: logging.Logger = logging.getLogger("clairechan")
 TRANSCRIPT_WAIT_S: float = 10.0
 """ How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
 TRANSCRIPT_POLL_S: float = 0.5
@@ -77,10 +80,14 @@ def limits_due(account: Account) -> Account | None:
 
 def plan_usage(account: Account) -> panels.PlanUsage | None:
 	""" The limits of a Claude account, which `/usage` reads with the login of its config folder.
-	None for an account signed in by a token file alone, whose `/usage` would be the default account's. """
+	None for an account signed in by a token file alone, whose `/usage` would be the default account's, and when it takes too long. """
 	if account.token and not account.config:
 		return None
-	return panels.plan_usage(PROBE_FLAGS, env=environment(account.config))
+	try:
+		return panels.plan_usage(PROBE_FLAGS, env=environment(account.config))
+	except subprocess.TimeoutExpired as error:
+		LOG.warning("The limits of %s were not read: %s", account.name, error)
+		return None
 
 
 def read(folder: Path, transcript: Path, *, limits_of: Account | None) -> Read:

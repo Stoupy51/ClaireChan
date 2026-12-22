@@ -229,9 +229,11 @@ class Deleted(About, tag="deleted"):
 	""" A client deleted the conversation. """
 
 
-class Held(ToRunner, tag="copies"):
+class Held(ToRunner, tag="copies", omit_defaults=True):
 	""" The sizes of the files the keeper holds of each conversation's copy, which the sender goes on from. """
 	held: dict[str, dict[str, int]]
+	steps: dict[str, list[str]] = {}
+	""" The digests of the steps the hub keeps of the runner's recent sister sessions, which their telling goes on from. """
 
 
 class Copied(About, tag="copied"):

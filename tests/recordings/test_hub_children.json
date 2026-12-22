@@ -115,13 +115,17 @@
 		"sqlite user_version: 13"
 	],
 	"test_a_sister_session_s_tool_pictures_are_kept_and_its_context_is_asked_again_once_its_turn_ends": [
+		"hub hub>client conversation: {account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, rewritten: bool, runner: str, session: str, title: str, updated: number}",
 		"hub hub>client event/result: {conversation: str, event: {at: number, failed: bool, id: number, images: [str], kind: str, text: str, use: str}, kind: str}",
 		"hub hub>client event/tool: {conversation: str, event: {at: number, id: number, input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}",
 		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub hub>runner context: {conversation: str, kind: str}",
 		"hub hub>runner conversation: {account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, rewritten: bool, runner: str, session: str, title: str, updated: number}",
 		"hub hub>runner conversations: {conversations: [], kind: str}",
+		"hub hub>runner conversations: {conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
+		"hub hub>runner copies: {held: {}, kind: str, steps: {child-ab12: [str]}}",
 		"hub hub>runner copies: {held: {}, kind: str}",
 		"hub runner>hub child: {conversation: str, events: [], kind: str, session: str, start: number, state: str, title: str}",
 		"hub runner>hub child: {conversation: str, events: [{failed: bool, images: [{data: str, type: str}], kind: str, text: str, use: str}, {input: {file_path: str}, kind: str, tool: str, use: str}], kind: str, session: str, start: number, state: str, title: str}",

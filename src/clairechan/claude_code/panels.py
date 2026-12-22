@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 from clairechan.claude_code import HOME, NO_WINDOW, run
 
 # Constants
+PANEL_S: int = 90
+""" How long `claude` has to print a panel: the low priority of the probes starves it while a game keeps the processor busy. """
 PLAN_USAGE: re.Pattern[str] = re.compile(
 	r"Current session: (?P<window>\d+)% used(?:[^\n]*?resets (?P<window_reset>[^\n]*))?[^\n]*\n"
 	r"Current week \(all models\): (?P<week>\d+)% used(?:[^\n]*?resets (?P<week_reset>[^\n]*))?",
@@ -142,5 +144,6 @@ def context(session_id: str, creationflags: int = NO_WINDOW, *, env: dict[str, s
 
 def panel(command: str, *options: str, creationflags: int = NO_WINDOW, env: dict[str, str] | None = None) -> str:
 	""" What `claude` prints for the slash command. """
-	return run("-p", command, "--no-session-persistence", *options, cwd=HOME, timeout=30, creationflags=creationflags, env=env).stdout
+	arguments = ("-p", command, "--no-session-persistence", *options)
+	return run(*arguments, cwd=HOME, timeout=PANEL_S, creationflags=creationflags, env=env).stdout
 

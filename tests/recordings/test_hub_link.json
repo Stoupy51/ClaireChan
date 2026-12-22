@@ -1,12 +1,12 @@
 {
+	"test_a_child_session_full_of_pictures_reaches_the_hub_in_messages_it_accepts": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub child: {conversation: str, cwd: str, events: [{failed: bool, images: [{data: str, type: str}], kind: str, text: str, use: str}], kind: str, session: str, start: number, state: str, title: str}"
+	],
 	"test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_offered_to_her_voice": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
-		"hub runner>hub accounts: {kind: str, models: {openai: [str]}, names: [str]}",
-		"hub runner>hub agents: {agents: [], kind: str}",
-		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
-		"hub runner>hub child: {conversation: str, cwd: str, events: [{kind: str, text: str}], kind: str, session: str, start: number, state: str, title: str}",
-		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
+		"hub runner>hub child: {conversation: str, cwd: str, events: [], kind: str, session: str, start: number, state: str, title: str}",
+		"hub runner>hub child: {conversation: str, cwd: str, events: [{kind: str, text: str}], kind: str, session: str, start: number, state: str, title: str}"
 	],
 	"test_a_clear_tells_the_session_that_follows_its_history_again": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"

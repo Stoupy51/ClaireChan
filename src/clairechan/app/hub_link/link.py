@@ -13,6 +13,7 @@ from typing import assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
+from websockets.exceptions import WebSocketException
 
 from clairechan.app import loop
 from clairechan.app.hub_link.explorer import locate_shown, reveal
@@ -49,7 +50,7 @@ MISSED_MAX: int = 200
 class HubLink(QObject):
 	""" The connection to the hub, kept on the core's loop, its messages relayed to the Qt thread. """
 	received = Signal(object)
-	""" A message of the hub the Qt thread carries out: one of the `to_runner.Message` that is not kept or answered here. """
+	""" A message of the hub the Qt thread carries out: a `to_runner.Message` that is not wholly kept or answered here. """
 	opened = Signal()
 	""" The connection opened, again after it was lost: the time to tell the hub which conversations the PC holds. """
 
@@ -70,6 +71,8 @@ class HubLink(QObject):
 		self.copying: threading.Thread | None = None
 		self.missed: deque[to_hub.Event] = deque(maxlen=MISSED_MAX)
 		""" The replies, failures, expiries and deaths told while the hub was out of reach, in order, told again once it is back. """
+		self.limits: dict[str, threading.Thread] = {}
+		""" The last reading of each Claude account's limits, by its name: a request that comes during one takes its answer. """
 		self.remote_tools: RemoteTools | None = None
 		""" Her actions for the conversations of the other machines, set once her tools are served. """
 		self.opened.connect(self.resend)
@@ -88,6 +91,7 @@ class HubLink(QObject):
 		match message:
 			case to_runner.Held():
 				self.copier.on_held(message)
+				self.received.emit(message)
 			case to_runner.Copied():
 				self.copier.on_copied(message)
 			case to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Carried():
@@ -161,7 +165,7 @@ class HubLink(QObject):
 			return False
 		try:
 			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), self.loop).result(SEND_WAIT_S)
-		except (OSError, TimeoutError, concurrent.futures.CancelledError) as error:
+		except (OSError, WebSocketException, TimeoutError, concurrent.futures.CancelledError) as error:
 			LOG.warning("A copy's piece could not reach the hub: %s", error)
 			return False
 		return True
@@ -191,8 +195,9 @@ class HubLink(QObject):
 		for account in pool.accounts:
 			if account.engine == "codex":
 				asyncio.run_coroutine_threadsafe(tell_codex_limits(account), self.loop)
-			else:
-				threading.Thread(target=tell_limits, args=(account,), daemon=True, name="limits").start()
+			elif not ((reading := self.limits.get(account.name)) and reading.is_alive()):
+				self.limits[account.name] = threading.Thread(target=tell_limits, args=(account,), daemon=True, name="limits")
+				self.limits[account.name].start()
 
 	def tell(self, conversation: str, event: to_hub.Events | to_hub.Live) -> None:
 		""" Tells the hub what happened in a conversation. """

@@ -3922,6 +3922,16 @@
 						"enum": [
 							"copies"
 						]
+					},
+					"steps": {
+						"additionalProperties": {
+							"items": {
+								"type": "string"
+							},
+							"type": "array"
+						},
+						"default": {},
+						"type": "object"
 					}
 				},
 				"required": [

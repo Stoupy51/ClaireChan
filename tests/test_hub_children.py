@@ -7,6 +7,7 @@ from hub_clients import receive_until, runner
 from stouputils.typing import JsonDict
 
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import steps
 
 
 # Functions
@@ -48,6 +49,13 @@ def test_a_sister_session_s_tool_pictures_are_kept_and_its_context_is_asked_agai
 
 		on_pc.send_json({**child, "state": "done", "start": 2, "events": []})
 		assert receive_until(on_pc, "context")["conversation"] == "child-ab12"
+
+	# A PC that connects again is told the steps kept, and one that tells them all the same rewrites nothing
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		assert receive_until(on_pc, "copies")["steps"] == {"child-ab12": steps.digests([tool, result])}
+		on_pc.send_json({**child, "start": 0, "events": [tool, result]})
+		assert receive_until(user, "conversation")["rewritten"] is False
+	assert [event["kind"] for event in store.events("child-ab12")] == ["tool", "result"]
 
 
 def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_did_and_takes_a_message(

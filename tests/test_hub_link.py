@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from test_shell_tasks import launched, prompted, write
 from waiting import WAIT_S, eventually, eventually_async
+from websockets.exceptions import ConnectionClosedError
 
 from clairechan.app.hub_link import bridge as bridge_module, link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
@@ -30,7 +31,9 @@ from clairechan.claude_code import CONFIG_VAR, hooks, panels, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
+from clairechan.hub.clients import MESSAGE_BYTES
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
+from clairechan.hub_protocol.steps import digests
 from clairechan.link import to_core, to_face
 from clairechan.voice.correction import Corrector
 
@@ -664,20 +667,55 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 		"session": "s1", "cwd": "D:/home", "start": 0, "events": events,
 	}
 	assert sent[-1] == told
-	# Only the steps it gained go to the hub, all of them once reconnected
+	# Only the steps it gained go to the hub, even when her face starts again and tells them all
 	said = [{"kind": "said", "text": "Je range."}]
 	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", start=1, events=said))
 	assert sent[-1] == {**told, "start": 1, "events": said}
-	sent.clear()
-	hub.adopt_all()
-	assert {**told, "events": events + said} in sent
+	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running"))
+	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", events=events + said))
+	assert sent[-1] == {**told, "start": 2, "events": []}
+	# Once reconnected, those the hub says it lacks, all of them for one that says nothing
+	hub.on_message(decoded({"kind": "copies", "held": {}, "steps": {"child-ab12": digests(events)}}))
+	assert sent[-1] == {**told, "start": 1, "events": said}
+	hub.on_message(decoded({"kind": "copies", "held": {}}))
+	assert sent[-1] == {**told, "events": events + said}
 
 	hub.on_message(decoded({"kind": "conversation", "id": "child-ab12", "title": "Rêve", "child": "running", "updated": 1}))
 	assert hub.others() == []
 	hub.on_message(decoded({"kind": "deleted", "conversation": "child-ab12"}))
 	sent.clear()
-	hub.adopt_all()
-	assert all(message["kind"] != "child" for message in sent)
+	hub.on_message(decoded({"kind": "copies", "held": {}}))
+	assert sent == []
+
+
+def test_a_copy_s_piece_sent_as_the_hub_closes_the_connection_is_told_as_not_sent(tmp_path: Path) -> None:
+	class ClosedHub:
+		async def send(self, message: str) -> None:
+			raise ConnectionClosedError(None, None)
+
+	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
+	link.socket = ClosedHub()
+	assert not link.send_now(to_hub.Uncopy(conversation="c1"))
+
+
+def test_a_child_session_full_of_pictures_reaches_the_hub_in_messages_it_accepts(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, _core, sent = bridge
+	picture = {"type": "image/png", "data": "A" * (MESSAGE_BYTES // 20)}
+	events = [{"kind": "result", "use": str(number), "failed": False, "text": "", "images": [picture]} for number in range(30)]
+	hub.on_child(to_core.Child(id="ab12", name="Emotes", state="running", session="s1", cwd="D:/home", events=events[:25]))
+	hub.on_child(to_core.Child(id="ab12", name="Emotes", state="running", session="s1", cwd="D:/home", start=25, events=events[25:]))
+	first = sent.copy()
+	sent.clear()
+	hub.on_message(decoded({"kind": "copies", "held": {}}))
+
+	for told in (first, sent):
+		assert max(len(json.dumps(message)) for message in told) < MESSAGE_BYTES
+		assert [event for message in told for event in message["events"]] == events
+		assert [message["start"] for message in told] == [
+			sum(len(before["events"]) for before in told[:number]) for number in range(len(told))
+		]
 
 
 def test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connects_and_sets_a_switch_the_phone_flips(
@@ -728,6 +766,30 @@ def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_w
 		if thread.name == "limits":
 			thread.join(timeout=WAIT_S)
 	assert sorted(told) == [("first", 0.4), ("second", 0.07)]
+
+
+def test_the_limits_asked_again_while_they_are_read_start_no_second_reading(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	started: list[str] = []
+	answered = threading.Event()
+
+	def usage(command: str, *_options: str, **_how: object) -> str:
+		started.append(command)
+		answered.wait(WAIT_S)
+		return ""
+
+	monkeypatch.setattr(panels, "panel", usage)
+	link, pool = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), Pool([Account("first")])
+	link.refresh_limits(pool)
+	link.refresh_limits(pool)
+	answered.set()
+	link.limits["first"].join(WAIT_S)
+	assert started == ["/usage"]
+
+	link.refresh_limits(pool)
+	link.limits["first"].join(WAIT_S)
+	assert started == ["/usage", "/usage"]
 
 
 def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops(

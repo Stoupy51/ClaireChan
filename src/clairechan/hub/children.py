@@ -8,7 +8,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.hub import placement, runners, to_client
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import steps, to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
 
 if TYPE_CHECKING:
@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 # Constants
 LIVE_STEPS: int = 20
 """ The most steps of a child session sent to the clients one by one: past that, they read its history again. """
+RECENT_S: float = 86400.0
+""" The age of the sister sessions a runner is told the kept steps of as it connects: it tells an older one from the start. """
 
 
 # Functions
@@ -75,9 +77,7 @@ def follow_child(
 	if start and not kept:
 		return [], False
 	kept = kept[1:] if start else kept
-	same = 0
-	while same < min(len(kept), len(events)) and step_of(kept[same]) == events[same]:
-		same += 1
+	same = steps.shared(steps.digests(events), steps.digests(kept))
 
 	replaced = kept[same:] if same < len(events) else []
 	for event in replaced:
@@ -100,10 +100,13 @@ def follow_child(
 	return [{**event, "id": number, "at": time.time()} for event, number in zip(fresh, numbers, strict=True)], False
 
 
-def step_of(event: JsonDict) -> JsonDict:
-	""" A step of a child session as its runner tells it, from one the hub keeps:
-	without its number, its time and the pictures the hub gave it. """
-	return {key: value for key, value in event.items() if key not in ("id", "at", "images")}
+def recent_steps(store: Store, runner: str) -> dict[str, list[str]]:
+	""" The digests of the steps kept of the runner's sister sessions updated in the last `RECENT_S`, by their conversation's id. """
+	since = time.time() - RECENT_S
+	return {
+		child.id: steps.digests(store.events(child.id)) for child in store.conversations()
+		if child.child and child.runner == runner and child.updated > since
+	}
 
 
 def fields_of(event: JsonDict) -> JsonDict:

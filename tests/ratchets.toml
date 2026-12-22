@@ -56,7 +56,7 @@
 "src/clairechan/face/actions/tools.py" = 7
 "src/clairechan/face/tray/devices.py" = 2
 "src/clairechan/hub/appearance.py" = 3
-"src/clairechan/hub/children.py" = 7
+"src/clairechan/hub/children.py" = 5
 "src/clairechan/hub/copying.py" = 3
 "src/clairechan/hub/notifications.py" = 4
 "src/clairechan/hub/push.py" = 4

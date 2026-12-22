@@ -529,3 +529,15 @@ def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_f
 	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="second")]
 	assert (read, measured) == ([str(tmp_path / "second")], [1, 1])
 
+
+def test_a_turn_whose_plan_limits_take_too_long_to_read_still_tells_what_it_used(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	def too_long(*_flags: int, **_how: object) -> PlanUsage:
+		raise subprocess.TimeoutExpired("claude", 90)
+
+	monkeypatch.setattr(turns.panels, "plan_usage", too_long)
+	transcript = write_transcript(tmp_path / "c1.jsonl", monkeypatch)
+	read = turns.read(tmp_path, transcript, limits_of=Account("second", tmp_path / "second"))
+	assert (read.model, read.context, read.limits) == ("claude-haiku-5-5", 9503, None)
+
