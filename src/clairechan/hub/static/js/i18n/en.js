@@ -1,7 +1,7 @@
 // @ts-check
 
 export const en = {
-	search: "Search conversations",
+	search: "Search",
 	noMatches: "No matches",
 	earlier: "Load earlier messages",
 	assistant: "Assistant",

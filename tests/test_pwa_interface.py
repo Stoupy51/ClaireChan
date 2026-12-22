@@ -23,6 +23,20 @@ CONTEXT: JsonDict = C1_CONTEXT | {"used": 420_000}
 """ What fills the context of c1: 42% of its window. """
 AT_END: str = "(({ scrollHeight, scrollTop, clientHeight: h }) => scrollHeight - scrollTop - h < 2)(document.getElementById('thread'))"
 """ Whether the thread shows its end. """
+CROWDED: str = QUESTIONS_MOCK + """
+const session = (id, child) => ({ id, title: id, runner: "pc", account: "", updated: 1, cwd: "", session: "", child });
+for (let place = 1; place <= 7; place++) {
+	hello.conversations.push(session(`Older ${place}`, ""), session(`Sister ${place}`, "running"));
+}
+const resets = { five_hour: Date.now() / 1000 + 3600, seven_day: Date.now() / 1000 + 400000 };
+const labels = { max: "Claude Max", pro: "Claude Pro", plus: "ChatGPT Plus" };
+hello.accounts = { names: Object.keys(labels), preferred: "max", labels, versions: {} };
+hello.limits = Object.fromEntries(Object.keys(labels).map((name) => [name, { used: { five_hour: 0.1, seven_day: 0.6 }, resets }]));
+// The sisters unfolded and dragged taller by the user, as they stay from a load to the next
+localStorage.setItem("claire.children", "1");
+localStorage.setItem("claire.childHeight", "235px");
+"""
+""" A menu full of conversations, sister sessions and accounts. """
 
 
 # Functions
@@ -150,6 +164,30 @@ def test_new_conversation_takes_the_whole_menu_on_a_phone(chrome: Devtools, lang
 		assert phone.run("(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.querySelector('#new span'))")
 		for button in ("open-maps", "open-consumption", "open-settings"):
 			assert box(phone, f"document.getElementById('{button}')")["y"] >= new["bottom"]
+
+
+@contextmanager
+def crowded_menu(chrome: Devtools, language: str) -> Generator[Gestures]:
+	""" The menu open on a phone of 414 by 815 px, what its notch and home bar leave of 896 px of height. """
+	with hub_page(chrome, {}, mock=CROWDED + f'localStorage.setItem("claire.lang", "{language}");') as phone:
+		phone.call("Emulation.setDeviceMetricsOverride", {"width": 414, "height": 815, "deviceScaleFactor": 2, "mobile": True})
+		phone.press("document.getElementById('menu')")
+		eventually(lambda: box(phone, "document.getElementById('drawer')")["x"] == 0, "the menu to open")
+		phone.frames()
+		yield phone
+
+
+@pytest.mark.parametrize("language", ["en", "fr"])
+def test_a_crowded_menu_leaves_the_conversations_room_on_a_phone(chrome: Devtools, language: str) -> None:
+	with crowded_menu(chrome, language) as phone:
+		assert abs(box(phone, "document.getElementById('children')")["height"] - 235) < 2, "the sisters keep their dragged height"
+		# Room for the day's title and three conversations of two lines
+		assert box(phone, "document.getElementById('list')")["height"] >= 220
+		search = box(phone, "document.getElementById('search')")
+		for button in ("open-maps", "open-consumption", "open-settings"):
+			beside = box(phone, f"document.getElementById('{button}')")
+			assert beside["y"] < search["bottom"] and beside["bottom"] > search["y"] and beside["height"] >= 36
+		assert phone.run("(({ scrollWidth, clientWidth }) => scrollWidth <= clientWidth)(document.getElementById('drawer'))")
 
 
 def test_a_button_goes_back_down_the_thread_with_a_dot_once_she_replies(chrome: Devtools) -> None:

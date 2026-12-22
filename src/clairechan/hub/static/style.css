@@ -202,7 +202,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .bulk button:not(.danger) { background: var(--raised); color: var(--text); }
 .bulk button.danger { background: var(--danger); color: var(--bg); }
 
-#search { padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+#search { flex: 1 1 100%; min-width: 0; padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
 .list[hidden], .children[hidden] { display: none; }
 #matches .excerpt { font-size: 0.8rem; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .thread .match { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -384,7 +384,7 @@ button.account-name { background: none; border: 0; padding: 0; font-family: inhe
 .tools details[open] { padding-bottom: 6px; }
 .tools .held { opacity: 0.45; }
 .tools .muted { margin: 0 0 8px; color: var(--muted); font-size: 0.85rem; }
-.drawer-actions { display: flex; gap: 6px; align-items: stretch; flex: none; container-type: inline-size; }
+.drawer-actions { display: flex; flex-wrap: wrap; gap: var(--gap) 6px; align-items: stretch; flex: none; container-type: inline-size; }
 /* One line for the new conversation button, beside two squares of its height: its text shrinks with the drawer, 116 px going to the squares and the padding */
 .drawer-actions .new {
 	flex: 1; min-width: 0; padding: 10px 8px; white-space: nowrap; overflow: hidden;
@@ -931,10 +931,19 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.drawer { position: fixed; inset: 0 auto 0 0; z-index: 3; width: min(86vw, 330px); transform: translateX(-100%); transition: transform 0.3s var(--ease); }
 	.drawer.open { transform: none; }
 	.drawer.open, .drawer[style*="transform"] { box-shadow: var(--shadow); }
-	/* The new conversation on a line of its own, the three pages of the drawer sharing the one below */
-	.drawer-actions { flex-wrap: wrap; }
-	.drawer-actions .new { flex-basis: 100%; min-height: 44px; font-size: 0.95rem; }
-	.drawer-actions .icon.small.gear { flex: 1; height: 40px; }
+	/* A phone keeps the menu's height for the conversations */
+	.drawer { --gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+	.drawer-head .face { width: 34px; height: 34px; }
+	.name { font-size: 1.1rem; }
+	.runners { margin-top: 0; }
+	.item:not(.child) { padding-block: 5px; }
+	.day { padding-top: 0; }
+	.day .icon.small { height: 32px; }
+	.usage { row-gap: 2px; padding-top: 4px; line-height: 1.3; }
+	/* The new conversation on a line of its own, the search and the three pages of the drawer sharing the one below */
+	.drawer-actions .new { flex-basis: 100%; min-height: 40px; font-size: 0.95rem; }
+	.drawer-actions .icon.small.gear { order: 1; width: 40px; height: 40px; }
+	#search { flex-basis: 0; }
 	.scrim { position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease), display 0.3s allow-discrete; }
 	.scrim.open { display: block; opacity: 1; pointer-events: auto; }
 	@starting-style { .scrim.open { opacity: 0; } }
