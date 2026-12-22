@@ -1,11 +1,10 @@
 """ The `/usage` and `/context` panels, which a fresh `claude -p` prints in about 3 s without a model call. """
 # Imports
 import re
-import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from clairechan.claude_code import HOME, run
+from clairechan.claude_code import HOME, NO_WINDOW, run
 
 # Constants
 PLAN_USAGE: re.Pattern[str] = re.compile(
@@ -132,20 +131,16 @@ def tokens(amount: str) -> float:
 	return float(amount.rstrip("km")) * MAGNITUDES.get(amount[-1], 1)
 
 
-def plan_usage(creationflags: int = subprocess.CREATE_NO_WINDOW, *, env: dict[str, str] | None = None) -> PlanUsage | None:
+def plan_usage(creationflags: int = NO_WINDOW, *, env: dict[str, str] | None = None) -> PlanUsage | None:
 	return read_plan_usage(panel("/usage", creationflags=creationflags, env=env))
 
 
-def context(
-	session_id: str, creationflags: int = subprocess.CREATE_NO_WINDOW, *, env: dict[str, str] | None = None,
-) -> ContextUsage | None:
+def context(session_id: str, creationflags: int = NO_WINDOW, *, env: dict[str, str] | None = None) -> ContextUsage | None:
 	""" The `/context` of a conversation. """
 	return read_context(panel("/context", "--resume", session_id, "--fork-session", creationflags=creationflags, env=env))
 
 
-def panel(
-	command: str, *options: str, creationflags: int = subprocess.CREATE_NO_WINDOW, env: dict[str, str] | None = None,
-) -> str:
+def panel(command: str, *options: str, creationflags: int = NO_WINDOW, env: dict[str, str] | None = None) -> str:
 	""" What `claude` prints for the slash command. """
 	return run("-p", command, "--no-session-persistence", *options, cwd=HOME, timeout=30, creationflags=creationflags, env=env).stdout
 
