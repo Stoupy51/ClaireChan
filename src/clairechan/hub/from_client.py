@@ -94,6 +94,11 @@ class Locate(FromClient, tag="locate"):
 	items: list[Dropped]
 
 
+class Reveal(FromClient, tag="reveal"):
+	""" The user clicked the path of a picture, which the PC shows in File Explorer. """
+	path: str
+
+
 class MatrixSet(FromClient, tag="matrix_set"):
 	""" The user flipped a switch of the PC's tool matrix, as `revision` of it showed it. """
 	path: str
@@ -131,7 +136,7 @@ class Resume(About, tag="resume"):
 # Constants
 Known = Stop | Delete | Rename | Move | Context | Model | Resume
 """ The messages about a conversation the hub must have, and ignores otherwise. """
-Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Known
+Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 

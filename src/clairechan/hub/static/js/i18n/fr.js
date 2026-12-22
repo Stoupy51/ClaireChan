@@ -60,6 +60,8 @@ export const fr = {
 	imagePreview: "Aperçu de l'image",
 	close: "Fermer",
 	sentImage: "Image envoyée",
+	shownOnPc: "ouvert sur le PC",
+	notOnPc: "introuvable sur le PC",
 	attachedImage: "Image jointe",
 	removeImage: "Retirer l'image",
 	deviceZone: "Celui de l'appareil ({0})",

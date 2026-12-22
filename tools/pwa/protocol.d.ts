@@ -203,7 +203,7 @@ declare namespace Protocol {
 			tokens: number;
 			tasks: number;
 		}
-		/** The paths of the items a client dropped into its page, which only the PC can tell. */
+		/** The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. */
 		interface Located {
 			kind: "located";
 			request: string;
@@ -379,6 +379,7 @@ declare namespace Protocol {
 		interface Picture {
 			type: string;
 			data: string;
+			path?: string;
 		}
 		/** The user picked the account new conversations go to. */
 		interface Prefer {
@@ -408,6 +409,11 @@ declare namespace Protocol {
 			kind: "resume";
 			conversation: string;
 			at: number;
+		}
+		/** The user clicked the path of a picture, which the PC shows in File Explorer. */
+		interface Reveal {
+			kind: "reveal";
+			path: string;
 		}
 		interface SignIn {
 			kind: "sign_in";
@@ -445,6 +451,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model | Resume;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model | Resume;
 	}
 }

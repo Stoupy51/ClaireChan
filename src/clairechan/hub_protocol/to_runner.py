@@ -50,12 +50,14 @@ class Listed(msgspec.Struct, frozen=True):
 	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
 
 
-class Picture(msgspec.Struct, frozen=True):
+class Picture(msgspec.Struct, frozen=True, omit_defaults=True):
 	""" A picture pasted into a prompt. """
 	type: str
 	""" Its media type. """
 	data: str
 	""" Its bytes in base64. """
+	path: str = ""
+	""" The file a reply linked it from. """
 
 
 class Dropped(msgspec.Struct, frozen=True):
@@ -192,6 +194,11 @@ class Locate(ToRunner, tag="locate"):
 	items: list[Dropped]
 
 
+class Reveal(ToRunner, tag="reveal"):
+	""" A client asks the PC to show one of its files in File Explorer, which `located` answers. """
+	path: str
+
+
 class McpCall(ToRunner, tag="mcp_call"):
 	""" A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. """
 	runner: str
@@ -258,9 +265,9 @@ class Carried(About, tag="carried"):
 
 # Constants
 Message = (
-	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
-	| Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
-	| Tasks | McpCall
+	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | Reveal
+	| SignIn | Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted
+	| Carry | Carried | Tasks | McpCall
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

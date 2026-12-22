@@ -15,7 +15,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 
 from clairechan.app import loop
-from clairechan.app.hub_link.explorer import locate_shown
+from clairechan.app.hub_link.explorer import locate_shown, reveal
 from clairechan.app.hub_link.remote_tools import RemoteTools
 from clairechan.app.sessions.remote import turns
 from clairechan.claude_code import PROJECTS, transcripts
@@ -96,6 +96,9 @@ class HubLink(QObject):
 				# Answered here, off the Qt thread, as File Explorer takes about a second to tell what it shows
 				paths = await asyncio.to_thread(locate_shown, items)
 				await self.socket.send(to_hub.ENCODER.encode(to_hub.Located(request=request, paths=paths)).decode())
+			case to_runner.Reveal(path=path) if self.socket:
+				paths = [path] if await asyncio.to_thread(reveal, path) else []
+				await self.socket.send(to_hub.ENCODER.encode(to_hub.Located(request=path, paths=paths)).decode())
 			case to_runner.McpAnswer():
 				self.relay.answered(message)
 			case to_runner.McpCall() if self.remote_tools:

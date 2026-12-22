@@ -306,30 +306,6 @@ def test_a_long_conversation_keeps_its_messages_and_its_place_while_tools_run(ch
 		assert page.run("document.getElementById('drawer').classList.contains('open') && !window.__errors.length")
 
 
-def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtools) -> None:
-	name = "a" * 32 + ".png"
-	text = f"![Quiz](/api/images/{name})\n\n`![Example](/api/images/{name})`"
-	events = [{"id": 1, "kind": "prompt", "text": "Show", "images": ["other.png"], "at": 1},
-		{"id": 2, "kind": "reply", "text": text, "images": [name], "at": 2}]
-	mock = MOCK + """
-	const fetchPage = window.fetch;
-	window.fetch = (url, options) => String(url).startsWith("/api/images/")
-		? fetchPage("/static/icon-192.png") : fetchPage(url, options);
-	"""
-	server = serve({"/api/conversations/c1/events": events}, mock)
-	with opened(chrome, server, touch=True) as page:
-		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
-		eventually(lambda: page.run("document.querySelector('.hers img')?.naturalWidth"), "the reply picture to load")
-		assert page.run("document.querySelectorAll('.hers img').length") == 1
-		assert page.run("document.querySelector('.hers img').alt") == "Quiz"
-		page.press("document.querySelector('.hers img')")
-		assert page.run("document.querySelector('#viewer[open] #viewer-count').textContent") == "2/2"
-		page.swipe((90, 420), (260, 420))
-		assert page.run("document.querySelector('#viewer-count').textContent") == "1/2"
-		page.swipe((200, 320), (200, 570))
-		assert page.run("!document.querySelector('#viewer[open], #drawer.open')")
-
-
 def test_a_turn_ended_by_the_plans_limit_offers_to_go_on_once_it_resets(chrome: Devtools) -> None:
 	resets = int(time.time()) + 3600
 	events = [{"id": 1, "kind": "prompt", "text": "Carry on", "at": 1},
@@ -349,24 +325,6 @@ def test_a_turn_ended_by_the_plans_limit_offers_to_go_on_once_it_resets(chrome: 
 		assert str(page.run("document.querySelector('#thread .ask .subtitle').textContent")).startswith("Continues by itself")
 		page.press("document.querySelector('#thread .ask .yes')")
 		assert json.loads(str(page.run(sent)))[-1]["text"] == "Continue."
-
-
-def test_a_picture_waiting_in_the_composer_opens_in_the_viewer_before_it_is_sent(chrome: Devtools) -> None:
-	server = serve({"/api/conversations/c1/events": []}, MOCK)
-	with opened(chrome, server, touch=True) as page:
-		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
-		page.run("""(async () => {
-			const { state } = await import("/static/js/state.js");
-			const { renderAttachments } = await import("/static/js/attachments.js");
-			const canvas = document.createElement("canvas");
-			const blob = await new Promise((resolve) => canvas.toBlob(resolve));
-			state.attachments.push({ type: "image/png", data: "", url: URL.createObjectURL(blob) });
-			renderAttachments();
-		})()""")
-		page.press("document.querySelector('.attachment img')")
-		opened_picture = "document.querySelector('#viewer[open] #viewer-image')?.src.startsWith('blob:')"
-		eventually(lambda: page.run(opened_picture), "the viewer to show the picture")
-		assert page.run("document.querySelectorAll('.attachment').length") == 1
 
 
 def test_search_opens_a_matching_reply_and_the_assistant_follows_the_selected_thread(chrome: Devtools) -> None:

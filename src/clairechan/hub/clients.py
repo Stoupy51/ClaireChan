@@ -84,6 +84,9 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			await hub.send_runner("pc", to_runner.Limits())
 		case from_client.Locate():
 			await locate(hub, message)
+		case from_client.Reveal(path=path):
+			if not await hub.send_runner("pc", to_runner.Reveal(path=path)):
+				await hub.broadcast(to_hub.Located(request=path, paths=[]))
 		case from_client.MatrixSet():
 			await appearance.set_switch(hub, message)
 		case from_client.SignIn(runner=runner, engine=engine, name=name, code=code):

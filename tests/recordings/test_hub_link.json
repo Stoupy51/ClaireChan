@@ -138,6 +138,7 @@
 		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
 	"test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread": [
+		"hub runner>hub located: {kind: str, paths: [], request: str}",
 		"hub runner>hub located: {kind: str, paths: [str], request: str}"
 	],
 	"test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connects_and_sets_a_switch_the_phone_flips": [

@@ -139,6 +139,8 @@ Add the page to the home screen to install Claire as an app. It:
 
 - lists live conversations under their day and searches their titles, prompts and replies. Select an excerpt to jump to the message. Scroll up and choose **Load earlier messages** to read older turns. The bin of a day deletes its conversations, after listing them;
 - switches the PC's push to talk to the selected conversation with **Assistant**. Close a terminal holding the same Codex thread before speaking. Select **Assistant** again to detach;
+- zooms a picture opened full size with the wheel or two fingers, a drag moving around it, and a click giving it its own size back before the next one closes it;
+- shows, on that picture, where its file lies when a session read it or a reply linked it. For a file of the PC, pressing the path selects it in the PC's File Explorer;
 - takes text, or a dictation: a tap on the microphone shows the sound and the words as you say them, ■ puts them in the message box to correct before sending and the arrow sends them at once. A press held dictates until released;
 - asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
 - shows the accounts' usage, and reads the replies aloud when that is ticked;

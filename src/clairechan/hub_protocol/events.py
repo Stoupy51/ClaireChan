@@ -61,7 +61,7 @@ def outcome_of(result: stream.Result) -> to_hub.Result:
 	""" A tool call's result as the hub keeps it, next to the call whose `use` it shares.
 
 	>>> outcome_of(stream.Result("t1", False, "", [("image/png", "iVBO")])).images
-	[Picture(type='image/png', data='iVBO')]
+	[Picture(type='image/png', data='iVBO', path='')]
 	"""
 	images = [to_runner.Picture(type=media_type, data=data) for media_type, data in result.images]
 	return to_hub.Result(use=result.id, failed=result.failed, text=result.text, images=images)

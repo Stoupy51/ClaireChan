@@ -56,5 +56,5 @@ def local_picture(folder: Path, name: str) -> Picture | None:
 	signatures = {"image/png": b"\x89PNG\r\n\x1a\n", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF", "image/gif": b"GIF8"}
 	if not data.startswith(signatures[media]) or (media == "image/webp" and data[8:12] != b"WEBP"):
 		return None
-	return Picture(type=media, data=base64.b64encode(data).decode())
+	return Picture(type=media, data=base64.b64encode(data).decode(), path=str(path))
 

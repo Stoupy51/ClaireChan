@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import subprocess
 import sys
 import threading
 from collections.abc import Iterator
@@ -137,7 +138,7 @@ def bridge(app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread(
-	app: QApplication, monkeypatch: pytest.MonkeyPatch,
+	app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
 ) -> None:
 	class Socket:
 		def __init__(self) -> None:
@@ -157,6 +158,18 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 	monkeypatch.setattr(link_module, "locate_shown", locate_shown)
 	asyncio.run(link.handle(decoded({"kind": "locate", "request": "3", "items": [{"name": "site", "folder": True}]})))
 	assert socket.sent == [{"kind": "located", "request": "3", "paths": ["D:\\site"]}]
+
+	# File Explorer is asked to select a file that is there, in one string since it does not read the argument quoted whole
+	opened: list[str] = []
+	monkeypatch.setattr(subprocess, "Popen", opened.append)
+	shot = tmp_path / "my pictures" / "shot, one.png"
+	shot.parent.mkdir()
+	shot.write_bytes(b"")
+	there, gone = shot.as_posix(), str(tmp_path / "gone.png")
+	for path in (there, gone):
+		asyncio.run(link.handle(decoded({"kind": "reveal", "path": path})))
+	assert opened == [f'explorer.exe /select,"{shot}"']
+	assert [(sent["request"], sent["paths"]) for sent in socket.sent[1:]] == [(there, [there]), (gone, [])]
 	assert relayed == []
 
 

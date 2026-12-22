@@ -1,4 +1,5 @@
-""" Where an item dropped into the hub's page from the PC lies. A browser gives the page a dropped file's name, size and date,
+""" What File Explorer does for the hub's page: it shows one of the PC's files, and tells where an item dropped into the page lies.
+A browser gives the page a dropped file's name, size and date,
 never its path, so the PC looks for it among what File Explorer shows, where a drag starts: the selected items of its windows,
 then the folders they show, the desktop and the downloads. """
 # Imports
@@ -71,4 +72,14 @@ def locate(items: list[Dropped], selected: list[Path], folders: list[Path]) -> l
 def locate_shown(items: list[Dropped]) -> list[str]:
 	""" Where the dropped items lie among what File Explorer shows now. """
 	return locate(items, *shown())
+
+
+def reveal(path: str) -> bool:
+	""" Opens File Explorer on the folder of a file, the file selected: whether there is one. """
+	file = Path(path)
+	if sys.platform != "win32" or not file.is_file():
+		return False
+	# One string, as Explorer does not read a `/select,` argument quoted whole
+	subprocess.Popen(f'explorer.exe /select,"{file}"')
+	return True
 

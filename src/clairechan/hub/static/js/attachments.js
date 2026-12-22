@@ -72,6 +72,10 @@ function locateOnPc(entries) {
 
 export function onLocated(message) {
 	const items = state.locating.get(message.request);
+	// Asked to show a file, the PC answers with its path, or with none once it is gone
+	if (!items && message.request === viewer.path) {
+		$("viewer-path").textContent = `${viewer.path} - ${t(message.paths?.length ? "shownOnPc" : "notOnPc")}`;
+	}
 	if (!items) return;
 	state.locating.delete(message.request);
 	const paths = message.paths || [];
@@ -161,7 +165,50 @@ export function picture(name, alt = t("sentImage")) {
 }
 
 // The viewer goes through every picture of the conversation in the thread's order, or the ones waiting in the composer
-const viewer = { names: [], index: 0 };
+const viewer = { names: [], index: 0, path: "" };
+
+// How much the picture is grown and where it was moved, the fingers or the mouse button held on it, and whether they moved
+const zoom = { scale: 1, x: 0, y: 0, fingers: new Map(), from: [0, 0], moved: false };
+const MAX_ZOOM = 8;
+
+// Grows the picture by `factor` around the point `at` of the screen, which moves by `by`, 0 giving it its own size back.
+// It stays centred on a side it does not fill, and never leaves a gap on one it does
+function zoomPicture(factor, at = [0, 0], by = [0, 0]) {
+	const image = $("viewer-image");
+	const scale = Math.min(MAX_ZOOM, Math.max(1, zoom.scale * factor));
+	const sizes = [image.offsetWidth, image.offsetHeight];
+	const screen = [$("viewer").clientWidth, $("viewer").clientHeight];
+	const [x, y] = [zoom.x, zoom.y].map((moved, axis) => {
+		const point = at[axis] - screen[axis] / 2;
+		const room = Math.max(0, (sizes[axis] * scale - screen[axis]) / 2);
+		return Math.min(room, Math.max(-room, point + (moved - point) * scale / zoom.scale + by[axis]));
+	});
+	Object.assign(zoom, { scale, x, y });
+	image.style.transform = scale > 1 ? `translate(${x}px, ${y}px) scale(${scale})` : "";
+}
+
+// One finger or the mouse moves a zoomed picture, two fingers zoom it around the middle between them
+function dragPicture(event) {
+	const last = zoom.fingers.get(event.pointerId);
+	if (!last || !event.buttons) return;
+	const to = [event.clientX, event.clientY];
+	const other = [...zoom.fingers].find(([id]) => id !== event.pointerId)?.[1];
+	zoom.fingers.set(event.pointerId, to);
+	zoom.moved ||= Boolean(other) || Math.hypot(to[0] - zoom.from[0], to[1] - zoom.from[1]) > 6;
+	const by = [to[0] - last[0], to[1] - last[1]];
+	if (!other) return zoomPicture(1, [0, 0], by);
+
+	const apart = (finger) => Math.hypot(finger[0] - other[0], finger[1] - other[1]);
+	zoomPicture(apart(to) / apart(last), [(last[0] + other[0]) / 2, (last[1] + other[1]) / 2], [by[0] / 2, by[1] / 2]);
+}
+
+// Where the file of a picture lies, on the PC or the server: the one a call read, or a reply linked
+function picturePath(name) {
+	const events = state.events.get(state.current) || [];
+	const shown = events.find((event) => event.images?.includes(name));
+	if (shown?.kind === "reply") return shown.paths?.[name];
+	if (shown?.kind === "result") return events.find((event) => event.kind === "tool" && event.use === shown.use)?.input.file_path;
+}
 
 function threadPictures() {
 	const events = state.events.get(state.current) || [];
@@ -182,9 +229,17 @@ function showPicture() {
 	const many = viewer.names.length > 1;
 	$("viewer-count").textContent = `${viewer.index + 1}/${viewer.names.length}`;
 	$("viewer-count").hidden = $("viewer-previous").hidden = $("viewer-next").hidden = !many;
+	viewer.path = picturePath(name) || "";
+	const where = /** @type {HTMLButtonElement} */ ($("viewer-path"));
+	where.textContent = viewer.path;
+	where.hidden = !viewer.path;
+	// Only a Windows path is a file of the PC, which alone can show it
+	where.disabled = !/^[a-z]:[\\/]/i.test(viewer.path) || !state.runners.includes("pc");
 	/** @type {HTMLImageElement} */
 	const image = $("viewer-image");
 	image.removeAttribute("src");
+	zoom.fingers.clear();
+	zoomPicture(0);
 	source(name).then((url) => {
 		if (viewer.names[viewer.index] === name) image.src = url;
 	}, () => {});
@@ -199,7 +254,29 @@ function turnPicture(step) {
 export function wireViewer() {
 	/** @type {HTMLDialogElement} */
 	const dialog = $("viewer");
-	dialog.onclick = () => dialog.close();
+	// A drag is no click, and a click first gives a zoomed picture its own size back
+	dialog.onclick = () => {
+		if (zoom.moved) return;
+		if (zoom.scale > 1) zoomPicture(0);
+		else dialog.close();
+	};
+	$("viewer-close").onclick = () => dialog.close();
+	dialog.onwheel = (event) => {
+		event.preventDefault();
+		const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 40 : event.deltaY;
+		zoomPicture(Math.exp(-pixels / 400), [event.clientX, event.clientY]);
+	};
+	dialog.onpointerdown = (event) => {
+		if (/** @type {Element} */ (event.target).closest("button")) return;
+		if (!zoom.fingers.size) Object.assign(zoom, { from: [event.clientX, event.clientY], moved: false });
+		zoom.fingers.set(event.pointerId, [event.clientX, event.clientY]);
+	};
+	dialog.onpointermove = dragPicture;
+	dialog.onpointerup = dialog.onpointercancel = (event) => zoom.fingers.delete(event.pointerId);
+	$("viewer-path").onclick = (event) => {
+		event.stopPropagation();
+		if (!send({ kind: "reveal", path: viewer.path })) $("viewer-path").textContent = `${viewer.path} - ${t("noConnection")}`;
+	};
 	for (const [id, step] of /** @type {[string, number][]} */ ([["viewer-previous", -1], ["viewer-next", 1]])) {
 		$(id).onclick = (event) => {
 			event.stopPropagation();
@@ -210,5 +287,7 @@ export function wireViewer() {
 		if (event.key === "ArrowLeft") turnPicture(-1);
 		if (event.key === "ArrowRight") turnPicture(1);
 	};
-	onSwipe(dialog, { left: () => turnPicture(1), right: () => turnPicture(-1), down: () => dialog.close() });
+	// A finger on a zoomed picture moves it, without turning the page or closing
+	const unzoomed = (act) => () => { if (zoom.scale === 1) act(); };
+	onSwipe(dialog, { left: unzoomed(() => turnPicture(1)), right: unzoomed(() => turnPicture(-1)), down: unzoomed(() => dialog.close()) });
 }

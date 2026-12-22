@@ -131,3 +131,10 @@ def test_the_pc_tells_the_phone_where_the_items_dropped_into_its_page_lie(store:
 			on_pc.send_json({"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]})
 			assert receive_until(user, "located") == {"kind": "located", "request": "2", "paths": ["D:\\dev\\site"]}
 
+		# A file to show goes to the PC, and counts as gone while it is away
+		user.send_json({"kind": "reveal", "path": "C:\\shot.png"})
+		assert receive_until(user, "located") == {"kind": "located", "request": "C:\\shot.png", "paths": []}
+		with runner(client, pc) as on_pc:
+			user.send_json({"kind": "reveal", "path": "C:\\shot.png"})
+			assert receive_until(on_pc, "reveal") == {"kind": "reveal", "path": "C:\\shot.png"}
+

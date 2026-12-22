@@ -235,12 +235,9 @@ async def left(hub: Hub, name: str, socket: WebSocket) -> None:
 
 
 def keep_reply(store: Store, reply: to_hub.Reply) -> to_client.Fields:
-	names = {
-		path: name for path, image in list(reply.images.items())[:IMAGES]
-		for name in keep_pictures(store, [image])
-	}
+	names = {link: name for link, image in list(reply.images.items())[:IMAGES] for name in keep_pictures(store, [image])}
 	text = MARKDOWN.sub(lambda m: f"![{m[1]}](/api/images/{names[m[2]]})" if m[2] in names else m[0], reply.text)
-	return {"text": text, "images": list(names.values())}
+	return {"text": text, "images": list(names.values()), "paths": {name: reply.images[link].path for link, name in names.items()}}
 
 
 def keep_pictures(store: Store, pictures: list[to_runner.Picture]) -> list[str]:

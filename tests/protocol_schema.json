@@ -223,6 +223,10 @@
 					"data": {
 						"type": "string"
 					},
+					"path": {
+						"default": "",
+						"type": "string"
+					},
 					"type": {
 						"type": "string"
 					}
@@ -350,6 +354,25 @@
 					"at"
 				],
 				"title": "Resume",
+				"type": "object"
+			},
+			"Reveal": {
+				"description": "The user clicked the path of a picture, which the PC shows in File Explorer. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"reveal"
+						]
+					},
+					"path": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"path"
+				],
+				"title": "Reveal",
 				"type": "object"
 			},
 			"SignIn": {
@@ -531,6 +554,9 @@
 					"$ref": "#/$defs/Locate"
 				},
 				{
+					"$ref": "#/$defs/Reveal"
+				},
+				{
 					"$ref": "#/$defs/MatrixSet"
 				},
 				{
@@ -575,6 +601,7 @@
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
 					"resume": "#/$defs/Resume",
+					"reveal": "#/$defs/Reveal",
 					"sign_in": "#/$defs/SignIn",
 					"speak": "#/$defs/Speak",
 					"stop": "#/$defs/Stop",
@@ -1474,7 +1501,7 @@
 				"type": "object"
 			},
 			"Located": {
-				"description": "The paths of the items a client dropped into its page, which only the PC can tell. ",
+				"description": "The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -2776,7 +2803,7 @@
 				"type": "object"
 			},
 			"Located": {
-				"description": "The paths of the items a client dropped into its page, which only the PC can tell. ",
+				"description": "The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -2942,6 +2969,10 @@
 				"description": "A picture pasted into a prompt. ",
 				"properties": {
 					"data": {
+						"type": "string"
+					},
+					"path": {
+						"default": "",
 						"type": "string"
 					},
 					"type": {
@@ -4135,6 +4166,10 @@
 					"data": {
 						"type": "string"
 					},
+					"path": {
+						"default": "",
+						"type": "string"
+					},
 					"type": {
 						"type": "string"
 					}
@@ -4262,6 +4297,25 @@
 					"title"
 				],
 				"title": "Rename",
+				"type": "object"
+			},
+			"Reveal": {
+				"description": "A client asks the PC to show one of its files in File Explorer, which `located` answers. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"reveal"
+						]
+					},
+					"path": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"path"
+				],
+				"title": "Reveal",
 				"type": "object"
 			},
 			"SignIn": {
@@ -4467,6 +4521,9 @@
 					"$ref": "#/$defs/Locate"
 				},
 				{
+					"$ref": "#/$defs/Reveal"
+				},
+				{
 					"$ref": "#/$defs/SignIn"
 				},
 				{
@@ -4536,6 +4593,7 @@
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
+					"reveal": "#/$defs/Reveal",
 					"sign_in": "#/$defs/SignIn",
 					"stop": "#/$defs/Stop",
 					"tasks": "#/$defs/Tasks",

@@ -60,6 +60,8 @@ export const en = {
 	imagePreview: "Image preview",
 	close: "Close",
 	sentImage: "Sent image",
+	shownOnPc: "shown on the PC",
+	notOnPc: "not found on the PC",
 	attachedImage: "Attached image",
 	removeImage: "Remove the image",
 	deviceZone: "The device's ({0})",

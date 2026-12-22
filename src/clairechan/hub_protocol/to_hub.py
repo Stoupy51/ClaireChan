@@ -55,7 +55,7 @@ class Child(ToHub, tag="child"):
 
 
 class Located(ToHub, tag="located"):
-	""" The paths of the items a client dropped into its page, which only the PC can tell. """
+	""" The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. """
 	request: str
 	paths: list[str]
 
