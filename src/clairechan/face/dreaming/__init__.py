@@ -5,10 +5,10 @@ import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
+from clairechan.face import avatar as avatar_module
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.dream import memory, proposals
 from clairechan.face.assistant import Assistant
-from clairechan.face.avatar import chime
 from clairechan.face.bubble.choices import Choice, Keeping
 from clairechan.face.dreaming.morning import Dawn, Kept
 from clairechan.face.dreaming.night import Night
@@ -101,7 +101,7 @@ class Dreams(QObject):
 			dreamt, question = tr("I dreamt, and found nothing new to keep.", "J'ai rêvé, sans rien trouver de nouveau à garder."), ""
 
 		listed = "\n".join(f"- {escaped(summary)}" for summary in self.summaries.values())
-		chime("done")
+		avatar_module.chime("done")
 		self.assistant.appear("happy", f"{dreamt} {question}\n\n{listed}".strip())
 		avatar = self.assistant.avatar
 		avatar.scene = Dawn(avatar.now())
