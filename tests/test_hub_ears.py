@@ -1,9 +1,11 @@
 """ The hub's ears: who may dictate, the words told as the sound comes, and the glossary that corrects them. """
 # Imports
+import asyncio
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import msgspec
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +13,7 @@ from hub_clients import receive_until, runner
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
-from clairechan.hub.ears import DICTATE_URL, RATE, Ears, Samples, Transcriber
+from clairechan.hub.ears import DICTATE_URL, FRESH_BYTES, RATE, Dictation, Ears, Heard, Samples, Transcriber
 from clairechan.hub.security import UNAUTHORIZED
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
@@ -31,6 +33,17 @@ class TimingEars:
 
 	def correct(self, text: str) -> str:
 		return f"{text}."
+
+
+class RecitingEars(TimingEars):
+	""" Hears one line after the other, whatever the sound. """
+
+	def __init__(self, lines: list[str]) -> None:
+		self.lines, self.heard = lines, 0
+
+	def __call__(self, samples: Samples) -> str:
+		self.heard += 1
+		return self.lines[self.heard - 1]
 
 
 class Parakeet:
@@ -82,6 +95,32 @@ def test_the_words_are_told_as_the_sound_comes_then_corrected_once_it_ends(store
 
 	assert while_speaking == {"text": "0.5s", "final": False}
 	assert final == {"text": "1.0s.", "final": True}
+
+
+def test_a_hearing_that_skips_words_already_told_does_not_take_them_away() -> None:
+	""" Parakeet now and then leaves a sentence out of one hearing of a sound that grows. """
+	hearings = ["Ouvre la page.", "Ouvre la page. Puis relance le serveur.", "Ouvre la page.", "Ouvre la page. Puis relance, merci"]
+	ears = RecitingEars(hearings)
+	told: list[str] = []
+
+	async def send_text(data: str) -> None:
+		told.append(msgspec.json.decode(data, type=Heard).text)
+
+	async def say() -> None:
+		dictation = Dictation(ears)
+		writing = asyncio.create_task(dictation.write(SimpleNamespace(send_text=send_text)))  # pyright: ignore[reportArgumentType]
+		for heard in range(1, len(hearings)):
+			dictation.sound += bytes(FRESH_BYTES)
+			dictation.fresh += FRESH_BYTES
+			dictation.news.set()
+			while ears.heard < heard:
+				await asyncio.sleep(0)
+		dictation.ended = True
+		dictation.news.set()
+		await writing
+
+	asyncio.run(say())
+	assert told == [hearings[0], hearings[1], f"{hearings[3]}."]
 
 
 def test_a_long_dictation_is_settled_up_to_a_quiet_moment(store: Store, tmp_path: Path) -> None:

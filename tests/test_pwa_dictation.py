@@ -7,6 +7,7 @@ import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
+from statistics import median
 
 import numpy as np
 import pytest
@@ -58,6 +59,17 @@ Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async 
 	return microphone.stream;
 } } });
 """
+WAVE_STEPS: str = """new Promise((resolve) => {
+	const bar = document.querySelector("#dictation-wave i");
+	const places = [];
+	const frame = () => {
+		places.push(bar.getBoundingClientRect().x);
+		if (places.length < 40) requestAnimationFrame(frame);
+		else resolve(places.slice(1).map((x, index) => places[index] - x).filter((step) => step > 0.01));
+	};
+	requestAnimationFrame(frame);
+})"""
+""" How far the oldest bar of the wave moves left from one frame to the next, when it moves. """
 
 
 # Functions
@@ -146,10 +158,14 @@ def test_words_show_as_they_are_said_then_go_at_the_cursor(chrome: Devtools, sto
 		during = seen(page)
 		# Taps that follow the first one too closely are taken for it
 		eventually(lambda: int(str(seen(page)["bars"])) > 6, "half a second of sound")
+		steps = page.run(WAVE_STEPS)
 		page.press(button("dictation-finish"))
 		eventually(lambda: not seen(page)["dictating"], "the dictation to end")
 		after = seen(page)
 
+	# A bar and its gap are 4 px: the wave slides them in over the frames rather than jumping by one
+	assert stp.is_generic_instance(steps, list[float | int])
+	assert median(steps) < 3, steps
 	assert live.startswith("Ask one two three four")
 	assert live.endswith("to review.")
 	assert (during["dictating"], during["writing"], during["draft"]) == (True, False, "Ask to review.")

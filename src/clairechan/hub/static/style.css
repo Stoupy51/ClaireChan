@@ -841,7 +841,8 @@ dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color
 .dictated .fresh { animation: appear 0.5s var(--ease); }
 @keyframes appear { from { opacity: 0; } }
 .dictation-row { display: flex; align-items: center; gap: 4px; }
-.dictation-wave { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; height: 24px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 32px); }
+.dictation-wave { flex: 1; display: flex; justify-content: flex-end; align-items: center; min-width: 0; height: 24px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 32px); }
+.dictation-wave span { flex: none; display: flex; align-items: center; gap: 2px; }
 .dictation-wave i { flex: none; width: 2px; border-radius: 1px; background: currentColor; }
 .dictation-working { display: none; flex: 1; text-align: center; font-size: 0.85rem; color: var(--muted); }
 .composer.transcribing .dictation-wave { display: none; }

@@ -47,6 +47,10 @@ SETTLE_BYTES: int = 12 * BYTES_S
 """ The longest sound transcribed again as it grows: a longer one is settled into text up to its quietest moment. """
 FRESH_BYTES: int = BYTES_S // 4
 """ The new sound worth transcribing again. """
+SKIPPED_WORDS: int = 3
+""" Words a hearing may lack of those already told before it is held back: Parakeet now and then skips a sentence. """
+HELD_HEARINGS: int = 10
+""" Hearings in a row held back at most, after which the shorter text is taken for what was said. """
 LONGEST_BYTES: int = 600 * BYTES_S
 MAX_TERMS: int = 200
 """ Glossary terms the hub keeps, and mistakes of each, cut to `MAX_TERM` letters. """
@@ -196,7 +200,7 @@ class Dictation:
 
 	async def write(self, socket: WebSocket) -> None:
 		""" Tells the client the words as they change, the last time once it is done. """
-		told = ""
+		told, short = "", 0
 		while True:
 			await self.news.wait()
 			self.news.clear()
@@ -210,7 +214,8 @@ class Dictation:
 				text = await asyncio.to_thread(self.ears.correct, text) if text else ""
 				await socket.send_text(msgspec.json.encode(Heard(text=text, final=True)).decode())
 				return
-			if text != told:
+			short = short + 1 if len(told.split()) - len(text.split()) > SKIPPED_WORDS else 0
+			if text != told and not 0 < short <= HELD_HEARINGS:
 				told = text
 				await socket.send_text(msgspec.json.encode(Heard(text=text, final=False)).decode())
 

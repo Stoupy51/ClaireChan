@@ -49,7 +49,7 @@ export async function startDictation(event) {
 	hush();
 	navigator.vibrate?.(30);
 	$("composer").classList.add("dictating");
-	$("dictation-wave").replaceChildren();
+	$("dictation-wave").replaceChildren(element("span"));
 	show("");
 	connect(started);
 
@@ -101,9 +101,11 @@ function hear(current, chunk) {
 	const power = chunk.reduce((sum, value) => sum + (value / 32768) ** 2, 0) / chunk.length;
 	const bar = element("i");
 	bar.style.height = `${2 + 22 * Math.min(1, Math.max(0, Math.sqrt(Math.sqrt(power)) - 0.1) * 3)}px`;
-	const wave = $("dictation-wave");
+	const wave = $("dictation-wave").firstElementChild;
 	wave.append(bar);
 	if (wave.children.length > BARS) wave.firstChild.remove();
+	// The new bar pushes the others 4 px at once: slid back over the time a chunk lasts, they move on every frame
+	wave.animate([{ transform: "translateX(4px)" }, { transform: "none" }], { duration: 100, composite: "add" });
 }
 
 /** @param {Take} current */
