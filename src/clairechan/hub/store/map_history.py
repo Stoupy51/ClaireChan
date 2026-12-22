@@ -7,7 +7,7 @@ import uuid
 import msgspec
 
 from clairechan.hub.store.files import Files
-from clairechan.hub.store.maps import EDITABLE, AnyChange, Idea, MapEntry, MindMap, Tree
+from clairechan.hub.store.maps import AnyChange, Idea, MapEntry, MindMap, Tree
 
 # Constants
 BIN_S: float = 30 * 24 * 3600
@@ -29,9 +29,9 @@ class Maps(Files):
 	def maps(self) -> list[MapEntry]:
 		""" The maps, the last changed first. """
 		rows = self.db.execute(
-			"SELECT maps.id, root.title, maps.revision, maps.updated, maps.deleted, "
+			"SELECT maps.id, COALESCE(json_extract(root.data, '$.title'), '') AS title, maps.revision, maps.updated, maps.deleted, "
 			"(SELECT COUNT(*) FROM ideas WHERE map = maps.id) AS ideas "
-			"FROM maps JOIN ideas AS root ON root.map = maps.id AND root.parent = '' ORDER BY maps.updated DESC",
+			"FROM maps JOIN ideas AS root ON root.map = maps.id AND root.rank = 0 ORDER BY maps.updated DESC",
 		).fetchall()
 		return [msgspec.convert(dict(row), MapEntry) for row in rows]
 
@@ -39,9 +39,8 @@ class Maps(Files):
 		row = self.db.execute("SELECT revision FROM maps WHERE id = ?", (map_id,)).fetchone()
 		if row is None:
 			return None
-		rows = self.db.execute(f"SELECT id, parent, {', '.join(EDITABLE)} FROM ideas WHERE map = ? ORDER BY rank", (map_id,))
-		ideas = [msgspec.convert({key: value for key, value in dict(row).items() if value}, Idea, strict=False) for row in rows]
-		return MindMap(id=map_id, revision=row["revision"], ideas=Tree.of(ideas).ordered())
+		rows = self.db.execute("SELECT data FROM ideas WHERE map = ? ORDER BY rank", (map_id,))
+		return MindMap(id=map_id, revision=row["revision"], ideas=[msgspec.json.decode(row["data"], type=Idea) for row in rows])
 
 	def create_map(self, ideas: list[Idea]) -> MindMap:
 		""" A new map of these ideas, one of them the root, siblings in the order of the list.
@@ -58,8 +57,9 @@ class Maps(Files):
 			)
 		return mind_map
 
-	def change_map(self, map_id: str, changes: list[AnyChange], device: str) -> tuple[int, list[AnyChange]]:
+	def change_map(self, map_id: str, changes: list[AnyChange], device: str, batch: str = "") -> tuple[int, list[AnyChange]]:
 		""" Makes changes to a map, all or none, and gives back its new revision and the changes as they were made.
+		A `batch` made before, which a page that never got the answer sends again, gives the revision it made and no change.
 
 		Raises:
 			KeyError: The hub has no such map.
@@ -68,14 +68,18 @@ class Maps(Files):
 		mind_map = self.mind_map(map_id)
 		if mind_map is None:
 			raise KeyError(map_id)
+		made_before = "SELECT revision FROM map_changes WHERE map = ? AND batch = ? AND batch != ''"
+		if row := self.db.execute(made_before, (map_id, batch)).fetchone():
+			return row["revision"], []
+
 		tree = Tree.of(mind_map.ideas)
 		made = [tree.apply(change) for change in changes]
 		revision, now = mind_map.revision + 1, time.time()
 		with self.db:
 			self.write(MindMap(id=map_id, revision=revision, ideas=tree.ordered()), now)
 			self.db.execute(
-				"INSERT INTO map_changes (map, revision, at, device, changes) VALUES (?, ?, ?, ?, ?)",
-				(map_id, revision, now, device, msgspec.json.encode(made).decode()),
+				"INSERT INTO map_changes (map, revision, at, device, changes, batch) VALUES (?, ?, ?, ?, ?, ?)",
+				(map_id, revision, now, device, msgspec.json.encode(made).decode(), batch),
 			)
 		return revision, made
 
@@ -121,26 +125,30 @@ class Maps(Files):
 			return self.db.execute("UPDATE maps SET deleted = 0 WHERE id = ? AND deleted > 0", (map_id,)).rowcount > 0
 
 	def forget_map(self, map_id: str) -> None:
-		""" Forgets a map, its history and the pictures of its ideas. """
-		pictures = [row["image"] for row in self.db.execute("SELECT image FROM ideas WHERE map = ? AND image != ''", (map_id,))]
+		""" Forgets a map, its history, and the pictures and files of its ideas that no other map shows, as a pasted branch does. """
+		mind_map = self.mind_map(map_id)
+		ideas = mind_map.ideas if mind_map else []
+		held = {name for idea in ideas for name in (idea.image, *(file.file for file in idea.files)) if name}
 		with self.db:
 			for table in ("ideas", "map_starts", "map_changes"):
 				self.db.execute(f"DELETE FROM {table} WHERE map = ?", (map_id,))
 			self.db.execute("DELETE FROM maps WHERE id = ?", (map_id,))
-		for name in pictures:
-			if path := self.image(name):
+		for name in held:
+			shared = self.db.execute("SELECT 1 FROM ideas WHERE instr(data, ?)", (name,)).fetchone()
+			if not shared and (path := self.image(name) or self.attachment(name)):
 				path.unlink(missing_ok=True)
 
 	def write(self, mind_map: MindMap, now: float) -> None:
-		""" Keeps a map whole, its ideas numbered in the order given, which is their order among their siblings.
+		""" Keeps a map whole, its ideas numbered in the order given, the root first.
 		The caller commits, with the history of the change. """
-		rows = [msgspec.structs.asdict(idea) | {"map": mind_map.id, "rank": rank} for rank, idea in enumerate(mind_map.ideas)]
-		columns = ("map", "id", "parent", "rank", *EDITABLE)
 		self.db.execute(
 			"INSERT INTO maps (id, revision, updated) VALUES (?, ?, ?) "
 			"ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, updated = excluded.updated",
 			(mind_map.id, mind_map.revision, now),
 		)
 		self.db.execute("DELETE FROM ideas WHERE map = ?", (mind_map.id,))
-		self.db.executemany(f"INSERT INTO ideas ({', '.join(columns)}) VALUES ({', '.join(f':{name}' for name in columns)})", rows)
+		self.db.executemany(
+			"INSERT INTO ideas (map, rank, data) VALUES (?, ?, ?)",
+			[(mind_map.id, rank, msgspec.json.encode(idea).decode()) for rank, idea in enumerate(mind_map.ideas)],
+		)
 

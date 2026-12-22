@@ -25,5 +25,6 @@ class Store(Devices, Conversations, Usage, Maps):
 		super().__init__(path)
 		self.images = self.path.parent / "images"
 		self.files = self.path.parent / "files"
+		self.attachments = self.path.parent / "attachments"
 		self.lifetime = lifetime
 

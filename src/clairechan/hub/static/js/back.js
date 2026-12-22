@@ -12,7 +12,11 @@ const LAYERS = [
 	["#drawer.open", closeDrawer],
 	["#context:not([hidden])", () => $("close-context").click()],
 	["#maps:not([hidden]) #map-style:not([hidden])", () => { $("map-style").hidden = true; }],
+	["#maps:not([hidden]) #map-hint:not([hidden])", () => $("map-hint-end").click()],
+	["#maps:not([hidden]) #map-slides:not([hidden])", () => $("map-slide-end").click()],
 	["#maps:not([hidden]) #map-versions:not([hidden])", () => $("map-history").click()],
+	["#maps:not([hidden]) #map-outline:not([hidden])", () => $("map-outline-close").click()],
+	["body.map-focus #maps:not([hidden])", () => $("map-unfocus").click()],
 	["#maps:not([hidden]) #map-area:not([hidden])", () => $("map-back").click()],
 	["#settings:not([hidden]), #consumption:not([hidden]), #maps:not([hidden])", () => showPage("")],
 ];

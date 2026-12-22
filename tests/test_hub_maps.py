@@ -3,20 +3,24 @@ and the MCP tools the sessions reach through their runner. """
 # Imports
 import asyncio
 import json
+import sqlite3
 import threading
 import urllib.error
 import urllib.request
+from contextlib import closing
+from itertools import chain
 from pathlib import Path
 
 import msgspec
 import pytest
 from fastapi.testclient import TestClient
 from hub_clients import decoded, receive_until, runner, send
+from stouputils.typing import JsonDict
 
 from clairechan.hub.maps import mindmeister
 from clairechan.hub.store import Store
-from clairechan.hub.store.database import STEPS
-from clairechan.hub.store.maps import Add, Edit, Idea, Move, Remove, Tree
+from clairechan.hub.store.database import SCHEMA, STEP_COLUMNS, STEPS
+from clairechan.hub.store.maps import Add, Attachment, Edit, Idea, MindMap, Move, Remove, Tree
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket
 from clairechan.hub_protocol.mcp_relay import Relay
@@ -132,21 +136,68 @@ def test_a_deleted_map_waits_in_the_bin_until_restored_or_forgotten_after_30_day
 
 
 def test_a_map_made_before_the_history_starts_it_as_it_is(tmp_path: Path) -> None:
-	store = Store(tmp_path / "hub.db")
-	made = store.create_map([Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\nlines", collapsed=True, width=200)])
-	with store.db:
-		store.db.execute("DROP TABLE map_starts")
-		store.db.execute("DROP TABLE map_changes")
-		store.db.execute("ALTER TABLE maps DROP COLUMN deleted")
-		store.db.execute("ALTER TABLE conversations DROP COLUMN autocompact")
-		store.db.execute("ALTER TABLE conversations DROP COLUMN advisor")
-		store.db.execute("ALTER TABLE conversations DROP COLUMN resume_at")
-		store.db.execute(f"PRAGMA user_version = {next(number for number, step in enumerate(STEPS) if 'map_starts' in step[0])}")
-	store.db.close()
+	history = next(number for number, step in enumerate(STEPS) if "map_starts" in step[0])
+	with closing(sqlite3.connect(tmp_path / "hub.db")) as db, db:
+		db.executescript(SCHEMA)
+		for statement in chain.from_iterable(STEPS[len(STEP_COLUMNS):history]):
+			db.execute(statement)
+		db.execute("INSERT INTO maps VALUES ('m', 4, 1.0)")
+		db.execute("INSERT INTO ideas VALUES ('m', 'r', '', 0, 'TODO', 0, '', '', '', '', '', 0)")
+		db.execute("INSERT INTO ideas VALUES ('m', 'a', 'r', 1, ?, 1, 'blue', '', 'left', 'Why', '', 200)", ("Two\nlines",))
+		db.execute(f"PRAGMA user_version = {history}")
 
+	branch = Idea(id="a", parent="r", title="Two\nlines", collapsed=True, color="blue", side="left", note="Why", width=200)
+	kept = MindMap(id="m", revision=4, ideas=[Idea(id="r", title="TODO"), branch])
 	migrated = Store(tmp_path / "hub.db")
-	assert migrated.past_map(made.id, 0) == made
+	assert migrated.mind_map("m") == migrated.past_map("m", 4) == kept
+	assert [entry.title for entry in migrated.maps()] == ["TODO"]
 	migrated.db.close()
+
+
+def test_a_batch_sent_again_after_a_lost_answer_is_made_once(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]
+	batch = {"batch": "b1", "changes": [{"op": "add", "idea": {"id": "n1", "parent": "1", "title": "Once"}}]}
+	answers = [client.post(f"/api/maps/{map_id}/changes", json=batch, headers=auth) for _ in range(2)]
+
+	assert [answer.json() for answer in answers] == [{"revision": 1}, {"revision": 1}]
+	assert [version.revision for version in store.history(map_id)] == [0, 1]
+
+
+def test_every_field_of_an_idea_is_edited_kept_and_taken_back(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]
+	fields = {
+		"icons": "⭐", "boundary": "auto", "at": [300, -40], "task": "todo", "due": "2030-01-31",
+		"links": [{"to": "4", "label": "then"}], "comments": [{"text": "Soon", "at": 5}],
+		"files": [{"file": "f" * 32, "name": "plan.pdf", "type": "application/pdf", "size": 3}],
+	}
+	client.post(f"/api/maps/{map_id}/changes", json={"changes": [{"op": "edit", "id": "3"} | fields]}, headers=auth)
+	read = {idea["id"]: idea for idea in client.get(f"/api/maps/{map_id}", headers=auth).json()["ideas"]}
+	assert {name: read["3"][name] for name in fields} == fields
+
+	emptied: JsonDict = {"op": "edit", "id": "3", "at": None, "links": []}
+	client.post(f"/api/maps/{map_id}/changes", json={"changes": [emptied]}, headers=auth)
+	read = {idea["id"]: idea for idea in client.get(f"/api/maps/{map_id}", headers=auth).json()["ideas"]}
+	assert not {"at", "links"} & read["3"].keys()
+
+
+def test_an_attached_file_goes_with_the_last_map_that_shows_it(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	name = client.post("/api/map-files", content=b"<script>", headers=auth).json()["file"]
+	answer = client.get(f"/api/map-files/{name}", headers=auth)
+	assert (answer.content, answer.headers["content-type"], answer.headers["content-disposition"]) == (
+		b"<script>", "application/octet-stream", "attachment",
+	)
+	assert client.get(f"/api/map-files/{name}").status_code == 401
+	assert client.get("/api/map-files/..%2Fhub.db", headers=auth).status_code == 404
+
+	attached = Attachment(file=name, name="page.html", type="text/html", size=8)
+	first, second = (store.create_map([Idea(id="r", title=title, files=(attached,))]).id for title in ("One", "Two"))
+	store.forget_map(first)
+	assert store.attachment(name)
+	store.forget_map(second)
+	assert not store.attachment(name)
 
 
 def test_the_sessions_read_and_change_a_map_through_their_runners_connection(client: TestClient, store: Store) -> None:

@@ -230,16 +230,19 @@
 					<button type="button" data-act="edit" title="Edit the text (F2)" aria-label="Edit the text" data-i18n-title="mapEdit" data-i18n-aria-label="mapEdit">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
 					</button>
-					<button type="button" data-act="style" title="Color and shape" aria-label="Color and shape" data-i18n-title="mapStyle" data-i18n-aria-label="mapStyle">
+					<button type="button" data-act="task" title="Task: to do, done, none (Ctrl+Enter)" aria-label="Task" data-i18n-title="mapTask" data-i18n-aria-label="mapTask">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 12.5l3 3 5.5-6.5"/></svg>
+					</button>
+					<button type="button" data-act="style" title="Color, shape and boundary" aria-label="Color, shape and boundary" data-i18n-title="mapStyle" data-i18n-aria-label="mapStyle">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 10.5a6 6 0 0 1-12 0C6 9.5 12 3 12 3z"/></svg>
+					</button>
+					<button type="button" data-act="icons" title="Icons and emoji" aria-label="Icons and emoji" data-i18n-title="mapIcons" data-i18n-aria-label="mapIcons">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9 9.5v.5M15 9.5v.5M8.5 14.5a4.5 4.5 0 0 0 7 0"/></svg>
 					</button>
 					<button type="button" data-act="image" title="Add a picture (or paste one)" aria-label="Add a picture" data-i18n-title="mapImage" data-i18n-aria-label="mapImage">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 8"/></svg>
 					</button>
-					<button type="button" data-act="unimage" id="map-unimage" title="Remove the picture" aria-label="Remove the picture" data-i18n-title="mapUnimage" data-i18n-aria-label="mapUnimage" hidden>
-						<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M4 4l16 16"/></svg>
-					</button>
-					<button type="button" data-act="note" title="Note (Ctrl+F2)" aria-label="Note" data-i18n-title="mapNote" data-i18n-aria-label="mapNote">
+					<button type="button" data-act="details" title="Note, date, files and comments (Ctrl+F2)" aria-label="Note, date, files and comments" data-i18n-title="mapDetails" data-i18n-aria-label="mapDetails">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
 					</button>
 					<button type="button" data-act="fold" id="map-fold" title="Fold or unfold (Space)" aria-label="Fold or unfold" data-i18n-title="mapFold" data-i18n-aria-label="mapFold" hidden>
@@ -248,8 +251,48 @@
 					<button type="button" data-act="remove" title="Delete with its branch (Delete)" aria-label="Delete" data-i18n-title="mapRemove" data-i18n-aria-label="mapRemoveLabel">
 						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
 					</button>
+					<button type="button" data-act="more" id="map-more" popovertarget="map-more-menu" title="More" aria-label="More" data-i18n-title="mapMore" data-i18n-aria-label="mapMore">
+						<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.2"/></svg>
+					</button>
+				</div>
+				<div class="menu-panel map-more-menu" id="map-more-menu" popover>
+					<button class="menu-item" type="button" data-act="attach" data-i18n="mapAttach">Attach files</button>
+					<button class="menu-item" type="button" data-act="unimage" data-i18n="mapUnimage">Remove the picture</button>
+					<button class="menu-item" type="button" data-act="connect" data-i18n="mapConnect">Connect to another idea</button>
+					<button class="menu-item" type="button" data-act="detach" data-i18n="mapDetach">Detach from its branch</button>
+					<button class="menu-item" type="button" data-act="reattach" data-i18n="mapReattach">Attach to the center</button>
+					<button class="menu-item" type="button" data-act="copyStyle" data-i18n="mapCopyStyle">Copy the style</button>
+					<button class="menu-item" type="button" data-act="pasteStyle" data-i18n="mapPasteStyle">Paste the style (Ctrl+Shift+V)</button>
+					<button class="menu-item" type="button" data-act="floating" data-i18n="mapFloating">New floating idea</button>
+					<button class="menu-item" type="button" data-act="several" data-i18n="mapSelectSeveral">Select several ideas</button>
 				</div>
 				<div class="map-style" id="map-style" hidden></div>
+				<div class="map-frame-pick" id="map-frame-pick" hidden></div>
+				<div class="map-hint" id="map-hint" role="status" hidden>
+					<span id="map-hint-text"></span>
+					<button type="button" id="map-hint-end" data-i18n="mapEnd">Done</button>
+				</div>
+				<section class="map-outline" id="map-outline" aria-label="Outline" data-i18n-aria-label="mapOutline" hidden>
+					<header>
+						<button class="shape" type="button" data-listing="ideas" data-i18n="mapAllIdeas">All ideas</button>
+						<button class="shape" type="button" data-listing="tasks" data-i18n="mapTasks">Tasks</button>
+						<button class="icon small" type="button" id="map-outline-close" aria-label="Back to the map" title="Back to the map" data-i18n-aria-label="mapOutlineClose" data-i18n-title="mapOutlineClose">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+						</button>
+					</header>
+					<div class="map-rows" id="map-rows"></div>
+					<p class="map-empty" id="map-rows-empty" data-i18n="mapNoTask" hidden>No task in this map.</p>
+				</section>
+				<div class="map-slides" id="map-slides" hidden>
+					<button type="button" id="map-slide-previous" aria-label="Previous" data-i18n-aria-label="mapPrevious"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+					<span id="map-slide-title"></span>
+					<span id="map-slide-count"></span>
+					<button type="button" id="map-slide-next" aria-label="Next" data-i18n-aria-label="mapNext"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+					<button type="button" id="map-slide-end" aria-label="End the presentation" title="End the presentation (Esc)" data-i18n-aria-label="mapSlideEnd" data-i18n-title="mapSlideEnd"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+				</div>
+				<button class="map-unfocus" type="button" id="map-unfocus" aria-label="Show the bars" title="Show the bars (Ctrl+Shift+F)" data-i18n-aria-label="mapUnfocus" data-i18n-title="mapUnfocus">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+				</button>
 				<aside class="map-versions" id="map-versions" aria-labelledby="map-versions-title" hidden>
 					<h4 id="map-versions-title" data-i18n="mapHistory">History</h4>
 					<div class="map-versions-list" id="map-versions-list"></div>
@@ -265,8 +308,16 @@
 					<button type="button" id="map-zoom-in" aria-label="Zoom in" data-i18n-aria-label="mapZoomIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
 					<button type="button" id="map-fit" title="Show the whole map (Ctrl+0)" aria-label="Show the whole map" data-i18n-title="mapFit" data-i18n-aria-label="mapFit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 					<button type="button" id="map-export" popovertarget="map-export-menu" aria-label="Export" title="Export" data-i18n-aria-label="mapExport" data-i18n-title="mapExport"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+					<button type="button" id="map-view" popovertarget="map-view-menu" aria-label="Views of the map" title="Views of the map" data-i18n-aria-label="mapView" data-i18n-title="mapView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg></button>
 				</div>
-				<div class="menu-panel map-export-menu" id="map-export-menu" popover>
+				<div class="menu-panel map-menu" id="map-view-menu" popover>
+					<button class="menu-item" type="button" data-view="outline" data-i18n="mapViewOutline">Outline (Ctrl+Shift+O)</button>
+					<button class="menu-item" type="button" data-view="tasks" data-i18n="mapTasks">Tasks</button>
+					<button class="menu-item" type="button" data-view="present" data-i18n="mapPresent">Present</button>
+					<button class="menu-item" type="button" data-view="focus" data-i18n="mapFocus">Hide the bars (Ctrl+Shift+F)</button>
+					<button class="menu-item" type="button" data-view="theme" data-i18n="mapThemes">Theme, lines and font</button>
+				</div>
+				<div class="menu-panel map-menu" id="map-export-menu" popover>
 					<button class="menu-item" type="button" data-format="png">PNG</button>
 					<button class="menu-item" type="button" data-format="jpg">JPG</button>
 					<button class="menu-item" type="button" data-format="print" data-i18n="mapPrint">PDF or print</button>
@@ -274,6 +325,7 @@
 					<button class="menu-item" type="button" data-format="mermaid">Mermaid</button>
 				</div>
 				<input id="map-file" type="file" accept="image/*" hidden>
+				<input id="map-attach" type="file" multiple hidden>
 			</div>
 			<div class="map-status" id="map-status" role="status" hidden></div>
 		</main>
@@ -320,11 +372,24 @@
 	<dialog class="map-note" id="map-note" aria-labelledby="map-note-title">
 		<form method="dialog">
 			<h2 id="map-note-title"></h2>
-			<textarea id="map-note-text" rows="6" placeholder="A note, in Markdown" data-i18n-placeholder="mapNotePlaceholder"></textarea>
+			<textarea id="map-note-text" rows="4" placeholder="A note, in Markdown" data-i18n-placeholder="mapNotePlaceholder"></textarea>
 			<div class="map-note-preview" id="map-note-preview"></div>
+			<div class="map-task-row">
+				<label><input id="map-task" type="checkbox"> <span data-i18n="mapIsTask">Task</span></label>
+				<label><input id="map-task-done" type="checkbox"> <span data-i18n="mapTaskDone">Done</span></label>
+				<label><span data-i18n="mapDue">Due</span> <input id="map-due" type="date"></label>
+			</div>
+			<h3 data-i18n="mapFiles">Files</h3>
+			<div id="map-files"></div>
+			<label class="map-add-files"><input id="map-files-add" type="file" multiple><span data-i18n="mapAttach">Attach files</span></label>
+			<p class="map-empty" id="map-files-says" role="status"></p>
+			<h3 data-i18n="mapComments">Comments</h3>
+			<div id="map-comments"></div>
+			<textarea id="map-comment" rows="2" placeholder="Add a comment" data-i18n-placeholder="mapComment"></textarea>
+			<!-- Save comes first, as Enter in a field presses the first button -->
 			<div class="map-note-buttons">
-				<button value="" data-i18n="mapCancel">Cancel</button>
 				<button value="save" data-i18n="mapSave">Save</button>
+				<button value="" data-i18n="mapCancel">Cancel</button>
 			</div>
 		</form>
 	</dialog>

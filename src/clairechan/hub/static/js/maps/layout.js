@@ -1,25 +1,30 @@
 // @ts-check
 
-import { idea, map, shown } from "./model.js";
+import { idea, isFloating, map, shown } from "./model.js";
 
 // Where each shown idea goes: the root in the middle, its branches on both sides, each idea's children stacked
-// and centered on it, a single child on its row. Coordinates are those of the sheet, the root centered on 0, 0
+// and centered on it, a single child on its row, and the floating ideas where the user put them.
+// Coordinates are those of the sheet, the root centered on 0, 0
+
+/** @typedef {{ x: number, y: number, w: number, h: number, side: number }} Place */
 
 const GAP_X = 40;
 const GAP_Y = 8;
 const ROOT_GAP_X = 64;
 const ROOT_GAP_Y = 22;
+// What a boundary leaves around the branch it frames
+const FRAME = 9;
 
 /**
  * @param {Map<string, { w: number, h: number }>} sizes
- * @returns {Map<string, { x: number, y: number, w: number, h: number, side: number }>}
+ * @returns {Map<string, Place>}
  */
 export function layout(sizes) {
 	const heights = new Map();
 	const height = (id) => {
 		const children = shown(id);
 		const stacked = children.reduce((sum, child) => sum + height(child), 0) + GAP_Y * Math.max(0, children.length - 1);
-		heights.set(id, Math.max(sizes.get(id).h, stacked));
+		heights.set(id, Math.max(sizes.get(id).h, stacked) + (idea(id).boundary ? 2 * FRAME : 0));
 		return heights.get(id);
 	};
 	const places = new Map();
@@ -36,9 +41,8 @@ export function layout(sizes) {
 
 	const root = sizes.get(map.root);
 	places.set(map.root, { x: -root.w / 2, y: -root.h / 2, w: root.w, h: root.h, side: 0 });
-	const branches = shown(map.root);
-	for (const branch of branches) height(branch);
-	const { right, left } = sides(branches, heights);
+	for (const branch of shown(map.root)) height(branch);
+	const { right, left } = sides(shown(map.root).filter((id) => !isFloating(id)), heights);
 	for (const [side, ids] of /** @type {[number, string[]][]} */ ([[1, right], [-1, left]])) {
 		let top = -(ids.reduce((sum, id) => sum + heights.get(id), 0) + ROOT_GAP_Y * Math.max(0, ids.length - 1)) / 2;
 		for (const id of ids) {
@@ -46,7 +50,34 @@ export function layout(sizes) {
 			top += heights.get(id) + ROOT_GAP_Y;
 		}
 	}
+	for (const id of shown(map.root).filter(isFloating)) {
+		const [x, y] = idea(id).at;
+		const side = x < 0 ? -1 : 1;
+		place(id, x - (side * sizes.get(id).w) / 2, y, side);
+	}
 	return places;
+}
+
+// The frame around each branch that has a boundary, the outer ones first
+/** @param {Map<string, Place>} places */
+export function frames(places) {
+	/** @type {{ id: string, x: number, y: number, w: number, h: number }[]} */
+	const found = [];
+	const extent = (id) => {
+		const own = places.get(id);
+		let [left, top, right, bottom] = [own.x, own.y, own.x + own.w, own.y + own.h];
+		const index = found.length;
+		for (const child of shown(id).filter((each) => !isFloating(each))) {
+			const inside = extent(child);
+			[left, top, right, bottom] = [Math.min(left, inside[0]), Math.min(top, inside[1]), Math.max(right, inside[2]), Math.max(bottom, inside[3])];
+		}
+		if (!idea(id).boundary) return [left, top, right, bottom];
+		[left, top, right, bottom] = [left - FRAME, top - FRAME, right + FRAME, bottom + FRAME];
+		found.splice(index, 0, { id, x: left, y: top, w: right - left, h: bottom - top });
+		return [left, top, right, bottom];
+	};
+	if (map.root) for (const id of [map.root, ...shown(map.root).filter(isFloating)]) extent(id);
+	return found;
 }
 
 // The branches the user put on a side stay there; the others, in their order, fill the left side first

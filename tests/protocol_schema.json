@@ -697,6 +697,31 @@
 				"title": "Appearance",
 				"type": "object"
 			},
+			"Attachment": {
+				"description": "A file attached to an idea, a video among others. ",
+				"properties": {
+					"file": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"size": {
+						"type": "integer"
+					},
+					"type": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"file",
+					"name",
+					"type",
+					"size"
+				],
+				"title": "Attachment",
+				"type": "object"
+			},
 			"Category": {
 				"description": "A part of what fills a context. ",
 				"properties": {
@@ -796,6 +821,27 @@
 				"title": "Changed",
 				"type": "object"
 			},
+			"Comment": {
+				"description": "A comment on an idea. ",
+				"properties": {
+					"at": {
+						"default": 0,
+						"type": "number"
+					},
+					"by": {
+						"default": "",
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"text"
+				],
+				"title": "Comment",
+				"type": "object"
+			},
 			"Context": {
 				"description": "What fills the conversation's context, with the tokens it gained since the measure before. ",
 				"properties": {
@@ -884,10 +930,55 @@
 			"Edit": {
 				"description": "New values for the fields of an idea it names, the others left as they are. ",
 				"properties": {
+					"at": {
+						"anyOf": [
+							{
+								"items": false,
+								"maxItems": 2,
+								"minItems": 2,
+								"prefixItems": [
+									{
+										"type": "integer"
+									},
+									{
+										"type": "integer"
+									}
+								],
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						]
+					},
+					"boundary": {
+						"type": "string"
+					},
 					"collapsed": {
 						"type": "boolean"
 					},
 					"color": {
+						"type": "string"
+					},
+					"comments": {
+						"items": {
+							"$ref": "#/$defs/Comment"
+						},
+						"type": "array"
+					},
+					"due": {
+						"type": "string"
+					},
+					"files": {
+						"items": {
+							"$ref": "#/$defs/Attachment"
+						},
+						"type": "array"
+					},
+					"font": {
+						"type": "string"
+					},
+					"icons": {
 						"type": "string"
 					},
 					"id": {
@@ -895,6 +986,15 @@
 					},
 					"image": {
 						"type": "string"
+					},
+					"line": {
+						"type": "string"
+					},
+					"links": {
+						"items": {
+							"$ref": "#/$defs/Link"
+						},
+						"type": "array"
 					},
 					"note": {
 						"type": "string"
@@ -908,6 +1008,12 @@
 						"type": "string"
 					},
 					"side": {
+						"type": "string"
+					},
+					"task": {
+						"type": "string"
+					},
+					"theme": {
 						"type": "string"
 					},
 					"title": {
@@ -1083,11 +1189,63 @@
 			"Idea": {
 				"description": "An idea of a map, its fields empty for the look the page gives it by default. ",
 				"properties": {
+					"at": {
+						"anyOf": [
+							{
+								"items": false,
+								"maxItems": 2,
+								"minItems": 2,
+								"prefixItems": [
+									{
+										"type": "integer"
+									},
+									{
+										"type": "integer"
+									}
+								],
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null
+					},
+					"boundary": {
+						"default": "",
+						"type": "string"
+					},
 					"collapsed": {
 						"default": false,
 						"type": "boolean"
 					},
 					"color": {
+						"default": "",
+						"type": "string"
+					},
+					"comments": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Comment"
+						},
+						"type": "array"
+					},
+					"due": {
+						"default": "",
+						"type": "string"
+					},
+					"files": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Attachment"
+						},
+						"type": "array"
+					},
+					"font": {
+						"default": "",
+						"type": "string"
+					},
+					"icons": {
 						"default": "",
 						"type": "string"
 					},
@@ -1098,6 +1256,17 @@
 					"image": {
 						"default": "",
 						"type": "string"
+					},
+					"line": {
+						"default": "",
+						"type": "string"
+					},
+					"links": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Link"
+						},
+						"type": "array"
 					},
 					"note": {
 						"default": "",
@@ -1112,6 +1281,14 @@
 						"type": "string"
 					},
 					"side": {
+						"default": "",
+						"type": "string"
+					},
+					"task": {
+						"default": "",
+						"type": "string"
+					},
+					"theme": {
 						"default": "",
 						"type": "string"
 					},
@@ -1181,6 +1358,31 @@
 					"account"
 				],
 				"title": "Limit",
+				"type": "object"
+			},
+			"Link": {
+				"description": "A connection from an idea to another anywhere in the map, not drawn while the map lacks the other. ",
+				"properties": {
+					"arrows": {
+						"default": "",
+						"type": "string"
+					},
+					"color": {
+						"default": "",
+						"type": "string"
+					},
+					"label": {
+						"default": "",
+						"type": "string"
+					},
+					"to": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"to"
+				],
+				"title": "Link",
 				"type": "object"
 			},
 			"Listed": {

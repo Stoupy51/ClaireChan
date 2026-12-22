@@ -25,6 +25,11 @@ class Gestures(Devtools):
 		super().__init__(socket)
 		self.touch = touch
 
+	def as_phone(self) -> None:
+		phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
+		self.call("Emulation.setDeviceMetricsOverride", phone)
+		self.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+
 	def frames(self) -> None:
 		""" Waits for the page to draw twice, which settles what an input or a message of the hub moved. """
 		self.run("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
@@ -143,9 +148,7 @@ def opened(chrome: Devtools, server: PageServer, *, touch: bool = False) -> Gene
 	""" A blank page of the `chrome`, driven as a phone and its touch screen when `touch`, else a PC. """
 	with page_of(chrome, server, lambda socket: Gestures(socket, touch=touch)) as driver:
 		if touch:
-			phone: JsonDict = {"width": 390, "height": 844, "deviceScaleFactor": 3, "mobile": True}
-			driver.call("Emulation.setDeviceMetricsOverride", phone)
-			driver.call("Emulation.setTouchEmulationEnabled", {"enabled": True, "maxTouchPoints": 5})
+			driver.as_phone()
 		yield driver
 
 

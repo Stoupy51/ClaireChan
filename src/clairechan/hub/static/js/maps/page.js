@@ -6,41 +6,67 @@ import { ask, confirmAction } from "../dialog.js";
 import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
-import { map, received, redo, show, undo } from "./model.js";
-import { board, fit, hold, render, wireBoard, zoom } from "./view.js";
-import { onClipboard, onKey, select, status, wireSearch, wireTools } from "./edit.js";
+import { branch, idea, map, received, redo, replay, show, undo } from "./model.js";
+import { flush, keep, keepList, kept, keptList, sent, wireOutbox } from "./outbox.js";
+import { board, fit, hold, render, reveal, zoom } from "./view.js";
+import { wireBoard } from "./gestures.js";
+import { onKey, status, wireSearch } from "./edit.js";
+import { leaveMode, select } from "./selection.js";
+import { checkPanel, togglePanel, updateTools, wireTools } from "./tools.js";
+import { onClipboard } from "./clipboard.js";
+import { closeOutline, renderOutline, toggleOutline, wireOutline } from "./outline.js";
+import { checkSlides, endPresentation, present, toggleFocus, wirePresent } from "./present.js";
 import { hideHistory, wireHistory } from "./history.js";
 import { wireExport } from "./export.js";
 
-// The maps page: the list of maps, and the open map, which every change of another device reaches as the hub tells it
+// The maps page: the list of maps, and the open map, which every change of another device reaches as the hub tells it.
+// Without the hub, both show as this device last knew them, and the changes wait in the outbox
 
 const MAP_KEY = "claire.map";
+const KEEP_MS = 500;
 
 /** @type {Protocol.ToClient.MapEntry[]} */
 let listed = [];
+// The map the user asked for last, which one still being read may no longer be
+let wanted = "";
+let keeping = 0;
 
 export function wireMaps() {
-	map.changed = () => {
-		render();
-		$("map-undo").toggleAttribute("disabled", !map.undo.length);
-		$("map-redo").toggleAttribute("disabled", !map.redo.length);
-		if (map.ideas.has(board.selected)) select(board.selected);
-		else select("");
-	};
+	map.changed = changed;
 	map.stale = () => {
 		status(t("mapReloaded"));
 		openMap(map.id);
 	};
+	wireOutbox((id, why) => {
+		// What this device shows of the map holds the refused change: no revision of the hub is that one
+		const held = kept(id);
+		if (held) keep(id, { ...held, revision: -1 });
+		if (map.id !== id || map.past) return;
+		map.revision = -1;
+		status(t("mapRefused", why));
+		openMap(id);
+	});
 	wireBoard();
 	wireTools();
 	wireSearch();
+	wireOutline();
+	wirePresent();
 	wireHistory(openMap);
 	wireExport();
 	document.addEventListener("keydown", onKey);
 	for (const kind of ["copy", "cut", "paste"]) document.addEventListener(kind, onClipboard);
+	addEventListener("pagehide", keepOpen);
+	document.addEventListener("visibilitychange", () => { if (document.hidden) keepOpen(); });
+	const views = { outline: () => toggleOutline("ideas"), tasks: () => toggleOutline("tasks"), present, focus: toggleFocus, theme: () => togglePanel("theme") };
+	$("map-view-menu").onclick = (event) => {
+		const { view } = /** @type {HTMLElement} */ (event.target).dataset;
+		if (!view) return;
+		$("map-view-menu").hidePopover();
+		views[view]();
+	};
 	$("map-undo").onclick = undo;
 	$("map-redo").onclick = redo;
-	$("map-fit").onclick = fit;
+	$("map-fit").onclick = () => fit();
 	$("map-zoom-in").onclick = () => zoom(1.2);
 	$("map-zoom-out").onclick = () => zoom(1 / 1.2);
 	$("map-back").onclick = () => (map.id ? closeMap() : showPage(""));
@@ -61,6 +87,28 @@ export function wireMaps() {
 	};
 }
 
+// Shows the map after any change of it, what it no longer has being no longer selected
+function changed() {
+	for (const id of board.picked) if (!map.ideas.has(id)) board.picked.delete(id);
+	if (!board.picked.has(board.selected)) board.selected = [...board.picked].at(-1) || "";
+	if (board.link && !idea(board.link.from)?.links?.[board.link.index]) board.link = null;
+	if (board.slide) checkSlides();
+	render();
+	renderOutline();
+	updateTools();
+	checkPanel();
+	if (board.selected) reveal(board.selected);
+	$("map-undo").toggleAttribute("disabled", !map.undo.length);
+	$("map-redo").toggleAttribute("disabled", !map.redo.length);
+	keeping ||= setTimeout(keepOpen, KEEP_MS);
+}
+
+function keepOpen() {
+	clearTimeout(keeping);
+	keeping = 0;
+	if (map.root && !map.past) keep(map.id, { revision: map.revision, ideas: branch(map.root).map(idea) });
+}
+
 export async function showMaps() {
 	showPage("maps");
 	const last = load(MAP_KEY);
@@ -74,8 +122,10 @@ async function listMaps() {
 	$("map-title").textContent = t("maps");
 	try {
 		listed = await (await api("/api/maps")).json();
+		keepList(listed);
 	} catch (error) {
 		status(reason(error));
+		listed = keptList();
 	}
 	renderList();
 }
@@ -134,35 +184,63 @@ async function newMap() {
 	}
 }
 
+// Shows a map as this device last knew it, then as the hub has it once the hub has the changes made here
 async function openMap(id) {
+	wanted = id;
+	const held = map.id !== id && kept(id);
+	if (held) display(id, held);
 	let data;
+	let known;
 	try {
-		data = await (await api(`/api/maps/${id}`)).json();
+		do {
+			await flush();
+			known = sent.size;
+			data = await (await api(`/api/maps/${id}`)).json();
+			// A change made meanwhile may be missing from what was read
+		} while (sent.size !== known);
 	} catch (error) {
-		save(MAP_KEY, "");
-		map.id = "";
-		status(reason(error));
-		listMaps();
+		if (wanted !== id) return;
+		status(error.status ? reason(error) : t("mapOffline"));
+		if (error.status ? error.status !== 404 : map.id === id) return;
+		if (map.id) closeMap();
+		else {
+			save(MAP_KEY, "");
+			listMaps();
+		}
 		return;
 	}
+	if (wanted === id && !map.past && (map.id !== id || data.revision !== map.revision)) display(id, data);
+}
+
+/** @param {string} id @param {{ revision: number, ideas: import("./model.js").Idea[] }} data */
+function display(id, { revision, ideas }) {
 	const first = map.id !== id;
+	show(id, revision, ideas);
+	if (first) {
+		Object.assign(map, { undo: [], redo: [] });
+		select("");
+	}
+	replay();
 	save(MAP_KEY, id);
 	$("maps-list").hidden = true;
 	$("map-area").hidden = false;
-	show(id, data.revision, data.ideas);
-	board.selected = "";
-	render();
 	map.changed();
-	$("map-title").textContent = data.ideas[0]?.title.split("\n")[0] || t("mapUntitled");
+	$("map-title").textContent = idea(map.root)?.title.split("\n")[0] || t("mapUntitled");
 	if (!first) return;
 	fit();
 	hold(board.aim);
 }
 
 function closeMap() {
+	wanted = "";
 	hideHistory();
+	keepOpen();
+	endPresentation();
+	closeOutline();
+	leaveMode();
+	document.body.classList.remove("map-focus");
 	save(MAP_KEY, "");
-	Object.assign(map, { id: "", root: "", ideas: new Map(), children: new Map() });
+	Object.assign(map, { id: "", root: "", ideas: new Map(), children: new Map(), undo: [], redo: [] });
 	select("");
 	render();
 	listMaps();
@@ -173,6 +251,7 @@ function closeMap() {
 /** @param {Protocol.ToClient.Maps} message */
 export function onMaps(message) {
 	listed = message.maps;
+	keepList(listed);
 	renderList();
 	const open = listed.find((entry) => entry.id === map.id && !entry.deleted);
 	if (map.id && !open) closeMap();
@@ -184,9 +263,11 @@ export function onMapChanged(message) {
 	received(message);
 }
 
-// A page that was away may have missed changes: the open map is read again once nothing waits to be sent,
-// or when the user goes back to it from its history
+// A page that was away may have missed changes, and made some: the hub gets them, then the open map or the list is read again,
+// a past version staying until the user goes back from it
 export function onHello() {
-	if (map.id && !map.unsent.length && !map.past) openMap(map.id);
+	if (map.id && !map.past) openMap(map.id);
+	else flush();
+	if (!map.id && !wanted && !$("maps").hidden) listMaps();
 }
 

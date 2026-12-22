@@ -3,8 +3,9 @@
 import { $, element } from "../dom.js";
 import { stamp, t } from "../i18n.js";
 import { api, reason } from "../hub.js";
-import { changesTo, commit, map, show } from "./model.js";
-import { select, status } from "./edit.js";
+import { branch, changesTo, commit, idea, map, show } from "./model.js";
+import { status } from "./edit.js";
+import { select } from "./selection.js";
 
 // The map's history: every change the hub kept, with its time and its device, the map shown as it was after any of them,
 // read only, and made so again in one step that Ctrl+Z takes back
@@ -14,7 +15,7 @@ const MOMENT_S = 600;
 
 /** @typedef {{ revision: number, at: number, device: string, changes: number }} Version */
 
-/** @type {{ undo: typeof map.undo, redo: typeof map.redo } | null} */
+/** @type {Pick<typeof map, "revision" | "undo" | "redo"> & { ideas: import("./model.js").Idea[] } | null} The map as it is, while the page shows a past version */
 let stashed = null;
 
 /** @param {(id: string) => Promise<void>} reopen */
@@ -67,8 +68,9 @@ async function showVersion(moment, row) {
 		status(reason(error));
 		return;
 	}
-	stashed ??= { undo: map.undo, redo: map.redo };
+	stashed ??= { revision: map.revision, ideas: branch(map.root).map(idea), undo: map.undo, redo: map.redo };
 	select("");
+	Object.assign(map, { undo: [], redo: [] });
 	show(map.id, data.revision, data.ideas);
 	map.past = true;
 	map.changed();
@@ -78,22 +80,22 @@ async function showVersion(moment, row) {
 	$("map-past-when").textContent = t("mapPast", stamp(moment.at).textContent);
 }
 
-// Hides the history, and gives back the undo steps of the map as it is when the page showed a past version
+// Hides the history, and shows the map again as it was before a past version
 export function hideHistory() {
 	$("map-versions").hidden = $("map-past").hidden = true;
 	$("map-area").classList.remove("past");
-	const steps = map.past ? stashed : null;
-	map.past = false;
+	if (!stashed) return false;
+	const { revision, ideas, undo, redo } = stashed;
 	stashed = null;
-	return steps;
+	show(map.id, revision, ideas);
+	Object.assign(map, { undo, redo, past: false });
+	map.changed();
+	return true;
 }
 
+// The page ignored what the other devices changed meanwhile
 /** @param {(id: string) => Promise<void>} reopen */
 async function leave(reopen) {
-	const steps = hideHistory();
-	if (!steps) return;
-	await reopen(map.id);
-	Object.assign(map, steps);
-	map.changed();
+	if (hideHistory()) await reopen(map.id);
 }
 

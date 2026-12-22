@@ -256,6 +256,7 @@ def create_app(
 	shell_tasks.add_tasks(app, authorize, hub)
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
+	maps.add_attachments(app, authorize, hub)
 	security.add_tokens(app, store, authorize)
 	runners.add_runners(app, authorize, hub)
 	return app

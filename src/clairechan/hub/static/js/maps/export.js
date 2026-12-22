@@ -67,7 +67,8 @@ const picture = async (name) => asDataUrl(await (await api(`/api/images/${encode
 
 // The board drawn into an SVG, each element keeping the style it has on screen, then into a canvas
 async function rasterized(type) {
-	const places = [...board.places.values()];
+	const { x, y, width: w, height: h } = /** @type {any} */ ($("links")).getBBox();
+	const places = [...board.places.values(), { x, y, w, h }];
 	const left = Math.min(...places.map((place) => place.x)) - MARGIN;
 	const top = Math.min(...places.map((place) => place.y)) - MARGIN;
 	const width = Math.ceil(Math.max(...places.map((place) => place.x + place.w)) + MARGIN - left);
@@ -101,7 +102,7 @@ async function rasterized(type) {
 
 /** @returns {HTMLElement} A copy of `original` and what it holds, without the marks of the editor. */
 function styledCopy(original) {
-	const marked = [...original.querySelectorAll(".selected, .found")].map((node) => ({ node, classes: node.className }));
+	const marked = [...original.querySelectorAll(".idea.selected, .idea.found")].map((node) => ({ node, classes: node.className }));
 	for (const { node } of marked) node.classList.remove("selected", "found");
 	const copy = original.cloneNode(true);
 	const copies = [copy, ...copy.querySelectorAll("*")];
@@ -113,15 +114,19 @@ function styledCopy(original) {
 	return copy;
 }
 
-// The root as the title, the branches as a nested list, each with its picture and note under it
+// The root as the title, the branches as a nested list, tasks as boxes, each idea with its picture, its note and what else it carries under it
 async function markdown() {
 	const lines = [`# ${idea(map.root).title.replaceAll("\n", " ")}`, ""];
 	const add = async (id, indent) => {
-		const { title, note, image } = idea(id);
-		if (id !== map.root) lines.push(`${indent}- ${title.replaceAll("\n", `\\\n${indent}  `)}`);
+		const { title, note, image, icons, task, due, comments = [], files = [], links = [] } = idea(id);
+		const box = task ? `[${task === "done" ? "x" : " "}] ` : "";
+		if (id !== map.root) lines.push(`${indent}- ${box}${icons ? `${icons} ` : ""}${title.replaceAll("\n", `\\\n${indent}  `)}${due ? ` (${due})` : ""}`);
 		const under = id === map.root ? "" : `${indent}  `;
+		const linked = links.filter(({ to }) => idea(to)).map(({ to, label }) => `-> ${idea(to).title.split("\n")[0]}${label ? ` (${label})` : ""}`);
 		if (image) lines.push("", `${under}![](${await picture(image)})`, "");
 		if (note) lines.push("", ...note.split("\n").map((line) => under + line), "");
+		for (const { text } of comments) lines.push("", ...text.split("\n").map((line) => `${under}> ${line}`), "");
+		for (const extra of [...files.map(({ name }) => name), ...linked]) lines.push("", under + extra, "");
 		for (const child of kids(id)) await add(child, id === map.root ? "" : `${indent}  `);
 	};
 	await add(map.root, "");

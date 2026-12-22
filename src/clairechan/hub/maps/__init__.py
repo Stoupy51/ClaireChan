@@ -1,17 +1,18 @@
 """ The mind maps the PWA edits and the sessions read and change through the hub's MCP tools (`tools.py`),
 every page told each change as it is made, so that a map is the same on every device. """
 # Imports
+import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Annotated
 
 import msgspec
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import HTTPConnection
 
 from clairechan.hub import security, to_client
 from clairechan.hub.maps import mindmeister
-from clairechan.hub.store import Device
+from clairechan.hub.store import FILE_BYTES, Device
 from clairechan.hub.store.maps import AnyChange, Idea
 from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES
 from clairechan.hub_protocol.to_runner import Picture
@@ -46,7 +47,9 @@ async def change(hub: Hub, map_id: str, changes: list[AnyChange], device: str, b
 		KeyError: The hub has no such map.
 		ValueError: A change cannot be made, none of them being kept then.
 	"""
-	revision, made = hub.store.change_map(map_id, changes, device)
+	revision, made = hub.store.change_map(map_id, changes, device, batch)
+	if not made:
+		return revision, made
 	await hub.broadcast(to_client.MapChanged(map=map_id, revision=revision, changes=made, batch=batch))
 	await hub.broadcast(to_client.Maps(maps=hub.store.maps()))
 	return revision, made
@@ -148,6 +151,32 @@ def add_edits(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | 
 		if image.type not in IMAGE_TYPES:
 			return JSONResponse({"error": f"{image.type} is not a picture the hub keeps"}, status_code=415)
 		return JSONResponse({"name": hub.store.keep_image(image.type, image.data)})
+
+	app.include_router(router)
+
+
+def add_attachments(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:
+	""" Where the PWA sends the files it attaches to the ideas, and reads them back. """
+	router = APIRouter(dependencies=[Depends(client_of(authorize))])
+
+	@router.post("/api/map-files")
+	async def attach(request: Request) -> Response:
+		data = await security.body_of(request, FILE_BYTES)
+		if data is None:
+			return JSONResponse({"error": f"larger than {FILE_BYTES // 1_000_000} MB"}, status_code=413)
+		try:
+			return JSONResponse({"file": await asyncio.to_thread(hub.store.keep_attachment, data)})
+		except ValueError as error:
+			return JSONResponse({"error": str(error)}, status_code=507)
+
+	@router.get("/api/map-files/{name}")
+	async def attached(name: str) -> Response:
+		path = hub.store.attachment(name)
+		if path is None:
+			return Response(status_code=404)
+		# Never a type the browser would open as a page of the hub
+		headers = {"Cache-Control": "private, max-age=31536000", "Content-Disposition": "attachment"}
+		return FileResponse(path, media_type="application/octet-stream", headers=headers)
 
 	app.include_router(router)
 

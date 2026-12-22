@@ -32,6 +32,11 @@ CREATE TABLE IF NOT EXISTS agents (
 );
 CREATE INDEX IF NOT EXISTS agents_by_time ON agents (at);
 """
+IDEA_COLUMNS: str = (
+	"'id', id, 'parent', parent, 'title', title, 'collapsed', json(iif(collapsed, 'true', 'false')), 'color', color, "
+	"'shape', shape, 'side', side, 'note', note, 'image', image, 'width', width"
+)
+""" An idea of the table that had a column per field, as the arguments of `json_object`. """
 STEPS: list[tuple[str, ...]] = [
 	("ALTER TABLE devices ADD COLUMN issued REAL NOT NULL DEFAULT 0", "UPDATE devices SET issued = created"),
 	("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",),
@@ -64,15 +69,21 @@ STEPS: list[tuple[str, ...]] = [
 		"PRIMARY KEY (map, revision))",
 		# A map made before the history starts it as it is now
 		"INSERT INTO map_starts SELECT maps.id, maps.revision, maps.updated, ("
-		"SELECT json_group_array(json_object("
-		"'id', id, 'parent', parent, 'title', title, 'collapsed', json(iif(collapsed, 'true', 'false')), 'color', color, "
-		"'shape', shape, 'side', side, 'note', note, 'image', image, 'width', width) ORDER BY rank) "
+		f"SELECT json_group_array(json_object({IDEA_COLUMNS}) ORDER BY rank) "
 		"FROM ideas WHERE ideas.map = maps.id) FROM maps",
 	),
 	("ALTER TABLE maps ADD COLUMN deleted REAL NOT NULL DEFAULT 0",),
 	("ALTER TABLE conversations ADD COLUMN autocompact INTEGER NOT NULL DEFAULT 0",),
 	("ALTER TABLE conversations ADD COLUMN advisor TEXT NOT NULL DEFAULT ''",),
 	("ALTER TABLE conversations ADD COLUMN resume_at INTEGER NOT NULL DEFAULT 0",),
+	(
+		"CREATE TABLE whole_ideas (map TEXT NOT NULL, rank INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (map, rank))",
+		f"INSERT INTO whole_ideas SELECT map, rank, json_object({IDEA_COLUMNS}) FROM ideas",
+		"DROP TABLE ideas",
+		"ALTER TABLE whole_ideas RENAME TO ideas",
+		"ALTER TABLE map_changes ADD COLUMN batch TEXT NOT NULL DEFAULT ''",
+		"CREATE INDEX map_batches ON map_changes (map, batch)",
+	),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

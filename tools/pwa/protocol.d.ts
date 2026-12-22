@@ -23,6 +23,13 @@ declare namespace Protocol {
 			kind: "appearance";
 			appearance: Look;
 		}
+		/** A file attached to an idea, a video among others. */
+		interface Attachment {
+			file: string;
+			name: string;
+			type: string;
+			size: number;
+		}
 		/** A part of what fills a context. */
 		interface Category {
 			id: string;
@@ -48,6 +55,12 @@ declare namespace Protocol {
 			advisor?: string;
 			resume_at?: number;
 			rewritten?: boolean;
+		}
+		/** A comment on an idea. */
+		interface Comment {
+			text: string;
+			at?: number;
+			by?: string;
 		}
 		/** What fills the conversation's context, with the tokens it gained since the measure before. */
 		interface Context {
@@ -80,6 +93,17 @@ declare namespace Protocol {
 			note?: string;
 			image?: string;
 			width?: number;
+			icons?: string;
+			boundary?: string;
+			at?: [number, number] | null;
+			task?: string;
+			due?: string;
+			comments?: Comment[];
+			files?: Attachment[];
+			links?: Link[];
+			theme?: string;
+			line?: string;
+			font?: string;
 		}
 		/** Something the user asked failed, as a line for the page, about a conversation when it has one. */
 		interface Error {
@@ -124,6 +148,17 @@ declare namespace Protocol {
 			note?: string;
 			image?: string;
 			width?: number;
+			icons?: string;
+			boundary?: string;
+			at?: [number, number] | null;
+			task?: string;
+			due?: string;
+			comments?: Comment[];
+			files?: Attachment[];
+			links?: Link[];
+			theme?: string;
+			line?: string;
+			font?: string;
 		}
 		/** A group of actions or a server of the matrix, with its tools. */
 		interface Item {
@@ -137,6 +172,13 @@ declare namespace Protocol {
 			allowed: boolean;
 			account: string;
 			resets?: { [key: string]: number };
+		}
+		/** A connection from an idea to another anywhere in the map, not drawn while the map lacks the other. */
+		interface Link {
+			to: string;
+			label?: string;
+			color?: string;
+			arrows?: string;
 		}
 		/** A conversation as the hub lists it, the same record its clients are told. */
 		interface Listed {

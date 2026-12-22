@@ -1,6 +1,6 @@
 // @ts-check
 
-import { api } from "../hub.js";
+import { post, sent, unsent } from "./outbox.js";
 
 // The open map as the page edits it: each change is shown at once, sent to the hub in order, and undone by its inverse.
 // The hub makes the same changes in `store/maps.py`, and refuses those it cannot make: the page then reads the map again
@@ -11,9 +11,11 @@ import { api } from "../hub.js";
 // Those of `BRANCH_COLORS` in `store/maps.py`, in the same order, which picks the same color for a new branch of the root
 const BRANCH_COLORS = ["blue", "purple", "pink", "red", "orange", "yellow", "lime", "green", "teal", "sky"];
 // The fields an edit changes, each with the value the hub leaves out of an idea
-const BLANK = { title: "", collapsed: false, color: "", shape: "", side: "", note: "", image: "", width: 0 };
+const BLANK = {
+	title: "", collapsed: false, color: "", shape: "", side: "", note: "", image: "", width: 0, icons: "", boundary: "", at: null,
+	task: "", due: "", comments: [], files: [], links: [], theme: "", line: "", font: "",
+};
 const FIELDS = Object.keys(BLANK);
-const RETRY_MS = 3000;
 
 export const map = {
 	id: "",
@@ -27,44 +29,44 @@ export const map = {
 	undo: [],
 	/** @type {{ forward: Change[], backward: Change[] }[]} */
 	redo: [],
-	/** @type {{ batch: string, changes: Change[] }[]} */
-	unsent: [],
-	// The batches this page sent, whose echo from the hub it already shows
-	sent: new Set(),
-	sending: false,
 	// Whether the page shows a version of the map's history, read only, rather than the map as it is
 	past: false,
+	// The folded ideas a presentation shows unfolded, without changing the map
+	opened: new Set(),
 	// Called after every change the page shows, its own or another device's
 	changed: () => {},
-	// Called when the hub refused a change, or the page missed one: the map is read again
+	// Called when the page missed a change: the map is read again
 	stale: () => {},
 };
 
 /** @param {Protocol.ToClient.Idea[]} ideas */
 export function show(id, revision, ideas) {
-	Object.assign(map, { id, revision, root: ideas[0]?.id || "", ideas: new Map(), children: new Map(), undo: [], redo: [] });
+	Object.assign(map, { id, revision, root: ideas[0]?.id || "", ideas: new Map(), children: new Map() });
 	for (const idea of ideas) {
 		map.ideas.set(idea.id, idea);
 		if (idea.parent) siblings(idea.parent).push(idea.id);
 	}
 }
 
+// Makes again, on the map just read, the changes of this device the hub may not have yet
+export function replay() {
+	for (const change of unsent(map.id).flatMap(({ changes }) => changes)) if (fits(change)) apply(change);
+}
+
 export const siblings = (id) => map.children.get(id) || (map.children.set(id, []), map.children.get(id));
 export const idea = (id) => map.ideas.get(id);
 export const kids = (id) => map.children.get(id) || [];
-export const shown = (id) => (idea(id).collapsed && id !== map.root ? [] : kids(id));
+export const shown = (id) => (idea(id).collapsed && id !== map.root && !map.opened.has(id) ? [] : kids(id));
+export const isFloating = (id) => Boolean(idea(id).at) && idea(id).parent === map.root;
 
-export function depth(id) {
-	let level = 0;
-	for (let parent = idea(id).parent; parent; parent = idea(parent).parent) level++;
-	return level;
+// The ideas above one, from its parent to the root
+export function above(id) {
+	const parents = [];
+	for (let parent = idea(id).parent; parent; parent = idea(parent).parent) parents.push(parent);
+	return parents;
 }
 
-// The branch of the root an idea belongs to, the root itself for the root
-export function branchOf(id) {
-	while (idea(id).parent && idea(id).parent !== map.root) id = idea(id).parent;
-	return id;
-}
+export const depth = (id) => above(id).length;
 
 // The idea, then everything below it, depth first
 export function branch(id) {
@@ -85,6 +87,12 @@ export function commit(changes) {
 	send(step.forward);
 }
 
+// The same new values for the fields of each idea, as one step
+/** @param {string[]} ids @param {Partial<Idea>} fields */
+export function editAll(ids, fields) {
+	commit(ids.map((id) => ({ op: "edit", id, ...fields })));
+}
+
 export function undo() {
 	const step = map.undo.pop();
 	if (!step) return;
@@ -102,10 +110,17 @@ export function redo() {
 }
 
 /** @param {Change[]} changes */
+function send(changes) {
+	if (changes.length) post({ map: map.id, batch: newId(), changes });
+}
+
+/** @param {Change[]} changes */
 function run(changes) {
 	const forward = [];
 	const backward = [];
 	for (const change of changes) {
+		// What an undo takes back may have been deleted since by another device
+		if (!fits(change)) continue;
 		backward.unshift(...inverse(change));
 		forward.push(apply(change));
 	}
@@ -113,21 +128,25 @@ function run(changes) {
 	return { forward, backward };
 }
 
-// A change of another device, which brought the map to `revision`
+// A change of any device, this one's echo included, which brought the map to `revision`
 /** @param {Protocol.ToClient.MapChanged} message */
 export function received(message) {
-	if (message.map !== map.id || map.past) return;
-	if (map.sent.delete(message.batch)) {
-		map.revision = message.revision;
-		return;
-	}
-	if (message.revision !== map.revision + 1) {
+	if (message.map !== map.id || map.past || message.revision <= map.revision) return;
+	const own = sent.has(message.batch);
+	if (message.revision !== map.revision + 1 || !(own || message.changes.every(taken))) {
 		map.stale();
 		return;
 	}
 	map.revision = message.revision;
-	for (const change of message.changes) apply(change);
-	map.changed();
+	if (!own) map.changed();
+}
+
+// Makes a change of another device, and says whether the map could take it
+/** @param {Change} change */
+function taken(change) {
+	if (!fits(change)) return false;
+	apply(change);
+	return true;
 }
 
 // The changes that make the open map `ideas`, given parents first and siblings in their order, as a version of its history
@@ -154,11 +173,26 @@ export function changesTo(ideas) {
 			if (!inPlace) list.splice(index, 0, wanted.id);
 			parents.set(wanted.id, wanted.parent);
 		}
-		const fields = FIELDS.filter((field) => now && (wanted[field] ?? BLANK[field]) !== (now[field] ?? BLANK[field]));
+		const fields = FIELDS.filter((field) => now && JSON.stringify(wanted[field] ?? BLANK[field]) !== JSON.stringify(now[field] ?? BLANK[field]));
 		if (fields.length) changes.push({ op: "edit", id: wanted.id, ...Object.fromEntries(fields.map((field) => [field, wanted[field] ?? BLANK[field]])) });
 	}
 	const kept = new Set(ideas.map((each) => each.id));
 	return [...changes, ...[...map.ideas.keys()].filter((id) => !kept.has(id) && kept.has(parents.get(id))).map((id) => ({ op: /** @type {const} */ ("remove"), id }))];
+}
+
+// Whether the map can take a change, as `Tree.apply` checks it on the hub
+/** @param {Change} change */
+function fits(change) {
+	switch (change.op) {
+		case "add":
+			return !map.ideas.has(change.idea.id) && map.ideas.has(change.idea.parent);
+		case "edit":
+			return map.ideas.has(change.id);
+		case "move":
+			return map.ideas.has(change.id) && map.ideas.has(change.parent) && change.id !== map.root && ![change.parent, ...above(change.parent)].includes(change.id);
+		case "remove":
+			return map.ideas.has(change.id) && change.id !== map.root;
+	}
 }
 
 // What takes a change back, read before it is made
@@ -226,37 +260,5 @@ function paint(id) {
 	const count = (name) => used.filter((each) => each === name).length;
 	const least = BRANCH_COLORS.reduce((best, name) => (count(name) < count(best) ? name : best));
 	map.ideas.set(id, { ...idea(id), color: least });
-}
-
-// The changes go one batch after another, so that the hub makes them in the page's order, and wait while it is away
-/** @param {Change[]} changes */
-function send(changes) {
-	const batch = newId();
-	map.sent.add(batch);
-	map.unsent.push({ batch, changes });
-	flush();
-}
-
-async function flush() {
-	if (map.sending || !map.unsent.length) return;
-	map.sending = true;
-	const id = map.id;
-	const next = map.unsent[0];
-	try {
-		await api(`/api/maps/${id}/changes`, {
-			method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next),
-		});
-		map.unsent.shift();
-	} catch (error) {
-		map.sending = false;
-		if (error instanceof TypeError) setTimeout(flush, RETRY_MS);
-		else {
-			map.unsent = [];
-			map.stale();
-		}
-		return;
-	}
-	map.sending = false;
-	flush();
 }
 

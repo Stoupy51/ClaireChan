@@ -20,7 +20,7 @@ DECLARATIONS: Path = Path(__file__).parent.parent / "tools" / "pwa" / "protocol.
 SCALARS: dict[str, str] = {"string": "string", "integer": "number", "number": "number", "boolean": "boolean", "null": "null"}
 KNOWN: set[str] = {
 	"type", "enum", "$ref", "items", "properties", "required", "additionalProperties", "anyOf",
-	"discriminator", "description", "title", "default",
+	"discriminator", "description", "title", "default", "prefixItems", "minItems", "maxItems",
 }
 STATE: Path = Path(__file__).parent.parent / "src" / "clairechan" / "hub" / "static" / "js" / "state.js"
 
@@ -44,6 +44,8 @@ def ts_type(schema: JsonDict) -> str:
 		return " | ".join(json.dumps(value) for value in schema["enum"])
 	if kind in SCALARS:
 		return SCALARS[kind]
+	if "prefixItems" in schema:
+		return f"[{', '.join(ts_type(item) for item in schema['prefixItems'])}]"
 	if kind == "array":
 		item = ts_type(schema["items"])
 		return f"({item})[]" if " | " in item else f"{item}[]"

@@ -46,6 +46,8 @@ TOOLS: dict[str, type[MapList | MapRead | MapChange | MapCreate]] = {
 }
 """ Each tool by its name, as the struct of its arguments, whose docstrings describe the tool and its fields. """
 CHANGED: str = "%Y-%m-%d %H:%M UTC"
+MARKS: tuple[str, ...] = ("task", "due", "icons", "color", "shape", "side", "at", "boundary", "image", "theme", "line", "font")
+""" The fields of an idea its line of the outline gives in brackets when they are set. """
 
 
 # Functions
@@ -101,24 +103,23 @@ async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str
 def outline(mind_map: MindMap, start: str, depth: int) -> tuple[str, list[str]]:
 	""" A map, or the branch of one of its ideas, as the outline `map_read` gives.
 
-	>>> ideas = [Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\\nlines", color="blue", note="Why")]
+	>>> ideas = [Idea(id="r", title="TODO"), Idea(id="a", parent="r", title="Two\\nlines", color="blue", task="todo", note="Why")]
 	>>> text, images = outline(MindMap(id="m", revision=3, ideas=[*ideas, Idea(id="b", parent="a", title="Deep")]), "", 1)
 	>>> text.splitlines()[1:]
-	['- [r] TODO', '  - [a] Two\\\\nlines  (color: blue)', '    > Why', '    (1 more ideas below)']
+	['- [r] TODO', '  - [a] Two\\\\nlines  (task: todo, color: blue)', '    > Why', '    (1 more ideas below)']
 	"""
 	tree = Tree.of(mind_map.ideas)
 	images: list[str] = []
 	lines = [
 		f"Map {mind_map.id}, revision {mind_map.revision}. "
-		'Line breaks inside a title are written \\n, a note follows its idea as "> " lines.',
+		'Line breaks inside a title are written \\n, a note follows its idea as "> " lines, and its comments as "# " ones.',
 	]
 
 	def write(idea_id: str, level: int) -> None:
 		idea, indent = tree.idea(idea_id), "  " * level
-		marks = [f"{name}: {value}" for name in ("color", "shape", "side", "image") if (value := getattr(idea, name))]
-		marks += ["collapsed"] if idea.collapsed else []
-		lines.append(f"{indent}- [{idea.id}] {idea.title.replace('\n', '\\n')}" + (f"  ({', '.join(marks)})" if marks else ""))
+		lines.append(f"{indent}- [{idea.id}] {idea.title.replace('\n', '\\n')}{marks(idea)}")
 		lines.extend(f"{indent}  > {line}" for line in idea.note.splitlines())
+		lines.extend(f"{indent}  # {comment.by or 'user'}: {comment.text.replace('\n', '\\n')}" for comment in idea.comments)
 		if idea.image and idea.image not in images:
 			images.append(idea.image)
 
@@ -131,4 +132,18 @@ def outline(mind_map: MindMap, start: str, depth: int) -> tuple[str, list[str]]:
 
 	write(start or mind_map.ideas[0].id, 0)
 	return "\n".join(lines), images
+
+
+def marks(idea: Idea) -> str:
+	""" What an idea has besides its title, its note and its comments, in the brackets that end its line of the outline.
+
+	>>> from clairechan.hub.store.maps import Link
+	>>> marks(Idea(id="a", task="done", links=(Link(to="b", label="then"),)))
+	'  (task: done, link to b: then)'
+	"""
+	found = [f"{name}: {value}" for name in MARKS if (value := getattr(idea, name))]
+	found += ["collapsed"] if idea.collapsed else []
+	found += [f"file: {file.name}" for file in idea.files]
+	found += [f"link to {link.to}" + (f": {link.label}" if link.label else "") for link in idea.links]
+	return f"  ({', '.join(found)})" if found else ""
 

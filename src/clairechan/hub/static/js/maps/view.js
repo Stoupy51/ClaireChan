@@ -2,10 +2,13 @@
 
 import { $, PHONE, element } from "../dom.js";
 import { inline } from "../markdown.js";
-import { source, view } from "../attachments.js";
-import { branch, commit, depth, idea, kids, map, shown, siblings } from "./model.js";
+import { source } from "../attachments.js";
+import { LOCALE, t } from "../i18n.js";
+import { above, branch, commit, depth, editAll, idea, kids, map, shown } from "./model.js";
 import { layout } from "./layout.js";
-import { editIdea, select } from "./edit.js";
+import { drawLines } from "./lines.js";
+import { editIdea } from "./edit.js";
+import { openFile, playable } from "./details.js";
 
 // The map on screen: an element per shown idea, kept between renders and measured again only when its text or look changed,
 // lines drawn in an SVG under them, and the sheet holding both moved and scaled as a whole by the gestures
@@ -13,20 +16,26 @@ import { editIdea, select } from "./edit.js";
 const LIGHT = new Set(["yellow", "lime", "teal", "sky", "orange", "white"]);
 const NAMED = new Set(["blue", "purple", "pink", "red", "orange", "yellow", "lime", "green", "teal", "sky", "white", "gray", "dark"]);
 const HEX = /^#[0-9a-f]{6}$/i;
-const SVG = "http://www.w3.org/2000/svg";
-const NOTE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>';
-// How far a finger or the mouse goes before a press becomes a pan or a drag, and how long a finger rests to drag an idea
-const SLOP = 6;
-const HOLD_MS = 380;
-const MIN_WIDTH = 40;
-const MAX_WIDTH = 800;
+const icon = (/** @type {string} */ paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+const NOTE_ICON = icon('<path d="M5 6h14M5 12h14M5 18h9"/>');
+const COMMENT_ICON = icon('<path d="M20 12a7 7 0 0 1-7 7H5l1.6-3A7 7 0 1 1 20 12z"/>');
+const FILE_ICON = icon('<path d="M19 11l-7.5 7.5a4.5 4.5 0 0 1-6.4-6.4L13 4.2a3 3 0 0 1 4.3 4.3L9.6 16a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8"/>');
+const PLAY_ICON = icon('<path d="M8 5l11 7-11 7z"/>');
 const MIN_SCALE = 0.15;
 const MAX_SCALE = 3;
+// Under it, a finger that aims at an idea would press the small buttons on it
+const FAR_SCALE = 0.65;
 // How fast the view glides to where a zoom sends it: it covers 63% of the way in this time, 95% in three times it
 const GLIDE_MS = 70;
 
 export const board = {
+	// The selected ideas, the last one picked being the one the toolbar and the keys follow
 	selected: "",
+	/** @type {Set<string>} */
+	picked: new Set(),
+	// The selected connection, by the idea it starts from and its place among those of that idea
+	/** @type {{ from: string, index: number } | null} */
+	link: null,
 	// What the screen shows, and where it glides to
 	scale: 1,
 	x: 0,
@@ -37,16 +46,16 @@ export const board = {
 	/** @type {Map<string, { w: number, h: number }>} */
 	sizes: new Map(),
 	signatures: new Map(),
-	/** @type {Map<string, { x: number, y: number, w: number, h: number, side: number }>} */
+	/** @type {Map<string, import("./layout.js").Place>} */
 	places: new Map(),
 	found: new Set(),
+	// The ideas a slide of a presentation shows, the others fading, null outside of one
+	/** @type {Set<string> | null} */
+	slide: null,
 };
 
 // The color an idea shows: its own, else that of the nearest idea above it that has one
-export function colorOf(id) {
-	for (let at = id; at; at = idea(at).parent) if (idea(at).color) return idea(at).color;
-	return "";
-}
+export const colorOf = (id) => [id, ...above(id)].map((each) => idea(each).color).find(Boolean) || "";
 
 export function cssColor(name) {
 	if (NAMED.has(name)) return `var(--map-${name})`;
@@ -72,6 +81,12 @@ function shapeOf(id) {
 }
 
 export function render() {
+	const { theme = "", font = "" } = idea(map.root) || {};
+	if ($("map-area").dataset.theme !== theme || $("sheet").dataset.font !== font) {
+		$("map-area").dataset.theme = theme;
+		$("sheet").dataset.font = font;
+		board.signatures.clear();
+	}
 	const visible = map.root ? [map.root] : [];
 	for (let index = 0; index < visible.length; index++) visible.push(...shown(visible[index]));
 	const kept = new Set(visible);
@@ -85,8 +100,8 @@ export function render() {
 
 	const changed = [];
 	for (const id of visible) {
-		const { title, image, note, collapsed, width } = idea(id);
-		const signature = JSON.stringify([title, image, Boolean(note), shapeOf(id), kids(id).length, collapsed, depth(id) < 2, width]);
+		// What moves or recolors an idea leaves its size as it is
+		const signature = JSON.stringify([{ ...idea(id), parent: "", color: "", side: "", at: null, links: [] }, shapeOf(id), kids(id).length, depth(id) < 2]);
 		if (!board.nodes.has(id)) {
 			const node = element("div", "idea");
 			node.dataset.id = id;
@@ -99,15 +114,21 @@ export function render() {
 			board.signatures.set(id, signature);
 			changed.push(id);
 		}
-		const color = colorOf(id);
-		node.style.setProperty("--c", cssColor(color));
-		node.style.setProperty("--ink", ink(color));
+		tint(node, id);
 		node.dataset.shape = shapeOf(id);
-		node.classList.toggle("selected", id === board.selected);
+		node.classList.toggle("selected", board.picked.has(id));
 		node.classList.toggle("found", board.found.has(id));
+		node.classList.toggle("faded", Boolean(board.slide) && !board.slide.has(id));
 	}
 	for (const id of changed) board.sizes.set(id, { w: board.nodes.get(id).offsetWidth, h: board.nodes.get(id).offsetHeight });
 	relayout();
+}
+
+/** @param {HTMLElement} node */
+export function tint(node, id) {
+	const color = colorOf(id);
+	node.style.setProperty("--c", cssColor(color));
+	node.style.setProperty("--ink", ink(color));
 }
 
 // Places the ideas again without rebuilding them, as when a picture finished loading
@@ -118,12 +139,12 @@ export function relayout() {
 		node.style.transform = `translate(${place.x}px, ${place.y}px)`;
 		node.dataset.side = place.side < 0 ? "left" : "right";
 	}
-	drawLinks();
+	drawLines();
 	placeTools();
 }
 
 function fill(node, id) {
-	const { title, image, note, collapsed, width } = idea(id);
+	const { image, note, collapsed, width } = idea(id);
 	node.replaceChildren(element("span", "resize"));
 	node.style.maxWidth = width ? `${width}px` : "";
 	if (image) {
@@ -137,17 +158,12 @@ function fill(node, id) {
 		source(image).then((url) => { picture.src = url; }, () => {});
 		node.append(picture);
 	}
-	const text = element("div", "idea-text");
-	title.split("\n").forEach((line, index) => {
-		if (index) text.append(element("br"));
-		inline(text, line);
-	});
-	node.append(text);
+	node.append(...content(id));
 	if (note) {
 		const badge = element("button", "idea-note");
 		badge.type = "button";
 		badge.innerHTML = NOTE_ICON;
-		badge.onclick = () => editIdea(id, "note");
+		badge.onclick = () => editIdea(id, "details");
 		node.append(badge);
 	}
 	if (kids(id).length && depth(id)) {
@@ -158,37 +174,61 @@ function fill(node, id) {
 	}
 }
 
-function drawLinks() {
-	const links = $("links");
-	links.replaceChildren();
-	for (const [id, from] of board.places) {
-		for (const child of shown(id)) {
-			const to = board.places.get(child);
-			const side = to.side;
-			const path = document.createElementNS(SVG, "path");
-			const [sx, sy] = [side > 0 ? from.x + from.w : from.x, from.y + from.h / 2];
-			const [ex, ey] = [side > 0 ? to.x : to.x + to.w, to.y + to.h / 2];
-			path.setAttribute("d", from.side ? elbow(sx, sy, ex, ey, side) : `M${sx} ${sy}C${sx + side * 36} ${sy} ${ex - side * 36} ${ey} ${ex} ${ey}`);
-			path.style.stroke = cssColor(colorOf(child));
-			if (!from.side) path.classList.add("trunk");
-			links.append(path);
-		}
+// The text of an idea with its task box and icons, then what it carries, as the board and the outline both show them
+/** @returns {HTMLElement[]} */
+export function content(id) {
+	const { title, icons, task, due, comments = [], files = [] } = idea(id);
+	const text = element("div", "idea-text");
+	if (task) {
+		const box = element("button", "idea-task", task === "done" ? "\u2713" : "");
+		box.type = "button";
+		box.setAttribute("role", "checkbox");
+		box.ariaChecked = String(task === "done");
+		box.ariaLabel = t("mapTaskDone");
+		box.onclick = () => editAll([id], { task: idea(id).task === "done" ? "todo" : "done" });
+		text.append(box);
 	}
+	if (icons) text.append(element("span", "idea-icons", icons));
+	const words = element("span", "idea-words");
+	title.split("\n").forEach((line, index) => {
+		if (index) words.append(element("br"));
+		inline(words, line);
+	});
+	text.append(words);
+
+	const marks = element("div", "idea-marks");
+	const mark = (svg, label, act) => {
+		const badge = element("button", "idea-mark");
+		badge.type = "button";
+		badge.innerHTML = svg;
+		badge.append(label);
+		badge.onclick = act;
+		marks.append(badge);
+		return badge;
+	};
+	if (due) mark("", dueLabel(due), () => editIdea(id, "details")).dataset.due = task === "done" ? "done" : dueState(due);
+	if (comments.length) mark(COMMENT_ICON, String(comments.length), () => editIdea(id, "details"));
+	for (const file of files.filter(playable)) mark(PLAY_ICON, file.name, () => openFile(file));
+	const others = files.filter((file) => !playable(file));
+	if (others.length) mark(FILE_ICON, others.length === 1 ? others[0].name : String(others.length), () => (others.length === 1 ? openFile(others[0]) : editIdea(id, "details")));
+	return marks.childElementCount ? [text, marks] : [text];
 }
 
-// A line out of the parent, down its trunk, and into the child with a rounded corner, as MindMeister draws them
-function elbow(sx, sy, ex, ey, side) {
-	const trunk = sx + side * 16;
-	if (Math.abs(ey - sy) < 1) return `M${sx} ${sy}H${ex}`;
-	const turn = Math.sign(ey - sy);
-	const radius = Math.min(12, Math.abs(ey - sy), Math.abs(ex - trunk));
-	return `M${sx} ${sy}H${trunk}V${ey - turn * radius}Q${trunk} ${ey} ${trunk + side * radius} ${ey}H${ex}`;
+const dueLabel = (/** @type {string} */ due) => new Date(`${due}T00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+
+/** @param {string} due */
+function dueState(due) {
+	const now = new Date();
+	const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+	if (due === today) return "today";
+	return due < today ? "late" : "later";
 }
 
 // View
 
 function applyView() {
 	$("sheet").style.transform = `translate(${board.x}px, ${board.y}px) scale(${board.scale})`;
+	$("sheet").classList.toggle("far", board.scale < FAR_SCALE);
 	$("map-zoom-level").textContent = `${Math.round(board.aim.scale * 100)}%`;
 	placeTools();
 }
@@ -246,19 +286,20 @@ export function reveal(id) {
 	glide();
 }
 
-export function fit() {
-	const places = [...board.places.values()];
+// Shows ideas as large as the screen holds them, the whole map unless told which, up to `largest` times their size
+export function fit(ids = [...board.places.keys()], largest = 1) {
+	const places = ids.map((id) => board.places.get(id)).filter(Boolean);
 	if (!places.length) return;
 	const [left, top] = [Math.min(...places.map((p) => p.x)), Math.min(...places.map((p) => p.y))];
 	const [right, bottom] = [Math.max(...places.map((p) => p.x + p.w)), Math.max(...places.map((p) => p.y + p.h))];
 	const { width, height } = $("board").getBoundingClientRect();
-	const scale = Math.min(1, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
+	const scale = Math.min(largest, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
 	board.aim = { x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale, scale };
 	glide();
 }
 
 // The view scaled by `factor` around a point of the board, which stays where it is on the screen
-function scaled(view, factor, cx, cy) {
+export function scaled(view, factor, cx, cy) {
 	const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
 	return { x: cx - (cx - view.x) * (scale / view.scale), y: cy - (cy - view.y) * (scale / view.scale), scale };
 }
@@ -268,186 +309,51 @@ export function zoom(factor, cx = $("board").clientWidth / 2, cy = $("board").cl
 	glide();
 }
 
-// The toolbar of the selected idea floats above it on a wide screen; a phone docks it at the bottom, as its stylesheet says
+// A point of the screen on the sheet, where the root's middle is 0, 0
+export function onSheet(clientX, clientY) {
+	const { left, top } = $("board").getBoundingClientRect();
+	return [(clientX - left - board.x) / board.scale, (clientY - top - board.y) / board.scale];
+}
+
+// What the toolbar and the panel follow, in pixels of the board: the selected idea, or the label of the selected connection
+function anchor() {
+	const place = board.places.get(board.selected);
+	if (place) return [(place.x + place.w / 2) * board.scale + board.x, place.y * board.scale + board.y, (place.y + place.h) * board.scale + board.y];
+	const line = board.link && $("links").querySelector(".map-link.selected");
+	if (!line) return null;
+	// Under the middle of the line, which its panel then leaves in view
+	const [box, { left, top }] = [line.getBoundingClientRect(), $("board").getBoundingClientRect()];
+	const middle = box.top + box.height / 2 - top;
+	return [box.left + box.width / 2 - left, middle - 12, middle + 12];
+}
+
+// The toolbar of the selected idea floats above it on a wide screen; a phone and the outline dock it at the bottom, as the stylesheet says
 export function placeTools() {
 	const tools = $("map-tools");
-	const place = board.places.get(board.selected);
-	const phone = PHONE.matches;
-	tools.hidden = !place && !phone;
-	if (!place) return;
-	const [x, top, bottom] = [(place.x + place.w / 2) * board.scale + board.x, place.y * board.scale + board.y, (place.y + place.h) * board.scale + board.y];
-	tools.style.setProperty("--x", `${Math.round(x)}px`);
-	tools.style.setProperty("--y", `${Math.round(top)}px`);
-
-	// The color and shape popover opens above the idea and its toolbar, or under the idea when the screen has no room above
-	const style = $("map-style");
-	if (style.hidden) return;
+	const at = anchor();
+	const docked = PHONE.matches || !$("map-outline").hidden;
+	tools.classList.toggle("docked", docked);
+	tools.hidden = !docked && !board.places.has(board.selected);
+	const panel = $("map-style");
 	const { clientWidth: width, clientHeight: height } = $("board");
-	const above = top - 12 - (phone ? 0 : tools.offsetHeight + 14) - style.offsetHeight;
-	const lowest = height - style.offsetHeight - (phone ? tools.offsetHeight + 26 : 8);
-	style.style.left = `${Math.round(Math.min(Math.max(8, x - style.offsetWidth / 2), width - style.offsetWidth - 8))}px`;
-	style.style.top = `${Math.round(above >= 8 ? above : Math.min(bottom + 12, lowest))}px`;
-}
-
-// Gestures: one pointer pans the map or, from an idea, selects it, drags it with the mouse, or drags it after a finger rests;
-// two fingers zoom
-
-const pointers = new Map();
-let gesture = null;
-// The picture just tapped, opened by the click that follows the release: a viewer opened any sooner receives that click and closes
-let tapped = "";
-
-export function wireBoard() {
-	const surface = $("board");
-	surface.addEventListener("pointerdown", down);
-	surface.addEventListener("pointermove", move);
-	surface.addEventListener("pointerup", up);
-	surface.addEventListener("pointercancel", up);
-	surface.addEventListener("click", () => {
-		if (tapped) view(tapped);
-		tapped = "";
-	});
-	surface.addEventListener("dblclick", (event) => {
-		// The board holds the pointer, so the event's target is the board itself
-		const target = document.elementFromPoint(event.clientX, event.clientY);
-		const node = target?.closest(".idea");
-		if (!(node instanceof HTMLElement)) return;
-		if (target.classList.contains("resize")) commit([{ op: "edit", id: node.dataset.id, width: 0 }]);
-		else editIdea(node.dataset.id, "title");
-	});
-	// The wheel zooms toward the pointer, a pinch of a trackpad too (Ctrl); a trackpad's two fingers scrolling sideways,
-	// or Shift with the wheel, move the map
-	surface.addEventListener("wheel", (event) => {
-		event.preventDefault();
-		if (event.deltaX && !event.ctrlKey) return hold({ x: board.aim.x - event.deltaX, y: board.aim.y - event.deltaY, scale: board.aim.scale });
-		const rect = surface.getBoundingClientRect();
-		const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 40 : event.deltaY;
-		zoom(Math.exp(-pixels / 400), event.clientX - rect.left, event.clientY - rect.top);
-	}, { passive: false });
-}
-
-function down(event) {
-	const target = /** @type {HTMLElement} */ (event.target);
-	if (target.closest("button, a, textarea")) return;
-	$("board").setPointerCapture(event.pointerId);
-	tapped = "";
-	hold();
-	pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-	clearTimeout(gesture?.timer);
-	if (pointers.size === 2) {
-		const [a, b] = [...pointers.values()];
-		gesture = { kind: "pinch", distance: Math.hypot(a.x - b.x, a.y - b.y) };
-		return;
+	const across = (node, x) => Math.round(Math.max(8, Math.min(x - node.offsetWidth / 2, width - node.offsetWidth - 8)));
+	// An idea at the top of the board has its toolbar under it
+	const under = Boolean(at) && at[1] < tools.offsetHeight + 22;
+	if (at && !docked) {
+		tools.style.setProperty("--x", `${across(tools, at[0])}px`);
+		tools.style.setProperty("--y", `${Math.round(under ? at[2] + 14 : at[1] - 14 - tools.offsetHeight)}px`);
 	}
-	const node = target.closest(".idea");
-	const id = node instanceof HTMLElement ? node.dataset.id : "";
-	if (target.classList.contains("resize")) {
-		gesture = { kind: "resize", id, x: event.clientX, from: board.sizes.get(id).w, width: 0 };
-		return;
-	}
-	gesture = { kind: id ? "press" : "pan", id, x: event.clientX, y: event.clientY, viewX: board.x, viewY: board.y, moved: false, timer: 0, mouse: event.pointerType === "mouse", picture: target.classList.contains("idea-image") };
-	if (id && !gesture.mouse) gesture.timer = setTimeout(() => startDrag(gesture), HOLD_MS);
-}
+	if (panel.hidden) return;
 
-function move(event) {
-	if (!pointers.has(event.pointerId) || !gesture) return;
-	pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-	const rect = $("board").getBoundingClientRect();
-	if (gesture.kind === "pinch" && pointers.size === 2) {
-		const [a, b] = [...pointers.values()];
-		const distance = Math.hypot(a.x - b.x, a.y - b.y);
-		hold(scaled(board, distance / gesture.distance, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top));
-		gesture.distance = distance;
-		return;
-	}
-	if (gesture.kind === "resize") return resize(event);
-	const [dx, dy] = [event.clientX - gesture.x, event.clientY - gesture.y];
-	if (!gesture.moved && Math.hypot(dx, dy) < SLOP) return;
-	gesture.moved = true;
-	clearTimeout(gesture.timer);
-	if (gesture.kind === "press" && gesture.mouse && gesture.id !== map.root) startDrag(gesture);
-	if (gesture.kind === "drag") drag(event, dx, dy, rect);
-	else if (gesture.kind !== "pinch") {
-		gesture.kind = "pan";
-		hold({ x: gesture.viewX + dx, y: gesture.viewY + dy, scale: board.scale });
-	}
-}
-
-function up(event) {
-	pointers.delete(event.pointerId);
-	if (!gesture) return;
-	clearTimeout(gesture.timer);
-	const done = gesture;
-	if (pointers.size) return;
-	gesture = null;
-	if (done.kind === "resize") {
-		if (!done.width) return;
-		const node = board.nodes.get(done.id);
-		node.style.width = "";
-		node.style.maxWidth = `${done.width}px`;
-		board.sizes.set(done.id, { w: node.offsetWidth, h: node.offsetHeight });
-		relayout();
-		commit([{ op: "edit", id: done.id, width: done.width }]);
-	} else if (done.kind === "drag") drop(done);
-	else if (done.kind === "press" && !done.moved) {
-		if (done.picture) tapped = idea(done.id).image;
-		if (done.id === board.selected && !done.mouse && !done.picture) editIdea(done.id, "title");
-		else select(done.id);
-	} else if (done.kind === "pan" && !done.moved) select("");
-}
-
-// The idea follows the handle while it is dragged, then keeps the width of its text: the width is a wrapping limit, never wider than the text
-function resize(event) {
-	const node = board.nodes.get(gesture.id);
-	const grown = (event.clientX - gesture.x) / board.scale;
-	const wanted = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, gesture.from + grown)));
-	node.style.width = "";
-	node.style.maxWidth = `${wanted}px`;
-	// offsetWidth rounds a fractional text width down, which would wrap the last word
-	gesture.width = Math.min(wanted, node.offsetWidth + 1);
-	node.style.width = `${wanted}px`;
-	board.sizes.set(gesture.id, { w: node.offsetWidth, h: node.offsetHeight });
-	relayout();
-}
-
-function startDrag(press) {
-	if (press.id === map.root || press !== gesture) return;
-	press.kind = "drag";
-	press.branch = new Set(branch(press.id));
-	board.nodes.get(press.id).classList.add("dragging");
-	navigator.vibrate?.(15);
-}
-
-function drag(event, dx, dy, rect) {
-	const place = board.places.get(gesture.id);
-	board.nodes.get(gesture.id).style.transform = `translate(${place.x + dx / board.scale}px, ${place.y + dy / board.scale}px)`;
-	const [mx, my] = [(event.clientX - rect.left - board.x) / board.scale, (event.clientY - rect.top - board.y) / board.scale];
-	gesture.target = null;
-	for (const [id, at] of board.places) {
-		if (gesture.branch.has(id) || mx < at.x - 8 || mx > at.x + at.w + 8 || my < at.y - 8 || my > at.y + at.h + 8) continue;
-		const share = (my - at.y) / at.h;
-		gesture.target = { id, zone: id === map.root || (share > 0.3 && share < 0.7) ? "child" : share <= 0.3 ? "before" : "after", side: mx < 0 ? "left" : "right" };
-	}
-	for (const [id, node] of board.nodes) node.dataset.drop = gesture.target?.id === id ? gesture.target.zone : "";
-}
-
-function drop(done) {
-	for (const node of board.nodes.values()) node.dataset.drop = "";
-	board.nodes.get(done.id).classList.remove("dragging");
-	const target = done.target;
-	if (!target) {
-		relayout();
-		return;
-	}
-	const parent = target.zone === "child" ? target.id : idea(target.id).parent;
-	const list = siblings(parent);
-	let index = target.zone === "child" ? -1 : list.indexOf(target.id) + (target.zone === "after" ? 1 : 0);
-	if (index > list.indexOf(done.id) && list.includes(done.id)) index--;
-	/** @type {import("./model.js").Change[]} */
-	const changes = [{ op: "move", id: done.id, parent, index }];
-	const shownSide = board.places.get(target.id).side < 0 ? "left" : "right";
-	if (parent === map.root) changes.push({ op: "edit", id: done.id, side: target.zone === "child" ? target.side : shownSide });
-	if (target.zone === "child" && idea(parent).collapsed) changes.push({ op: "edit", id: parent, collapsed: false });
-	commit(changes);
+	// The panel opens above the idea and its toolbar, or under them, where it scrolls when neither side holds it whole
+	const [x, top, bottom] = docked || !at || panel.dataset.panel === "theme" ? [width / 2, height, height] : at;
+	const room = tools.hidden ? 0 : tools.offsetHeight + 14;
+	const over = Math.min(top, height) - 12 - (under ? 0 : room);
+	const below = Math.max(bottom, 0) + 12 + (under ? room : 0);
+	const tall = panel.scrollHeight + 2;
+	const above = tall <= over - 8 || over >= height - below;
+	panel.style.maxHeight = `${Math.round(above ? over - 8 : height - below - 8)}px`;
+	panel.style.left = `${across(panel, x)}px`;
+	panel.style.top = `${Math.round(above ? Math.max(8, over - tall) : below)}px`;
 }
 

@@ -16,11 +16,39 @@ BRANCH_COLORS: tuple[str, ...] = ("blue", "purple", "pink", "red", "orange", "ye
 """ The colors a branch of the root takes when it has none, the least used first, so that a change recolors no other branch. """
 SIDES: tuple[str, ...] = ("", "left", "right")
 """ Where a branch of the root goes, empty to let the page balance the two sides. """
-EDITABLE: tuple[str, ...] = ("title", "collapsed", "color", "shape", "side", "note", "image", "width")
-""" The columns of an idea besides its place in the tree. """
 
 
 # Classes
+class Comment(msgspec.Struct, frozen=True, omit_defaults=True):
+	""" A comment on an idea. """
+	text: str
+	at: float = 0
+	""" In seconds since 1970, 0 when whoever wrote it did not tell. """
+	by: str = ""
+	""" Who wrote it, empty for the user. """
+
+
+class Attachment(msgspec.Struct, frozen=True):
+	""" A file attached to an idea, a video among others. """
+	file: str
+	""" The name the hub gave it, served at /api/map-files/<file>. """
+	name: str
+	type: str
+	""" Its media type, as the browser that sent it told. """
+	size: int
+	""" In bytes. """
+
+
+class Link(msgspec.Struct, frozen=True, omit_defaults=True):
+	""" A connection from an idea to another anywhere in the map, not drawn while the map lacks the other. """
+	to: str
+	label: str = ""
+	color: str = ""
+	""" As the color of an idea, empty for a neutral line. """
+	arrows: str = ""
+	""" "both" or "none", empty for one toward the other idea. """
+
+
 class Idea(msgspec.Struct, frozen=True, kw_only=True, omit_defaults=True):
 	""" An idea of a map, its fields empty for the look the page gives it by default. """
 	id: str = ""
@@ -41,6 +69,26 @@ class Idea(msgspec.Struct, frozen=True, kw_only=True, omit_defaults=True):
 	""" The name the hub gave its picture, served at /api/images/<name>. """
 	width: int = 0
 	""" In CSS pixels, the text wrapping inside it, 0 for as wide as the text up to the page's maximum. """
+	icons: str = ""
+	""" Emoji shown before the title, one after another. """
+	boundary: str = ""
+	""" A frame drawn around the idea and its branch: a color as `color` takes, "auto" for the branch's, empty for none. """
+	at: tuple[int, int] | None = None
+	""" Where a floating idea lies, its middle in CSS pixels from the root's, read only on a branch of the root.
+	None for an idea the layout places. """
+	task: str = ""
+	""" "todo" or "done", empty for an idea that is no task. """
+	due: str = ""
+	""" The day a task is due, as YYYY-MM-DD. """
+	comments: tuple[Comment, ...] = ()
+	files: tuple[Attachment, ...] = ()
+	links: tuple[Link, ...] = ()
+	theme: str = ""
+	""" The look of the whole map, read only on the root as `line` and `font`: "ocean", "forest", "candy", "night" or "mono". """
+	line: str = ""
+	""" How the branches are drawn: "curved" or "straight", empty for angular. """
+	font: str = ""
+	""" "serif", "rounded", "hand" or "mono", empty for the page's. """
 
 
 # Pyright reads `frozen` of a class where it is written, not of its subclasses, which msgspec makes frozen too
@@ -66,6 +114,17 @@ class Edit(Change, tag="edit"):
 	note: str | msgspec.UnsetType = msgspec.UNSET
 	image: str | msgspec.UnsetType = msgspec.UNSET
 	width: int | msgspec.UnsetType = msgspec.UNSET
+	icons: str | msgspec.UnsetType = msgspec.UNSET
+	boundary: str | msgspec.UnsetType = msgspec.UNSET
+	at: tuple[int, int] | msgspec.UnsetType | None = msgspec.UNSET
+	task: str | msgspec.UnsetType = msgspec.UNSET
+	due: str | msgspec.UnsetType = msgspec.UNSET
+	comments: tuple[Comment, ...] | msgspec.UnsetType = msgspec.UNSET
+	files: tuple[Attachment, ...] | msgspec.UnsetType = msgspec.UNSET
+	links: tuple[Link, ...] | msgspec.UnsetType = msgspec.UNSET
+	theme: str | msgspec.UnsetType = msgspec.UNSET
+	line: str | msgspec.UnsetType = msgspec.UNSET
+	font: str | msgspec.UnsetType = msgspec.UNSET
 
 
 class Move(Change, tag="move"):
@@ -81,6 +140,8 @@ class Remove(Change, tag="remove"):
 
 
 type AnyChange = Add | Edit | Move | Remove
+EDITABLE: tuple[str, ...] = tuple(name for name in Edit.__struct_fields__ if name != "id")
+""" The fields of an idea besides its place in the tree. """
 
 
 class MapEntry(msgspec.Struct, frozen=True):

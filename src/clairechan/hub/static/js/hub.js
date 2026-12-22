@@ -4,6 +4,7 @@ import { LIMITS_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $ } from "./dom.js";
 import { t } from "./i18n.js";
 import { receive } from "./messages.js";
+import { forgetMaps } from "./maps/outbox.js";
 
 const RETRY_MS = [1000, 2000, 5000, 10000];
 
@@ -58,7 +59,10 @@ export async function api(path, init = {}) {
 	const token = state.token;
 	const response = await fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
 	if (response.status === 401 && token === state.token) forget(t("tokenRefused"));
-	if (!response.ok) throw new Error((await response.json().catch(() => null))?.error || String(response.status));
+	if (!response.ok) {
+		const why = (await response.json().catch(() => null))?.error || String(response.status);
+		throw Object.assign(new Error(why), { status: response.status });
+	}
 	return response;
 }
 
@@ -75,6 +79,7 @@ export async function renew() {
 // Signing out revokes the token on the hub too, so that a copy of it left elsewhere opens nothing
 export async function signOut() {
 	try { await api("/api/token", { method: "DELETE" }); } catch { /* forgotten here all the same */ }
+	forgetMaps();
 	forget();
 }
 
