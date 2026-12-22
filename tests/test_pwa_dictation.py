@@ -72,10 +72,22 @@ class CountingEars:
 		return f"{text}."
 
 
+class RewritingEars(CountingEars):
+	""" Writes its first word another way each time it hears, as Parakeet changes its mind about one said before. """
+	def __init__(self) -> None:
+		self.hearings = 0
+
+	def __call__(self, samples: Samples) -> str:
+		self.hearings += 1
+		return super().__call__(samples).replace("one", "One," if self.hearings % 2 else "one", 1)
+
+
 @contextmanager
-def dictating(chrome: Devtools, store: Store, tmp_path: Path, *, touch: bool = True) -> Generator[Gestures]:
+def dictating(
+	chrome: Devtools, store: Store, tmp_path: Path, *, touch: bool = True, ears: type[CountingEars] = CountingEars,
+) -> Generator[Gestures]:
 	""" The page of a phone, its draft "Ask to review.", the cursor after "Ask", on a hub that answers on the loopback. """
-	app = create_app(store, ["127.0.0.0/8"], CountingEars(), machines=tmp_path / "machines.toml")
+	app = create_app(store, ["127.0.0.0/8"], ears(), machines=tmp_path / "machines.toml")
 	server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning"))
 	# The loop of the hub's Linux server: Windows' own one sometimes never finishes closing a socket the page holds
 	running = threading.Thread(target=asyncio.run, args=(server.serve(),), kwargs={"loop_factory": asyncio.SelectorEventLoop})
@@ -144,6 +156,24 @@ def test_words_show_as_they_are_said_then_go_at_the_cursor(chrome: Devtools, sto
 	assert str(after["draft"]).startswith("Ask one two three four")
 	assert str(after["draft"]).endswith(". to review.")
 	assert (after["writing"], after["focused"], after["microphone"], after["errors"]) == (True, True, ["ended"], [])
+
+
+def test_words_already_shown_do_not_fade_in_again_when_an_earlier_one_is_rewritten(
+	chrome: Devtools, store: Store, tmp_path: Path,
+) -> None:
+	with dictating(chrome, store, tmp_path, ears=RewritingEars) as page:
+		page.run("""(() => {
+			const box = document.getElementById("dictated");
+			window.__faded = [];
+			const record = () => window.__faded.push(box.querySelector(".fresh")?.textContent ?? "");
+			new MutationObserver(record).observe(box, { childList: true });
+		})()""")
+		page.press(button("mic"))
+		heard(page, 8)
+		faded = page.run("window.__faded")
+
+	assert stp.is_generic_instance(faded, list[str])
+	assert sum("two" in each for each in faded) == 1, faded
 
 
 def test_cancelling_keeps_the_draft_and_frees_the_microphone(chrome: Devtools, store: Store, tmp_path: Path) -> None:

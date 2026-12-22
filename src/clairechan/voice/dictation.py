@@ -1,7 +1,9 @@
 """ Dictation: what the user says, typed where the keyboard focus is, as characters of their own whatever the keyboard layout. """
 # Imports
 import ctypes
+import difflib
 import itertools
+import re
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from ctypes import wintypes
@@ -10,7 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from clairechan.config import TRANSCRIBING_S
-from clairechan.voice.audio import Audio, has_voice
+from clairechan.voice.audio import Audio, ends_silent, has_voice
 from clairechan.voice.push_to_talk import CTRL, CTRL_KEYS, DOWN
 
 # Constants
@@ -25,8 +27,12 @@ SENTENCE_ENDS: tuple[str, ...] = (".", "!", "?")
 """ How a word Whisper ends a sentence with ends, up to which a corrected dictation types what it heard. """
 LIVE_FRAMES: int = 16
 """ New sound (0.5 s) past which a dictation still held is transcribed again. """
+REWRITE_WORDS: int = 3
+""" How many words more than were typed a later transcription may hold before the last typed one. """
 DICTATION_PROMPT: str = "Claude, Claude Code, Opus, Sonnet, Haiku, Claire."
 """ Given to Whisper as the sentence before a dictated phrase, so that it spells these names this way. """
+NAMES_ECHO: re.Pattern[str] = re.compile(r",? *\bSonnet,? Haiku,? Claire\b")
+""" The end of that list, which Whisper goes on writing after one of its names is said. """
 
 
 # Classes
@@ -64,9 +70,9 @@ class Dictation:
 	voiced: bool = False
 	""" Whether a voice was found in it, without which Whisper is left alone. """
 	heard: list[str] = field(default_factory=list[str])
-	""" The words of the transcription before, but its last one. """
-	typed: int = 0
-	""" How many words are typed, or handed to be corrected and typed, which are never taken back. """
+	""" The words of the transcription before that were not typed, but its last one. """
+	typed: list[str] = field(default_factory=list[str])
+	""" The words typed, or handed to be corrected and typed, which are never taken back. """
 	typist: ThreadPoolExecutor | None = None
 	""" The thread that corrects and types the sentences one after the other, started with the first one. """
 
@@ -82,12 +88,12 @@ class Dictation:
 
 		self.sent = len(spoken)
 		# Searched in the recent sound only, as the keys may be held long in silence before a word
-		talking = has_voice(spoken[-2 * LIVE_FRAMES:])
-		self.voiced = self.voiced or talking
+		recent = spoken[-2 * LIVE_FRAMES:]
+		self.voiced = self.voiced or has_voice(recent)
 		if not self.voiced:
 			return
-		# Whisper hears a phrase faster and drops less of it than the whole dictation, so a pause of a second ends one
-		self.closes_at = None if talking else len(spoken)
+		# Whisper hears a phrase faster and drops less of it than the whole dictation, so a silence ends one
+		self.closes_at = len(spoken) if ends_silent(recent) else None
 		self.pending = transcribing(np.concatenate(spoken[self.start:]), DICTATION_PROMPT)
 
 	def close(self) -> None:
@@ -109,17 +115,17 @@ class Dictation:
 	def hear(self, text: str) -> None:
 		""" Types the new words that this transcription and the one before agree on, but their last, which the sound may cut,
 		and only up to the end of their last sentence when they are corrected. """
-		words = text.split()[:-1]
+		words = untyped(self.typed, text.split()[:-1])
 		agreed = len(list(itertools.takewhile(lambda pair: pair[0] == pair[1], zip(self.heard, words, strict=False))))
-		self.heard = words
 		if self.correct:
-			agreed = next((end for end in range(agreed, self.typed, -1) if words[end - 1].endswith(SENTENCE_ENDS)), self.typed)
-		self.type_words(words[self.typed:agreed])
+			agreed = next((end for end in range(agreed, 0, -1) if words[end - 1].endswith(SENTENCE_ENDS)), 0)
+		self.heard = words[agreed:]
+		self.type_words(words[:agreed])
 
 	def end(self, text: str) -> None:
 		""" Types what the transcription of the whole phrase holds past the words already typed, and starts the next phrase. """
-		self.type_words(text.split()[self.typed:])
-		self.heard, self.typed = [], 0
+		self.type_words(untyped(self.typed, text.split()))
+		self.heard, self.typed = [], []
 
 	def finish(self, text: str) -> None:
 		""" Ends the last phrase, on release, and returns once every phrase is typed. """
@@ -130,7 +136,7 @@ class Dictation:
 	def type_words(self, words: list[str]) -> None:
 		if not words:
 			return
-		self.typed += len(words)
+		self.typed += words
 		if not self.correct:
 			type_text(f"{' '.join(words)} ")
 			return
@@ -139,6 +145,22 @@ class Dictation:
 
 
 # Functions
+def untyped(typed: list[str], words: list[str]) -> list[str]:
+	""" The words of a new transcription past those already typed, found by what they say rather than by how many they are,
+	as Whisper may add or drop words among those it heard before.
+
+	>>> untyped("On ira là où je veux".split(), "On ira où je veux, demain.".split())
+	['demain.']
+	>>> untyped("Il y a".split(), "Il y en a deux".split())
+	['deux']
+	"""
+	said, heard = ([re.sub(r"\W", "", word.casefold()) for word in each] for each in (typed, words[:len(typed) + REWRITE_WORDS]))
+	matches = difflib.SequenceMatcher(None, said, heard, autojunk=False).get_matching_blocks()
+	# The last match is followed by an empty one marking both ends, which shifts nothing
+	shift = matches[-2].b - matches[-2].a if len(matches) > 1 else 0
+	return words[len(typed) + shift:]
+
+
 def type_corrected(correct: Callable[[str], str], text: str) -> None:
 	""" Types `text` once `correct` gave it back. """
 	type_text(f"{correct(text)} ")

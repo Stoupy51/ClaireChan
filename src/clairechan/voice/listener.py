@@ -18,7 +18,7 @@ from clairechan.modules.characters import spelling
 from clairechan.phrases import match_phrase
 from clairechan.voice.audio import FRAME, GPU, RATE, Audio, Speech, Whisper, has_voice, load_whisper, utterances
 from clairechan.voice.correction import Corrector, whisper_prompt
-from clairechan.voice.dictation import DICTATION_PROMPT, Dictation
+from clairechan.voice.dictation import DICTATION_PROMPT, NAMES_ECHO, Dictation
 from clairechan.voice.push_to_talk import POLL_S
 from clairechan.voice.wake import spot_wake
 
@@ -339,8 +339,8 @@ def transcribe(whisper: Whisper, audio: Audio, language: str | None, spelled: st
 	segments, info = whisper.transcribe(
 		audio, language=language, beam_size=1, condition_on_previous_text=False, initial_prompt=spelled,
 	)
-	text = " ".join(segment.text.strip() for segment in segments)
-	return ("" if is_echo(text, spelled) else text), info.language, info.language_probability
+	text = NAMES_ECHO.sub("", " ".join(segment.text.strip() for segment in segments))
+	return (text if WORDS.search(text) and not is_echo(text, spelled) else ""), info.language, info.language_probability
 
 
 def is_echo(text: str, spelled: str = SPELLING) -> bool:

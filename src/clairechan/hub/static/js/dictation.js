@@ -182,12 +182,13 @@ function close(current) {
 	queueMicrotask(reloadIfIdle);
 }
 
-// What is being said, where it will go in the message, the words new since the last time fading in
+// What is being said, where it will go in the message, the words past as many as were shown fading in:
+// one rewritten changes in place, as fading it in again would blink out all that follows it
 /** @param {string} heard */
 function show(heard) {
 	const { before, after } = around(heard);
-	let kept = 0;
-	while (kept < heard.length && heard[kept] === take.heard[kept]) kept++;
+	const shown = take.heard ? take.heard.split(" ").length : 0;
+	const kept = heard.split(" ").slice(0, shown).join(" ").length;
 	take.heard = heard;
 	const box = $("dictated");
 	const written = before + heard + after ? [before + heard.slice(0, kept), element("span", "fresh", heard.slice(kept)), after] : [];

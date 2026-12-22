@@ -34,6 +34,8 @@ EARLY_CHECK_FRAMES: int = 40
 """ Length (1.3 s) at which a sentence still being spoken is transcribed once, so she reacts to the wake phrase before it ends. """
 VOICED_START: int = 8
 """ Voiced frames in a row (250 ms) that start a sentence, and that a held key's sound needs to be sent. """
+END_SILENCE: int = 16
+""" Silent frames in a row (500 ms) that end a sentence. """
 STALL_S: float = 2.0
 """ Seconds without a frame after which the microphone's stream is considered dead. """
 GPU: bool = ctranslate2.get_cuda_device_count() > 0
@@ -118,6 +120,12 @@ def has_voice(frames: list[Audio]) -> bool:
 	return any(voiced >= VOICED_START for _, voiced, _ in voice_activity(iter(frames)))
 
 
+def ends_silent(frames: list[Audio]) -> bool:
+	""" Whether the frames end on a silence long enough to end a sentence. """
+	*_, (_, _, silent) = voice_activity(iter(frames))
+	return silent >= END_SILENCE
+
+
 def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | None]:
 	""" Sentences cut out of the frames: one starts after 250 ms above the threshold and ends after 500 ms of silence or 15 s.
 
@@ -135,7 +143,7 @@ def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | Non
 		else:
 			continue
 
-		ended = silent >= 16 or len(speech) >= 15 * RATE // FRAME
+		ended = silent >= END_SILENCE or len(speech) >= 15 * RATE // FRAME
 		if ended or len(speech) == EARLY_CHECK_FRAMES:
 			yield Speech(audio=np.concatenate(speech), ended=ended)
 		if ended:
