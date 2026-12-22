@@ -83,7 +83,10 @@ def confirm_model(core: Core, conversation_id: str, model: str) -> None:
 
 
 def on_rate_limit(core: Core, session: Session) -> None:
-	if session.conversation.parent or core.engine.terminal or session.account.engine != "claude":
+	""" Has the conversation of a turn that failed on its plan's limits go on with another Claude account, never with Codex,
+	which only the user picks. Called once the hooks of that turn are all followed, as it replaces their session. """
+	replaced = core.sessions.get(session.conversation.id) is not session
+	if replaced or session.conversation.parent or session.account.engine != "claude":
 		return
 
 	core.pool.exhaust(session.account.name)

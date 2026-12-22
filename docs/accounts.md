@@ -59,8 +59,9 @@ An OpenAI-compatible API runs the same way, through Codex: the setup writes its 
 Codex speaks only the Responses API, so the API must offer it, not only Chat Completions.
 
 With more than one account, a click on an account's name in the hub's usage panel sends the new conversations of every machine there. A conversation already started stays on its account.
-A Claude conversation can resume on another Claude account when its quota runs low. Terminal sessions stay on their account.
-To switch between Claude and ChatGPT, choose a provider and model in the conversation header and confirm. The next message sends the history saved by the hub, including tool events and pictures, to the selected provider. The new session has its own context limit.
+A Claude conversation resumes by itself on another Claude account when its quota runs low, and a turn a limit ended is taken up there.
+The sessions of `claire` in your own terminals stay on their account.
+To switch between Claude and ChatGPT, which she never does by herself, choose a provider and model in the conversation header and confirm. The next message sends the history saved by the hub, including tool events and pictures, to the selected provider. The new session has its own context limit.
 
 > [!WARNING]
 > Using several Claude accounts must follow [Anthropic's terms](https://www.anthropic.com/legal/consumer-terms) and the terms of each plan: check that yours allow it before you list more than one account.

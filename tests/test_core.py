@@ -182,6 +182,7 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	first = core_.focused()
 	core_.on_happened(first, to_hub.Limits(used={}, allowed=False, account="perso"))
 	core_.on_happened(first, to_hub.Failed(text="rate_limit"))
+	QApplication.processEvents()
 	second = core_.sessions[conversation.id]
 	assert fake(first).closed
 	assert second is not first
@@ -226,17 +227,19 @@ def test_her_face_is_told_the_hubs_tools_its_sister_sessions_take(core: tuple[ap
 	assert [message.hub_servers for message in peer.sent if isinstance(message, to_face.Welcome)] == [servers]
 
 
-def test_the_remote_control_mode_stays_on_its_account_at_its_limits(core: tuple[app_module.Core, Peer]) -> None:
-	core_, peer = core
+def test_the_remote_control_mode_moves_to_another_claude_account_at_its_limits_never_to_codex(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, _peer = core
 	core_.engine = TerminalSession  # type: ignore[assignment]
-	conversation = core_.registry.current()
-	only = core_.focused()
-	core_.on_happened(only, to_hub.Limits(used={}, allowed=False, account="perso"))
-	core_.on_happened(only, to_hub.Failed(text="rate_limit"))
-	assert core_.sessions[conversation.id] is only
-	assert not fake(only).closed
-	assert conversation.account == "perso"
-	assert to_face.AccountSwitched not in peer.kinds()
+	core_.pool.accounts.append(Account("plus", engine="codex"))
+	# The remote control mode learns of a limit from the turn it ends alone, its reset time with it
+	for account in ("perso", "pro"):
+		session = core_.focused()
+		assert session.account.name == account
+		core_.on_happened(session, to_hub.Failed(text="rate_limit", retry_at=2_000_000_000))
+		QApplication.processEvents()
+	assert core_.focused() is session
 
 
 def offered(off: list[str]) -> to_core.Offer:

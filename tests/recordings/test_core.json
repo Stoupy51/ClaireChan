@@ -57,10 +57,10 @@
 	"test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
-	"test_the_remote_control_mode_runs_a_session_per_conversation": [
+	"test_the_remote_control_mode_moves_to_another_claude_account_at_its_limits_never_to_codex": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
-	"test_the_remote_control_mode_stays_on_its_account_at_its_limits": [
+	"test_the_remote_control_mode_runs_a_session_per_conversation": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	]
 }

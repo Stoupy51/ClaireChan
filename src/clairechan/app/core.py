@@ -307,8 +307,8 @@ class Core(QObject):
 		# A death reaches the hub only when it loses a turn, which `lost` tells
 		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
 			self.hub.link.tell(session.conversation.id, told)
-		if isinstance(told, to_hub.Failed) and told.text != STOPPED and self.pool.room(session.account.name) <= 0:
-			desktop.on_rate_limit(self, session)
+		if isinstance(told, to_hub.Failed) and told.text != STOPPED and (told.retry_at or self.pool.room(session.account.name) <= 0):
+			QTimer.singleShot(0, partial(desktop.on_rate_limit, self, session))
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """
