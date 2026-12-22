@@ -165,14 +165,14 @@ class Avatar(QWidget):
 	def lay_out(self, zoom: float, text_zoom: float) -> None:
 		self.zoom = zoom
 		self.text_zoom = text_zoom
-		# Pixmaps hold as many pixels as they cover once zoomed, so they stay sharp
+		# Sprites hold twice the pixels she covers: her breath draws her between two pixels, which blurs a sprite of the size it covers
 		ratio = QGuiApplication.primaryScreen().devicePixelRatio() * zoom
 		self.sprites: dict[str, QPixmap] = {}
 		for path in self.skin.path.glob("*.png"):
-			pixmap = QPixmap(str(path)).scaledToHeight(round(SPRITE_HEIGHT * ratio), Qt.TransformationMode.SmoothTransformation)
-			pixmap.setDevicePixelRatio(ratio)
+			pixmap = QPixmap(str(path)).scaledToHeight(round(2 * SPRITE_HEIGHT * ratio), Qt.TransformationMode.SmoothTransformation)
+			pixmap.setDevicePixelRatio(2 * ratio)
 			self.sprites[path.stem] = pixmap
-		self.sprite_width = round(self.sprites["idle"].width() / ratio)
+		self.sprite_width = round(self.sprites["idle"].deviceIndependentSize().width())
 		self.bubble.set_size(*self.fitted_bubble(zoom, text_zoom))
 		# In her own coordinates, which `zoom` scales: the bubble, scaled apart, overlaps her by a third of her width
 		self.sprite_left = max(0.0, text_zoom * self.bubble.width / zoom - 0.3 * self.sprite_width)

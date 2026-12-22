@@ -4,9 +4,10 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSettings, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter
+from PySide6.QtGui import QGuiApplication, QImage, QMouseEvent, QPainter, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from waiting import eventually
@@ -17,7 +18,7 @@ from clairechan.conversations import registry
 from clairechan.face import reconfigure, windows as windows_module
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.assistant import Assistant
-from clairechan.face.avatar import CROSSFADE_S, Avatar
+from clairechan.face.avatar import CROSSFADE_S, SPRITE_HEIGHT, SPRITE_TOP, Avatar
 from clairechan.face.avatar.pill import Pill
 from clairechan.face.bubble import TOP_MARGIN
 from clairechan.face.bubble.paper import PADDING
@@ -159,6 +160,29 @@ def test_her_face_stays_opaque_while_she_changes_pose(app: QApplication) -> None
 	painter.end()
 
 	assert canvas.pixelColor(avatar.face_center().toPoint()).alpha() >= 253
+
+
+def test_she_stays_sharp_while_she_breathes(app: QApplication) -> None:
+	avatar = Avatar()
+	source = QPixmap(str(avatar.skin.path / "idle.png"))
+	reference = source.scaledToHeight(SPRITE_HEIGHT, Qt.TransformationMode.SmoothTransformation).toImage()
+
+	def detail(image: QImage) -> float:
+		""" How much the neighbor pixels of its face differ, which blur lowers. """
+		face = image.copy(image.width() // 4, image.height() // 5, image.width() // 2, image.height() // 4)
+		pixels = np.frombuffer(face.convertToFormat(QImage.Format.Format_Grayscale8).constBits(), np.uint8).astype(float)
+		return float(np.mean(np.diff(pixels.reshape(face.height(), -1)[:, : face.width()]) ** 2))
+
+	for breath in (-1.0, 0.3, 1.0):
+		painted = QImage(reference.size(), QImage.Format.Format_ARGB32_Premultiplied)
+		painted.fill(Qt.GlobalColor.transparent)
+		painter = QPainter(painted)
+		painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+		painter.translate(-avatar.sprite_left, -SPRITE_TOP)
+		avatar.paint_sprite(painter, now=1.0, breath=breath)
+		painter.end()
+
+		assert detail(painted) > 0.9 * detail(reference), breath
 
 
 def test_the_buttons_of_her_bubble_close_or_hide_her_and_a_click_elsewhere_opens_the_session(app: QApplication) -> None:
