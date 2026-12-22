@@ -36,6 +36,12 @@ class TellChild(ToFace, tag="tell_child"):
 	text: str
 
 
+class ResizeChild(ToFace, tag="resize_child"):
+	""" The hub picked the context window a sister session compacts at. """
+	id: str
+	window: int
+
+
 class Hook(ToFace, tag="hook"):
 	""" A hook event of the conversation her voice talks to. """
 	event: Event
@@ -215,7 +221,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
-	| ConfirmModel
+	| ConfirmModel | ResizeChild
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

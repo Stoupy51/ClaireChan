@@ -8,7 +8,6 @@ from contextlib import suppress
 from pathlib import Path
 
 import msgspec
-import psutil
 import pyte
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
@@ -20,6 +19,7 @@ from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
 from clairechan.face.actions.agents.listing import listed
 from clairechan.face.actions.agents.news import News
+from clairechan.face.actions.agents.restart import lower_priority
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
 
@@ -74,6 +74,8 @@ class Children(QObject):
 		self.waking: set[str] = set()
 		""" The children she asked to be woken for. """
 		self.dreams: set[str] = set()
+		self.restarting = threading.Lock()
+		""" Held while a child restarts, which no watch reads meanwhile. """
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
@@ -230,7 +232,8 @@ class Children(QObject):
 		while not ended:
 			time.sleep(POLL_S)
 			try:
-				row = background.sessions(config=self.configs.get(child_id)).get(child_id, {})
+				with self.restarting:
+					row = background.sessions(config=self.configs.get(child_id)).get(child_id, {})
 				state = row.get("state", "done")
 				worked = worked or state == "working"
 				# A child asking for a permission is blocked too, but its process says it waits
@@ -258,14 +261,6 @@ class Children(QObject):
 
 
 # Functions
-def lower_priority(child_id: str) -> None:
-	""" Puts the child's `claude` at idle priority, which the daemon that started it left at normal, and so what it runs. """
-	for process in psutil.process_iter(["cmdline"]):
-		cmdline: list[str] = process.info["cmdline"] or []
-		if "--session-id" in cmdline and cmdline[cmdline.index("--session-id") + 1].startswith(child_id):
-			process.nice(psutil.IDLE_PRIORITY_CLASS)
-
-
 def type_into(child_id: str, text: str, config: Path | None) -> bool:
 	""" Types the text into the child through a terminal nobody sees, closed once sent, and says whether it could. """
 	screen = pyte.Screen(200, 50)

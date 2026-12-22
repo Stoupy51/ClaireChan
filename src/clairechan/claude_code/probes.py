@@ -87,7 +87,12 @@ def probe_background() -> str | None:
 		return f"--help does not list {', '.join(missing)}"
 	if background.ATTACH_HELP not in run(*background.ATTACH[1:], "--help", creationflags=PROBE_FLAGS).stdout:
 		return "claude attach is gone"
-	return background.broken_rows(background.rows(PROBE_FLAGS))
+	if background.RESPAWN_HELP not in run("respawn", "--help", creationflags=PROBE_FLAGS).stdout:
+		return "claude respawn is gone"
+
+	listed = background.rows(PROBE_FLAGS)
+	child_id = next((row["id"] for row in listed if row["kind"] == "background"), "")
+	return background.broken_rows(listed) or (background.broken_job(child_id, environment()) if child_id else None)
 
 
 def probe_transcripts() -> str | None:

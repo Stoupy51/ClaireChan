@@ -113,7 +113,7 @@ export function renderContext() {
 	const percent = Math.round((100 * known.used) / Math.max(1, known.window));
 	total.append(element("span", "", t("contextUsed", percent)), element("span", "context-value", `${compact.format(known.used)} / ${compact.format(known.window)}`));
 	body.replaceChildren(
-		total, stack, ...autoCompactRow(), ...rows.map((row) => contextRow(row, known.window)),
+		total, stack, ...autoCompactRow(known.window), ...rows.map((row) => contextRow(row, known.window)),
 		...[[t("mcpToolsLoaded"), known.mcp_tools], [t("customAgents"), known.agents], [t("mcpToolsDeferred"), known.mcp_deferred]]
 			.filter(([, names]) => names.length).map(([label, names]) => contextCount(label, names)),
 		actions,
@@ -124,16 +124,21 @@ export const COMPACT_PRESETS = [[0, ""], [1_000_000, "1M"], [500_000, "500K"], [
 const COMPACT_MINIMUM_THOUSANDS = 100;
 const COMPACT_MAXIMUM_THOUSANDS = 1000;
 
-// The window at which the open conversation compacts by itself, a choice only a session of the PC takes at its next message
-function autoCompactRow() {
+// The window at which the open conversation compacts by itself, a choice only a session of the PC takes:
+// a conversation at its next message, a sister session by restarting at once, which it is asked about first
+function autoCompactRow(measured) {
 	const conversation = state.conversations.get(state.current);
-	if (!conversation || conversation.child || conversation.runner !== "pc") return [];
-	const current = conversation.autocompact || 0;
-	const choose = (autocompact) => {
+	if (!conversation || conversation.runner !== "pc") return [];
+	const child = Boolean(conversation.child);
+	// A sister session was started with a size of its own, which its panel measures, and has no automatic one
+	const current = conversation.autocompact || (child ? measured : 0);
+	const choose = async (autocompact) => {
+		if (child && !await confirmAction("restartSisterConfirm", "restartSister")) return renderContext();
 		const { id, model = "", effort = "", reviewer = "", advisor = "" } = conversation;
 		if (!send({ kind: "model", conversation: id, model, effort, reviewer, advisor, autocompact })) notice(t("noConnection"));
 	};
-	const presets = COMPACT_PRESETS.some(([value]) => value === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
+	const offered = child ? COMPACT_PRESETS.filter(([value]) => value) : COMPACT_PRESETS;
+	const presets = offered.some(([value]) => value === current) ? offered : [...offered, [current, `${current / 1000}K`]];
 	const select = element("select", "autocompact");
 	select.ariaLabel = t("autoCompactAt");
 	for (const [value, label] of presets) select.append(new Option(label || t("autoCompactAuto"), String(value)));
@@ -152,7 +157,7 @@ function autoCompactRow() {
 	};
 	const line = element("div", "context-autocompact");
 	line.append(element("span", "", t("autoCompactAt")), select, field);
-	return [line, element("p", "menu-hint", t("autoCompactHint"))];
+	return [line, element("p", "menu-hint", t(child ? "autoCompactSisterHint" : "autoCompactHint"))];
 }
 
 // A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does

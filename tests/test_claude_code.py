@@ -40,7 +40,7 @@ USAGE_PANEL: str = (
 CONTEXT_PANEL: str = (
 	"**Model:** claude-sonnet-5-5  \n**Tokens:** 1k / 1m (0%)\n\n### Estimated usage by category\n\n| Messages | 1k | 0.1% |\n"
 )
-HELP: str = " ".join((*stream.FLAGS, *terminal.FLAGS, *background.FLAGS, background.ATTACH_HELP))
+HELP: str = " ".join((*stream.FLAGS, *terminal.FLAGS, *background.FLAGS, background.ATTACH_HELP, background.RESPAWN_HELP))
 
 
 # Functions
@@ -108,6 +108,11 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 		return CONTEXT_PANEL if resumed else "No conversation found"
 	def rows(_creationflags: int) -> list[JsonDict]:
 		return [{"kind": "background", "state": "blocked", "id": "c63df584", "sessionId": "abc"}]
+
+	job = tmp_path / "jobs" / "c63df584" / "state.json"
+	job.parent.mkdir(parents=True)
+	job.write_text(json.dumps({"respawnFlags": []}), encoding="utf-8")
+	monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
 
 	reply = {"type": "assistant", "message": {"id": "m1", "usage": dict.fromkeys(transcripts.CONTEXT_KINDS, 1)}}
 	project = tmp_path / "projects" / "D--repo"

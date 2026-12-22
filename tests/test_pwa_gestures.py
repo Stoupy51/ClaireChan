@@ -503,6 +503,29 @@ def test_a_sister_session_shows_its_model_and_changes_it_by_typing_the_command_i
 		assert page.run("window.__errors") == []
 
 
+def test_a_sister_session_takes_another_auto_compact_window_once_its_restart_is_confirmed(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		tell(page, {
+			"kind": "conversation", "id": "child-1", "title": "Reve", "runner": "pc", "child": "running", "updated": 3, "cwd": "",
+			"session": "s2", "account": "",
+		})
+		eventually(lambda: page.run("!!document.querySelector('.item.child')"), "the sister session in the list")
+		page.press("document.querySelector('.item.child')")
+		tell(page, CONTEXT | {"conversation": "child-1", "window": 400_000})
+		selector = "document.querySelector('#context-body select.autocompact')"
+		eventually(lambda: page.run(f"!!{selector}"), "the selector")
+		assert page.run(f"[{selector}.value, [...{selector}.options].some((each) => each.value === '0')]") == ["400000", False]
+
+		field = "document.querySelector('#context-body input.autocompact')"
+		page.run(f"(() => {{ const field = {field}; field.value = '700'; field.dispatchEvent(new Event('change')); }})()")
+		eventually(lambda: page.run("!!document.querySelector('dialog[open]')"), "the confirmation of the restart")
+		assert not page.run("window.__sent.some((each) => each.kind === 'model')")
+		page.press("document.querySelector('dialog[open] button[type=submit]')")
+		sent = "window.__sent.filter((each) => each.kind === 'model').map((each) => [each.conversation, each.autocompact])"
+		eventually(lambda: page.run(sent) == [["child-1", 700_000]], "the window to be sent")
+
+
 def test_a_reload_without_the_hub_shows_the_shell_from_the_cache_with_its_scripts_running(chrome: Devtools) -> None:
 	""" 127.0.0.1 is a secure origin for a browser, so the service worker registers on this plain HTTP server. """
 	server = serve({"/api/conversations/c1/events": []}, QUESTIONS_MOCK, worker=True)

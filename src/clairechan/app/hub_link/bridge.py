@@ -9,12 +9,12 @@ from PySide6.QtCore import QObject, Signal
 from stouputils.typing import JsonDict
 
 from clairechan.app import loop
-from clairechan.app.hub_link import shell_tasks
+from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import echoes, resumes, took_sent
+from clairechan.app.hub_link.sisters import CHILD_PREFIX
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
-from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, hooks, transcripts
 from clairechan.conversations import usage_log
@@ -32,8 +32,6 @@ if TYPE_CHECKING:
 	from clairechan.voice.listener import Listener
 
 # Constants
-CHILD_PREFIX: str = "child-"
-""" Put before the id `claude --bg` gives a child session to make its conversation's id on the hub. """
 
 
 # Classes
@@ -117,6 +115,8 @@ class HubBridge(QObject):
 				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
+			case to_runner.Model():
+				sisters.resize(message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -143,7 +143,7 @@ class HubBridge(QObject):
 				session.measure()
 			case to_runner.Context(conversation=conversation_id) if child := self.child_sessions.get(conversation_id):
 				env = self.core.pool.environment_of(child.session)
-				measure_copy(child.session, folder_of(child.cwd), env, lambda told: self.link.tell(conversation_id, told))
+				sisters.measure(child, env, lambda told: self.link.tell(conversation_id, told))
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
@@ -157,7 +157,7 @@ class HubBridge(QObject):
 			case to_runner.Tasks():
 				shell_tasks.answer(self, message)
 			case (
-				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
+				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
 				| to_runner.Held() | to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
 				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall()
 			):

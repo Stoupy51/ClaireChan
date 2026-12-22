@@ -12,7 +12,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.claude_code import background, transcripts
 from clairechan.face import notices
-from clairechan.face.actions.agents import children, ending, service as agents
+from clairechan.face.actions.agents import children, ending, listing, restart, service as agents
 from clairechan.face.assistant import Assistant
 
 
@@ -97,6 +97,41 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 	assert launched_in == [str(folder)]
 	assert [(told.name, told.status) for told in done] == [("Reticle", "Rangé.")]
 	assert json.loads((folder / ".claude.json").read_text(encoding="utf-8"))["hasCompletedOnboarding"]
+
+
+@pytest.mark.parametrize("working", [True, False])
+def test_a_sister_resized_is_respawned_with_the_window_and_told_to_go_on_if_it_was_working(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, working: bool,
+) -> None:
+	job = tmp_path / "jobs" / "ab12" / "state.json"
+	job.parent.mkdir(parents=True)
+	job.write_text(json.dumps({"respawnFlags": ["--settings", '{"autoCompactWindow": 400000, "env": {}}']}), encoding="utf-8")
+	commands: list[tuple[str, ...]] = []
+	typed: list[str] = []
+
+	def run(*arguments: str, **_: object) -> subprocess.CompletedProcess[str]:
+		commands.append(arguments)
+		return subprocess.CompletedProcess(arguments, 0, "", "")
+
+	def type_into(_child_id: str, text: str, _config: Path | None) -> bool:
+		typed.append(text)
+		return True
+
+	def listed() -> dict[str, listing.Listed]:
+		return {"ab12": listing.Listed(tmp_path, "Reticle", waiting=False, awake=working)}
+
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(restart, "run", run)
+	monkeypatch.setattr(restart, "lower_priority", never_watched)
+	monkeypatch.setattr(restart, "listed", listed)
+	monkeypatch.setattr(children, "listed", listed)
+	monkeypatch.setattr(children, "type_into", type_into)
+	monkeypatch.setattr(children.Children, "start_watching", never_watched)
+	restart.restart(children.Children(), "ab12", 700_000)
+
+	settings = json.loads(json.loads(job.read_text(encoding="utf-8"))["respawnFlags"][1])
+	assert (settings, commands) == ({"autoCompactWindow": 700_000, "env": {}}, [("respawn", "ab12")])
+	assert len(typed) == working
 
 
 def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_it(

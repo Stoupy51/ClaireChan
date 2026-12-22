@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 from clairechan import garbage, i18n, matrix, modules, parts
 from clairechan.config import USER_CONFIG, Config
 from clairechan.face import actions, notices, reconfigure
+from clairechan.face.actions.agents import restart
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
@@ -169,6 +170,8 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			assistant.turn.terminal = terminal
 		case to_face.TellChild(id=child_id, text=text):
 			CHILDREN.tell(child_id, text)
+		case to_face.ResizeChild(id=child_id, window=window):
+			restart.resize(CHILDREN, child_id, window)
 		case to_face.Hook(event=event):
 			assistant.turn.on_hook(event)
 		case to_face.Permission():

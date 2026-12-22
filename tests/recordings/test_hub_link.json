@@ -173,5 +173,8 @@
 	],
 	"test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_saved_as_files": [
+		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	]
 }

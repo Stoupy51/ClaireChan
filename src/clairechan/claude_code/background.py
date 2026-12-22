@@ -4,8 +4,10 @@ and the command that opens one in a terminal. """
 import json
 import re
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
 
+import stouputils as stp
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import environment, run
@@ -24,6 +26,8 @@ ATTACH: tuple[str, ...] = ("claude", "attach")
 """ Followed by a child's id, opens it in the terminal, which it keeps running without. """
 ATTACH_HELP: str = "attach <id"
 """ What `claude attach --help` says while the command exists. """
+RESPAWN_HELP: str = "respawn <id"
+""" What `claude respawn --help` says while the command exists, which restarts a child on its conversation. """
 
 
 # Functions
@@ -58,6 +62,40 @@ def awake(row: JsonDict) -> bool:
 	(False, False, False)
 	"""
 	return row.get("state") == "working" or (row.get("state") == "blocked" and row.get("status") == "waiting")
+
+
+def job_file(child_id: str, env: Mapping[str, str]) -> Path:
+	""" Where the daemon of the account of `env` keeps a background session, `respawnFlags` among it:
+	the options `claude respawn` starts it with again. """
+	return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "jobs" / child_id / "state.json"
+
+
+def settings_of(child_id: str, env: Mapping[str, str]) -> str:
+	""" The `--settings` a child was started with, empty when it was given none. """
+	file = job_file(child_id, env)
+	flags: list[str] = json.loads(file.read_text(encoding="utf-8"))["respawnFlags"] if file.exists() else []
+	return flags[flags.index("--settings") + 1] if "--settings" in flags else ""
+
+
+def set_compact_window(child_id: str, env: Mapping[str, str], tokens: int) -> None:
+	""" Writes the window a child compacts at into the settings `claude respawn` gives it, as a running one reads none again. """
+	given = settings_of(child_id, env)
+	file = job_file(child_id, env)
+	job = json.loads(file.read_text(encoding="utf-8"))
+	flags: list[str] = job["respawnFlags"]
+	settings = json.dumps((json.loads(given) if given else {}) | {"autoCompactWindow": tokens})
+	if given:
+		flags[flags.index("--settings") + 1] = settings
+	else:
+		flags += ["--settings", settings]
+	with stp.super_open(file, "w") as stream:
+		stream.write(json.dumps(job))
+
+
+def broken_job(child_id: str, env: Mapping[str, str]) -> str | None:
+	""" What the app reads of a background session's job that it does not have, None when it has it all. """
+	file = job_file(child_id, env)
+	return None if file.exists() and "respawnFlags" in json.loads(file.read_text(encoding="utf-8")) else f"no respawnFlags in {file}"
 
 
 def broken_rows(listed: list[JsonDict]) -> str | None:

@@ -230,7 +230,7 @@ def test_a_model_picked_on_the_hub_is_kept_for_the_conversation(
 	assert kept and (kept.model, kept.effort) == ("haiku", "low")
 
 
-def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names(
+def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_saved_as_files(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	hub, _core, _sent = bridge
@@ -246,6 +246,9 @@ def test_a_picture_sent_to_a_sister_session_is_saved_as_a_file_its_message_names
 	saved = next(tmp_path.glob("pasted-*.png"))
 	assert saved.read_bytes() == base64.b64decode("iVBO")
 	assert told == [to_face.TellChild(id="ab12", text=f"Regarde. (pictures: {saved})")]
+
+	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "autocompact": 700_000}))
+	assert told[1:] == [to_face.ResizeChild(id="ab12", window=700_000)]
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
