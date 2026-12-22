@@ -15,11 +15,18 @@ def took_sent(sent: list[str], prompt: str) -> bool:
 	(True, [])
 	>>> took_sent(sent, "Lance les tests.")
 	False
+	>>> took_sent(["Ajoute :\\r\\n\\tun prestige"], "Ajoute :\\n    un prestige")
+	True
 	"""
-	if (found := max((text for text in sent if prompt.startswith(text)), key=len, default=None)) is None:
+	if (found := max((text for text in sent if echoes(prompt, text)), key=len, default=None)) is None:
 		return False
 	sent.remove(found)
 	return True
+
+
+def echoes(prompt: str, sent: str) -> bool:
+	""" Whether the prompt Claude Code gives back starts with the text sent to it, whose tabs and line ends it rewrites. """
+	return " ".join(prompt.split()).startswith(" ".join(sent.split()))
 
 
 def resumes(session: Session) -> bool:

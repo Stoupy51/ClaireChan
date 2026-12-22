@@ -11,7 +11,7 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.prompts import resumes, took_sent
+from clairechan.app.hub_link.prompts import echoes, resumes, took_sent
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.remote.measure import measure_copy
@@ -350,7 +350,7 @@ class HubBridge(QObject):
 			self.link.send(to_hub.Focus(conversation=conversation.id))
 		prompt = prompt.split(NOTES_OPEN)[0]
 		heard = self.core.listener.corrector.heard_as(prompt)
-		if found := next((item for item in self.written.get(conversation.id, []) if prompt.startswith(item[0])), None):
+		if found := next((item for item in self.written.get(conversation.id, []) if echoes(prompt, item[0])), None):
 			self.written[conversation.id].remove(found)
 		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, found[1] if found else "", heard))
 
