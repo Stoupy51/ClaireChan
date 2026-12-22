@@ -39,11 +39,15 @@ export const map = {
 	stale: () => {},
 };
 
+// The hub leaves out of an idea the fields that hold their default, which the page reads as strings and lists
+/** @param {Idea} idea @returns {Idea} */
+const whole = (idea) => ({ ...BLANK, ...idea });
+
 /** @param {Protocol.ToClient.Idea[]} ideas */
 export function show(id, revision, ideas) {
 	Object.assign(map, { id, revision, root: ideas[0]?.id || "", ideas: new Map(), children: new Map() });
 	for (const idea of ideas) {
-		map.ideas.set(idea.id, idea);
+		map.ideas.set(idea.id, whole(idea));
 		if (idea.parent) siblings(idea.parent).push(idea.id);
 	}
 }
@@ -219,7 +223,7 @@ function inverse(change) {
 function apply(change) {
 	switch (change.op) {
 		case "add":
-			map.ideas.set(change.idea.id, change.idea);
+			map.ideas.set(change.idea.id, whole(change.idea));
 			place(change.idea.id, change.idea.parent, change.index ?? -1);
 			return { ...change, idea: idea(change.idea.id) };
 		case "edit": {

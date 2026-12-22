@@ -41,6 +41,7 @@ TREE: list[Idea] = [
 	Idea(id="b1", parent="b", title="Third"),
 ]
 """ Two branches on the right of the root, the first above the second. """
+PLACES: str = "Object.fromEntries([...document.querySelectorAll('.idea')].map((node) => [node.dataset.id, node.style.transform]))"
 
 
 # Classes
@@ -123,6 +124,15 @@ class Editor(Gestures):
 		""" Waits for the hub to have an idea with these values. """
 		eventually(lambda: fields.items() <= self.ideas().get(id, {}).items(), f"{id} to have {fields} among {self.ideas()}")
 
+	def changed_elsewhere(self, *changes: JsonDict) -> None:
+		""" Changes the map as another device does, which the hub then tells the page. """
+		body = json.dumps({"batch": "other", "changes": changes})
+		self.run(f"""fetch("/api/maps/{self.id}/changes", {{
+			method: "POST",
+			headers: {{ Authorization: `Bearer ${{localStorage.getItem("claire.token")}}`, "Content-Type": "application/json" }},
+			body: JSON.stringify({body}),
+		}})""")
+
 	def reload(self) -> None:
 		""" Loads the page, and goes to the maps, which open on the last one shown. """
 		self.call("Page.navigate", {"url": self.address})
@@ -165,6 +175,49 @@ def editing(chrome: Devtools, folder: Path, ideas: list[Idea], *, touch: bool = 
 	finally:
 		server.should_exit = True
 		running.join()
+
+
+def test_ideas_without_a_title_are_placed_like_the_others(chrome: Devtools, tmp_path: Path) -> None:
+	# The hub leaves an empty title out of what it sends, in the map it serves and in a change of another device
+	places = "new Set([...document.querySelectorAll('.idea')].map((node) => node.style.transform)).size"
+	with editing(chrome, tmp_path, [*TREE, Idea(id="empty", parent="a")]) as page:
+		assert page.run(places) == len(TREE) + 1
+
+		page.changed_elsewhere({"op": "add", "idea": {"id": "late", "parent": "b"}})
+		eventually(lambda: page.run(places) == len(TREE) + 2, "the idea of the other device to be placed")
+
+
+def test_ideas_added_while_the_maps_are_away_are_placed_as_on_a_fresh_load(chrome: Devtools, tmp_path: Path) -> None:
+	with editing(chrome, tmp_path, TREE) as page:
+		page.run("""document.querySelector('#views [data-view=""]').click()""")
+		branch: list[JsonDict] = [{"id": "c", "parent": "root", "title": "Gamma"}, {"id": "c1", "parent": "c", "title": "Fourth"}]
+		page.changed_elsewhere(*({"op": "add", "idea": each} for each in branch))
+		eventually(lambda: page.run("!!document.querySelector('.idea[data-id=c1]')"), "the ideas of the other device")
+		page.run("document.getElementById('open-maps').click()")
+		page.settle()
+		returned = page.run(PLACES)
+
+		page.reload()
+		assert returned == page.run(PLACES)
+
+
+def test_an_idea_with_a_picture_keeps_its_room_when_changed(chrome: Devtools, tmp_path: Path) -> None:
+	tall = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='150'/>"
+	loaded = "document.querySelector('.idea-image')?.naturalHeight > 0"
+	with editing(chrome, tmp_path, [*TREE[:2], Idea(id="a1", parent="a", title="First", image=tall), *TREE[3:]]) as page:
+		eventually(lambda: page.run(loaded), "the picture")
+		page.settle()
+
+		page.changed_elsewhere({"op": "edit", "id": "a1", "note": "Noted"})
+		eventually(lambda: page.run("!!document.querySelector('.idea-note')"), "the change of the other device")
+		eventually(lambda: page.run(loaded), "the picture again")
+		page.settle()
+		changed = page.run(PLACES)
+
+		page.reload()
+		eventually(lambda: page.run(loaded), "the picture")
+		page.settle()
+		assert changed == page.run(PLACES)
 
 
 def test_several_ideas_are_picked_with_shift_ctrl_and_a_rectangle_then_changed_as_one(chrome: Devtools, tmp_path: Path) -> None:

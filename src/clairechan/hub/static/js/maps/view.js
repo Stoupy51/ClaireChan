@@ -54,6 +54,19 @@ export const board = {
 	slide: null,
 };
 
+// A hidden idea measures 0 by 0, so each tells its size again once shown, as when a font or its picture arrives
+const resized = new ResizeObserver((entries) => {
+	for (const { target } of entries) measure(/** @type {HTMLElement} */ (target));
+	relayout();
+});
+
+// A size already known outlives a hidden board, which may show again before the observer sees it hidden
+/** @param {HTMLElement} node */
+function measure(node) {
+	const { id } = node.dataset;
+	if (node.offsetWidth || !board.sizes.has(id)) board.sizes.set(id, { w: node.offsetWidth, h: node.offsetHeight });
+}
+
 // The color an idea shows: its own, else that of the nearest idea above it that has one
 export const colorOf = (id) => [id, ...above(id)].map((each) => idea(each).color).find(Boolean) || "";
 
@@ -93,6 +106,7 @@ export function render() {
 	for (const [id, node] of board.nodes) {
 		if (kept.has(id)) continue;
 		node.remove();
+		resized.unobserve(node);
 		board.nodes.delete(id);
 		board.sizes.delete(id);
 		board.signatures.delete(id);
@@ -106,6 +120,7 @@ export function render() {
 			const node = element("div", "idea");
 			node.dataset.id = id;
 			$("ideas").append(node);
+			resized.observe(node);
 			board.nodes.set(id, node);
 		}
 		const node = board.nodes.get(id);
@@ -120,7 +135,8 @@ export function render() {
 		node.classList.toggle("found", board.found.has(id));
 		node.classList.toggle("faded", Boolean(board.slide) && !board.slide.has(id));
 	}
-	for (const id of changed) board.sizes.set(id, { w: board.nodes.get(id).offsetWidth, h: board.nodes.get(id).offsetHeight });
+	// Measured at once, for what reads the places right after
+	for (const id of changed) measure(board.nodes.get(id));
 	relayout();
 }
 
@@ -131,7 +147,7 @@ export function tint(node, id) {
 	node.style.setProperty("--ink", ink(color));
 }
 
-// Places the ideas again without rebuilding them, as when a picture finished loading
+// Places the ideas again without rebuilding them, as when one is resized
 export function relayout() {
 	board.places = map.root ? layout(board.sizes) : new Map();
 	for (const [id, place] of board.places) {
@@ -151,8 +167,9 @@ function fill(node, id) {
 		const picture = element("img", "idea-image");
 		picture.alt = "";
 		picture.draggable = false;
+		// Told even when the observer is not: the picture may be back before it sees the idea without one
 		picture.onload = () => {
-			board.sizes.set(id, { w: node.offsetWidth, h: node.offsetHeight });
+			measure(node);
 			relayout();
 		};
 		source(image).then((url) => { picture.src = url; }, () => {});
