@@ -20,6 +20,8 @@ Any other wording goes to the session, which has the same actions as tools (`mcp
 | `minecraft` | Test Minecraft clients |
 | `hidden` | Programs on a hidden desktop |
 
+The conversations that run on another machine than the PC have the tools of `screen`, `keys`, `everyday` and `desktop` only, [through the hub](hub.md#runners).
+
 | Action | Say | Does |
 | --- | --- | --- |
 | `screenshot` | *"take a screenshot of screen 2"*, *"capture l'écran 2"* | Saves the screen (1 to 3, the first by default) in `Pictures\Screenshots` |

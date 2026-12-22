@@ -11,7 +11,7 @@ WINDOW: Parameter = Parameter(
 	"Its program's file name, such as firefox.exe, for its frontmost window, or its id from list_windows.", required=True,
 )
 ELEMENT: Parameter = Parameter("Its number from the last read_window.", kind="integer", required=True)
-GROUP: Group = Group("desktop", "Programs and windows")
+GROUP: Group = Group("desktop", "Programs and windows", remote=True)
 ACTIONS: list[Action] = [
 	Action(
 		name="allow_acting",

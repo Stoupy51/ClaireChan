@@ -1,8 +1,4 @@
-""" The hub's MCP tools, through which a session reads and changes the mind maps.
-
-A runner, or the PC's core, serves them to its sessions on its own loopback (`hub_protocol/mcp_relay.py`) and relays each
-JSON-RPC request over its connection to the hub, which answers it here: a session needs no token of its own.
-"""
+""" The MCP tools through which a session reads and changes the mind maps, which `hub/mcp.py` serves. """
 # Imports
 import asyncio
 import time
@@ -42,19 +38,6 @@ class MapChange(msgspec.Struct, frozen=True):
 class MapCreate(msgspec.Struct, frozen=True):
 	""" Creates a mind map holding its root only, and gives its id. """
 	title: str
-
-
-class Params(msgspec.Struct, frozen=True, rename="camel"):
-	protocol_version: str = ""
-	name: str = ""
-	arguments: dict[str, object] = {}
-
-
-class Rpc(msgspec.Struct, frozen=True):
-	method: str
-	id: int | str | None = None
-	""" None for a notification, which gets no answer. """
-	params: Params = Params()
 
 
 # Constants
@@ -148,37 +131,4 @@ def outline(mind_map: MindMap, start: str, depth: int) -> tuple[str, list[str]]:
 
 	write(start or mind_map.ideas[0].id, 0)
 	return "\n".join(lines), images
-
-
-async def relayed(hub: Hub, machine: str, request: msgspec.Raw) -> msgspec.Raw:
-	""" The answer to a JSON-RPC request a session of `machine` sent through its runner, `null` for a notification. """
-	try:
-		rpc = msgspec.json.decode(request, type=Rpc)
-	except msgspec.DecodeError as error:
-		return msgspec.Raw(msgspec.json.encode({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": str(error)}}))
-	return msgspec.Raw(msgspec.json.encode(None if rpc.id is None else await answer(hub, rpc, machine)))
-
-
-async def answer(hub: Hub, request: Rpc, machine: str) -> dict[str, object]:
-	""" The JSON-RPC answer to a request that has an id. """
-	result: dict[str, object]
-	match request.method:
-		case "initialize":
-			result = {
-				"protocolVersion": request.params.protocol_version, "capabilities": {"tools": {}},
-				"serverInfo": {"name": "clairechan-maps", "version": "1"},
-			}
-		case "tools/list":
-			result = {"tools": tool_list()}
-		case "tools/call":
-			try:
-				reply, failed = await call(hub, request.params.name, request.params.arguments, machine), False
-			except (KeyError, ValueError) as error:
-				reply, failed = f"Failed: {type(error).__name__} {error}", True
-			result = {"content": [{"type": "text", "text": reply}] if isinstance(reply, str) else reply, "isError": failed}
-		case "ping":
-			result = {}
-		case method:
-			return {"jsonrpc": "2.0", "id": request.id, "error": {"code": -32601, "message": f"Unknown method {method}"}}
-	return {"jsonrpc": "2.0", "id": request.id, "result": result}
 

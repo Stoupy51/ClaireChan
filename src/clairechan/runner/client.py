@@ -16,6 +16,7 @@ from clairechan.claude_code import Choice, environment, instructions, stream, tr
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
+from clairechan.conversations.permission import ACTING_TOOLS
 from clairechan.conversations.registry import folder_of
 from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.engine import PROMPT, Engine, Told
@@ -131,6 +132,7 @@ class Runner:
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
 				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Limits()
+				| to_runner.McpCall()
 			):
 				# Asked of a conversation this runner has no agent for, or of the PC's app only
 				pass
@@ -182,10 +184,11 @@ class Runner:
 
 		if chosen.engine == "codex":
 			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd, self.relay.servers)
+			# Codex has no hook that asks the PC whether the user must be asked first
+			process.denied = list(ACTING_TOOLS)
 		else:
-			prompt = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
-			options = [*self.relay.options(), "--permission-mode", "auto", *choice.options(self.model)]
-			options += ["--append-system-prompt", prompt]
+			role = f"{PROMPT.format(machine=self.machine)}\n{instructions()}".strip()
+			options = [*self.relay.options(), "--permission-mode", "auto", *choice.options(self.model), "--append-system-prompt", role]
 			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token, cwd), cwd)
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)

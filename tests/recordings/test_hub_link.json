@@ -6,7 +6,7 @@
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub child: {conversation: str, cwd: str, events: [{kind: str, text: str}], kind: str, session: str, start: number, state: str, title: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}"
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
 	"test_a_clear_tells_the_session_that_follows_its_history_again": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
@@ -135,7 +135,7 @@
 		"hub runner>hub agents: {agents: [], kind: str}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}"
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
 	"test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread": [
 		"hub runner>hub located: {kind: str, paths: [str], request: str}"
@@ -146,8 +146,8 @@
 		"hub runner>hub agents: {agents: [], kind: str}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}",
-		"hub runner>hub matrix: {kind: str, off: [str], revision: number, themes: []}"
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}",
+		"hub runner>hub matrix: {kind: str, off: [str], remote: [], revision: number, themes: []}"
 	],
 	"test_the_pc_tells_how_far_a_turn_is_at_its_steps_and_answers_the_commands_it_runs": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
@@ -160,7 +160,7 @@
 		"hub runner>hub agents: {agents: [], kind: str}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}"
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
 	"test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
@@ -168,7 +168,7 @@
 		"hub runner>hub agents: {agents: [{agent: str, at: number, cache_read: number, cache_write: number, description: str, input: number, model: str, output: number, peak_context: number, session: str, turns: number}], kind: str}",
 		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}",
-		"hub runner>hub matrix: {kind: str, off: [], revision: number, themes: []}"
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
 	"test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub": [
 		"file conversations: {conversations: [{account: str, advisor: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"

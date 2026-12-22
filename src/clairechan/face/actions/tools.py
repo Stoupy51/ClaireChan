@@ -6,7 +6,7 @@ from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from PySide6.QtGui import QImage, QImageWriter
 from stouputils.typing import JsonDict
 
-from clairechan.face.actions import Action, Parameter, enabled
+from clairechan.face.actions import GROUPS, Action, Parameter, enabled
 from clairechan.face.actions.report import Answer, Picture
 
 # Constants
@@ -18,6 +18,12 @@ LONGEST_SIDE: int = 1568
 def listed(*, child: bool) -> list[JsonDict]:
 	""" The tools of the session, or those of the child sessions it starts, as the tool matrix leaves them on. """
 	return [tool(action) for action in enabled() if not action.spoken_only and (action.child or not child)]
+
+
+def remote() -> list[dict[str, object]]:
+	""" The tools of the conversations that run on another machine, as the tool matrix leaves them on. """
+	groups = {group.id for group, _actions in GROUPS if group.remote}
+	return [tool(action) for action in enabled() if action.group in groups and not action.spoken_only]
 
 
 def tool(action: Action) -> JsonDict:

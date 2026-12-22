@@ -160,9 +160,9 @@ class Core(QObject):
 		at once as her face starts, and once she has nothing running when the user switched the matrix (`live`).
 		"""
 		self.listener.phrases = {name: re.compile(phrase, re.IGNORECASE) for name, phrase in offer.phrases.items()}
-		rules_changed = self.switches.take(offer)
+		rules_changed, unheard = self.switches.take(offer), self.tools.offer(offer.tools)
 		self.tell_servers()
-		if not ("main" in self.tools.offer(offer.tools) or rules_changed):
+		if not ("main" in unheard or rules_changed):
 			return
 		if live:
 			PEER.send(to_face.RestartWanted())

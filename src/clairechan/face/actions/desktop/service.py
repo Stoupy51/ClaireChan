@@ -21,6 +21,7 @@ import comtypes.client
 import uiautomation as auto
 from PySide6.QtGui import QImage
 
+from clairechan.conversations.permission import ACTING_TOOLS
 from clairechan.face.actions.desktop.consent import APPROVAL_S, NEVER, access, executable, level
 from clairechan.face.actions.desktop.presence import full_screen, idle_s, window_pid
 from clairechan.face.actions.report import Picture
@@ -58,7 +59,6 @@ SENSITIVE: re.Pattern[str] = re.compile(
 	re.IGNORECASE,
 )
 """ Names of elements she asks about every time, whatever the application and the yes she already has. """
-ACTING_TOOLS: frozenset[str] = frozenset({"mcp__clairechan__press", "mcp__clairechan__fill"})
 LISTED_TYPES: frozenset[str] = frozenset({
 	"Button", "CheckBox", "ComboBox", "Edit", "Hyperlink", "ListItem", "MenuItem", "RadioButton", "TabItem", "TreeItem",
 })

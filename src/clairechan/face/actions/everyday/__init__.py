@@ -11,7 +11,7 @@ from clairechan.i18n import tr
 # Constants
 UNITS: dict[str, int] = {"s": 1, "m": 60, "h": 3600}
 """ Seconds in a unit of time, by its first letter. """
-GROUP: Group = Group("everyday", "Timers, weather and search")
+GROUP: Group = Group("everyday", "Timers, weather and search", remote=True)
 ACTIONS: list[Action] = [
 	Action(
 		name="timer",

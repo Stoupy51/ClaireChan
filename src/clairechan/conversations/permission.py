@@ -45,6 +45,8 @@ CODE_KEYS: frozenset[str] = frozenset({
 	"command", "code", "script", "query", "sql", "pattern", "old_string", "new_string", "file_path", "notebook_path", "path",
 })
 """ Arguments shown as code, in a monospace font that keeps their spacing. """
+ACTING_TOOLS: tuple[str, ...] = ("mcp__clairechan__press", "mcp__clairechan__fill")
+""" Her tools that act in an application of the PC, which her face may want the user asked about before the call. """
 QUESTION_TOOL: str = "AskUserQuestion"
 """ The tool whose call asks the user questions, answered by a pick among their options rather than by yes or no. """
 CHAT_ABOUT_IT: str = (

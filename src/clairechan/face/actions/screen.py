@@ -13,7 +13,7 @@ from clairechan.paths import CAPTURES
 # Constants
 SCREENS: dict[str, int] = {"1": 1, "un": 1, "one": 1, "2": 2, "deux": 2, "two": 2, "3": 3, "trois": 3, "three": 3}
 """ Screen numbers as Whisper may write them. """
-GROUP: Group = Group("screen", "Screen and clipboard")
+GROUP: Group = Group("screen", "Screen and clipboard", remote=True)
 ACTIONS: list[Action] = [
 	Action(
 		name="screenshot",

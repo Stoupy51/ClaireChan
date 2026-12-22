@@ -23,6 +23,7 @@ from clairechan.app import INSTANCE_NAME, hub_service, loop
 from clairechan.app.core import Core
 from clairechan.app.face_process import Face
 from clairechan.app.hub_link import link
+from clairechan.app.hub_link.remote_tools import RemoteTools
 from clairechan.app.quitting import COMPACT_TIMEOUT_MS, shut_down
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
@@ -212,6 +213,8 @@ def run() -> None:
 	settings = HubSettings.load()
 	rules = Rules(settings.own_remotes, settings.never_copied, settings.private_tools)
 	hub = parts.part("hub_link", link.HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
+	if hub:
+		hub.remote_tools = RemoteTools(tools, ask_first, rules, hub.send)
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
 
 	instance.newConnection.connect(partial(shut_down, core))

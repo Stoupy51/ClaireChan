@@ -6,7 +6,7 @@ from clairechan.i18n import tr
 # Constants
 VK_MENU, VK_F10 = 0x12, 0x79
 VK_MUTE = 0xAD
-GROUP: Group = Group("keys", "ShadowPlay clip and mute")
+GROUP: Group = Group("keys", "ShadowPlay clip and mute", remote=True)
 ACTIONS: list[Action] = [
 	Action(
 		name="clip",

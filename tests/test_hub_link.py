@@ -669,12 +669,12 @@ def test_the_pc_sends_the_hub_its_tool_matrix_and_its_name_and_face_as_it_connec
 ) -> None:
 	link_bridge, core, sent = bridge
 	link_bridge.adopt_all()
-	assert {"kind": "matrix", "revision": 0, "off": [], "themes": []} in sent
+	assert {"kind": "matrix", "revision": 0, "off": [], "themes": [], "remote": []} in sent
 	assert {"kind": "appearance", "name": "Ana", "skin": "plain", "face": "data:image/png;base64,AAAA"} in sent
 	link_bridge.on_message(decoded({"kind": "matrix_set", "path": "minecraft", "on": False, "revision": 0}))
 	assert core.switches == [("minecraft", False)]
 	link_bridge.tell_matrix()
-	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": []}
+	assert sent[-1] == {"kind": "matrix", "revision": 1, "off": ["minecraft"], "themes": [], "remote": []}
 
 
 def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_conversations_on_the_one_picked(

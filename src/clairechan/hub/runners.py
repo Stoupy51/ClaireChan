@@ -11,8 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
 from clairechan.conversations.registry import title_of
-from clairechan.hub import accounts, appearance, children, placement, queues, security, to_client, voice
-from clairechan.hub.maps import tools
+from clairechan.hub import accounts, appearance, children, mcp, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 from clairechan.hub_protocol.pictures import IMAGES, MARKDOWN
@@ -84,8 +83,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.Focus(conversation=conversation):
 			if name == "pc":
 				await focus(hub, conversation)
-		case to_hub.Mcp(call=call, request=request):
-			await hub.send_runner(name, to_runner.McpAnswer(call=call, answer=await tools.relayed(hub, name, request)))
+		case to_hub.Mcp() | to_runner.McpAnswer():
+			await mcp.on_message(hub, name, message)
 		case _:
 			assert_never(message)
 
@@ -212,6 +211,7 @@ async def on_pc_message(hub: Hub, message: to_hub.Located | to_hub.Matrix | to_h
 		case to_hub.Located():
 			await hub.broadcast(message)
 		case to_hub.Matrix():
+			mcp.keep_pc_tools(hub, message.remote)
 			await appearance.on_matrix(hub, message)
 		case to_hub.Appearance():
 			await appearance.on_appearance(hub, message)

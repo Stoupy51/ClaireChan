@@ -2,5 +2,9 @@
 	"test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools": [
 		"link reply: {content: [{text: str, type: str}], kind: str, to: number}",
 		"link tool: {arguments: {*: number}, ask: number, kind: str, name: str}"
+	],
+	"test_another_machine_calls_only_the_tools_left_to_it_and_never_one_that_would_keep_its_conversation_on_the_pc": [
+		"link reply: {content: [{text: str, type: str}], kind: str, to: number}",
+		"link tool: {arguments: {}, ask: number, kind: str, name: str}"
 	]
 }

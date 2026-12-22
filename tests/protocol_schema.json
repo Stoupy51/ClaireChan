@@ -2287,7 +2287,6 @@
 				"type": "object"
 			},
 			"Event": {
-				"description": "What happened in a conversation the runner holds. ",
 				"properties": {
 					"conversation": {
 						"type": "string"
@@ -2380,7 +2379,7 @@
 				"type": "object"
 			},
 			"Expired": {
-				"description": "A permission request waited as long as the settings allow, so that its tool call was refused or left to Claude Code's own\ndialog: the card of the `asked` event with the same `request` shows closed. ",
+				"description": "A permission request waited as long as the settings allow: the card of the `asked` event with its `request` shows closed. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -2601,7 +2600,7 @@
 				"type": "object"
 			},
 			"Matrix": {
-				"description": "The PC's tool matrix, which the hub shows and keeps for while the PC is away. ",
+				"description": "The PC's tool matrix, which the hub shows and keeps for while the PC is away, and the tools other machines may call. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -2611,6 +2610,16 @@
 					"off": {
 						"items": {
 							"type": "string"
+						},
+						"type": "array"
+					},
+					"remote": {
+						"default": [],
+						"items": {
+							"additionalProperties": {
+								"description": "Any JSON value."
+							},
+							"type": "object"
 						},
 						"type": "array"
 					},
@@ -2634,7 +2643,7 @@
 				"type": "object"
 			},
 			"Mcp": {
-				"description": "A session of the runner calls the hub's MCP tools: a JSON-RPC request, which `mcp_answer` answers. ",
+				"description": "A session of the runner sends a JSON-RPC request, or a hook's payload to `ask_first`, which `mcp_answer` answers. ",
 				"properties": {
 					"call": {
 						"type": "string"
@@ -2644,7 +2653,15 @@
 							"mcp"
 						]
 					},
-					"request": {}
+					"request": {},
+					"server": {
+						"default": "maps",
+						"enum": [
+							"ask_first",
+							"clairechan",
+							"maps"
+						]
+					}
 				},
 				"required": [
 					"kind",
@@ -2652,6 +2669,30 @@
 					"request"
 				],
 				"title": "Mcp",
+				"type": "object"
+			},
+			"McpAnswer": {
+				"description": "The answer to the `mcp` request of the same `call`, also what the PC sends the hub for an `mcp_call`. ",
+				"properties": {
+					"answer": {},
+					"call": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"mcp_answer"
+						]
+					},
+					"runner": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"call",
+					"answer"
+				],
+				"title": "McpAnswer",
 				"type": "object"
 			},
 			"Mirror": {
@@ -3205,6 +3246,9 @@
 					"$ref": "#/$defs/Focus"
 				},
 				{
+					"$ref": "#/$defs/McpAnswer"
+				},
+				{
 					"$ref": "#/$defs/Tasks"
 				},
 				{
@@ -3224,6 +3268,7 @@
 					"located": "#/$defs/Located",
 					"matrix": "#/$defs/Matrix",
 					"mcp": "#/$defs/Mcp",
+					"mcp_answer": "#/$defs/McpAnswer",
 					"mirror": "#/$defs/Mirror",
 					"sign_in_status": "#/$defs/SignInStatus",
 					"tasks": "#/$defs/Tasks",
@@ -3787,7 +3832,7 @@
 				"type": "object"
 			},
 			"McpAnswer": {
-				"description": "The hub's answer to the `mcp` request of the same `call`. ",
+				"description": "The answer to the `mcp` request of the same `call`, also what the PC sends the hub for an `mcp_call`. ",
 				"properties": {
 					"answer": {},
 					"call": {
@@ -3797,6 +3842,9 @@
 						"enum": [
 							"mcp_answer"
 						]
+					},
+					"runner": {
+						"type": "string"
 					}
 				},
 				"required": [
@@ -3805,6 +3853,39 @@
 					"answer"
 				],
 				"title": "McpAnswer",
+				"type": "object"
+			},
+			"McpCall": {
+				"description": "A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. ",
+				"properties": {
+					"call": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"mcp_call"
+						]
+					},
+					"request": {},
+					"runner": {
+						"type": "string"
+					},
+					"server": {
+						"enum": [
+							"ask_first",
+							"clairechan",
+							"maps"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"runner",
+					"call",
+					"server",
+					"request"
+				],
+				"title": "McpCall",
 				"type": "object"
 			},
 			"Model": {
@@ -4224,6 +4305,9 @@
 				},
 				{
 					"$ref": "#/$defs/Tasks"
+				},
+				{
+					"$ref": "#/$defs/McpCall"
 				}
 			],
 			"discriminator": {
@@ -4245,6 +4329,7 @@
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
 					"mcp_answer": "#/$defs/McpAnswer",
+					"mcp_call": "#/$defs/McpCall",
 					"model": "#/$defs/Model",
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",

@@ -28,6 +28,7 @@ from clairechan.hub import (
 	clients,
 	imports,
 	maps,
+	mcp,
 	notifications,
 	queues,
 	resume,
@@ -118,6 +119,8 @@ class Hub:
 		""" The answers waited for of the runners asked for background commands, by request. """
 		self.matrix = appearance.read(appearance.matrix_file(self), to_client.Switches)
 		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
+		self.pc_tools = appearance.read(mcp.pc_tools_file(self), list[dict[str, object]]) or []
+		""" The tools the PC lets the other machines call, as it last told them. """
 		self.appearance = appearance.read(appearance.appearance_file(self), to_client.Look) or to_client.Look()
 		""" Her name and face as the PC last told them, which the phones show, empty for Claire's. """
 		self.renamed: list[Callable[[str], object]] = []

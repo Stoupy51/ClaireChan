@@ -8,6 +8,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import override
 
+import msgspec
 import pytest
 from PySide6.QtGui import QImage
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -15,10 +16,15 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
+from clairechan.app.hub_link.remote_tools import RemoteTools
 from clairechan.app.sessions.mcp_server import ActionServer
+from clairechan.conversations.copies import Rules
+from clairechan.face import actions
 from clairechan.face.actions import ACTIONS, find, tools
 from clairechan.face.actions.report import Picture
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.link import Link, Reply, to_core, to_face
+from clairechan.matrix import Matrix
 
 
 # Functions
@@ -68,6 +74,47 @@ def test_a_tool_call_crosses_the_link_and_each_role_reaches_only_its_tools(app: 
 	with pytest.raises(urllib.error.HTTPError) as error:
 		post(server.urls["main"] + "x", "tools/list", {})
 	error.value.close()
+
+
+def test_another_machine_calls_only_the_tools_left_to_it_and_never_one_that_would_keep_its_conversation_on_the_pc(
+	app: QApplication, links: tuple[Link, Link], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	core, face = links
+	def run(call: to_face.Message) -> None:
+		assert isinstance(call, to_face.Tool)
+		face.send(Reply(to=call.ask, content=[{"type": "text", "text": f"tool {call.name}"}]))
+	face.received.connect(run)
+	monkeypatch.setattr(actions, "CURRENT", [Matrix(off=frozenset({"keys"}))])
+	server = ActionServer(core)
+	server.offer({"main": tools.listed(child=False), "remote": tools.remote()})
+	sent: queue.Queue[to_hub.Frame] = queue.Queue()
+	reasons = {"mcp__clairechan__press": "It sends."}
+	rules = Rules(private_tools=("mcp__clairechan__clipboard_",))
+	remote = RemoteTools(server, lambda tool, _input: reasons.get(tool), rules, sent.put)
+
+	def answered(kind: to_runner.McpServer, request: JsonDict) -> JsonDict | None:
+		remote.answer(to_runner.McpCall(runner="server", call="c", server=kind, request=msgspec.Raw(json.dumps(request).encode())))
+		eventually(lambda: not sent.empty(), "the answer")
+		message = sent.get()
+		assert isinstance(message, to_runner.McpAnswer) and message.runner == "server"
+		return json.loads(bytes(message.answer))
+
+	def called(name: str) -> JsonDict:
+		return answered("clairechan", {"id": 1, "method": "tools/call", "params": {"name": name, "arguments": {}}}) or {}
+
+	offered = {tool["name"] for tool in remote.offered()}
+	assert {"timer", "read_window", "press", "screenshot"} <= offered
+	assert called("timer")["result"]["content"] == [{"type": "text", "text": "tool timer"}]
+	for name in ("mute", "clipboard_read", "minecraft_start", "child_session", "hidden_click"):
+		assert name not in offered and "error" in called(name)
+
+	event: JsonDict = {
+		"hook_event_name": "PreToolUse", "session_id": "s", "transcript_path": "s.jsonl",
+		"tool_name": "mcp__clairechan__press", "tool_input": {"element": 3},
+	}
+	decision = answered("ask_first", event) or {}
+	assert decision["hookSpecificOutput"]["permissionDecisionReason"] == "It sends."
+	assert answered("ask_first", event | {"tool_name": "mcp__clairechan__fill"}) is None
 
 
 def test_a_session_holding_a_stream_is_told_the_tools_changed_and_the_others_have_to_restart(links: tuple[Link, Link]) -> None:

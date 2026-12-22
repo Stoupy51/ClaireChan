@@ -54,6 +54,8 @@ class Group:
 	""" The names of the MCP servers of the user that go with it, which join its themed group. """
 	vital: bool = False
 	""" Whether it can never be switched off, as she would be unable to stop or change her session. """
+	remote: bool = False
+	""" Whether the conversations that run on another machine may call its actions, which act on this PC all the same. """
 
 
 @dataclass(frozen=True)

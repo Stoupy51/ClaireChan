@@ -4,7 +4,7 @@ One frozen `Struct` per message, tagged with its `kind`. Each end decodes a fram
 and its dispatcher matches on the class it gets.
 """
 # Imports
-from typing import dataclass_transform
+from typing import Literal, dataclass_transform
 
 import msgspec
 
@@ -13,6 +13,9 @@ CLEAR: str = "/clear"
 """ The prompt that starts a conversation's context afresh: its agent stops and its next prompt starts with no history. """
 CONTINUE: str = "Continue."
 """ What a conversation is told to take up a turn its account's limits ended. """
+type McpServer = Literal["maps", "clairechan", "ask_first"]
+""" What a session's request is for: the hub's mind maps, the PC's actions, or the hook that asks the PC whether one of its actions
+needs the user's permission. """
 
 
 # Classes
@@ -189,11 +192,21 @@ class Locate(ToRunner, tag="locate"):
 	items: list[Dropped]
 
 
+class McpCall(ToRunner, tag="mcp_call"):
+	""" A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. """
+	runner: str
+	call: str
+	server: McpServer
+	request: msgspec.Raw
+
+
 class McpAnswer(ToRunner, tag="mcp_answer"):
-	""" The hub's answer to the `mcp` request of the same `call`. """
+	""" The answer to the `mcp` request of the same `call`, also what the PC sends the hub for an `mcp_call`. """
 	call: str
 	answer: msgspec.Raw
-	""" The JSON-RPC response, `null` for a notification. """
+	""" The JSON-RPC response, `null` for a notification, or the reply to the hook of `ask_first`, `null` to say nothing. """
+	runner: str | msgspec.UnsetType = msgspec.UNSET
+	""" The machine the PC's answer goes to. """
 
 
 class Conversations(ToRunner, tag="conversations"):
@@ -247,7 +260,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | SignIn
 	| Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted | Carry | Carried
-	| Tasks
+	| Tasks | McpCall
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

@@ -16,6 +16,7 @@ from PySide6.QtCore import QObject, Signal
 
 from clairechan.app import loop
 from clairechan.app.hub_link.explorer import locate_shown
+from clairechan.app.hub_link.remote_tools import RemoteTools
 from clairechan.app.sessions.remote import turns
 from clairechan.claude_code import PROJECTS, transcripts
 from clairechan.conversations.accounts import Account, Pool
@@ -69,6 +70,8 @@ class HubLink(QObject):
 		self.copying: threading.Thread | None = None
 		self.missed: deque[to_hub.Event] = deque(maxlen=MISSED_MAX)
 		""" The replies, failures, expiries and deaths told while the hub was out of reach, in order, told again once it is back. """
+		self.remote_tools: RemoteTools | None = None
+		""" Her actions for the conversations of the other machines, set once her tools are served. """
 		self.opened.connect(self.resend)
 
 	def start(self) -> None:
@@ -95,6 +98,8 @@ class HubLink(QObject):
 				await self.socket.send(to_hub.ENCODER.encode(to_hub.Located(request=request, paths=paths)).decode())
 			case to_runner.McpAnswer():
 				self.relay.answered(message)
+			case to_runner.McpCall() if self.remote_tools:
+				self.remote_tools.answer(message)
 			case _:
 				self.received.emit(message)
 
@@ -102,6 +107,10 @@ class HubLink(QObject):
 	def relay(self) -> Relay:
 		""" The hub's mind map tools for the PC's Claude sessions, served once the first one starts. """
 		return Relay(self, kept="maps")
+
+	def offered(self) -> list[dict[str, object]]:
+		""" The tools the other machines may call, none before hers are served. """
+		return self.remote_tools.offered() if self.remote_tools else []
 
 	async def keep(self, message: to_runner.Copy | to_runner.Uncopy | to_runner.Carry | to_runner.Carried) -> None:
 		""" Keeps here, off the Qt thread, the copies the hub sends: of a conversation another machine holds (`copy`, `uncopy`),

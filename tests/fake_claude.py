@@ -5,7 +5,7 @@
 Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent,
 and the options of each start to the same file with the suffix `.argv`.
 
-Started with `--settings`, it is a session of the PC. It posts the HTTP hooks that file gives, waiting for each reply,
+Started with a file as `--settings`, it is a session of the PC. It posts the HTTP hooks that file gives, waiting for each reply,
 and keeps its transcript in the projects folder of its account.
 """
 # Imports
@@ -40,7 +40,7 @@ def option(name: str) -> str:
 
 SESSION: str = option("--resume") or option("--session-id") or "fake"
 HOOKS: dict[str, list[dict[str, list[dict[str, object]]]]] = (
-	json.loads(Path(option("--settings")).read_text(encoding="utf-8"))["hooks"] if option("--settings") else {}
+	json.loads(Path(option("--settings")).read_text(encoding="utf-8"))["hooks"] if option("--settings").endswith(".json") else {}
 )
 TRANSCRIPT: Path | None = (
 	Path(os.environ["CLAUDE_CONFIG_DIR"], "projects", "fake-project", f"{SESSION}.jsonl")

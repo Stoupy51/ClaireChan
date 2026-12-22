@@ -218,17 +218,22 @@ def test_the_relay_hands_a_sessions_request_to_the_hub_and_its_answer_back() -> 
 	machine = Machine()
 	relay = Relay(machine)
 
-	def post(body: bytes) -> tuple[int, bytes]:
+	def post(body: bytes, url: str = relay.servers["maps"]["url"]) -> tuple[int, bytes]:
 		try:
-			with urllib.request.urlopen(urllib.request.Request(relay.servers["maps"]["url"], data=body, method="POST")) as answer:
+			with urllib.request.urlopen(urllib.request.Request(url, data=body, method="POST")) as answer:
 				return answer.status, answer.read()
 		except urllib.error.HTTPError as error:
 			error.close()
 			return error.code, b""
 
-	away = post(b'{"id": 1}')
+	hook = f"{relay.url}/ask_first"
+	away, unasked = post(b'{"id": 1}'), post(b"{}", hook)
 	machine.socket = Hub(relay)
 	assert (away, post(b'{"id": 1}')) == ((503, b""), (200, b'{"echo": {"id": 1}}'))
+	# Claude Code lets the call through when its hook fails
+	assert unasked[0] == 200 and json.loads(unasked[1])["hookSpecificOutput"]["permissionDecision"] == "deny"
+	assert post(b"{}", hook) == (200, b'{"echo": {}}')
+	assert post(b"{}", f"{relay.url}/other")[0] == 403
 	machine.loop.call_soon_threadsafe(machine.loop.stop)
 
 

@@ -159,7 +159,7 @@ class HubBridge(QObject):
 			case (
 				to_runner.Model() | to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Held()
 				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Context()
-				| to_runner.McpAnswer()
+				| to_runner.McpAnswer() | to_runner.McpCall()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 			case _:
@@ -275,8 +275,8 @@ class HubBridge(QObject):
 		self.link.send(msgspec.convert(self.core.appearance(), to_hub.Appearance))
 
 	def tell_matrix(self) -> None:
-		""" Sends the hub the whole tool matrix, which the PC owns: the hub shows it, and while the PC is away, its copy. """
-		self.link.send(msgspec.convert(self.core.matrix_tree(), to_hub.Matrix))
+		""" Sends the hub the whole tool matrix, which the PC owns, and the tools it leaves to the other machines. """
+		self.link.send(msgspec.convert(self.core.matrix_tree() | {"remote": self.link.offered()}, to_hub.Matrix))
 
 	def on_focus(self) -> None:
 		current = self.core.registry.current()

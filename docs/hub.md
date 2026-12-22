@@ -128,6 +128,10 @@ WSL needs, once:
 
 The WSL runner logs to `%APPDATA%\ClaireChan\wsl_runner.log`.
 
+While the PC's app is connected, the conversations of the other machines call some of its actions as tools: the groups `screen`, `everyday`, `desktop` and `keys` of [actions.md](actions.md).
+They act on the PC, within its tool matrix and its `apps` key, and `press` and `fill` ask you on your phone when they would ask on the PC. A Codex conversation has neither of these two.
+An action that `private_tools` names is not offered, as it would keep the conversation on its machine. A tool switched on reaches a conversation at the next start of its session.
+
 ## The web app
 
 On a network the hub answers, `clairechan-hub pair phone --qr` prints a QR code that opens the hub's URL with its token, kept after the `#` and never sent to the server.

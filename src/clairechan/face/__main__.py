@@ -26,7 +26,7 @@ from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.face.actions.report import Answer
-from clairechan.face.actions.tools import content, listed
+from clairechan.face.actions.tools import content, listed, remote
 from clairechan.face.assistant import Assistant
 from clairechan.face.windows import Windows
 from clairechan.link import PEER, Reply, to_core, to_face
@@ -114,7 +114,7 @@ def offered[M: to_core.Offer](kind: type[M]) -> M:
 			tools=[action.name for action in held],
 		) for group, held in actions.GROUPS
 	]
-	tools = {"main": listed(child=False), "child": listed(child=True)}
+	tools = {"main": listed(child=False), "child": listed(child=True), "remote": remote()}
 	return kind(tools=tools, phrases=phrases, matrix=actions.CURRENT[0].as_json(), groups=groups)
 
 
