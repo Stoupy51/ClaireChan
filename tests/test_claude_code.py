@@ -37,6 +37,9 @@ USAGE_PANEL: str = (
 	"Current session: 22% used · resets Oct 14, 1:30am (Europe/Paris)\n"
 	"Current week (all models): 27% used · resets Oct 19, 12am (Europe/Paris)\n"
 )
+CONTEXT_PANEL: str = (
+	"**Model:** claude-sonnet-5-5  \n**Tokens:** 1k / 1m (0%)\n\n### Estimated usage by category\n\n| Messages | 1k | 0.1% |\n"
+)
 HELP: str = " ".join((*stream.FLAGS, *terminal.FLAGS, *background.FLAGS, background.ATTACH_HELP))
 
 
@@ -97,8 +100,12 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	version = ["2.1.322"]
 	def run(*arguments: str, **_options: object) -> subprocess.CompletedProcess[str]:
 		return subprocess.CompletedProcess(arguments, 0, stdout=version[0] if arguments == ("--version",) else HELP)
-	def panel(*_arguments: str, **_options: object) -> str:
-		return USAGE_PANEL
+	def panel(command: str, *options: str, **_options: object) -> str:
+		if command == "/usage":
+			return USAGE_PANEL
+		# `claude` resumes only a session of the account it runs on
+		resumed = list((tmp_path / "projects").glob(f"*/{options[1]}.jsonl"))
+		return CONTEXT_PANEL if resumed else "No conversation found"
 	def rows(_creationflags: int) -> list[JsonDict]:
 		return [{"kind": "background", "state": "blocked", "id": "c63df584", "sessionId": "abc"}]
 
@@ -116,7 +123,6 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	monkeypatch.setattr(panels, "panel", panel)
 	monkeypatch.setattr(background, "rows", rows)
 	monkeypatch.setattr(probes, "PROJECTS", tmp_path / "projects")
-	monkeypatch.setattr(probes, "SESSION_ID", tmp_path / "no_session")
 	monkeypatch.setattr(probes, "VERSION_FILE", tmp_path / "claude_version")
 	monkeypatch.setattr(trust, "FILE", tmp_path / "claude.json")
 	monkeypatch.setattr(hooks, "SEEN", tmp_path / "hook_payloads.json")
@@ -172,6 +178,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	assert update.version == "2.1.400"
 	assert update.broken == {
 		"usage": "the /usage panel does not show the two limits",
+		"context": "the /context panel does not show the model, the size and the table",
 		"background": "a background row has no state",
 		"transcripts": "usage has no cache_read_input_tokens",
 		"hooks": "PreCompact has no trigger",

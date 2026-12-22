@@ -11,7 +11,6 @@ from clairechan.claude_code import (
 	HOME,
 	PROBE_FLAGS,
 	PROJECTS,
-	SESSION_ID,
 	background,
 	catalog,
 	environment,
@@ -64,9 +63,9 @@ def probe_usage() -> str | None:
 
 
 def probe_context() -> str | None:
-	if not SESSION_ID.exists():
+	if not (newest := newest_transcript()):
 		return None
-	shown = panels.context(SESSION_ID.read_text(), PROBE_FLAGS)
+	shown = panels.context(newest.stem, PROBE_FLAGS)
 	return None if shown else "the /context panel does not show the model, the size and the table"
 
 
@@ -92,7 +91,7 @@ def probe_background() -> str | None:
 
 
 def probe_transcripts() -> str | None:
-	newest = max(PROJECTS.glob("*/*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
+	newest = newest_transcript()
 	return transcripts.broken_rows(transcripts.read_rows(newest)) if newest else None
 
 
@@ -100,7 +99,7 @@ def probe_resume_elsewhere() -> str | None:
 	""" Whether a session copied from another machine resumes here.
 	The newest transcript is copied under another id into the project of another folder.
 	It is resumed by its id from her own folder and asked what fills its context, which takes no model call. """
-	newest = max(PROJECTS.glob("*/*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
+	newest = newest_transcript()
 	if newest is None:
 		return None
 	session = str(uuid.uuid4())
@@ -114,6 +113,11 @@ def probe_resume_elsewhere() -> str | None:
 	lines = [line for line in told.splitlines() if line.startswith("{")]
 	measured = [event for line in lines for event in stream.read(line) if isinstance(event, usage.Measured)]
 	return None if measured else "a transcript copied into another project does not resume by its id"
+
+
+def newest_transcript() -> Path | None:
+	""" The default login's, the one the probes run on: the conversation she is in may belong to another account. """
+	return max(PROJECTS.glob("*/*.jsonl"), key=lambda path: path.stat().st_mtime, default=None)
 
 
 def measure_copy(session: str) -> str:
