@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fake_engine import STYLE, FakeEngine
 from fastapi.testclient import TestClient
-from hub_clients import receive_until, runner
+from hub_clients import ears, receive_until, runner
 
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
@@ -24,7 +24,7 @@ def store(tmp_path: Path) -> Iterator[Store]:
 
 
 def hub(store: Store, tmp_path: Path, speaker: HubVoice | None) -> TestClient:
-	app = create_app(store, ["127.0.0.0/8"], lambda _audio: ("", ""), machines=tmp_path / "machines.toml", speaker=speaker)
+	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml", speaker=speaker)
 	return TestClient(app, client=("127.0.0.1", 50000))
 
 

@@ -119,7 +119,7 @@ async def clear(hub: Hub, conversation: Conversation) -> None:
 
 
 def heard(hub: Hub, prompt: str) -> to_client.Fields:
-	""" What Whisper wrote of a prompt said to the phone that Haiku corrected, as the `heard` field of its event. """
+	""" What Parakeet wrote of a prompt said to the phone that Haiku corrected, as the `heard` field of its event. """
 	heard = heard_as(prompt) if callable(heard_as := getattr(hub.ears, "heard_as", None)) else ""
 	return {"heard": heard} if heard else {}
 

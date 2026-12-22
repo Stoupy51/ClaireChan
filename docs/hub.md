@@ -62,6 +62,12 @@ cp deploy/*.service ~/.config/systemd/user/ && systemctl --user enable --now cla
 - A server nobody signs in to takes each Claude account through a token of `claude setup-token`, named by `token_file` in `accounts.toml`.
 - On the PC, `uv run clairechan-setup --mode both` then asks for the hub's URL and the PC's token.
 
+### Dictation from the phone
+
+The microphone of the web app writes what you say as you say it, with NVIDIA's [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) on the hub's CPU: French, English and 23 other European languages.
+The hub downloads it on its first start, 490 MB to `dictation/` in her data folder, with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT, 0.6 MB) so that silence and noise write nothing, and keeps both in memory.
+It expects her name, the Claude models' names and the words of the PC's `glossary`.
+
 ### Her voice on the phone
 
 With `voice = true` in the server's `hub.toml`, the phone says her replies in her Japanese voice, as the PC does, for every conversation, those the server runs while the PC is off too.
@@ -129,7 +135,7 @@ Add the page to the home screen to install Claire as an app. It:
 
 - lists live conversations under their day and searches their titles, prompts and replies. Select an excerpt to jump to the message. Scroll up and choose **Load earlier messages** to read older turns. The bin of a day deletes its conversations, after listing them;
 - switches the PC's push to talk to the selected conversation with **Assistant**. Close a terminal holding the same Codex thread before speaking. Select **Assistant** again to detach;
-- takes text, or the microphone held down, transcribed by Whisper `small` on the server (about 5 s) into the message box, to correct before sending it;
+- takes text, or a dictation: a tap on the microphone shows the sound and the words as you say them, ■ puts them in the message box to correct before sending and the arrow sends them at once. A press held dictates until released;
 - asks for permissions with yes and no, and Claude's questions as lists in the order of her bubble's. Allowing a tool that writes or runs a command asks to confirm first;
 - shows the accounts' usage, and reads the replies aloud when that is ticked;
 - shows under a working conversation the time of its turn, the tokens written, its steps and what still runs. Press that line, or **Background commands** in the header, for the shell commands Claude Code left in the background: each with its status, time and output, the last 200 kB of it, and of the file it redirects to. The page names a command, never a path: the machine serves only the files of that command. Codex conversations list none;

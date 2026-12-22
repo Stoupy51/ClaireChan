@@ -3,20 +3,34 @@
 from collections.abc import Iterable
 
 import msgspec
+import numpy as np
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
 from stouputils.typing import JsonDict
 
+from clairechan.hub.ears import Samples
 from clairechan.hub.server import Hub
 from clairechan.hub.store import Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 
 
+# Classes
+class EchoEars:
+	""" Stands in for Parakeet, hearing the sound's bytes as text, a null byte making their number even. """
+
+	def __call__(self, samples: Samples) -> str:
+		return (samples * 32768.0).astype(np.int16).tobytes().decode().rstrip("\0")
+
+	def correct(self, text: str) -> str:
+		return text
+
+
+# Constants
+ears: EchoEars = EchoEars()
+
+
 # Functions
-def ears(audio: bytes) -> tuple[str, str]:
-	""" Stands in for Whisper, hearing the recording's bytes as text. """
-	return audio.decode(), "fr"
 
 
 def runner(client: TestClient, token: str) -> WebSocketTestSession:

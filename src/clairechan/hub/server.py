@@ -125,7 +125,7 @@ class Hub:
 		self.notices: dict[str, JsonDict] = {}
 		""" What the session of each conversation that moved with its copy is told before its next prompt, by conversation. """
 		self.ears: object = None
-		""" The hub's ears, which take the PC's glossary and tell what Whisper wrote of a request Haiku corrected. """
+		""" The hub's ears, which take the PC's glossary and tell what Parakeet wrote of a request Haiku corrected. """
 
 	def notifier(self) -> CopyNotifier | None:
 		return self.notifications

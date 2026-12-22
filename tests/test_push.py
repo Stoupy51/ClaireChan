@@ -10,7 +10,7 @@ import pywebpush
 import requests
 import stouputils as stp
 from fastapi.testclient import TestClient
-from hub_clients import receive_until, runner
+from hub_clients import ears, receive_until, runner
 from requests.structures import CaseInsensitiveDict
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -40,7 +40,7 @@ class FakeNotifier:
 
 # Functions
 def hub(store: Store, tmp_path: Path, notifier: FakeNotifier) -> TestClient:
-	app = create_app(store, ["127.0.0.0/8"], lambda audio: ("", "fr"), tmp_path / "machines.toml", notifier)
+	app = create_app(store, ["127.0.0.0/8"], ears, tmp_path / "machines.toml", notifier)
 	return TestClient(app, client=("127.0.0.1", 50000))
 
 

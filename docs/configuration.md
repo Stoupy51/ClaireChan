@@ -104,8 +104,8 @@ The agent's model, the commits and the system prompt, which Claude Code reads on
 - **Your words**: `glossary` lists your own words, such as `"Kubernetes: Cubernetis, Kubernetis"` with the ways Whisper misheard them after a colon: Whisper is told as many as fit in its 223-token prompt before each sentence.
 - **Corrections**, two experimental switches, off by default and also under *Listening* in the tray menu: Claude Haiku replaces the words Whisper misheard, from the glossary and the last messages, in about 0.6 s, or leaves the text as heard past 3 s.
   `correct_messages` does it for each request before it is sent to her, by voice on the PC or by the web app's microphone, and `correct_dictation` for the dictation, which then types each sentence once Whisper ended it and Haiku checked it.
-  The conversation keeps the corrected text, with a "corrected" mark. In her bubble, a click on it turns the request into what Whisper wrote, and back. In the web app, the mouse over it shows what Whisper heard, and a click or a tap shows both versions.
-  The PC sends the glossary and `correct_messages` to the hub, whose Whisper and Haiku do the same for the phone's push to talk.
+  The conversation keeps the corrected text, with a "corrected" mark. In her bubble, a click on it turns the request into what Whisper wrote, and back. In the web app, the mouse over it shows what was heard, and a click or a tap shows both versions.
+  The PC sends the glossary and `correct_messages` to the hub, whose Parakeet expects your words and whose Haiku corrects the phone's dictation once it ends.
 
 ## Characters, skins and chimes
 

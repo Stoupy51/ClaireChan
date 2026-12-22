@@ -780,7 +780,7 @@ time.at {
 .pictures { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .pictures img { max-width: 220px; max-height: 220px; border-radius: 12px; display: block; cursor: zoom-in; background: var(--raised); }
 .msg.mine .pictures { justify-content: flex-end; }
-/* A spoken prompt Haiku corrected: a small mark that puts what Whisper heard in place of the text, and both versions while it is pressed */
+/* A spoken prompt Haiku corrected: a small mark that puts what was heard in place of the text, and both versions while it is pressed */
 .heard-box { display: flex; justify-content: flex-end; margin-top: 6px; }
 .heard-mark {
 	padding: 0 7px; border: 1px solid var(--line); border-radius: 999px;
@@ -831,9 +831,22 @@ dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color
 
 .main.dropping .thread { outline: 2px dashed var(--accent); outline-offset: -10px; background: var(--accent-soft); }
 .mic { color: var(--muted); touch-action: none; user-select: none; -webkit-user-select: none; }
-.mic.recording { background: var(--danger); color: #fff; animation: pulse 1s infinite; }
-.mic.working { opacity: 0.5; }
-@keyframes pulse { 50% { box-shadow: 0 0 0 10px oklch(0.65 0.19 27 / 0.2); } }
+
+/* A dictation takes the composer: the words as they are said, over the sound, between cancel, finish and send */
+.dictation { display: none; flex: 1; min-width: 0; user-select: none; -webkit-user-select: none; }
+.composer.dictating > :not(.dictation) { display: none; }
+.composer.dictating > .dictation { display: block; }
+.dictated { max-height: 160px; overflow-y: auto; padding: 9px 11px 6px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+.dictated:empty { display: none; }
+.dictated .fresh { animation: appear 0.5s var(--ease); }
+@keyframes appear { from { opacity: 0; } }
+.dictation-row { display: flex; align-items: center; gap: 4px; }
+.dictation-wave { flex: 1; display: flex; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; height: 24px; overflow: hidden; mask-image: linear-gradient(to right, transparent, #000 32px); }
+.dictation-wave i { flex: none; width: 2px; border-radius: 1px; background: currentColor; }
+.dictation-working { display: none; flex: 1; text-align: center; font-size: 0.85rem; color: var(--muted); }
+.composer.transcribing .dictation-wave { display: none; }
+.composer.transcribing .dictation-working { display: block; }
+.composer.transcribing :is(#dictation-finish, #dictation-send) { opacity: 0.4; pointer-events: none; }
 
 .question-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .question-dialog::backdrop { backdrop-filter: blur(1px); background: oklch(0.15 0.01 45 / 0.35); }

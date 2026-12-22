@@ -1,12 +1,9 @@
 // @ts-check
 
 import { state } from "./state.js";
-import { $, grow } from "./dom.js";
-import { LOCALE, t } from "./i18n.js";
+import { $ } from "./dom.js";
+import { LOCALE } from "./i18n.js";
 import { api, send } from "./hub.js";
-import { notice } from "./thread.js";
-
-const MIN_RECORDING_MS = 400;
 
 // Her voice: the hub's Japanese sound of a reply when it has a voice, else the phone's own voice reading the reply
 
@@ -45,11 +42,17 @@ function play(sound) {
 	return voice.play();
 }
 
-export async function say(conversation, event) {
-	if (!speaking()) return;
-	const turn = ++state.said;
+// Stops the reply being said or on its way, so that the microphone hears the user alone
+export function hush() {
+	state.said++;
 	voice.pause();
 	if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+export async function say(conversation, event) {
+	if (!speaking() || $("composer").classList.contains("dictating")) return;
+	hush();
+	const turn = state.said;
 	if (state.speech) {
 		try {
 			const url = `/api/conversations/${encodeURIComponent(conversation)}/events/${event.id}/voice`;
@@ -69,61 +72,4 @@ function readAloud(text) {
 	const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g, "").slice(0, 600));
 	utterance.lang = LOCALE;
 	speechSynthesis.speak(utterance);
-}
-
-const recording = { recorder: null, stream: null, chunks: [], started: 0 };
-
-export async function startRecording(event) {
-	event.preventDefault();
-	if (recording.recorder) return;
-	try {
-		recording.stream = recording.stream || await navigator.mediaDevices.getUserMedia({ audio: true });
-	} catch {
-		notice(t("micRefused"));
-		return;
-	}
-	recording.chunks = [];
-	recording.recorder = new MediaRecorder(recording.stream);
-	recording.recorder.ondataavailable = (data) => recording.chunks.push(data.data);
-	recording.recorder.onstop = transcribe;
-	recording.started = Date.now();
-	recording.recorder.start();
-	$("mic").classList.add("recording");
-	navigator.vibrate?.(30);
-}
-
-export function stopRecording() {
-	if (!recording.recorder) return;
-	recording.recorder.stop();
-	$("mic").classList.remove("recording");
-}
-
-async function transcribe() {
-	const recorder = recording.recorder;
-	recording.recorder = null;
-	if (Date.now() - recording.started < MIN_RECORDING_MS) return;
-	const audio = new Blob(recording.chunks, { type: recorder.mimeType || "audio/webm" });
-	$("mic").classList.add("working");
-	try {
-		const response = await api("/api/transcribe", { method: "POST", headers: { "Content-Type": audio.type }, body: audio });
-		const heard = (await response.json()).text;
-		if (heard) write(heard);
-		else notice(t("heardNothing"));
-	} catch {
-		notice(t("transcriptionFailed"));
-	} finally {
-		$("mic").classList.remove("working");
-	}
-}
-
-// A dictation goes where the cursor is, between spaces, to be corrected and sent by hand
-function write(heard) {
-	/** @type {HTMLTextAreaElement} */
-	const text = $("text");
-	const { selectionStart: start, selectionEnd: end, value } = text;
-	const before = start && !/\s/.test(value[start - 1]) ? " " : "";
-	const after = end < value.length && !/\s/.test(value[end]) ? " " : "";
-	text.setRangeText(before + heard + after, start, end, "end");
-	text.focus();
-	grow();
 }

@@ -65,9 +65,10 @@ pc = [
 # The hub on the server, which installs it alone: uv sync --no-default-groups --group hub
 hub = [
 	"fastapi",
-	"faster-whisper>=1.2",
+	"numpy",
 	"pywebpush>=2.5.0",
 	"qrcode",
+	"sherpa-onnx>=1.13",
 	"uvicorn",
 ]
 

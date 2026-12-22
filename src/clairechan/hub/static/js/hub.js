@@ -78,9 +78,11 @@ export async function signOut() {
 	forget();
 }
 
-// A page that speaks another version than the hub reloads to get the hub's own, once the composer is empty so that nothing typed is lost
+// A page that speaks another version than the hub reloads to get the hub's own, once the composer is empty and nothing is
+// being dictated, so that nothing typed or said is lost
 export function reloadIfIdle() {
-	if (state.outdated && !/** @type {HTMLTextAreaElement} */ ($("text")).value.trim() && !state.attachments.length) setTimeout(() => location.reload(), 500);
+	const busy = /** @type {HTMLTextAreaElement} */ ($("text")).value.trim() || state.attachments.length;
+	if (state.outdated && !busy && !$("composer").classList.contains("dictating")) setTimeout(() => location.reload(), 500);
 }
 
 // The token is dropped, and the pairing dialog opens, saying why when the hub refused it

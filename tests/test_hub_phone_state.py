@@ -9,6 +9,7 @@ from hub_clients import ears, receive_until, runner
 from PySide6.QtGui import QImage
 from stouputils.typing import JsonDict
 
+from clairechan.hub.ears import Samples
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Conversation, Store
 from clairechan.modules import skins
@@ -170,8 +171,11 @@ class SpellingEars:
 	def __init__(self) -> None:
 		self.names: list[str] = []
 
-	def __call__(self, audio: bytes) -> tuple[str, str]:
-		return "", "en"
+	def __call__(self, samples: Samples) -> str:
+		return ""
+
+	def correct(self, text: str) -> str:
+		return text
 
 	def rename(self, name: str) -> None:
 		self.names.append(name)

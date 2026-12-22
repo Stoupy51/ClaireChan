@@ -68,7 +68,7 @@ window.WebSocket = class {
 localStorage.setItem("claire.token", "token");
 localStorage.setItem("claire.lang", "en");
 if (location.search === "?calls") after(1500, () => document.querySelector(".steps summary").click());
-else if (!["?new", "?codex", "?switch", "?dictated", "?expired", "?perf", "?search"].includes(location.search)) {
+else if (!["?new", "?codex", "?switch", "?expired", "?perf", "?search"].includes(location.search)) {
 	after(800, () => document.getElementById("open-consumption").click());
 }
 if (location.search === "?search") after(250, () => {
@@ -188,36 +188,6 @@ if (["?accounts", "?reset"].includes(location.search)) {
 		kind: "accounts", names: [], preferred: "pro", by_runner: {},
 	}) }));
 }
-// A dictation held on the microphone, the hub's answer standing in for Whisper, while the cursor rests after "Ask"
-const dictated = {};
-let before = 0;
-if (location.search === "?dictated") {
-	Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => ({}) } });
-	window.MediaRecorder = class {
-		mimeType = "audio/webm";
-		start() {}
-		stop() {
-			this.ondataavailable({ data: new Blob(["audio"]) });
-			this.onstop();
-		}
-	};
-	const fetched = window.fetch;
-	const said = { text: `Stoupy${", then merge it into dev once every check passes".repeat(6)}` };
-	const answer = () => Promise.resolve(new Response(JSON.stringify(said)));
-	window.fetch = (path, init) => (path === "/api/transcribe" ? answer() : fetched(path, init));
-	const box = () => document.getElementById("text");
-	const hold = (kind) => document.getElementById("mic").dispatchEvent(new PointerEvent(kind, { cancelable: true }));
-	after(1500, () => {
-		box().value = "Ask to review the PR.";
-		box().setSelectionRange(3, 3);
-		before = box().offsetHeight;
-		hold("pointerdown");
-	});
-	after(2000, () => hold("pointerup"));
-	after(2500, () => Object.assign(dictated, {
-		value: box().value, focused: document.activeElement === box(), grew: box().offsetHeight > before,
-	}));
-}
 if (location.search === "?menu" || location.search === "?advisor") after(1000, () => {
 	document.querySelector("#where .model-button").click();
 });
@@ -233,7 +203,7 @@ after(3000, () => {
 		errors: window.__errors, list: text("list"), children: text("children"), consumption: text("consumption-body"),
 		matched: document.querySelector("#thread .match")?.dataset.event,
 		voice: (window.__sent || []).filter((message) => message.kind === "voice"),
-		banner: text("offline"), pairing: text("pairing-error"), card, copies, dictated, expiry,
+		banner: text("offline"), pairing: text("pairing-error"), card, copies, expiry,
 		composer: ["composer", "attach"].map((id) => document.getElementById(id).hidden),
 		placeholder: document.getElementById("text").placeholder,
 		menu: {
@@ -524,13 +494,6 @@ def test_a_permission_request_that_expired_closes_its_card_and_tells_why(chrome:
 	report = report_of(chrome, tmp_path, "?expired#conversation=c1")
 	assert report["errors"] == []
 	assert report["expiry"] == [["open"], ["done This request expired: nobody answered it in time."]]
-
-
-def test_a_dictation_is_written_at_the_cursor_of_the_message_box_and_waits_to_be_sent(chrome: Devtools, tmp_path: Path) -> None:
-	report = report_of(chrome, tmp_path, "?dictated")
-	said = f"Stoupy{', then merge it into dev once every check passes' * 6}"
-	assert report["dictated"] == {"value": f"Ask {said} to review the PR.", "focused": True, "grew": True}
-	assert (report["errors"], report["sent"]) == ([], [])
 
 
 @pytest.mark.parametrize(

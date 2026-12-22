@@ -179,7 +179,7 @@ function movedNote(event) {
 	return element("div", "moved", lines.join(" "));
 }
 
-// A spoken prompt Haiku corrected: under the mouse, its mark puts what Whisper heard in place of the text,
+// A spoken prompt Haiku corrected: under the mouse, its mark puts what was heard in place of the text,
 // and a click or a tap shows both versions in the prompt until the next one
 function heardMark(node, event) {
 	const key = `${state.current}:heard:${event.at}`;

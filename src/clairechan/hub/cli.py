@@ -124,6 +124,7 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 		logging.getLogger("clairechan.hub").exception("The hub does not start: following %s for a fix", settings.update_branch)
 		follow_branch(settings.update_branch, verify=settings.update_verify_signatures)
 
+	threading.Thread(target=ears.load, daemon=True).start()
 	if settings.update_branch:
 		verify = settings.update_verify_signatures
 		threading.Thread(target=lambda: follow_branch(settings.update_branch, verify=verify), daemon=True).start()

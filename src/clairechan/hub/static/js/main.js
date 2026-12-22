@@ -1,6 +1,6 @@
 // @ts-check
 
-// Claire's PWA: her conversations on the hub, a thread per conversation, push to talk transcribed by the hub
+// Claire's PWA: her conversations on the hub, a thread per conversation, dictation transcribed by the hub
 
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $, PHONE, closeDrawer, grow, onSwipe } from "./dom.js";
@@ -14,7 +14,8 @@ import { open, prompt, remove, rename, renderAll, search, showPage } from "./con
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
 import { wireBackdrop } from "./dialog.js";
 import { showTasks } from "./tasks.js";
-import { listen, startRecording, stopRecording, unlockVoice } from "./voice.js";
+import { listen, unlockVoice } from "./voice.js";
+import { cancelDictation, deliberate, finishDictation, startDictation } from "./dictation.js";
 import { showMaps, wireMaps } from "./maps/page.js";
 import { wireBack } from "./back.js";
 
@@ -203,9 +204,12 @@ function wire() {
 		dropped(event.dataTransfer);
 	});
 	const mic = $("mic");
-	mic.addEventListener("pointerdown", startRecording);
-	for (const end of ["pointerup", "pointercancel", "pointerleave"]) mic.addEventListener(end, stopRecording);
+	mic.addEventListener("pointerdown", startDictation);
 	mic.addEventListener("contextmenu", (event) => event.preventDefault());
+	$("dictation-cancel").onclick = deliberate(cancelDictation);
+	$("dictation-finish").onclick = deliberate(finishDictation);
+	$("dictation-send").onclick = deliberate(() => finishDictation({ send: true }));
+	document.addEventListener("keydown", (event) => { if (event.key === "Escape") cancelDictation(); });
 	/** @type {HTMLInputElement} */
 	const token = $("token");
 	$("pairing-form").onsubmit = () => {

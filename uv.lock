@@ -445,9 +445,10 @@ dev = [
 ]
 hub = [
     { name = "fastapi" },
-    { name = "faster-whisper" },
+    { name = "numpy" },
     { name = "pywebpush" },
     { name = "qrcode" },
+    { name = "sherpa-onnx" },
     { name = "uvicorn" },
 ]
 pc = [
@@ -484,9 +485,10 @@ dev = [
 ]
 hub = [
     { name = "fastapi" },
-    { name = "faster-whisper", specifier = ">=1.2" },
+    { name = "numpy" },
     { name = "pywebpush", specifier = ">=2.5.0" },
     { name = "qrcode" },
+    { name = "sherpa-onnx", specifier = ">=1.13" },
     { name = "uvicorn" },
 ]
 pc = [
