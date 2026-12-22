@@ -40,8 +40,6 @@ public record Recording(
 	static final int GPU_BUFFERS = 3;
 	/** Frames waiting for ffmpeg at once; past them a frame is skipped, so a slow encoder never piles up memory. */
 	static final int BACKLOG = 6;
-	/** Long enough for the copies already asked of the GPU to reach the writer before ffmpeg's input closes. */
-	static final int DRAIN_MS = 500;
 
 	/** The recording running, touched only by the client thread and the stop route. */
 	static volatile Recording current;
@@ -119,8 +117,9 @@ public record Recording(
 			try (GpuBufferSlice.MappedView view = buffer.map(true, false)) {
 				view.data().get(0, pixels);
 			}
-			buffers.add(buffer);
 			writer.execute(() -> write(pixels, slot));
+			// Last, as the stop route takes a returned buffer for a frame the writer already has.
+			buffers.add(buffer);
 		});
 	}
 
@@ -149,8 +148,11 @@ public record Recording(
 		});
 		return CompletableFuture.supplyAsync(() -> {
 			try {
-				Thread.sleep(DRAIN_MS);
-				client.execute(() -> recording.buffers.forEach(GpuBuffer::close));
+				// Each buffer comes back once its copy is done, however slow the game renders.
+				for (int i = 0; i < GPU_BUFFERS; i++) {
+					GpuBuffer buffer = recording.buffers.take();
+					client.execute(buffer::close);
+				}
 				recording.writer.shutdown();
 				recording.writer.awaitTermination(5, TimeUnit.SECONDS);
 				OutputStream input = recording.ffmpeg.getOutputStream();
@@ -161,7 +163,7 @@ public record Recording(
 				}
 				JsonObject result = new JsonObject();
 				result.addProperty("path", recording.path.toAbsolutePath().toString());
-				if (recording.periodNanos * SHARE_FPS >= 1_000_000_000L) {
+				if (recording.periodNanos >= 1_000_000_000L / SHARE_FPS) {
 					return result;
 				}
 				Path shared = recording.path.resolveSibling(recording.path.getFileName().toString().replace(".mp4", "_" + SHARE_FPS + "fps.mp4"));
