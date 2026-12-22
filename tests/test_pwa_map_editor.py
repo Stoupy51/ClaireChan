@@ -221,7 +221,7 @@ def test_changes_made_without_the_hub_survive_the_closed_page_and_go_once_it_is_
 
 		page.call("Network.setBlockedURLs", {"urls": []})
 		page.has("a1", task="todo")
-		eventually(lambda: [each["title"] for each in page.ideas().values()].count("Offline") == 1, "the new idea to be there once")
+		eventually(lambda: [each.get("title") for each in page.ideas().values()].count("Offline") == 1, "the new idea once")
 		waiting = "Object.keys(localStorage).some((key) => key.startsWith('claire.map-unsent'))"
 		eventually(lambda: not page.run(waiting), "nothing to be left to send")
 
@@ -286,7 +286,7 @@ def test_a_floating_idea_is_made_moved_and_dropped_into_a_branch(chrome: Devtool
 		page.type("Loose")
 		page.enter()
 
-		loose = eventually(lambda: [each for each in page.ideas().values() if each["title"] == "Loose"], "the floating idea")[0]
+		loose = eventually(lambda: [each for each in page.ideas().values() if each.get("title") == "Loose"], "the floating idea")[0]
 		x, y = loose["at"]
 		assert (x, y) == pytest.approx((-150, -120), abs=1)
 		page.settle()
@@ -344,7 +344,7 @@ def test_the_outline_edits_the_map_and_lists_its_tasks_the_next_due_first(chrome
 		page.key("Tab")
 		page.type("Typed here")
 		page.enter()
-		eventually(lambda: "Typed here" in [each["title"] for each in page.ideas().values()], "the row typed to reach the hub")
+		eventually(lambda: "Typed here" in [each.get("title") for each in page.ideas().values()], "the row typed to reach the hub")
 
 		page.press("document.querySelector('[data-listing=tasks]')")
 		assert page.run(rows) == ["b4", "b2", "b3"]
