@@ -2,6 +2,7 @@
 # Imports
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from clairechan.claude_code import transcripts
@@ -78,8 +79,14 @@ def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, w
 	turns = transcripts.exchanges(rows)
 	prompts = [text for kind, text in turns if kind == "prompt"]
 	reply = next((text for kind, text in reversed(turns) if kind == "reply"), "")
-	report = next((Path(path) for path in REPORT_PATH.findall(prompts[0]) if Path(path).is_file()), None) if prompts else None
+
+	# The dream writes the same file every time, so one older than the session tells of an earlier one
+	started = min((datetime.fromisoformat(row["timestamp"]).timestamp() for row in rows if "timestamp" in row), default=0)
+	named = [Path(path) for path in REPORT_PATH.findall(prompts[0])] if prompts else []
+	report = next((path for path in named if path.is_file() and path.stat().st_mtime >= started), None)
 	status, to_do, decisions = summary(report.read_text(encoding="utf-8")) if report else (reply.partition("\n")[0], (), ())
+
+
 	return Ending(
 		name=name, id=child_id, asked=(prompts[-1] if prompts else "")[:ASKED_CHARS], status=status or tr("Ended.", "Terminé."),
 		to_do=to_do, decisions=decisions, failed=failed, quiet=quiet, wake=wake, dream=dream,

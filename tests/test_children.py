@@ -3,6 +3,7 @@
 import json
 import subprocess
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -108,7 +109,7 @@ def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_i
 		encoding="utf-8",
 	)
 	rows = [
-		{"type": "user", "message": {"content": f"Fais le lot. Le rapport est dans {report}."}},
+		{"type": "user", "timestamp": "2026-01-01T00:00:00Z", "message": {"content": f"Fais le lot. Le rapport est dans {report}."}},
 		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Fini."}]}},
 		{"type": "user", "message": {"content": "Et les pages ?"}},
 		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Voilà."}]}},
@@ -139,6 +140,23 @@ def test_a_sister_that_wrote_no_report_is_summed_up_by_its_last_reply(tmp_path: 
 	told = ending.read("Range", "ab12", "ab12-0000", failed=False, quiet=False, wake=False)
 
 	assert (told.status, told.to_do, told.decisions) == ("Rangé.", (), ())
+
+
+def test_a_report_an_earlier_session_left_is_not_told_as_this_one_s(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	report = tmp_path / "rapport.md"
+	report.write_text("# Rêve\n\n🟢 4 propositions.\n", encoding="utf-8")
+	started = datetime.fromtimestamp(report.stat().st_mtime, UTC) + timedelta(hours=1)
+	rows = [
+		{"type": "user", "timestamp": started.isoformat(), "message": {"content": f"Rêve. Le rapport est dans {report}."}},
+		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Le digest échoue."}]}},
+	]
+	(tmp_path / "project").mkdir()
+	(tmp_path / "project" / "ab12-0000.jsonl").write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
+
+	told = ending.read("Rêve", "ab12", "ab12-0000", failed=False, quiet=False, wake=False)
+
+	assert told.status == "Le digest échoue."
 
 
 def test_a_sister_that_ends_is_told_to_the_user_without_a_turn_of_hers_and_learned_with_her_next_one(assistant: Assistant) -> None:
