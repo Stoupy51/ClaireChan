@@ -74,7 +74,6 @@ class Item(msgspec.Struct, frozen=True):
 
 
 class Theme(msgspec.Struct, frozen=True):
-	""" A theme of the matrix, with the groups and servers it holds. """
 	id: str
 	title: str
 	items: list[Item]
@@ -272,15 +271,16 @@ class Place(Happened, tag="place"):
 
 
 class Reply(Happened, tag="reply", omit_defaults=True):
-	""" The reply that ends a turn. """
 	text: str
 	images: dict[str, Picture] = {}
 	""" Pictures by their original Markdown destination, before the hub gives them a name. """
 
 
-class Failed(Happened, tag="failed"):
+class Failed(Happened, tag="failed", omit_defaults=True):
 	""" The turn failed or was stopped. """
 	text: str
+	retry_at: int = 0
+	""" Unix seconds when the plan's limit that ended it resets, 0 when it failed for another reason. """
 
 
 class Died(Happened, tag="died"):

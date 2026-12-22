@@ -83,6 +83,19 @@ class ContextUsage:
 
 
 # Functions
+def limit_reset(message: str, now: datetime) -> int:
+	""" When the plan's limit that ended a turn resets, in Unix seconds, from the turn's error message, 0 for another error.
+
+	>>> now = datetime(2026, 12, 22, 14)
+	>>> at = limit_reset("You've hit your 5-hour limit · resets 8:45pm (Europe/Paris)", now)
+	>>> datetime.fromtimestamp(at).strftime("%H:%M")
+	'20:45'
+	>>> limit_reset("API Error: Rate limit reached", now), limit_reset("You've hit your monthly spend limit", now)
+	(0, 0)
+	"""
+	return Limit(100, message.partition("limit · resets ")[2]).reset_at(now) or 0
+
+
 def read_plan_usage(panel_text: str) -> PlanUsage | None:
 	""" The limits of a `/usage` panel. Idle windows have no reset date.
 

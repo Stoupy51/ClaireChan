@@ -56,6 +56,7 @@ export function receive(message) {
 			} else renderList();
 			if (message.id === state.current && (!message.child || before?.child !== message.child)) renderBar();
 			if (message.id === state.current && contextOpen() && before?.autocompact !== message.autocompact) renderContext();
+			if (message.id === state.current && before?.resume_at !== message.resume_at) renderThread();
 			break;
 		}
 		case "queue":

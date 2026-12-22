@@ -3,8 +3,9 @@
 import asyncio
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
-from clairechan.claude_code import effort, resume, stream, usage
+from clairechan.claude_code import effort, panels, resume, stream, usage
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Engine, Listener
 from clairechan.hub_protocol import to_hub
@@ -86,7 +87,7 @@ class Process(Engine[stream.Event]):
 				branch = await asyncio.to_thread(branch_of, self.cwd)
 				level = self.choice.effort or effort(self.answering, self.account.config)
 				await self.report(place_of(self.cwd, branch, self.answering, level))
-				ended = to_hub.Failed if failed else to_hub.Reply
-				await self.report(ended(text=text))
+				retry_at = panels.limit_reset(text, datetime.now()) if failed else 0
+				await self.report(to_hub.Failed(text=text, retry_at=retry_at) if failed else to_hub.Reply(text=text))
 				await self.measure()
 

@@ -123,8 +123,13 @@ class Model(About, tag="model"):
 	advisor: str = ""
 
 
+class Resume(About, tag="resume"):
+	""" The user had the conversation go on by itself once its plan's limit resets, at `at` in Unix seconds, or with 0 no more. """
+	at: int
+
+
 # Constants
-Known = Stop | Delete | Rename | Move | Context | Model
+Known = Stop | Delete | Rename | Move | Context | Model | Resume
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

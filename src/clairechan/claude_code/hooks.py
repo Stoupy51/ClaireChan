@@ -117,6 +117,8 @@ class Stop(TurnEnd, tag="Stop"):
 class StopFailure(TurnEnd, tag="StopFailure"):
 	""" A turn ended on an error, such as `rate_limit`. """
 	error: str
+	last_assistant_message: str | None = None
+	""" The error as the conversation shows it, such as when a plan's limit resets. """
 	failed: ClassVar[bool] = True
 
 	@property

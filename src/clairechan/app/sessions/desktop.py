@@ -10,7 +10,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import Engine, Told
-from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.link import PEER, to_face
 
@@ -95,7 +95,7 @@ def on_rate_limit(core: Core, session: Session) -> None:
 	core.drop(session)
 	fresh = core.session_of(conversation)
 	history = handoff(core.turns.get(conversation.id, [])) if not conversation.session else ""
-	fresh.send(history + "Continue.")
+	fresh.send(history + to_runner.CONTINUE)
 	PEER.send(to_face.AccountSwitched(account=account.name))
 
 

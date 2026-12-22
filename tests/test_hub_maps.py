@@ -140,6 +140,7 @@ def test_a_map_made_before_the_history_starts_it_as_it_is(tmp_path: Path) -> Non
 		store.db.execute("ALTER TABLE maps DROP COLUMN deleted")
 		store.db.execute("ALTER TABLE conversations DROP COLUMN autocompact")
 		store.db.execute("ALTER TABLE conversations DROP COLUMN advisor")
+		store.db.execute("ALTER TABLE conversations DROP COLUMN resume_at")
 		store.db.execute(f"PRAGMA user_version = {next(number for number, step in enumerate(STEPS) if 'map_starts' in step[0])}")
 	store.db.close()
 

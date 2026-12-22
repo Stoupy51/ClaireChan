@@ -1,5 +1,6 @@
 """ The phone page runs in a real browser: it loads without a script error, lists conversations and draws its consumption page. """
 # Imports
+import json
 import time
 from contextlib import closing
 from pathlib import Path
@@ -327,6 +328,27 @@ def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtoo
 		assert page.run("document.querySelector('#viewer-count').textContent") == "1/2"
 		page.swipe((200, 320), (200, 570))
 		assert page.run("!document.querySelector('#viewer[open], #drawer.open')")
+
+
+def test_a_turn_ended_by_the_plans_limit_offers_to_go_on_once_it_resets(chrome: Devtools) -> None:
+	resets = int(time.time()) + 3600
+	events = [{"id": 1, "kind": "prompt", "text": "Carry on", "at": 1},
+		{"id": 2, "kind": "failed", "text": "rate_limit", "retry_at": resets, "at": 2}]
+	server = serve({"/api/conversations/c1/events": events}, MOCK)
+	with opened(chrome, server, touch=True) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
+		eventually(lambda: page.run("Boolean(document.querySelector('#thread .toggle input'))"), "the card of the limit")
+		sent = "JSON.stringify((window.__sent || []).filter((message) => ['resume', 'prompt'].includes(message.kind)))"
+		page.press("document.querySelector('#thread .toggle input')")
+		assert json.loads(str(page.run(sent))) == [{"kind": "resume", "conversation": "c1", "at": resets}]
+
+		# The hub's answer checks the box and tells when the conversation goes on
+		page.run(f"""window.__socket.onmessage({{ data: JSON.stringify({{ kind: "conversation", id: "c1", title: "Missions",
+			runner: "pc", account: "", updated: 2, cwd: "", session: "s1", child: "", resume_at: {resets + 60} }}) }})""")
+		assert page.run("document.querySelector('#thread .toggle input').checked")
+		assert str(page.run("document.querySelector('#thread .ask .subtitle').textContent")).startswith("Continues by itself")
+		page.press("document.querySelector('#thread .ask .yes')")
+		assert json.loads(str(page.run(sent)))[-1]["text"] == "Continue."
 
 
 def test_a_picture_waiting_in_the_composer_opens_in_the_viewer_before_it_is_sent(chrome: Devtools) -> None:

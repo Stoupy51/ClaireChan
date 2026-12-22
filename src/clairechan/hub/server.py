@@ -15,7 +15,7 @@ import logging
 import math
 import time
 import tomllib
-from collections.abc import Callable, Iterable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket
@@ -30,6 +30,7 @@ from clairechan.hub import (
 	maps,
 	notifications,
 	queues,
+	resume,
 	runners,
 	security,
 	shell_tasks,
@@ -220,7 +221,14 @@ def create_app(
 	""" The hub's app, answering only devices of `networks` that show a token of the role each endpoint wants. """
 	allowed = [ipaddress.ip_network(network) for network in networks]
 	hub = Hub(store, machines)
-	app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+	@contextlib.asynccontextmanager
+	async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+		following = asyncio.create_task(resume.follow(hub))
+		yield
+		following.cancel()
+
+	app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 	app.state.hub = hub
 
 	def authorize(connection: HTTPConnection, role: str) -> Device | None:

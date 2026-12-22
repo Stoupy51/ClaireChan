@@ -31,8 +31,6 @@ from clairechan.runner import shell_tasks
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
-CONTINUE: str = "Continue."
-""" What a conversation is told once it goes on with another account, after its turn failed on the limits of the first. """
 UNSENT: int = 1000
 """ The most events kept while the hub is out of reach, sent once it is back: the oldest go first beyond. """
 SEND_WAIT_S: float = 60.0
@@ -234,7 +232,7 @@ class Runner:
 		fresh = self.process_of(process.conversation, process.session, process.account.name, process.choice, str(process.cwd))
 		await fresh.start()
 		if fresh.resumed:
-			await fresh.send(CONTINUE)
+			await fresh.send(to_runner.CONTINUE)
 
 	def copy_all(self) -> None:
 		""" Brings up to date the copies of every conversation this machine holds, once the hub told the sizes it has. """

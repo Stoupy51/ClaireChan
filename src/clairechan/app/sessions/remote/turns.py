@@ -56,8 +56,8 @@ def told_by(event: hooks.Event, saying: dict[str, str]) -> Told | None:
 			return to_hub.Said(text=text.strip()) if event.final and text.strip() else None
 		case hooks.Stop():
 			return to_hub.Reply(text=event.last_assistant_message or "")
-		case hooks.StopFailure(error=error):
-			return to_hub.Failed(text=error)
+		case hooks.StopFailure(error=error, last_assistant_message=message):
+			return to_hub.Failed(text=error, retry_at=panels.limit_reset(message or "", datetime.now()))
 		# A /compact asked for is no turn of the model: no hook but this one ends it
 		case hooks.PostCompact(trigger=trigger) if trigger != "auto":
 			return to_hub.Reply(text=COMPACTED)

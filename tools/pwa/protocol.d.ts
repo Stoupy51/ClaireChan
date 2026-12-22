@@ -46,6 +46,7 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			advisor?: string;
+			resume_at?: number;
 			rewritten?: boolean;
 		}
 		/** What fills the conversation's context, with the tokens it gained since the measure before. */
@@ -152,6 +153,7 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			advisor?: string;
+			resume_at?: number;
 		}
 		/** How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. */
 		interface Live {
@@ -255,7 +257,6 @@ declare namespace Protocol {
 			conversation: string;
 			runner: string;
 		}
-		/** A theme of the matrix, with the groups and servers it holds. */
 		interface Theme {
 			id: string;
 			title: string;
@@ -360,6 +361,12 @@ declare namespace Protocol {
 			conversation: string;
 			title: string;
 		}
+		/** The user had the conversation go on by itself once its plan's limit resets, at `at` in Unix seconds, or with 0 no more. */
+		interface Resume {
+			kind: "resume";
+			conversation: string;
+			at: number;
+		}
 		interface SignIn {
 			kind: "sign_in";
 			runner: string;
@@ -396,6 +403,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model | Resume;
 	}
 }

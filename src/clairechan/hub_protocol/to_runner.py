@@ -11,6 +11,8 @@ import msgspec
 # Constants
 CLEAR: str = "/clear"
 """ The prompt that starts a conversation's context afresh: its agent stops and its next prompt starts with no history. """
+CONTINUE: str = "Continue."
+""" What a conversation is told to take up a turn its account's limits ended. """
 
 
 # Classes
@@ -41,6 +43,8 @@ class Listed(msgspec.Struct, frozen=True):
 	autocompact: int = 0
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
 	advisor: str = ""
+	resume_at: int = 0
+	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
 
 
 class Picture(msgspec.Struct, frozen=True):

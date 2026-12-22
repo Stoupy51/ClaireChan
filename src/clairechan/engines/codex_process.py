@@ -53,6 +53,8 @@ class CodexProcess(Engine[protocol.Message]):
 		self.offset: int | None = None
 		self.turn = ""
 		""" The id of the running turn, which a stop interrupts, empty between turns. """
+		self.full_until = 0
+		""" When the fullest window of the account's limits resets, in Unix seconds, as Codex last told it. """
 
 	async def start(self) -> None:
 		await self.initialize()
@@ -227,6 +229,7 @@ class CodexProcess(Engine[protocol.Message]):
 				await self.report(message)
 			case stream.Limits(used, allowed, resets):
 				self.limited = not allowed
+				self.full_until = resets.get(max(used, key=used.__getitem__, default=""), self.full_until)
 				if used or not allowed:
 					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name, resets=resets))
 			case stream.Said(text):
@@ -258,8 +261,8 @@ class CodexProcess(Engine[protocol.Message]):
 		if self.compacting and not failed:
 			text = COMPACTED
 		self.compacting = False
-		ended = to_hub.Failed if failed else to_hub.Reply
-		await self.report(ended(text=text))
+		retry_at = self.full_until if self.limited else 0
+		await self.report(to_hub.Failed(text=text, retry_at=retry_at) if failed else to_hub.Reply(text=text))
 
 
 # Functions

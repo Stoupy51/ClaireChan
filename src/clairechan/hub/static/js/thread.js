@@ -4,7 +4,7 @@ import { state, unfolded } from "./state.js";
 import { $, element } from "./dom.js";
 import { confirmAction } from "./dialog.js";
 import { wireMessageMenu } from "./message-menu.js";
-import { faceImage, hubText, stamp, t } from "./i18n.js";
+import { faceImage, hubText, moment, stamp, t } from "./i18n.js";
 import { send } from "./hub.js";
 import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
 import { steps } from "./steps.js";
@@ -12,7 +12,7 @@ import { progress } from "./progress.js";
 import { renderAsk } from "./asks.js";
 import { picture } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
-import { earlier, isBusy, isChild, title } from "./conversations.js";
+import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
 
 // A following event can change the last message (reply, question or child brief) or extend the last group of tools.
 let tail;
@@ -135,12 +135,10 @@ function renderEvent(event, next, last, expired, brief) {
 			return node;
 		}
 		case "failed": {
+			// Only the last turn may still be waiting for its limit to reset
+			if (event.retry_at && last && !isBusy(state.current)) return limitCard(event.retry_at);
 			const alert = element("div", "alert", t("failed", hubText(event.text)));
-			if (/rate[_ ]limit|usage limit|quota/i.test(event.text)) {
-				const choose = element("button", "info", t("chooseProvider"));
-				choose.onclick = () => /** @type {HTMLButtonElement | null} */ (document.querySelector("#where .model-button"))?.click();
-				alert.append(" ", choose);
-			}
+			if (event.retry_at || /rate[_ ]limit|usage limit|quota|hit your [\w -]*limit/i.test(event.text)) alert.append(" ", providerButton("info", "chooseProvider"));
 			return alert;
 		}
 		case "died":
@@ -152,6 +150,40 @@ function renderEvent(event, next, last, expired, brief) {
 		default:
 			return null;
 	}
+}
+
+// The turn a plan's limit ended: the conversation may go on by itself once it resets, try again now or change provider
+function limitCard(retryAt) {
+	const id = state.current;
+	const resumeAt = state.conversations.get(id)?.resume_at;
+	const card = element("div", "ask late");
+	const when = resumeAt ? t("resumingAt", moment(resumeAt)) : t("limitResetsAt", moment(retryAt));
+	card.append(element("div", "what", t("limitReached")), element("div", "subtitle", when));
+	const toggle = element("label", "toggle");
+	const box = element("input");
+	box.type = "checkbox";
+	box.checked = Boolean(resumeAt);
+	box.onchange = () => send({ kind: "resume", conversation: id, at: box.checked ? retryAt : 0 }) || notice(t("noConnection"));
+	toggle.append(element("span", "", t("autoContinue")), box);
+	const retry = element("button", "yes", t("tryAgain"));
+	retry.type = "button";
+	retry.onclick = () => prompt("Continue.", []);
+	const buttons = element("div", "buttons");
+	buttons.append(retry, providerButton("no", "otherModel"));
+	// Past the reset, there is nothing left to wait for
+	card.append(...(retryAt * 1000 > Date.now() ? [toggle] : []), buttons);
+	return card;
+}
+
+/**
+ * @param {string} className
+ * @param {"chooseProvider" | "otherModel"} label
+ */
+function providerButton(className, label) {
+	const button = element("button", className, t(label));
+	button.type = "button";
+	button.onclick = () => /** @type {HTMLButtonElement | null} */ (document.querySelector("#where .model-button"))?.click();
+	return button;
 }
 
 // A long prompt shows its first lines until the user unfolds it

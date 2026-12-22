@@ -329,6 +329,29 @@
 				"title": "Rename",
 				"type": "object"
 			},
+			"Resume": {
+				"description": "The user had the conversation go on by itself once its plan's limit resets, at `at` in Unix seconds, or with 0 no more. ",
+				"properties": {
+					"at": {
+						"type": "integer"
+					},
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"resume"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"at"
+				],
+				"title": "Resume",
+				"type": "object"
+			},
 			"SignIn": {
 				"properties": {
 					"code": {
@@ -533,6 +556,9 @@
 				},
 				{
 					"$ref": "#/$defs/Model"
+				},
+				{
+					"$ref": "#/$defs/Resume"
 				}
 			],
 			"discriminator": {
@@ -548,6 +574,7 @@
 					"prefer": "#/$defs/Prefer",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
+					"resume": "#/$defs/Resume",
 					"sign_in": "#/$defs/SignIn",
 					"speak": "#/$defs/Speak",
 					"stop": "#/$defs/Stop",
@@ -733,6 +760,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"resume_at": {
+						"default": 0,
+						"type": "integer"
 					},
 					"reviewer": {
 						"default": "",
@@ -1185,6 +1216,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"resume_at": {
+						"default": 0,
+						"type": "integer"
 					},
 					"reviewer": {
 						"default": "",
@@ -1640,7 +1675,6 @@
 				"type": "object"
 			},
 			"Theme": {
-				"description": "A theme of the matrix, with the groups and servers it holds. ",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -2372,6 +2406,10 @@
 							"failed"
 						]
 					},
+					"retry_at": {
+						"default": 0,
+						"type": "integer"
+					},
 					"text": {
 						"type": "string"
 					}
@@ -2759,7 +2797,6 @@
 				"type": "object"
 			},
 			"Reply": {
-				"description": "The reply that ends a turn. ",
 				"properties": {
 					"images": {
 						"additionalProperties": {
@@ -2969,7 +3006,6 @@
 				"type": "object"
 			},
 			"Theme": {
-				"description": "A theme of the matrix, with the groups and servers it holds. ",
 				"properties": {
 					"id": {
 						"type": "string"
@@ -3364,6 +3400,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"resume_at": {
+						"default": 0,
+						"type": "integer"
+					},
 					"reviewer": {
 						"default": "",
 						"type": "string"
@@ -3661,6 +3701,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"resume_at": {
+						"default": 0,
+						"type": "integer"
 					},
 					"reviewer": {
 						"default": "",

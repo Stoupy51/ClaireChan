@@ -187,7 +187,7 @@ async def on_context(hub: Hub, conversation_id: str, event: to_hub.Context) -> N
 async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to_hub.Prompt) -> None:
 	""" A prompt the runner was given by another way, such as the PC's microphone, makes it the one that holds the conversation,
 	which takes its title from it unless the app wrote it, such as a child session's report. """
-	conversation.runner, conversation.updated = runner, time.time()
+	conversation.runner, conversation.updated, conversation.resume_at = runner, time.time(), 0
 	if not event.origin:
 		conversation.title = conversation.title or title_of(event.text)
 	hub.store.save(conversation)

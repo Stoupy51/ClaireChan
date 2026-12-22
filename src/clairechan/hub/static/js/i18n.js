@@ -99,11 +99,16 @@ export function dayName(seconds) {
 	return clock.day.format(date) === clock.day.format(Date.now() - 86_400_000) ? t("yesterday") : clock.date.format(date);
 }
 
+/** The time of a moment in the chosen time zone, with its day when it is not today. */
+export function moment(seconds) {
+	const date = new Date(seconds * 1000);
+	return (today(date) ? clock.today : clock.earlier).format(date);
+}
+
 export function stamp(at) {
 	const node = element("time", "at");
 	if (!at) return node;
-	const date = new Date(at * 1000);
-	node.textContent = (today(date) ? clock.today : clock.earlier).format(date);
-	node.dateTime = date.toISOString();
+	node.textContent = moment(at);
+	node.dateTime = new Date(at * 1000).toISOString();
 	return node;
 }
