@@ -203,6 +203,27 @@ def test_a_button_goes_back_down_the_thread_with_a_dot_once_she_replies(chrome: 
 		assert phone.run(AT_END)
 
 
+def test_a_clear_is_undone_from_its_thread_until_a_message_follows_it(chrome: Devtools) -> None:
+	cleared: JsonDict = {"id": 13, "kind": "cleared", "session": "s1", "at": 13}
+	history = [*LONG, cleared]
+	button = "!!document.querySelector('.undo-clear')"
+	with driven(chrome, history, ".cleared", touch=True) as phone:
+		phone.press("document.querySelector('.undo-clear')")
+		sent = "window.__sent?.some((each) => each.kind === 'unclear' && each.conversation === 'c1')"
+		eventually(lambda: phone.run(sent), "the undo")
+
+		# The hub rewrites the history, which the page reads again
+		history.remove(cleared)
+		tell(phone, {"kind": "conversation", "id": "c1", "rewritten": True})
+		eventually(lambda: not phone.run("!!document.querySelector('.cleared')"), "the line to go")
+		assert not phone.run(button)
+
+		event(phone, **cleared)
+		assert phone.run(button)
+		event(phone, id=14, kind="prompt", text="And the footer?", at=14)
+		assert not phone.run(button)
+
+
 def test_the_context_icon_fills_as_the_context_does_with_the_panel_closed(chrome: Devtools) -> None:
 	with driven(chrome, EVENTS[C1], ".hers", touch=True) as phone:
 		eventually(lambda: phone.run("window.__sent?.some((each) => each.kind === 'context')"), "the context to be asked")

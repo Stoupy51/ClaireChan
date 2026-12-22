@@ -432,6 +432,11 @@ declare namespace Protocol {
 			kind: "stop";
 			conversation: string;
 		}
+		/** The user took back the last clear of the conversation's context. */
+		interface Unclear {
+			kind: "unclear";
+			conversation: string;
+		}
 		/** The user cancelled a prompt waiting in the conversation, by the number the hub gave it. */
 		interface Unqueue {
 			kind: "unqueue";
@@ -451,6 +456,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Model | Resume;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Unclear | Model | Resume;
 	}
 }

@@ -50,6 +50,7 @@ export function receive(message) {
 		case "conversation": {
 			const before = state.conversations.get(message.id);
 			state.conversations.set(message.id, { ...before, ...message });
+			if (message.rewritten) reread(message.id);
 			if (message.child) {
 				onChild(message, before);
 				renderChildren();
@@ -157,18 +158,20 @@ export function receive(message) {
 	}
 }
 
-// A child's steps come as events as it works: its history is read again only when the hub rewrote it
+// The history the hub rewrote, of a child or by the undo of a clear, is read again: its events as they come do not tell it
+function reread(id) {
+	if (!state.loaded.has(id) && !state.loading.has(id)) return;
+	state.loaded.delete(id);
+	state.loading.delete(id);
+	if (id === state.current) loadHistory(id);
+	else state.events.delete(id);
+}
+
 /**
  * @param {Protocol.ToClient.Changed} message
  * @param {Protocol.ToClient.Listed} [before]
  */
 function onChild(message, before) {
-	if (message.rewritten && (state.loaded.has(message.id) || state.loading.has(message.id))) {
-		state.loaded.delete(message.id);
-		state.loading.delete(message.id);
-		if (message.id === state.current) loadHistory(message.id);
-		else state.events.delete(message.id);
-	}
 	if (message.child !== "running") state.busy.delete(message.id);
 	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
 	if (message.id === state.current && before?.child !== message.child) renderThread();

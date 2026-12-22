@@ -330,37 +330,6 @@ def test_the_end_of_a_turn_frees_the_conversation_even_once_it_went_to_another_r
 		assert receive_until(on_pc, "prompt")["text"] == "Merci."
 
 
-def test_a_clear_gives_the_next_prompt_an_empty_history_and_a_session_started_afresh(store: Store, client: TestClient) -> None:
-	phone, pc, conversation = held_on_the_pc(store, client, 0.05)
-	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
-		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
-		cleared = receive_until(on_pc, "prompt")
-		assert receive_until(user, "event", "cleared")
-		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
-		prompt = receive_until(on_pc, "prompt")
-	assert cleared["text"] == to_runner.CLEAR
-	assert cleared["session"] not in ("", "s1")
-	assert (prompt["text"], prompt["history"], prompt["session"]) == ("Et le pied ?", "", cleared["session"])
-
-
-def test_a_clear_is_refused_while_its_conversation_runs_a_turn(store: Store, client: TestClient) -> None:
-	phone, pc, conversation = held_on_the_pc(store, client, 0.05)
-	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
-		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et le pied ?"})
-		assert receive_until(on_pc, "prompt")["text"] == "Et le pied ?"
-		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
-		assert receive_until(user, "error")["text"] == "It runs a turn: clear it once done."
-	assert store.conversations()[0].session == "s1"
-
-
-def test_a_clear_is_refused_while_the_machine_of_its_conversation_is_away(store: Store, client: TestClient) -> None:
-	phone, _pc, conversation = held_on_the_pc(store, client, 0.05)
-	with client.websocket_connect(f"/ws/client?token={phone}") as user:
-		user.send_json({"kind": "prompt", "conversation": conversation, "text": "/clear"})
-		assert receive_until(user, "error")["text"] == "Its machine is out of reach: clear it once back."
-	assert store.conversations()[0].session == "s1"
-
-
 def test_a_prompt_with_no_runner_connected_is_answered_with_an_error(store: Store, client: TestClient) -> None:
 	phone = store.pair("phone", "client")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user:

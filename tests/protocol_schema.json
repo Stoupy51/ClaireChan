@@ -443,6 +443,25 @@
 				"title": "Stop",
 				"type": "object"
 			},
+			"Unclear": {
+				"description": "The user took back the last clear of the conversation's context. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"unclear"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Unclear",
+				"type": "object"
+			},
 			"Unqueue": {
 				"description": "The user cancelled a prompt waiting in the conversation, by the number the hub gave it. ",
 				"properties": {
@@ -581,6 +600,9 @@
 					"$ref": "#/$defs/Context"
 				},
 				{
+					"$ref": "#/$defs/Unclear"
+				},
+				{
 					"$ref": "#/$defs/Model"
 				},
 				{
@@ -605,6 +627,7 @@
 					"sign_in": "#/$defs/SignIn",
 					"speak": "#/$defs/Speak",
 					"stop": "#/$defs/Stop",
+					"unclear": "#/$defs/Unclear",
 					"unqueue": "#/$defs/Unqueue",
 					"verdict": "#/$defs/Verdict",
 					"voice": "#/$defs/Voice"

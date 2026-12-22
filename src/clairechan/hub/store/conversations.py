@@ -118,6 +118,18 @@ class Conversations(Files):
 		with self.db:
 			self.db.execute("DELETE FROM events WHERE id = ?", (event_id,))
 
+	def undoable_clear(self, conversation_id: str) -> tuple[int, str] | None:
+		""" The event number of the last clear of context that no prompt or move followed, and the session it left. """
+		row = self.db.execute(
+			"SELECT id, kind, data FROM events WHERE conversation = ? AND kind IN ('cleared', 'prompt', 'moved') "
+			"ORDER BY id DESC LIMIT 1",
+			(conversation_id,),
+		).fetchone()
+		if not row or row["kind"] != "cleared":
+			return None
+		session = msgspec.json.decode(row["data"], type=dict[str, str]).get("session")
+		return None if session is None else (row["id"], session)
+
 	def event(self, event_id: int) -> JsonDict | None:
 		""" An event by its number, with its conversation, None when there is no such event. """
 		row = self.db.execute("SELECT id, conversation, kind, data, at FROM events WHERE id = ?", (event_id,)).fetchone()

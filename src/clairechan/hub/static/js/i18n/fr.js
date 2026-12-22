@@ -296,6 +296,7 @@ export const fr = {
 	clearConversation: "Reset le contexte",
 	clearConfirm: "Remettre à zéro le contexte de cette conversation ? Son historique reste visible, mais le prochain message part sans souvenir de ce qui a été dit avant.",
 	cleared: "Contexte remis à zéro : la suite ne se souvient pas de ce qui précède.",
+	undoClear: "Annuler le reset",
 	autoCompactAt: "Autocompactage à",
 	autoCompactSisterHint: "La session sœur est résumée quand son contexte atteint ce seuil. Le changer la relance aussitôt, sur sa conversation.",
 	restartSister: "Relancer",

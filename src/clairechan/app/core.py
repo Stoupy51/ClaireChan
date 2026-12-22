@@ -365,7 +365,7 @@ class Core(QObject):
 			self.refocus()
 
 	def clear(self, conversation_id: str, session_id: str) -> None:
-		""" Closes a conversation's session and forgets its turns: its next session starts from `session_id`, with no transcript. """
+		""" Closes a conversation's session and forgets its turns: the next one is `session_id`, to clear its context or undo it. """
 		self.turns.pop(conversation_id, None)
 		if conversation := self.registry.get(conversation_id):
 			conversation.session = session_id

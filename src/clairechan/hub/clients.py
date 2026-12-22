@@ -97,7 +97,7 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 			await hub.name_machine(machine, name)
 		case (
 			from_client.Stop() | from_client.Delete() | from_client.Rename() | from_client.Move() | from_client.Context()
-			| from_client.Model() | from_client.Resume()
+			| from_client.Unclear() | from_client.Model() | from_client.Resume()
 		):
 			if conversation := hub.store.conversation(message.conversation):
 				await on_conversation(hub, conversation, message)
@@ -134,6 +134,8 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 			if known := hub.contexts.get(conversation.id):
 				await hub.broadcast(known)
 			await hub.tell_runner(conversation, to_runner.Context(conversation=conversation.id))
+		case from_client.Unclear():
+			await placement.unclear(hub, conversation)
 		case from_client.Resume(at=at):
 			await resume.ask(hub, conversation, at)
 		case _:

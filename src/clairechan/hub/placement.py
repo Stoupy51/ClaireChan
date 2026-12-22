@@ -112,12 +112,33 @@ async def clear(hub: Hub, conversation: Conversation) -> None:
 		return
 
 	# An empty session would resume the transcript of the conversation's own id, so the new one is a fresh uuid
+	left: to_client.Fields = {"session": conversation.session}
 	conversation.session = str(uuid.uuid4())
 	hub.store.save(conversation)
 	hub.contexts.pop(conversation.id, None)
-	number = hub.store.add_event(conversation.id, "cleared", {})
-	await hub.broadcast(to_client.frame(conversation.id, "cleared", {"id": number, "at": time.time()}))
+	number = hub.store.add_event(conversation.id, "cleared", left)
+	await hub.broadcast(to_client.frame(conversation.id, "cleared", {"id": number, "at": time.time()} | left))
 	await hub.broadcast(to_client.changed(conversation))
+	await restart(hub, conversation)
+
+
+async def unclear(hub: Hub, conversation: Conversation) -> None:
+	""" Takes back the last clear of context while nothing followed it: the conversation resumes the session it left. """
+	if conversation.runner and conversation.runner not in hub.runners:
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="Its machine is out of reach: undo once back."))
+		return
+	if not (cleared := hub.store.undoable_clear(conversation.id)):
+		return
+
+	number, conversation.session = cleared
+	hub.store.save(conversation)
+	hub.store.delete_event(number)
+	await hub.broadcast(msgspec.structs.replace(to_client.changed(conversation), rewritten=True))
+	await restart(hub, conversation)
+
+
+async def restart(hub: Hub, conversation: Conversation) -> None:
+	""" Has its machine drop the conversation's agent, its next prompt going to the session it now names. """
 	await hub.tell_runner(conversation, to_runner.Prompt(
 		conversation=conversation.id, session=conversation.session, title=conversation.title, text=to_runner.CLEAR,
 	))

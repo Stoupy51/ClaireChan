@@ -10,7 +10,8 @@ import msgspec
 
 # Constants
 CLEAR: str = "/clear"
-""" The prompt that starts a conversation's context afresh: its agent stops and its next prompt starts with no history. """
+""" The prompt that points a conversation at the session it names, new to clear its context or the one a clear left to undo it:
+its agent stops, and its next prompt goes to that session. """
 CONTINUE: str = "Continue."
 """ What a conversation is told to take up a turn its account's limits ended. """
 type McpServer = Literal["maps", "clairechan", "ask_first"]

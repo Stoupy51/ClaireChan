@@ -296,6 +296,7 @@ export const en = {
 	clearConversation: "Clear context",
 	clearConfirm: "Clear this conversation's context? Its history stays visible, but the next prompt starts with no memory of what was said before.",
 	cleared: "Context cleared: what follows starts with no memory of what came before.",
+	undoClear: "Undo the clear",
 	autoCompactAt: "Auto-compact at",
 	autoCompactSisterHint: "The sister session is summarized when its context reaches this size. A change restarts it at once, on its conversation.",
 	restartSister: "Restart",

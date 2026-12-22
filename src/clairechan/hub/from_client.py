@@ -79,6 +79,10 @@ class Context(About, tag="context"):
 	""" The user opened what fills the conversation's context. """
 
 
+class Unclear(About, tag="unclear"):
+	""" The user took back the last clear of the conversation's context. """
+
+
 class Prefer(FromClient, tag="prefer"):
 	""" The user picked the account new conversations go to. """
 	account: str
@@ -134,7 +138,7 @@ class Resume(About, tag="resume"):
 
 
 # Constants
-Known = Stop | Delete | Rename | Move | Context | Model | Resume
+Known = Stop | Delete | Rename | Move | Context | Unclear | Model | Resume
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

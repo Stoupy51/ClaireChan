@@ -81,6 +81,9 @@ export function renderThread(append = false) {
 		nodes.push(typing);
 	}
 	nodes.push(...(state.queues[state.current] || []).map(queued));
+	// Built again at every render, so that it goes as soon as a message follows the clear
+	const boundary = history.findLast((event) => ["cleared", "prompt", "moved"].includes(event.kind));
+	if (boundary?.kind === "cleared" && boundary.session !== undefined) nodes.push(undoClear(state.current));
 	if (state.late.has(state.current) && !state.keptWaiting.has(state.current)) nodes.push(lateCard(state.current));
 	const stick = state.stick || history.length < 3;
 	const active = /** @type {HTMLElement | null} */ (document.activeElement);
@@ -150,6 +153,14 @@ function renderEvent(event, next, last, expired, brief) {
 		default:
 			return null;
 	}
+}
+
+function undoClear(id) {
+	const button = element("button", "earlier", t("undoClear"));
+	button.classList.add("undo-clear");
+	button.type = "button";
+	button.onclick = () => send({ kind: "unclear", conversation: id }) || notice(t("noConnection"));
+	return button;
 }
 
 // The turn a plan's limit ended: the conversation may go on by itself once it resets, try again now or change provider
