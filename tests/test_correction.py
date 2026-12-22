@@ -100,10 +100,10 @@ def test_a_corrected_dictation_types_each_sentence_once_ended_then_the_rest_on_r
 	spoken = listener.new_dictation()
 	spoken.hear("Ouvre Cubernetis puis")
 	spoken.hear("Ouvre Cubernetis puis ferme")
-	assert spoken.typed == 0, "a sentence Whisper did not end yet waits"
+	assert not spoken.typed, "a sentence Whisper did not end yet waits"
 	spoken.hear("Ouvre Cubernetis. Puis ferme")
 	spoken.hear("Ouvre Cubernetis. Puis ferme le")
-	assert spoken.typed == 2
+	assert spoken.typed == ["Ouvre", "Cubernetis."]
 	spoken.finish("Ouvre Cubernetis. Puis ferme Cubernetis.")
 	assert typed == ["Ouvre Kubernetes. ", "Puis ferme Kubernetes. "]
 	assert sent == []
