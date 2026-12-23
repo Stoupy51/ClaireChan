@@ -14,7 +14,10 @@ import { picture, videoButtons } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
 
-// A following event can change the last message (reply, question or child brief) or extend the last group of tools.
+// What the turn never tells while a permission request waits. A tool call proves nothing: Claude runs some side by side
+const SETTLES = new Set(["said", "reply", "failed", "died", "prompt", "cleared", "moved"]);
+
+// A following event can change the last message (reply or child brief), extend the last group of tools or settle a request.
 let tail;
 export function renderThread(append = false) {
 	const thread = $("thread");
@@ -49,6 +52,7 @@ export function renderThread(append = false) {
 	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
 	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
 	const brief = isChild(state.current) && !state.earlier.has(state.current) && history.find((event) => event.kind === "prompt");
+	const settled = events.findLastIndex((event) => SETTLES.has(event.kind));
 	let tools = [];
 	events.forEach((event, index) => {
 		if (event.kind === "tool") {
@@ -58,8 +62,11 @@ export function renderThread(append = false) {
 		if (event.kind === "result") return;
 		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
-		tail = { history, start: start + index, kept: kept + nodes.length };
-		const node = renderEvent(event, events[index + 1], index === events.length - 1, expired, brief);
+		const waiting = event.kind === "asked" && index > settled && !expired.has(event.request);
+		if (!tail?.waiting) tail = { history, start: start + index, kept: kept + nodes.length, waiting };
+		const node = event.kind === "asked"
+			? renderAsk(event, waiting, expired.has(event.request))
+			: renderEvent(event, events[index + 1], index === events.length - 1, brief);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) {
 			if (event.id) node.dataset.event = String(event.id);
@@ -67,7 +74,7 @@ export function renderThread(append = false) {
 		}
 	});
 	if (tools.length) {
-		tail = {
+		if (!tail?.waiting) tail = {
 			history, start: start + events.indexOf(tools[0]), kept: kept + nodes.length,
 			tools: new Set(tools.map((tool) => tool.use)),
 		};
@@ -106,7 +113,7 @@ function keepTyping(thread, before) {
 	field.setSelectionRange(before.selectionStart, before.selectionEnd);
 }
 
-function renderEvent(event, next, last, expired, brief) {
+function renderEvent(event, next, last, brief) {
 	switch (event.kind) {
 		case "prompt": {
 			if (event.origin) return written(event);
@@ -133,8 +140,6 @@ function renderEvent(event, next, last, expired, brief) {
 			node.append(...videoButtons(state.current, event.text));
 			return node;
 		}
-		case "asked":
-			return renderAsk(event, last, expired.has(event.request));
 		case "reply": {
 			const text = hubText(event.text);
 			const node = rich(element("div", "msg hers"), text);
