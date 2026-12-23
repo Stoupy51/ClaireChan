@@ -9,13 +9,14 @@ import queue
 import threading
 from collections import deque
 from pathlib import Path
-from typing import assert_never
+from typing import TYPE_CHECKING, assert_never
 
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from websockets.exceptions import WebSocketException
 
 from clairechan.app import loop
+from clairechan.app.hub_link import dictations
 from clairechan.app.hub_link.explorer import locate_shown, reveal
 from clairechan.app.hub_link.remote_tools import RemoteTools
 from clairechan.app.sessions.remote import turns
@@ -31,6 +32,9 @@ from clairechan.hub_protocol.mcp_relay import Relay
 from clairechan.hub_protocol.shell_tasks import Pulse
 from clairechan.link import PEER, to_face
 from clairechan.paths import APP_DATA
+
+if TYPE_CHECKING:
+	from clairechan.voice.listener import Listener
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -75,6 +79,8 @@ class HubLink(QObject):
 		""" The last reading of each Claude account's limits, by its name: a request that comes during one takes its answer. """
 		self.remote_tools: RemoteTools | None = None
 		""" Her actions for the conversations of the other machines, set once her tools are served. """
+		self.listener: Listener | None = None
+		""" Her ears, whose Whisper writes the hub's dictations, set once made. """
 		self.opened.connect(self.resend)
 
 	def start(self) -> None:
@@ -107,6 +113,8 @@ class HubLink(QObject):
 				self.relay.answered(message)
 			case to_runner.McpCall() if self.remote_tools:
 				self.remote_tools.answer(message)
+			case to_runner.Transcribe() if self.listener and self.socket:
+				dictations.write_soon(message, self.listener, self.socket)
 			case _:
 				self.received.emit(message)
 

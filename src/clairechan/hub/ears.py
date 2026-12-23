@@ -1,7 +1,8 @@
 """ The hub's ears: what a phone's microphone hears, written as it is said by NVIDIA's Parakeet on the server's CPU.
 
 A client of `DICTATE_URL` sends its sound as 16-bit mono samples at `RATE`, then any text once it is done,
-and is told a `Heard` each time the words change, the last one `final`.
+and is told a `Heard` each time the words change, the last one `final`. The PC's Whisper writes that last one while the PC is on:
+Parakeet guesses the language as it goes, at times turning French into English halfway.
 """
 # Imports
 import asyncio
@@ -9,7 +10,7 @@ import logging
 import tarfile
 import threading
 import urllib.request
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -162,7 +163,7 @@ class Ears:
 		return self.corrector(text, self.glossary) if self.corrects and self.corrector else text
 
 	def heard_as(self, request: str) -> str:
-		""" What Parakeet wrote of one of the last requests Haiku corrected, empty for any other request. """
+		""" What the ears wrote of one of the last requests Haiku corrected, empty for any other request. """
 		return self.corrector.heard_as(request) if self.corrector else ""
 
 
@@ -172,8 +173,10 @@ class Dictation:
 	Both its coroutines run on the hub's loop, which alone touches it.
 	"""
 
-	def __init__(self, ears: Transcriber) -> None:
-		self.ears = ears
+	def __init__(self, ears: Transcriber, rewrite: Callable[[bytes], Awaitable[str]]) -> None:
+		""" `rewrite` writes the whole sound of a finished dictation better than `ears`, or gives nothing. """
+		self.ears, self.rewrite = ears, rewrite
+		self.whole = bytearray()
 		self.sound = bytearray()
 		self.settled: list[str] = []
 		self.fresh = 0
@@ -194,6 +197,7 @@ class Dictation:
 			chunk: bytes = message.get("bytes") or b""
 			self.ended = not chunk
 			self.sound += chunk
+			self.whole += chunk
 			self.fresh += len(chunk)
 			received += len(chunk)
 			self.news.set()
@@ -211,7 +215,9 @@ class Dictation:
 			text = await self.text()
 
 			if ended:
-				text = await asyncio.to_thread(self.ears.correct, text) if text else ""
+				# Only for what `ears` found words in: Whisper writes some of its own on silence
+				if text:
+					text = await asyncio.to_thread(self.ears.correct, await self.rewrite(bytes(self.whole)) or text)
 				await socket.send_text(msgspec.json.encode(Heard(text=text, final=True)).decode())
 				return
 			short = short + 1 if len(told.split()) - len(text.split()) > SKIPPED_WORDS else 0
@@ -256,8 +262,12 @@ def quietest(samples: Samples) -> int:
 	return start + int(np.argmin(energy[window:] - energy[:-window])) + window // 2
 
 
-def add_ears(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], ears: Transcriber) -> None:
-	""" Transcribes what a client says as it says it, on a thread, so that the hub goes on relaying the conversations meanwhile. """
+def add_ears(
+	app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], ears: Transcriber,
+	rewrite: Callable[[bytes], Awaitable[str]],
+) -> None:
+	""" Transcribes what a client says as it says it, on a thread, so that the hub goes on relaying the conversations meanwhile.
+	`rewrite` is given each finished dictation, as `Dictation` says. """
 
 	@app.websocket(DICTATE_URL)
 	async def dictate(socket: WebSocket) -> None:
@@ -267,7 +277,7 @@ def add_ears(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | N
 			await socket.close(security.UNAUTHORIZED)
 			return
 
-		dictation = Dictation(ears)
+		dictation = Dictation(ears, rewrite)
 		writing = asyncio.create_task(dictation.write(socket))
 		try:
 			await dictation.listen(socket)

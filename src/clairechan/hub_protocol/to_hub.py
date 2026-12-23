@@ -11,7 +11,7 @@ import msgspec
 from clairechan.conversations.permission import Detail
 from clairechan.hub_protocol.matrix_tree import Theme
 from clairechan.hub_protocol.shell_tasks import Live, Tasks
-from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture
+from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture, Transcribed
 
 
 # Classes
@@ -290,7 +290,7 @@ Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp 
 """ Every message of a runner but its events and the rest of `Frame`. The `copy` is the one the hub passes on to the PC as it is. """
 Events = Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
 """ Every event an agent tells, which its runner passes on. """
-Frame = Message | McpAnswer | Tasks | VideoPiece | Event
+Frame = Message | McpAnswer | Tasks | VideoPiece | Transcribed | Event
 """ Everything a runner sends, the `mcp_answer` being the PC's to a call of another machine. """
 DECODER: msgspec.json.Decoder[Frame] = msgspec.json.Decoder(Frame)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()

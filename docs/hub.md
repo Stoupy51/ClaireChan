@@ -66,6 +66,8 @@ cp deploy/*.service ~/.config/systemd/user/ && systemctl --user enable --now cla
 
 The microphone of the web app writes what you say as you say it, with NVIDIA's [Parakeet TDT 0.6b v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (CC-BY-4.0) on the hub's CPU: French, English and 23 other European languages.
 The hub downloads it on its first start, 490 MB to `dictation/` in her data folder, with [Silero VAD](https://github.com/snakers4/silero-vad) (MIT, 0.6 MB) so that silence and noise write nothing, and keeps both in memory.
+Parakeet cannot be told a language, so French with English words in it can come out partly in English.
+While the PC is connected, its Whisper writes the finished dictation again, in the language of her ears, which takes about a second.
 It expects her name, the Claude models' names and the words of the PC's `glossary`.
 
 ### Her voice on the phone

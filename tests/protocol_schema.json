@@ -3377,6 +3377,29 @@
 				"title": "Tool",
 				"type": "object"
 			},
+			"Transcribed": {
+				"description": "What the PC wrote of the `transcribe` of the same `request`, which it sends the hub. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"transcribed"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"text"
+				],
+				"title": "Transcribed",
+				"type": "object"
+			},
 			"Uncopy": {
 				"description": "The rules of the runner keep the conversation on its machine: the hub deletes the copy it held of it. ",
 				"properties": {
@@ -3553,6 +3576,9 @@
 					"$ref": "#/$defs/VideoPiece"
 				},
 				{
+					"$ref": "#/$defs/Transcribed"
+				},
+				{
 					"$ref": "#/$defs/Event"
 				}
 			],
@@ -3573,6 +3599,7 @@
 					"mirror": "#/$defs/Mirror",
 					"sign_in_status": "#/$defs/SignInStatus",
 					"tasks": "#/$defs/Tasks",
+					"transcribed": "#/$defs/Transcribed",
 					"uncopy": "#/$defs/Uncopy",
 					"video_piece": "#/$defs/VideoPiece"
 				},
@@ -4458,6 +4485,29 @@
 				"title": "Tasks",
 				"type": "object"
 			},
+			"Transcribe": {
+				"description": "A finished dictation, 16-bit mono at 16 kHz in base64, for the PC's Whisper to write. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"transcribe"
+						]
+					},
+					"request": {
+						"type": "string"
+					},
+					"sound": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"sound"
+				],
+				"title": "Transcribe",
+				"type": "object"
+			},
 			"Uncopy": {
 				"description": "The copy of the conversation is deleted: its rules keep it on its machine. ",
 				"properties": {
@@ -4660,6 +4710,9 @@
 				},
 				{
 					"$ref": "#/$defs/Video"
+				},
+				{
+					"$ref": "#/$defs/Transcribe"
 				}
 			],
 			"discriminator": {
@@ -4690,6 +4743,7 @@
 					"sign_in": "#/$defs/SignIn",
 					"stop": "#/$defs/Stop",
 					"tasks": "#/$defs/Tasks",
+					"transcribe": "#/$defs/Transcribe",
 					"uncopy": "#/$defs/Uncopy",
 					"unqueue": "#/$defs/Unqueue",
 					"verdict": "#/$defs/Verdict",

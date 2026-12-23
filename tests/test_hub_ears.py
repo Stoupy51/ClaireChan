@@ -1,6 +1,7 @@
 """ The hub's ears: who may dictate, the words told as the sound comes, and the glossary that corrects them. """
 # Imports
 import asyncio
+import base64
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import msgspec
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from hub_clients import receive_until, runner
+from hub_clients import receive_until, runner, send
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
@@ -17,6 +18,7 @@ from clairechan.hub.ears import DICTATE_URL, FRESH_BYTES, RATE, Dictation, Ears,
 from clairechan.hub.security import UNAUTHORIZED
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import to_runner
 from clairechan.voice import correction
 from clairechan.voice.correction import Corrector
 
@@ -61,6 +63,10 @@ class Parakeet:
 
 
 # Functions
+async def no_pc(_sound: bytes) -> str:
+	return ""
+
+
 def hearing(store: Store, ears: Transcriber, tmp_path: Path) -> TestClient:
 	app = create_app(store, ["127.0.0.0/8"], ears, machines=tmp_path / "machines.toml")
 	return TestClient(app, client=("127.0.0.1", 50000))
@@ -107,7 +113,7 @@ def test_a_hearing_that_skips_words_already_told_does_not_take_them_away() -> No
 		told.append(msgspec.json.decode(data, type=Heard).text)
 
 	async def say() -> None:
-		dictation = Dictation(ears)
+		dictation = Dictation(ears, no_pc)
 		writing = asyncio.create_task(dictation.write(SimpleNamespace(send_text=send_text)))  # pyright: ignore[reportArgumentType]
 		for heard in range(1, len(hearings)):
 			dictation.sound += bytes(FRESH_BYTES)
@@ -121,6 +127,22 @@ def test_a_hearing_that_skips_words_already_told_does_not_take_them_away() -> No
 
 	asyncio.run(say())
 	assert told == [hearings[0], hearings[1], f"{hearings[3]}."]
+
+
+def test_the_pc_writes_a_finished_dictation_while_it_is_connected(store: Store, tmp_path: Path) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	url = f"{DICTATE_URL}?token={phone}"
+	with hearing(store, TimingEars(), tmp_path) as client, runner(client, pc) as on_pc, client.websocket_connect(url) as socket:
+		socket.send_bytes(bytes(2 * RATE))
+		socket.send_text("end")
+		asked = receive_until(on_pc, "transcribe")
+		send(on_pc, to_runner.Transcribed(request=str(asked["request"]), text="Deux armes dual wield"))
+		while not (heard := socket.receive_json())["final"]:
+			pass
+
+	assert len(base64.b64decode(str(asked["sound"]))) == 2 * RATE
+	# The hub still corrects what the PC wrote
+	assert heard["text"] == "Deux armes dual wield."
 
 
 def test_a_long_dictation_is_settled_up_to_a_quiet_moment(store: Store, tmp_path: Path) -> None:

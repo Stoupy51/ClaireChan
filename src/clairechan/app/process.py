@@ -215,6 +215,7 @@ def run() -> None:
 	hub = parts.part("hub_link", link.HubLink)(token, settings.runners, rules) if settings.url and (token := read_token()) else None
 	if hub:
 		hub.remote_tools = RemoteTools(tools, ask_first, rules, hub.send)
+		hub.listener = listener
 	core = parts.part("core", Core)(face, hooks, tools, listener, voice, hub, sessions)
 
 	instance.newConnection.connect(partial(shut_down, core))

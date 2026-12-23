@@ -171,6 +171,9 @@
 		"hub runner>hub focus: {conversation: str, kind: str}",
 		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
+	"test_the_pcs_whisper_writes_a_dictation_of_the_hub_in_the_language_of_her_ears": [
+		"hub runner>hub transcribed: {kind: str, request: str, text: str}"
+	],
 	"test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

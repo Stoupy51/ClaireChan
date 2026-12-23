@@ -9,6 +9,7 @@ with the steps it gained, and write to.
 # Imports
 import asyncio
 import contextlib
+import functools
 import ipaddress
 import json
 import logging
@@ -31,6 +32,7 @@ from clairechan.hub import (
 	maps,
 	mcp,
 	notifications,
+	pc_ears,
 	queues,
 	resume,
 	runners,
@@ -117,8 +119,8 @@ class Hub:
 		""" What last filled each conversation's context, as its runner told it. """
 		self.live: dict[str, to_hub.Live] = {}
 		""" How far each conversation's turn is, as its runner last told it. """
-		self.asked: dict[str, asyncio.Future[to_hub.Tasks]] = {}
-		""" The answers waited for of the runners asked for background commands, by request. """
+		self.asked: dict[str, asyncio.Future[to_hub.Tasks | to_runner.Transcribed]] = {}
+		""" The answers waited for of the runners asked for background commands or for the words of a dictation, by request. """
 		self.videos: weakref.WeakValueDictionary[str, asyncio.Queue[to_hub.VideoPiece]] = weakref.WeakValueDictionary()
 		""" The pieces of the videos the runners send, by request, kept while a client's answer reads them. """
 		self.matrix = appearance.read(appearance.matrix_file(self), to_client.Switches)
@@ -245,7 +247,7 @@ def create_app(
 	appearance.add_pages(app, hub)
 	ears = hub.ears = ears or Ears()
 	hub.renamed.extend(renamed for listener in (ears, speaker) if callable(renamed := getattr(listener, "rename", None)))
-	add_ears(app, authorize, ears)
+	add_ears(app, authorize, ears, functools.partial(pc_ears.written, hub))
 	clients.add_files(app, authorize, store)
 	terminals.add_terminals(app, authorize, hub)
 	imports.add_imports(app, authorize, hub)

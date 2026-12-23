@@ -2,12 +2,14 @@
 # Imports
 import asyncio
 import base64
+import dataclasses
 import json
 import subprocess
 import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import msgspec
 import pytest
@@ -28,6 +30,7 @@ from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import prompt as prompt_module, session as session_module
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import CONFIG_VAR, hooks, panels, transcripts
+from clairechan.config import Config
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
@@ -35,7 +38,9 @@ from clairechan.hub.clients import MESSAGE_BYTES
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
 from clairechan.hub_protocol.steps import digests
 from clairechan.link import to_core, to_face
+from clairechan.voice import audio
 from clairechan.voice.correction import Corrector
+from clairechan.voice.listener import Listener
 
 # Constants
 PICTURE: JsonDict = {"type": "image/png", "data": "iVBO"}
@@ -174,6 +179,40 @@ def test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_t
 	assert opened == [f'explorer.exe /select,"{shot}"']
 	assert [(sent["request"], sent["paths"]) for sent in socket.sent[1:]] == [(there, [there]), (gone, [])]
 	assert relayed == []
+
+
+def test_the_pcs_whisper_writes_a_dictation_of_the_hub_in_the_language_of_her_ears(
+	app: QApplication, monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+	languages: list[str | None] = []
+
+	class Whisper:
+		hf_tokenizer = SimpleNamespace(encode=lambda text: SimpleNamespace(ids=text.split()))  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType]
+
+		def transcribe(self, sound: object, *, language: str | None, **_: object) -> tuple[list[SimpleNamespace], SimpleNamespace]:
+			languages.append(language)
+			return [SimpleNamespace(text="Deux armes dual wield.")], SimpleNamespace(language=language, language_probability=1.0)
+
+	class Socket:
+		def __init__(self) -> None:
+			self.sent: list[JsonDict] = []
+
+		async def send(self, message: str) -> None:
+			recording.RECORDER.wire(recording.RUNNER_TO_HUB, message)
+			self.sent.append(json.loads(message))
+
+	monkeypatch.setattr(audio, "load_whisper", Whisper)
+	link, socket = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), Socket()
+	link.socket, link.listener = socket, Listener(dataclasses.replace(Config.load(), language="fr"))
+	sound = base64.b64encode(bytes(3200)).decode()
+
+	async def ask() -> None:
+		await link.handle(decoded({"kind": "transcribe", "request": "7", "sound": sound}))
+		await eventually_async(lambda: socket.sent, "the words to reach the hub")
+
+	asyncio.run(ask())
+	assert socket.sent == [{"kind": "transcribed", "request": "7", "text": "Deux armes dual wield."}]
+	assert languages == ["fr"]
 
 
 def test_what_ended_while_the_hub_was_out_of_reach_reaches_it_in_order_once_it_is_back(

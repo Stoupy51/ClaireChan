@@ -204,6 +204,18 @@ class Video(ToRunner, tag="video"):
 	cwd: str
 
 
+class Transcribe(ToRunner, tag="transcribe"):
+	""" A finished dictation, 16-bit mono at 16 kHz in base64, for the PC's Whisper to write. """
+	request: str
+	sound: str
+
+
+class Transcribed(ToRunner, tag="transcribed"):
+	""" What the PC wrote of the `transcribe` of the same `request`, which it sends the hub. """
+	request: str
+	text: str
+
+
 class McpCall(ToRunner, tag="mcp_call"):
 	""" A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. """
 	runner: str
@@ -274,7 +286,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | Reveal
 	| SignIn | Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted
-	| Carry | Carried | Tasks | McpCall | Video
+	| Carry | Carried | Tasks | McpCall | Video | Transcribe
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed
