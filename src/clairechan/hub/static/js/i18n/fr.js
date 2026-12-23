@@ -98,6 +98,8 @@ export const fr = {
 	toolImage: "Image d'un outil",
 	videoLoading: "Récupération de {0}",
 	videoFailed: "{0} : {1}",
+	videoLost: "La vidéo n'arrive plus : sa machine est-elle encore allumée ? Ferme-la et réessaie.",
+	videoUnplayable: "Ce navigateur ne sait pas lire cette vidéo.",
 	previousImage: "Image précédente",
 	nextImage: "Image suivante",
 	noConnection: "Pas de connexion au hub : réessaie dans un instant.",

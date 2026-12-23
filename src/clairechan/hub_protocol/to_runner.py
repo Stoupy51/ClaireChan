@@ -198,10 +198,13 @@ class Reveal(ToRunner, tag="reveal"):
 
 
 class Video(ToRunner, tag="video"):
-	""" A client asks for the video at `path`, relative to `cwd` when not absolute, which `video_piece` answers. """
+	""" A client asks for `length` bytes, 0 for all, from `start` of the video at `path`, in `cwd` or else at one of `near`. """
 	request: str
 	path: str
 	cwd: str
+	near: list[str] = []
+	start: int = 0
+	length: int = 0
 
 
 class Transcribe(ToRunner, tag="transcribe"):

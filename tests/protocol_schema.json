@@ -3475,7 +3475,7 @@
 				"type": "object"
 			},
 			"VideoPiece": {
-				"description": "A piece of the video of the same `request`, in base64, `more` until the last one. A first empty one, no video. ",
+				"description": "A piece of the video of the same `request`, `size` bytes in all, in base64, `more` until the last one. Empty, no video. ",
 				"properties": {
 					"data": {
 						"type": "string"
@@ -3488,8 +3488,16 @@
 					"more": {
 						"type": "boolean"
 					},
+					"path": {
+						"default": "",
+						"type": "string"
+					},
 					"request": {
 						"type": "string"
+					},
+					"size": {
+						"default": 0,
+						"type": "integer"
 					}
 				},
 				"required": [
@@ -4592,7 +4600,7 @@
 				"type": "object"
 			},
 			"Video": {
-				"description": "A client asks for the video at `path`, relative to `cwd` when not absolute, which `video_piece` answers. ",
+				"description": "A client asks for `length` bytes, 0 for all, from `start` of the video at `path`, in `cwd` or else at one of `near`. ",
 				"properties": {
 					"cwd": {
 						"type": "string"
@@ -4602,11 +4610,26 @@
 							"video"
 						]
 					},
+					"length": {
+						"default": 0,
+						"type": "integer"
+					},
+					"near": {
+						"default": [],
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
+					},
 					"path": {
 						"type": "string"
 					},
 					"request": {
 						"type": "string"
+					},
+					"start": {
+						"default": 0,
+						"type": "integer"
 					}
 				},
 				"required": [

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import re
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,7 +22,8 @@ if TYPE_CHECKING:
 # Constants
 SUFFIXES: tuple[str, ...] = (".mp4", ".webm", ".mov", ".m4v")
 """ What is sent, which a browser plays. """
-PIECE_BYTES: int = 4 * 1024 * 1024
+PIECE_BYTES: int = 1024 * 1024
+""" Small enough for a video to start and seek within a second on a home upload. """
 SENDING: set[asyncio.Task[None]] = set()
 """ The videos being sent, kept until done. """
 
@@ -43,14 +46,31 @@ async def send(message: to_runner.Video, socket: Socket) -> None:
 
 
 def pieces(message: to_runner.Video) -> Iterator[to_hub.VideoPiece]:
-	""" The video the message asks for, cut in pieces, a single empty one when this machine holds no such video. """
-	path = Path(message.cwd or HOME) / Path(message.path).expanduser()
-	size = path.stat().st_size if path.suffix.lower() in SUFFIXES and path.is_file() else 0
-	if not size:
+	""" The part of the video the message asks for, cut in pieces, a single empty one when this machine holds no such video. """
+	path = found(message)
+	size = path.stat().st_size if path else 0
+	if not path or not size:
 		yield to_hub.VideoPiece(request=message.request, data="", more=False)
 		return
+	end = min(size, message.start + message.length) if message.length else size
 	with path.open("rb") as file:
-		for start in range(0, size, PIECE_BYTES):
-			data = base64.b64encode(file.read(PIECE_BYTES)).decode()
-			yield to_hub.VideoPiece(request=message.request, data=data, more=start + PIECE_BYTES < size)
+		file.seek(message.start)
+		for start in range(message.start, end, PIECE_BYTES):
+			data = base64.b64encode(file.read(min(PIECE_BYTES, end - start))).decode()
+			yield to_hub.VideoPiece(request=message.request, data=data, more=start + PIECE_BYTES < end, size=size, path=str(path))
+
+
+def found(message: to_runner.Video) -> Path | None:
+	""" The video in the conversation's folder, else in a folder it named or beside a file it named. """
+	asked = local(message.path)
+	if asked.suffix.lower() not in SUFFIXES:
+		return None
+	near = [folder for place in map(local, message.near) for folder in (place, place.parent)]
+	places = dict.fromkeys(folder / asked for folder in (Path(message.cwd or HOME), *near))
+	return next((path for path in places if path.is_file()), None)
+
+
+def local(path: str) -> Path:
+	""" A path as a conversation writes it, which on Windows may be Git Bash's `/e/Videos` for `e:/Videos`. """
+	return Path(re.sub(r"^/([a-zA-Z])(?=/)", r"\1:", path) if sys.platform == "win32" else path).expanduser()
 

@@ -260,7 +260,7 @@ def create_app(
 	clients.add_clients(app, authorize, hub)
 	clients.add_usage(app, store, authorize)
 	shell_tasks.add_tasks(app, authorize, hub)
-	videos.add_videos(app, authorize, hub)
+	videos.add_videos(app, authorize, hub, allowed)
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
 	maps.add_attachments(app, authorize, hub)

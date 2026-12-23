@@ -65,10 +65,12 @@ class Located(ToHub, tag="located"):
 
 
 class VideoPiece(ToHub, tag="video_piece"):
-	""" A piece of the video of the same `request`, in base64, `more` until the last one. A first empty one, no video. """
+	""" A piece of the video of the same `request`, `size` bytes in all, in base64, `more` until the last one. Empty, no video. """
 	request: str
 	data: str
 	more: bool
+	size: int = 0
+	path: str = ""
 
 
 class Mcp(ToHub, tag="mcp"):

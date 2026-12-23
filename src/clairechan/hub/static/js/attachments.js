@@ -174,8 +174,15 @@ export function play(url, name) {
 	form.method = "dialog";
 	form.append(element("span", "", name), element("button", "", t("close")));
 	dialog.append(player, form);
+	player.onerror = () => {
+		const why = element("div", "alert", t(player.error.code === MediaError.MEDIA_ERR_NETWORK ? "videoLost" : "videoUnplayable"));
+		why.role = "alert";
+		player.replaceWith(why);
+	};
 	dialog.onclose = () => {
-		player.pause();
+		// Without a source, the browser stops fetching what is left
+		player.removeAttribute("src");
+		player.load();
 		dialog.remove();
 		URL.revokeObjectURL(url);
 	};
@@ -184,7 +191,7 @@ export function play(url, name) {
 }
 
 // A video a reply names: in code, as the target of a link, or as a bare path, a Windows one holding spaces
-const VIDEO_PATH = /`([^`\n]+\.(?:mp4|webm|mov|m4v))`|\]\(<?([^)>\n]+\.(?:mp4|webm|mov|m4v))>?\)|((?:(?<![\p{L}\p{N}_])[a-z]:[\\/][^\n"'`<>|*?]*?|(?:~?\/)?[\p{L}\p{N}_.\\/-]*[\p{L}\p{N}_-])\.(?:mp4|webm|mov|m4v))\b/giu;
+const VIDEO_PATH = /`([^`\n"<>|*?]+\.(?:mp4|webm|mov|m4v))`|\]\(<?([^)>\n]+\.(?:mp4|webm|mov|m4v))>?\)|((?:(?<![\p{L}\p{N}_])[a-z]:[\\/][^\n"'`<>|*?]*?|(?:~?\/)?[\p{L}\p{N}_.\\/-]*[\p{L}\p{N}_-])\.(?:mp4|webm|mov|m4v))\b/giu;
 
 // A button per video the text names, which asks the conversation's machine for the file and plays it
 export function videoButtons(conversation, text) {
@@ -203,7 +210,7 @@ export function videoButtons(conversation, text) {
 			button.textContent = t("videoLoading", name);
 			try {
 				const url = `/api/conversations/${encodeURIComponent(conversation)}/video?path=${encodeURIComponent(path)}`;
-				play(URL.createObjectURL(await (await api(url)).blob()), name);
+				play((await (await api(url)).json()).url, name);
 				button.textContent = `▶ ${name}`;
 			} catch (error) {
 				button.textContent = t("videoFailed", name, reason(error));

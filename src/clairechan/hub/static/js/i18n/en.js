@@ -98,6 +98,8 @@ export const en = {
 	toolImage: "Picture from a tool",
 	videoLoading: "Fetching {0}",
 	videoFailed: "{0}: {1}",
+	videoLost: "The video stopped coming: is its machine still on? Close it and try again.",
+	videoUnplayable: "This browser cannot play this video.",
 	previousImage: "Previous picture",
 	nextImage: "Next picture",
 	noConnection: "No connection to the hub: try again in a moment.",

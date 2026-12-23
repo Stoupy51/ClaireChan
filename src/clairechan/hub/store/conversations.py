@@ -168,6 +168,15 @@ class Conversations(Files):
 			for row in rows
 		]
 
+	def texts(self, conversation_id: str) -> list[str]:
+		""" Every text of a conversation's events that holds a slash, what was said and the tools' inputs alike, the last first. """
+		rows = self.db.execute(
+			"SELECT tree.atom FROM events, json_tree(events.data) AS tree WHERE conversation = ? AND tree.type = 'text' "
+			"AND (tree.atom LIKE '%/%' OR tree.atom LIKE '%\\%') ORDER BY events.id DESC",
+			(conversation_id,),
+		)
+		return [row["atom"] for row in rows]
+
 	def handoff(self, conversation_id: str, *, pictures: bool) -> tuple[str, list[to_runner.Picture]]:
 		""" The history a session that does not resume the conversation is told: what came after its last clear of context. """
 		roles = {"prompt": "User", "reply": "Claire", "said": "Claire"}
