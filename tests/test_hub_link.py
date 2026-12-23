@@ -250,8 +250,8 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 	assert saved.read_bytes() == base64.b64decode("iVBO")
 	assert told == [to_face.TellChild(id="ab12", text=f"Regarde. (pictures: {saved})")]
 
-	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "autocompact": 700_000}))
-	assert told[1:] == [to_face.ResizeChild(id="ab12", window=700_000)]
+	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "model": "sonnet", "autocompact": 700_000}))
+	assert told[1:] == [to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000)]
 
 	# Opened on the hub, a session no run of the app has followed yet, as after a reboot, is told with what it runs with
 	job = tmp_path / "codex" / "pro" / "jobs" / "ab12" / "state.json"

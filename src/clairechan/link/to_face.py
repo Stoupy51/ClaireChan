@@ -36,9 +36,12 @@ class TellChild(ToFace, tag="tell_child"):
 	text: str
 
 
-class ResizeChild(ToFace, tag="resize_child"):
-	""" The hub picked the context window a sister session compacts at. """
+class RestartChild(ToFace, tag="restart_child"):
+	""" The hub picked what a sister session runs with next: its model, its effort, the window it compacts at.
+	An empty one, or 0, stays as it is. """
 	id: str
+	model: str
+	effort: str
 	window: int
 
 
@@ -221,7 +224,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
-	| ConfirmModel | ResizeChild
+	| ConfirmModel | RestartChild
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

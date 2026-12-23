@@ -1,4 +1,4 @@
-""" The process of a sister session: its priority, and its restart with another context window. """
+""" The process of a sister session: its priority, and its restart with another model, effort or context window. """
 # Imports
 import threading
 from pathlib import Path
@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import psutil
 
-from clairechan.claude_code import background, environment, run
+from clairechan.claude_code import Choice, background, environment, run
 from clairechan.face.actions.agents.listing import listed
 from clairechan.i18n import tr
 
@@ -15,34 +15,34 @@ if TYPE_CHECKING:
 
 
 # Functions
-def resize(children: Children, child_id: str, tokens: int) -> None:
-	""" Has the child compact at `tokens` from now on, on a thread of its own. """
-	threading.Thread(target=restart, args=(children, child_id, tokens), daemon=True).start()
+def restart_later(children: Children, child_id: str, choice: Choice) -> None:
+	""" Has the child run with the choice from now on, on a thread of its own. """
+	threading.Thread(target=restart, args=(children, child_id, choice), daemon=True).start()
 
 
-def restart(children: Children, child_id: str, tokens: int) -> None:
-	""" Restarts the child on its conversation with the window, which a running one never takes, and has it go on. """
-	child = listed(ended=True).get(child_id)
-	# A restart would drop the permission request it waits on
-	if not child or child.waiting:
-		children.refused.emit(child_id, tr(
-			"The context window of the sister session did not change: it waits for a permission, or it is gone.",
-			"La fenêtre de contexte de la session sœur n'a pas changé : elle attend une permission, ou elle n'existe plus.",
-		))
-		return
-
-	env = environment(child.config)
+def restart(children: Children, child_id: str, choice: Choice) -> None:
+	""" Restarts the child on its conversation with the choice, which a running one never takes, and has it go on. """
 	# Held until the child works again, so that no watch reads it as ended meanwhile
 	with children.restarting:
-		background.set_compact_window(child_id, env, tokens)
+		child = listed(ended=True).get(child_id)
+		# A restart would drop the permission request it waits on
+		if not child or child.waiting:
+			children.refused.emit(child_id, tr(
+				"The sister session did not take its new settings: it waits for a permission, or it is gone.",
+				"La session sœur n'a pas pris ses nouveaux réglages : elle attend une permission, ou elle n'existe plus.",
+			))
+			return
+
+		env = environment(child.config)
+		background.change_flags(child_id, env, choice)
 		if run("respawn", child_id, env=env).returncode:
 			children.refused.emit(child_id, tr("The sister session did not restart.", "La session sœur n'a pas redémarré."))
 			return
 		lower_priority(child_id)
 		if child.awake:
 			children.deliver(child_id, tr(
-				"You were restarted to change your context window: go on with what you were doing.",
-				"Tu as été relancée pour changer ta fenêtre de contexte : reprends ce que tu faisais.",
+				"You were restarted to change your settings: go on with what you were doing.",
+				"Tu as été relancée pour changer tes réglages : reprends ce que tu faisais.",
 			))
 
 

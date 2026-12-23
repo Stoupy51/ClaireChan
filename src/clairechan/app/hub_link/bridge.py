@@ -115,7 +115,7 @@ class HubBridge(QObject):
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
 			case to_runner.Model():
-				sisters.resize(message)
+				sisters.restart(message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):

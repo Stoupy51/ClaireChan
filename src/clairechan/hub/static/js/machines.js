@@ -149,12 +149,9 @@ export function modelPickers(conversation) {
 			if (!await confirmAction(t("providerConfirm", provider, named(changes.model)), "changeProvider")) return;
 		}
 		if (conversation.child) {
-			const commands = [
-				...("model" in changes && changes.model !== model ? [`/model ${changes.model || "default"}`] : []),
-				...("effort" in changes ? [`/effort ${changes.effort || "auto"}`] : []),
-			];
-			if (!commands.every((text) => send({ kind: "prompt", conversation: conversation.id, text }))) notice(t("noConnection"));
-			return;
+			// Its session restarts to take them, which stops what it does: nothing is asked when neither would change
+			if ((changes.model ?? model) === model && (changes.effort ?? effort) === effort) return;
+			if (!await confirmAction("restartSisterConfirm", "restartSister")) return;
 		}
 		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
 		if (!("reviewer" in changes) && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
@@ -172,18 +169,19 @@ export function modelPickers(conversation) {
 	const models = element("div", "menu-panel");
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
-	const values = ["", ...offered];
-	const hasSubmenu = (value) => !conversation.child || value === (pending?.model ?? model);
+	// A sister session runs with a model and an effort it was started with, which no default replaces
+	const values = conversation.child && model ? offered : ["", ...offered];
+	const levels = conversation.child && effort ? Object.keys(EFFORTS) : ["", ...Object.keys(EFFORTS)];
 	const windowed = runner === "pc" && !conversation.child;
 	const current = conversation.autocompact || 0;
 	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
 	const labelled = (value) => value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");
 	const rows = values.map((value) => {
 		const row = menuItem(labelled(value), value === model, (event) => {
-			if (PHONE.matches && hasSubmenu(value)) {
+			if (PHONE.matches) {
 				show(value);
 				menu.dataset.step = "efforts";
-			} else if (event.pointerType === "touch" && hasSubmenu(value) && row.ariaExpanded !== "true") show(value);
+			} else if (event.pointerType === "touch" && row.ariaExpanded !== "true") show(value);
 			else pick({ model: value })();
 		});
 		row.append(svgIcon(CHEVRON, "chevron"));
@@ -200,10 +198,10 @@ export function modelPickers(conversation) {
 		const held = { model, effort, autocompact: current, ...pending };
 		const own = value === held.model;
 		const row = rows[values.indexOf(value)];
-		efforts.hidden = !hasSubmenu(value);
+		efforts.hidden = false;
 		rows.forEach((each, at) => {
 			each.ariaChecked = String(values[at] === held.model);
-			each.ariaExpanded = String(each === row && !efforts.hidden);
+			each.ariaExpanded = String(each === row);
 		});
 		// The sheet of a phone shows one panel at a time and goes back by this row, which panels side by side do without
 		const toModels = element("button", "menu-step back", labelled(value));
@@ -211,7 +209,7 @@ export function modelPickers(conversation) {
 		toModels.onclick = () => (menu.dataset.step = "");
 		toModels.prepend(svgIcon(CHEVRON));
 		efforts.replaceChildren(toModels, element("p", "menu-hint", t("effortHint")));
-		efforts.append(...["", ...Object.keys(EFFORTS)].map((level) =>
+		efforts.append(...levels.map((level) =>
 			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === held.effort, pick({ model: value, effort: level }))));
 		if (windowed && (value ? MODELS.includes(value) : !chatgpt)) {
 			const chips = element("div", "menu-chips");

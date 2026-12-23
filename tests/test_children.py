@@ -10,7 +10,7 @@ import pytest
 from pc_app import sent_by
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import background, transcripts
+from clairechan.claude_code import Choice, background, transcripts
 from clairechan.face import notices
 from clairechan.face.actions.agents import children, ending, listing, restart, service as agents
 from clairechan.face.assistant import Assistant
@@ -100,12 +100,13 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 
 
 @pytest.mark.parametrize("working", [True, False])
-def test_a_sister_resized_is_respawned_with_the_window_and_told_to_go_on_if_it_was_working(
+def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if_it_was_working(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, working: bool,
 ) -> None:
 	job = tmp_path / "jobs" / "ab12" / "state.json"
 	job.parent.mkdir(parents=True)
-	job.write_text(json.dumps({"respawnFlags": ["--settings", '{"autoCompactWindow": 400000, "env": {}}']}), encoding="utf-8")
+	flags = ["--model", "claude-opus-5-6", "--settings", '{"autoCompactWindow": 400000, "env": {}}']
+	job.write_text(json.dumps({"respawnFlags": flags}), encoding="utf-8")
 	commands: list[tuple[str, ...]] = []
 	typed: list[str] = []
 
@@ -127,11 +128,17 @@ def test_a_sister_resized_is_respawned_with_the_window_and_told_to_go_on_if_it_w
 	monkeypatch.setattr(children, "listed", listed)
 	monkeypatch.setattr(children, "type_into", type_into)
 	monkeypatch.setattr(children.Children, "start_watching", never_watched)
-	restart.restart(children.Children(), "ab12", 700_000)
+	restart.restart(children.Children(), "ab12", Choice(model="opus", effort="high", autocompact=700_000))
 
-	settings = json.loads(json.loads(job.read_text(encoding="utf-8"))["respawnFlags"][1])
-	assert (settings, commands) == ({"autoCompactWindow": 700_000, "env": {}}, [("respawn", "ab12")])
-	assert len(typed) == working
+	given = json.loads(job.read_text(encoding="utf-8"))["respawnFlags"]
+	settings = json.loads(given.pop(3))
+	assert (given, settings) == (
+		["--model", "claude-opus-5-6", "--settings", "--effort", "high"], {"autoCompactWindow": 700_000, "env": {}},
+	)
+	assert (commands, len(typed)) == ([("respawn", "ab12")], working)
+
+	restart.restart(children.Children(), "ab12", Choice(model="sonnet"))
+	assert json.loads(job.read_text(encoding="utf-8"))["respawnFlags"][:2] == ["--model", "sonnet"]
 
 
 def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_it(

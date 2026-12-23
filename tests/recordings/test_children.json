@@ -1,10 +1,10 @@
 {
+	"test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if_it_was_working[True]": [
+		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}"
+	],
 	"test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read_there": [
 		"file children: {}",
 		"link agents_logged: {kind: str}"
-	],
-	"test_a_sister_resized_is_respawned_with_the_window_and_told_to_go_on_if_it_was_working[True]": [
-		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}"
 	],
 	"test_a_sister_started_without_waking_her_ends_unannounced_even_after_her_face_started_again[False-told1]": [
 		"file children: {}"

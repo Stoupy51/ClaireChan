@@ -73,16 +73,20 @@ def test_a_sister_session_takes_its_model_and_effort_from_one_opening_of_the_men
 		eventually(lambda: page.run(menu.format(":popover-open .efforts:not([hidden])") + " !== null"), "the menu")
 		assert page.run(menu.format(" .efforts") + ".getBoundingClientRect().right <= innerWidth")
 
-		# Picking leaves the menu open, and nothing is typed until it closes
+		# Picking leaves the menu open, and nothing is sent until it closes
 		page.press(ROW.format("", "Sonnet"))
 		page.press(ROW.format(".efforts", "High"))
 		assert page.run(menu.format(":popover-open") + " !== null")
 		assert page.run(menu.format(" .efforts [aria-checked=true]") + ".textContent") == "High"
 		assert not page.run("window.__sent.some((each) => each.kind === 'prompt' || each.kind === 'model')")
 
+		# Its session restarts to take them, asked first, and nothing is typed into it
 		page.press("document.querySelector('#where .model-button')")
-		typed = "window.__sent.filter((each) => each.kind === 'prompt').map((each) => each.text)"
-		eventually(lambda: page.run(typed) == ["/model sonnet", "/effort high"], "the commands typed in the sister session")
+		eventually(lambda: page.run("!!document.querySelector('dialog[open] button[type=submit]')"), "the restart to be asked")
+		page.press("document.querySelector('dialog[open] button[type=submit]')")
+		sent = """window.__sent.filter((each) => each.kind === 'model' || each.kind === 'prompt')
+			.map((each) => `${each.kind} ${each.conversation} ${each.model} ${each.effort}`).join()"""
+		eventually(lambda: page.run(sent) == "model child-1 sonnet high", "the pick to be sent to the sister session")
 		assert page.run("window.__errors") == []
 
 

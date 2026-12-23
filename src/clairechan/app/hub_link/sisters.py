@@ -71,8 +71,12 @@ class Teller:
 
 
 # Functions
-def resize(message: to_runner.Model) -> None:
-	""" A sister session takes the window alone of the choice the hub sends, by restarting. """
-	if message.autocompact and message.conversation.startswith(CHILD_PREFIX):
-		PEER.send(to_face.ResizeChild(id=message.conversation.removeprefix(CHILD_PREFIX), window=message.autocompact))
+def restart(message: to_runner.Model) -> None:
+	""" A sister session takes the model, effort and window of the choice the hub sends by restarting: typed into it,
+	`/model` and `/effort` would change the defaults of its account too. """
+	if message.conversation.startswith(CHILD_PREFIX) and (message.model or message.effort or message.autocompact):
+		PEER.send(to_face.RestartChild(
+			id=message.conversation.removeprefix(CHILD_PREFIX), model=message.model, effort=message.effort,
+			window=message.autocompact,
+		))
 

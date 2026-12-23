@@ -105,17 +105,24 @@ def choice_of(flags: list[str]) -> Choice:
 	return Choice.offered(model, given.get("--effort", ""))
 
 
-def set_compact_window(child_id: str, env: Mapping[str, str], tokens: int) -> None:
-	""" Writes the window a child compacts at into the settings `claude respawn` gives it, as a running one reads none again. """
+def change_flags(child_id: str, env: Mapping[str, str], choice: Choice) -> None:
+	""" Writes what a child runs with next into the options `claude respawn` gives it, as a running one reads none again.
+	What the choice leaves empty stays, and so does the exact model of a family the child already runs. """
 	given = settings_of(child_id, env)
 	file = job_file(child_id, env)
 	job = json.loads(file.read_text(encoding="utf-8"))
 	flags: list[str] = job["respawnFlags"]
-	settings = json.dumps((json.loads(given) if given else {}) | {"autoCompactWindow": tokens})
-	if given:
-		flags[flags.index("--settings") + 1] = settings
-	else:
-		flags += ["--settings", settings]
+	settings = json.dumps((json.loads(given) if given else {}) | {"autoCompactWindow": choice.autocompact})
+	changes = {
+		"--model": choice.model if choice.model != choice_of(flags).model else "",
+		"--effort": choice.effort,
+		"--settings": settings if choice.autocompact else "",
+	}
+	for option, value in changes.items():
+		if value and option in flags:
+			flags[flags.index(option) + 1] = value
+		elif value:
+			flags += [option, value]
 	with stp.super_open(file, "w") as stream:
 		stream.write(json.dumps(job))
 
