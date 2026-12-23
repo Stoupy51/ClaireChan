@@ -4,6 +4,8 @@ what the app types into it, and what it recognises on the screen it draws back. 
 import re
 from itertools import pairwise
 
+import pyte
+
 # Constants
 UTF8: tuple[str, ...] = ("cmd.exe", "/c", "chcp", "65001", ">nul", "&&")
 """ Put before the command: without it the pseudo console feeds Claude Code accented letters in cp850. """
@@ -34,6 +36,17 @@ ALLOW_ONCE: str = "\x18o"
 
 
 # Functions
+def screen_text(screen: pyte.Screen) -> str:
+	""" The lines of the screen, read from its cells: `screen.display` raises on what is left of a wide character written over.
+
+	>>> screen = pyte.Screen(4, 1)
+	>>> pyte.Stream(screen).feed("中\\x1b[1;1Ha")
+	>>> screen_text(screen).rstrip()
+	'a'
+	"""
+	return "\n".join("".join(screen.buffer[y][x].data for x in range(screen.columns)) for y in range(screen.lines))
+
+
 def session_url(screen: str) -> str | None:
 	""" The address Remote Control prints once the session is ready for prompts.
 

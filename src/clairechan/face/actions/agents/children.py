@@ -276,7 +276,7 @@ def type_into(child_id: str, text: str, config: Path | None) -> bool:
 		with suppress(EOFError, OSError):
 			while True:
 				output.feed(pty.read(4096))
-				if terminal.takes_input("\n".join(screen.display)):
+				if terminal.takes_input(terminal.screen_text(screen)):
 					ready.set()
 
 	threading.Thread(target=read, daemon=True).start()

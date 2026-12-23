@@ -167,7 +167,7 @@ class RemoteSession(Session):
 
 	def text(self) -> str:
 		with self.screen_lock:
-			return "\n".join(self.screen.display)
+			return terminal.screen_text(self.screen)
 
 	@override
 	def on_hook(self, event: hooks.Event) -> None:
