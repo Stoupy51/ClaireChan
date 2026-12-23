@@ -77,7 +77,7 @@ class Turn(QObject):
 		self.commands: deque[tuple[str, str]] = deque()
 		""" The commands waiting to be sent, each with who wrote it when the app did, empty for the user. """
 		self.notes: list[str] = msgspec.json.decode(NOTES.read_bytes(), type=list[str]) if NOTES.exists() else []
-		""" What sister sessions that ended did since her last turn, which the next command carries to her. """
+		""" What happened since her last turn without one, a line each, which the next command carries to her. """
 		self.typed: list[str] = []
 		""" What the app sent and whose turn has not started: prompts Claude Code makes itself stay off the bubble. """
 		self.agents: set[str] = set()
@@ -178,8 +178,12 @@ class Turn(QObject):
 		if ending.wake:
 			self.queue(ending.wake_prompt, "child")
 		else:
-			self.notes.append(ending.note)
-			self.save_notes()
+			self.note(ending.note)
+
+	def note(self, line: str) -> None:
+		""" Keeps what happened outside a turn, for the next command to carry. """
+		self.notes.append(line)
+		self.save_notes()
 
 	def queue(self, command: str, origin: str = "") -> None:
 		""" Sends a command to the session as soon as it may be typed, at once when nothing holds it back. """

@@ -133,6 +133,11 @@ class Dreams(QObject):
 		threading.Thread(target=lambda: self.decided.emit(shown, settle(picked)), daemon=True).start()
 
 	def on_decided(self, shown: str, outcome: str) -> None:
+		said = " ".join(outcome.splitlines())
+		self.assistant.turn.note(tr(
+			f"The user answered the dream's proposals with a button: {said}",
+			f"L'utilisateur a répondu aux propositions du rêve avec un bouton : {said}",
+		))
 		avatar = self.assistant.avatar
 		# Unless something else took her bubble meanwhile
 		if avatar.bubble.source == shown:

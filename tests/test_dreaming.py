@@ -56,6 +56,8 @@ def test_the_morning_asks_to_keep_the_proposals_and_keep_applies_them(assistant:
 	eventually(lambda: applied, "the proposals to be applied")
 	assert (memory / "tests.md").is_file()
 	assert not proposals.pending()
+	# Her conversation learns it with its next turn, no model having run for the button
+	assert len(assistant.turn.notes) == 1 and "1" in assistant.turn.notes[0]
 
 
 def test_a_dream_that_ends_while_she_is_asked_something_waits_for_her_to_be_free(assistant: Assistant) -> None:
