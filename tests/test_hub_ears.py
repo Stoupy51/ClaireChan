@@ -103,9 +103,13 @@ def test_the_words_are_told_as_the_sound_comes_then_corrected_once_it_ends(store
 	assert final == {"text": "1.0s.", "final": True}
 
 
-def test_a_hearing_that_skips_words_already_told_does_not_take_them_away() -> None:
-	""" Parakeet now and then leaves a sentence out of one hearing of a sound that grows. """
-	hearings = ["Ouvre la page.", "Ouvre la page. Puis relance le serveur.", "Ouvre la page.", "Ouvre la page. Puis relance, merci"]
+@pytest.mark.parametrize(("last", "written"), [
+	("Ouvre la page. Puis relance, merci", "Ouvre la page. Puis relance, merci."),
+	("Ouvre la page.", "Ouvre la page. Puis relance le serveur.."),
+])
+def test_a_hearing_that_skips_words_already_told_does_not_take_them_away(last: str, written: str) -> None:
+	""" Parakeet now and then leaves a sentence out of one hearing of a sound that grows, the last one included. """
+	hearings = ["Ouvre la page.", "Ouvre la page. Puis relance le serveur.", "Ouvre la page.", last]
 	ears = RecitingEars(hearings)
 	told: list[str] = []
 
@@ -126,7 +130,7 @@ def test_a_hearing_that_skips_words_already_told_does_not_take_them_away() -> No
 		await writing
 
 	asyncio.run(say())
-	assert told == [hearings[0], hearings[1], f"{hearings[3]}."]
+	assert told == [hearings[0], hearings[1], written]
 
 
 def test_the_pc_writes_a_finished_dictation_while_it_is_connected(store: Store, tmp_path: Path) -> None:

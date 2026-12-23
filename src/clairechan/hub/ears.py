@@ -213,17 +213,23 @@ class Dictation:
 				continue
 			self.fresh = 0
 			text = await self.text()
+			skips = len(told.split()) - len(text.split()) > SKIPPED_WORDS
 
 			if ended:
-				# Only for what `ears` found words in: Whisper writes some of its own on silence
-				if text:
-					text = await asyncio.to_thread(self.ears.correct, await self.rewrite(bytes(self.whole)) or text)
+				text = await self.finished(told if skips else text)
 				await socket.send_text(msgspec.json.encode(Heard(text=text, final=True)).decode())
 				return
-			short = short + 1 if len(told.split()) - len(text.split()) > SKIPPED_WORDS else 0
+			short = short + 1 if skips else 0
 			if text != told and not 0 < short <= HELD_HEARINGS:
 				told = text
 				await socket.send_text(msgspec.json.encode(Heard(text=text, final=False)).decode())
+
+	async def finished(self, heard: str) -> str:
+		""" The whole dictation written once more, `heard` being the best of its hearings. """
+		# Only for what `ears` found words in: Whisper writes some of its own on silence
+		if not heard:
+			return ""
+		return await asyncio.to_thread(self.ears.correct, await self.rewrite(bytes(self.whole)) or heard)
 
 	async def text(self) -> str:
 		while len(self.sound) > SETTLE_BYTES:
