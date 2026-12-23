@@ -21,7 +21,7 @@ from clairechan.app import loop, spoken_conversations
 from clairechan.app.face_process import Face, restart
 from clairechan.app.hub_link import bridge, link
 from clairechan.app.permissions import Permissions
-from clairechan.app.quitting import shut_down
+from clairechan.app.quitting import quit_from_menu
 from clairechan.app.reload import Reload
 from clairechan.app.sessions import desktop
 from clairechan.app.sessions.hook_server import HookServer
@@ -146,7 +146,7 @@ class Core(QObject):
 			case to_core.Free():
 				self.reload.apply_when_free()
 			case to_core.Quit():
-				shut_down(self)
+				quit_from_menu(self)
 			case to_core.RestartApp():
 				QTimer.singleShot(RESTART_DELAY_MS, partial(restart, FULL_RESTART))
 			case _:

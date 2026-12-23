@@ -6,13 +6,17 @@ and cuBLAS from the CUDA Toolkit 12, which must be on the PATH.
 # Imports
 import contextlib
 import functools
+import itertools
 import logging
 import queue
+import re
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Iterator
 from dataclasses import dataclass
 from typing import override
 
+# Before soundcard: both set COM's thread mode on import, and `voice.mixer` needs the one comtypes sets
+import comtypes
 import ctranslate2
 import numpy as np
 import soundcard as sc
@@ -22,6 +26,8 @@ from faster_whisper import WhisperModel
 from faster_whisper.vad import get_vad_model
 
 from clairechan.config import Config
+from clairechan.i18n import tr
+from clairechan.voice.devices import device_names
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -171,32 +177,80 @@ def sound_device(name: str, *, speakers: bool) -> sc.Microphone:
 	return sc.get_microphone(name) if name else sc.default_microphone()
 
 
-def recorded(device: sc.Microphone) -> Iterator[Audio]:
-	""" What a device hears or plays, at the microphone's rate, silence included.
+def named_device(name: str, *, speakers: bool) -> sc.Microphone | str:
+	""" The device a name of the config stands for, or what she says when it matches none, or several and none in full. """
+	names = device_names(speakers=speakers) if name else []
+	matches = [full for full in names if name in full]
+	if len(matches) > 1 and name not in names:
+		listed = ", ".join(matches)
+		return tr(
+			f'Several devices match "{name}": {listed}. Give a longer part of the name in the config.',
+			f"Plusieurs périphériques correspondent à « {name} » : {listed}. Donne un morceau de nom plus long dans la config.",
+		)
 
-	Its stream is opened again when it fails, as an unplugged device's does, with a frame of silence per try so the reader can stop.
-	A microphone's is also opened again after `STALL_S` of zeros, which soundcard gives when the stream delivers nothing.
+	try:
+		return sound_device(name, speakers=speakers)
+	# soundcard last tries the name as a pattern of its letters, which a lone parenthesis breaks
+	except (IndexError, re.error):
+		return unknown_device(name, speakers=speakers)
+
+
+def unknown_device(name: str, *, speakers: bool) -> str:
+	""" What she says when no device matches a name of the config, with the names Windows gives them. """
+	names = ", ".join(device_names(speakers=speakers))
+	if speakers:
+		return tr(
+			f'No speakers match "{name}". Windows has: {names}.',
+			f"Aucun haut-parleur ne correspond à « {name} ». Windows a : {names}.",
+		)
+	return tr(
+		f'No microphone matches "{name}". Windows has: {names}.',
+		f"Aucun micro ne correspond à « {name} ». Windows a : {names}.",
+	)
+
+
+def recorded(find: Callable[[], sc.Microphone]) -> Iterator[Audio]:
+	""" What the device `find` gives hears or plays, at the microphone's rate, silence included, for as long as it is read.
+
+	It is looked up and opened again when it fails, as an unplugged one does, with a frame of silence per try so the reader can stop.
 	"""
-	stall = round(STALL_S * RATE / FRAME)
+	# soundcard reaches Core Audio from the thread that reads this, which refuses when the thread has not joined COM
+	with contextlib.suppress(OSError):
+		comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+
 	# A muted microphone is reopened for as long as it is: only the start of its silence is logged
 	muted = False
 	while True:
 		try:
-			# WASAPI records garbage on a single channel, so both are recorded and averaged
-			with device.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
-				if not muted:
-					LOG.info("Recording %s", device.name)
-				silent = 0
-				while silent < stall or device.isloopback:
-					frame: Audio = recorder.record(numframes=FRAME).mean(axis=1)
-					silent = 0 if frame.any() else silent + 1
-					muted = muted and silent > 0
-					yield frame
-			if not muted:
-				LOG.warning("%s silent for %.0f s, reopening until it is heard", device.name, STALL_S)
-			muted = True
-		except RuntimeError as error:
-			LOG.warning("%s failed, reopening in %.0f s: %s", device.name, STALL_S, error)
+			muted = yield from stream(find(), find, muted=muted)
+		except Exception as error:  # noqa: BLE001 # soundcard raises many types, and none may end a transcription
+			LOG.warning("A recording failed, reopening in %.0f s: %s", STALL_S, error)
 			time.sleep(STALL_S)
 			yield np.zeros(FRAME, dtype=np.float32)
+
+
+def stream(device: sc.Microphone, find: Callable[[], sc.Microphone], *, muted: bool) -> Generator[Audio, None, bool]:
+	""" The frames of the device until it is to be opened again: once `find` gives another one, as Windows' default becomes,
+	or after `STALL_S` of zeros from a microphone, which soundcard gives when its stream delivers nothing.
+	Returns whether it ends on such a silence, `muted` saying the one before did. """
+	stall = round(STALL_S * RATE / FRAME)
+	silent = 0
+	# WASAPI records garbage on a single channel, so both are recorded and averaged
+	with device.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
+		if not muted:
+			LOG.info("Recording %s", device.name)
+		for count in itertools.count(1):
+			frame: Audio = recorder.record(numframes=FRAME).mean(axis=1)
+			silent = 0 if frame.any() else silent + 1
+			muted = muted and silent > 0
+			yield frame
+
+			if silent >= stall and not device.isloopback:
+				break
+			if count % stall == 0 and find().id != device.id:
+				return False
+
+	if not muted:
+		LOG.warning("%s silent for %.0f s, reopening until it is heard", device.name, STALL_S)
+	return True
 

@@ -34,7 +34,7 @@ class Recorded:
 	""" A device of soundcard whose successive streams are given, counting how many were opened. """
 
 	def __init__(self, streams: list[Stream], *, isloopback: bool = False) -> None:
-		self.name = "Microphone (RODE NT-USB)"
+		self.name = self.id = "Microphone (RODE NT-USB)"
 		self.isloopback = isloopback
 		self.streams = iter(streams)
 		self.opened = 0
@@ -46,7 +46,7 @@ class Recorded:
 
 # Functions
 def levels(device: Recorded, count: int) -> list[float]:
-	return [float(frame[0]) for frame in itertools.islice(audio.recorded(device), count)]  # pyright: ignore[reportArgumentType]
+	return [float(frame[0]) for frame in itertools.islice(audio.recorded(lambda: device), count)]  # pyright: ignore[reportArgumentType]
 
 
 def test_a_microphone_that_stalls_or_fails_is_opened_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -79,6 +79,19 @@ def test_a_muted_microphone_is_warned_about_once_per_silence(caplog: pytest.LogC
 	levels(device, 3 * stall + 2)
 	assert device.opened == 4
 	assert sum("silent for" in record.getMessage() for record in caplog.records) == 2
+
+
+def test_a_change_of_windows_default_device_is_followed() -> None:
+	stall = round(audio.STALL_S * RATE / FRAME)
+	headset, speakers = Recorded([Stream([0.5] * 3 * stall)], isloopback=True), Recorded([Stream([0.25])], isloopback=True)
+	speakers.id = "Speakers"
+	heard: list[float] = []
+
+	def default() -> Recorded:
+		return speakers if len(heard) >= 10 else headset
+
+	heard.extend(float(frame[0]) for frame in itertools.islice(audio.recorded(default), stall + 1))  # pyright: ignore[reportArgumentType]
+	assert heard == [0.5] * stall + [0.25]
 
 
 def test_speakers_playing_nothing_keep_their_stream() -> None:

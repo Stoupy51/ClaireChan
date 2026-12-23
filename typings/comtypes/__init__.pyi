@@ -1,6 +1,10 @@
 from ctypes import Structure, c_void_p
 from typing import Any
 
+COINIT_MULTITHREADED: int
+
+def CoInitializeEx(flags: int | None = None) -> None: ...
+
 class COMError(Exception): ...
 
 class GUID(Structure):

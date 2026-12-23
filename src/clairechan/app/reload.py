@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QTimer
 
 from clairechan import updater
 from clairechan.paths import ROOT
+from clairechan.voice.meeting import MEETING
 
 if TYPE_CHECKING:
 	from clairechan.app.core import Core
@@ -40,9 +41,10 @@ class Reload(QObject):
 
 	def apply_when_free(self) -> None:
 		""" Reloads the code changed once no conversation runs a turn, as restarting the core would cut the turn of another
-		conversation than the one her face shows. A turn that only waits for permission answers does not hold it back. """
+		conversation than the one her face shows. A turn that only waits for permission answers does not hold it back.
+		Nothing is reloaded while a meeting is transcribed, whose sound a restart would lose. """
 		asked = {request.session for request in self.core.permissions.open.values()}
-		self.waiting = any(session.occupied and session not in asked for session in self.core.sessions.values())
+		self.waiting = MEETING.running.is_set() or any(s.occupied and s not in asked for s in self.core.sessions.values())
 		if self.waiting:
 			return
 

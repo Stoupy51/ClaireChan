@@ -14,6 +14,7 @@ class _Recorder:
 
 class Microphone:
 	name: str
+	id: str
 	isloopback: bool
 	def recorder(self, samplerate: int, channels: int | None = None, blocksize: int | None = None) -> _Recorder: ...
 

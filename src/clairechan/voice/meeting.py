@@ -1,24 +1,29 @@
 """ A meeting transcribed until it is stopped: the PC's speakers and the microphones, each on its own thread, into one text file.
+Only a stop ends it: what fails is tried again, and `STATE` lets the next app go on with it after a restart or a crash.
 Once it stops, if the config asks, the voices of the PC's sound are told apart into a second file that names them,
 the first one kept as it was. """
 # Imports
+import contextlib
+import functools
 import itertools
+import json
 import logging
-import re
+import os
 import threading
+import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-import soundcard as sc
+import stouputils as stp
 from PySide6.QtCore import QStandardPaths
 
 from clairechan.config import Config
 from clairechan.i18n import tr
-from clairechan.voice.audio import RATE, Audio, load_whisper, recorded, sound_device, utterances
-from clairechan.voice.devices import device_names
+from clairechan.paths import APP_DATA
+from clairechan.voice.audio import RATE, STALL_S, Audio, load_whisper, named_device, recorded, sound_device, utterances
 from clairechan.voice.diarization import DiarizationError, speaker_of, speaker_turns, stop_running
 
 
@@ -35,6 +40,26 @@ class Line:
 
 	def written(self, who: str) -> str:
 		return f"[{self.said:%H:%M:%S}] {who}{tr(': ', ' : ')}{self.text}\n"
+
+
+class Sound:
+	""" A device's frames until the transcription stops, counted, kept in `kept` when its voices are to be told apart. """
+
+	def __init__(self, frames: Iterator[Audio], kept: list[Kept] | None, running: threading.Event) -> None:
+		self.heard = 0
+		self.kept = kept
+		self.frames = self.counted(itertools.takewhile(lambda _: running.is_set(), frames))
+
+	def counted(self, frames: Iterator[Audio]) -> Iterator[Audio]:
+		for frame in frames:
+			self.heard += len(frame)
+			if self.kept is not None:
+				self.kept.append(frame.astype(np.float16))
+			# The sign of life `resume` reads, never writing the file again once a stop removed it
+			if self.heard % (ALIVE_S * RATE) < len(frame):
+				with contextlib.suppress(OSError):
+					os.utime(STATE)
+			yield frame
 
 
 class Meeting:
@@ -69,32 +94,59 @@ class Meeting:
 		With `diarization`, the speakers' sound is kept to name its voices in a copy once the transcription stops. """
 		if self.running.is_set():
 			return tr(f"I'm already transcribing into {self.path.name}.", f"Je transcris déjà dans {self.path.name}.")
-		devices = named_devices(microphones, speakers)
-		if isinstance(devices, str):
-			return devices
+		for _, name, playing in sources(microphones, speakers):
+			if isinstance(device := named_device(name, speakers=playing), str):
+				return device
 
 		folder = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)) / "Transcriptions"
 		folder.mkdir(parents=True, exist_ok=True)
-		self.path = folder / f"{tr('Meeting', 'Réunion')}_{datetime.now():%Y-%m-%d_%H-%M}.txt"
-		self.lines, self.recordings, self.threads = [], [], []
-		# Each meeting stops on its own event: a stopped one's threads, still on a sentence, never see the next one start
-		self.running = threading.Event()
-		self.running.set()
-		for who, device, playing in devices:
-			kept: tuple[int, list[Kept]] | None = None
-			if playing and diarization:
-				kept = (len(self.recordings), [])
-				self.recordings.append(kept[1])
-			arguments = (who, recorded(device), kept, self.lines, self.path, self.running)
-			self.threads.append(threading.Thread(target=self.transcribe, args=arguments, daemon=True))
-		for thread in self.threads:
-			thread.start()
+		path = folder / f"{tr('Meeting', 'Réunion')}_{datetime.now():%Y-%m-%d_%H-%M}.txt"
+		self.record(path, microphones=microphones, speakers=speakers, diarization=diarization)
 		return tr(
 			f"Transcribing the PC's sound and your microphone into {self.path}.",
 			f"Je transcris le son du PC et ton micro dans {self.path}.",
 		)
 
+	def resume(self, ready: threading.Event) -> None:
+		""" Once `ready`, goes on with the transcription a restart or a crash cut, into its file, unless it gave no sign of life
+		for `FRESH_S`, past which the user does not expect to be recorded. The PC's voices are not told apart then,
+		as the sound heard before is lost. """
+		ready.wait()
+		if self.running.is_set() or not STATE.exists():
+			return
+		if time.time() - STATE.stat().st_mtime > FRESH_S:
+			STATE.unlink()
+			return
+
+		state = json.loads(STATE.read_text(encoding="utf-8"))
+		path = Path(state["path"])
+		LOG.warning("Going on with the transcription %s", path.name)
+		with path.open("a", encoding="utf-8") as file:
+			note = tr("Transcription resumed after ClaireChan restarted", "Transcription reprise après un redémarrage de ClaireChan")
+			file.write(f"[{datetime.now():%H:%M:%S}] {note}\n")
+		self.record(path, microphones=tuple(state["microphones"]), speakers=tuple(state["speakers"]), diarization=False)
+
+	def record(self, path: Path, *, microphones: tuple[str, ...], speakers: tuple[str, ...], diarization: bool) -> None:
+		""" Starts a thread per device, writing into `path`, and keeps in `STATE` what `resume` needs. """
+		stp.json_dump({"path": str(path), "microphones": microphones, "speakers": speakers}, STATE)
+		self.path = path
+		self.lines, self.recordings, self.threads = [], [], []
+		# Each meeting stops on its own event: a stopped one's threads, still on a sentence, never see the next one start
+		self.running = threading.Event()
+		self.running.set()
+		for who, name, playing in sources(microphones, speakers):
+			kept: tuple[int, list[Kept]] | None = None
+			if playing and diarization:
+				kept = (len(self.recordings), [])
+				self.recordings.append(kept[1])
+			frames = recorded(functools.partial(sound_device, name, speakers=playing))
+			arguments = (who, frames, kept, self.lines, self.path, self.running)
+			self.threads.append(threading.Thread(target=self.transcribe, args=arguments, daemon=True))
+		for thread in self.threads:
+			thread.start()
+
 	def stop(self) -> str:
+		STATE.unlink(missing_ok=True)
 		if not self.running.is_set():
 			return tr("I'm not transcribing anything right now.", "Je ne transcris rien en ce moment.")
 		self.running.clear()
@@ -125,34 +177,31 @@ class Meeting:
 		running: threading.Event,
 	) -> None:
 		""" Writes the device's sentences, keeping its sound in `kept` with the number of its recording, if given. """
-		whisper = load_whisper()
-		recording = kept[0] if kept else None
-		heard = 0
+		recording, sound = (kept[0], Sound(frames, kept[1], running)) if kept else (None, Sound(frames, None, running))
+		while running.is_set():
+			# What fails loses the sentence in hand, never the transcription: a GPU out of memory, a file another program holds
+			try:
+				# Loaded before any sound is read, as none is recorded while it loads
+				load_whisper()
+				# Sentences end on their own, so the pauses `utterances` reports mean nothing here
+				for speech in utterances(sound.frames, pause_s=60.0):
+					if speech and speech.ended:
+						end = sound.heard / RATE
+						said = Line(datetime.now(), who, "", recording, end - len(speech.audio) / RATE, end)
+						self.write(speech.audio, said, lines, path)
+				return
+			except Exception:
+				LOG.exception("A sentence of %s is lost, the transcription goes on", path.name)
+				time.sleep(STALL_S)
 
-		def counted(frames: Iterator[Audio]) -> Iterator[Audio]:
-			nonlocal heard
-			for frame in frames:
-				heard += len(frame)
-				if kept:
-					kept[1].append(frame.astype(np.float16))
-				yield frame
-
-		# Sentences end on their own, so the pauses `utterances` reports mean nothing here
-		for speech in utterances(counted(itertools.takewhile(lambda _: running.is_set(), frames)), pause_s=60.0):
-			if speech is None or not speech.ended:
-				continue
-
-			segments, _ = whisper.transcribe(speech.audio, beam_size=1, condition_on_previous_text=False)
-			text = " ".join(segment.text.strip() for segment in segments)
-			if not text:
-				continue
-			line = Line(
-				said=datetime.now(), who=who, text=text, recording=recording,
-				start=(heard - len(speech.audio)) / RATE, end=heard / RATE,
-			)
+	def write(self, audio: Audio, line: Line, lines: list[Line], path: Path) -> None:
+		""" Adds to the file what Whisper hears in the sentence, if anything, `line` holding the rest about it. """
+		segments, _ = load_whisper().transcribe(audio, beam_size=1, condition_on_previous_text=False)
+		if text := " ".join(segment.text.strip() for segment in segments):
+			line = replace(line, said=datetime.now(), text=text)
 			with self.writing, path.open("a", encoding="utf-8") as file:
 				lines.append(line)
-				file.write(line.written(who))
+				file.write(line.written(line.who))
 
 
 # Functions
@@ -215,53 +264,22 @@ def speakers_path(path: Path) -> Path:
 	return path.with_stem(f"{path.stem}_{tr('speakers', 'interlocuteurs')}")
 
 
-def named_devices(microphones: tuple[str, ...], speakers: tuple[str, ...]) -> list[tuple[str, sc.Microphone, bool]] | str:
-	""" Each device named by part of its name, Windows' default ones when none is, with who its lines are from and whether it plays.
-	What she says instead when a name matches none, or several and none in full. """
-	devices: list[tuple[str, sc.Microphone, bool]] = []
-	for who, names, playing in ((tr("Me", "Moi"), microphones, False), ("PC", speakers, True)):
-		for name in names or ("",):
-			device = named_device(name, speakers=playing)
-			if isinstance(device, str):
-				return device
-			devices.append((f"{who} ({name})" if len(names) > 1 else who, device, playing))
-	return devices
-
-
-def named_device(name: str, *, speakers: bool) -> sc.Microphone | str:
-	""" The device a name of the config stands for, or what she says when it matches none, or several and none in full. """
-	names = device_names(speakers=speakers) if name else []
-	matches = [full for full in names if name in full]
-	if len(matches) > 1 and name not in names:
-		listed = ", ".join(matches)
-		return tr(
-			f'Several devices match "{name}": {listed}. Give a longer part of the name in the config.',
-			f"Plusieurs périphériques correspondent à « {name} » : {listed}. Donne un morceau de nom plus long dans la config.",
-		)
-
-	try:
-		return sound_device(name, speakers=speakers)
-	# soundcard last tries the name as a pattern of its letters, which a lone parenthesis breaks
-	except (IndexError, re.error):
-		return unknown_device(name, speakers=speakers)
-
-
-def unknown_device(name: str, *, speakers: bool) -> str:
-	""" What she says when no device matches a name of the config, with the names Windows gives them. """
-	names = ", ".join(device_names(speakers=speakers))
-	if speakers:
-		return tr(
-			f'No speakers match "{name}". Windows has: {names}.',
-			f"Aucun haut-parleur ne correspond à « {name} ». Windows a : {names}.",
-		)
-	return tr(
-		f'No microphone matches "{name}". Windows has: {names}.',
-		f"Aucun micro ne correspond à « {name} ». Windows a : {names}.",
-	)
+def sources(microphones: tuple[str, ...], speakers: tuple[str, ...]) -> list[tuple[str, str, bool]]:
+	""" Who the lines of each device are from, the part of its name the config gives, empty for Windows' default one,
+	and whether it plays. """
+	return [
+		(f"{who} ({name})" if len(names) > 1 else who, name, playing)
+		for who, names, playing in ((tr("Me", "Moi"), microphones, False), ("PC", speakers, True))
+		for name in names or ("",)
+	]
 
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
+STATE: Path = APP_DATA / "meeting.json"
+""" The transcription in progress, from its start to the stop that removes it, its modification time the last sign of life. """
+ALIVE_S: int = 30
+FRESH_S: float = 600.0
 JOIN_S: float = 60.0
 """ How long a transcription's thread is waited for once it is stopped: it ends with the next sound its device sends,
 which a PC that plays nothing does not send. """

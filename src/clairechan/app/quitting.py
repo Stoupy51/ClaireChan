@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QCoreApplication, QTimer
 
 from clairechan.link import PEER, to_face
+from clairechan.voice.meeting import MEETING
 
 if TYPE_CHECKING:
 	from clairechan.app.core import Core
@@ -16,6 +17,12 @@ COMPACT_TIMEOUT_MS: int = 180_000
 
 
 # Functions
+def quit_from_menu(core: Core) -> None:
+	""" The user's quit, which also stops the transcription, where a restart or another instance goes on with it. """
+	MEETING.stop()
+	shut_down(core)
+
+
 def shut_down(core: Core) -> None:
 	""" Quits once the conversation her voice talks to compacted, when it is large enough to be worth it. """
 	session = core.sessions.get(core.registry.focused)

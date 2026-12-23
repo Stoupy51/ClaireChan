@@ -1,9 +1,11 @@
 """ A meeting's transcription: the devices it records, its lines and the copy naming the speakers of the PC. """
 # Imports
+import os
 import re
 import sys
 import threading
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import numpy as np
@@ -83,10 +85,11 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 	def documents(_location: object) -> str:
 		return str(tmp_path)
 
-	def record(device: Device) -> Iterator[Audio]:
-		recorded.append(device.name)
+	def record(find: Callable[[], Device]) -> Iterator[Audio]:
+		recorded.append(find().name)
 		return iter(())
 
+	monkeypatch.setattr(meeting, "STATE", tmp_path / "meeting.json")
 	monkeypatch.setattr(meeting.QStandardPaths, "writableLocation", documents)
 	sound_card = SoundCard()
 	monkeypatch.setattr(audio, "sc", sound_card)
@@ -130,9 +133,9 @@ def pc_speaking(recording: list[str], monkeypatch: pytest.MonkeyPatch) -> list[A
 	Gives the sound its voices were told apart in. """
 	told_apart: list[Audio] = []
 
-	def played(device: Device) -> Iterator[Audio]:
+	def played(find: Callable[[], Device]) -> Iterator[Audio]:
 		frames = [np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10)]
-		return iter(frames if device.name.startswith("Sonar") else [])
+		return iter(frames if find().name.startswith("Sonar") else [])
 
 	def sentences(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech]:
 		window: list[Audio] = []
@@ -160,6 +163,49 @@ def ended(threads: list[threading.Thread], what: str) -> None:
 
 def written(path: Path) -> list[str]:
 	return [line.split("] ")[1] for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.mark.parametrize("away", [0.0, meeting.FRESH_S + 1], ids=["restart", "long-after"])
+def test_a_transcription_cut_by_a_restart_goes_on_into_its_file_until_it_is_stopped(recording: list[str], away: float) -> None:
+	loaded = threading.Event()
+	loaded.set()
+	before = Meeting()
+	before.start(microphones=("RODE",), speakers=())
+	ended(before.threads, "the transcription threads")
+	last_sign = time.time() - away
+	os.utime(meeting.STATE, (last_sign, last_sign))
+
+	after = Meeting()
+	after.resume(loaded)
+	ended(after.threads, "the resumed threads")
+	if away:
+		assert not after.running.is_set() and not meeting.STATE.exists()
+		return
+	assert after.running.is_set() and after.path == before.path
+	assert recording == ["Microphone (RODE NT-USB)", "Sonar - Media"] * 2
+	assert len(written(after.path)) == 1
+
+	after.stop()
+	last = Meeting()
+	last.resume(loaded)
+	assert not last.running.is_set()
+
+
+def test_a_sentence_whisper_fails_on_is_lost_and_the_transcription_goes_on(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	class Failing(Whisper):
+		def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
+			if audio[0] == 2:
+				raise RuntimeError("CUDA out of memory")
+			return super().transcribe(audio)
+
+	monkeypatch.setattr(meeting, "load_whisper", Failing)
+	monkeypatch.setattr(meeting, "STALL_S", 0)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",))
+	ended(transcription.threads, "the transcription threads")
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 3)]
 
 
 def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_stays_as_it_was(pc_speaking: list[Audio]) -> None:
@@ -198,8 +244,8 @@ def test_the_only_sentence_of_the_pc_still_transcribed_when_it_stops_is_named_in
 			stopped.wait(timeout=5)
 			return super().transcribe(audio)
 
-	def one_sentence(device: Device) -> Iterator[Audio]:
-		return iter([np.full(FRAME, 1, dtype=np.float32) for _ in range(10)] if device.name.startswith("Sonar") else [])
+	def one_sentence(find: Callable[[], Device]) -> Iterator[Audio]:
+		return iter([np.full(FRAME, 1, dtype=np.float32) for _ in range(10)] if find().name.startswith("Sonar") else [])
 
 	monkeypatch.setattr(meeting, "load_whisper", Slow)
 	monkeypatch.setattr(meeting, "recorded", one_sentence)
@@ -292,8 +338,8 @@ def test_a_pc_that_plays_nothing_once_it_stops_does_not_keep_the_copy_naming_its
 ) -> None:
 	release = threading.Event()
 
-	def silent_after_speaking(device: Device) -> Iterator[Audio]:
-		if device.name.startswith("Sonar"):
+	def silent_after_speaking(find: Callable[[], Device]) -> Iterator[Audio]:
+		if find().name.startswith("Sonar"):
 			yield from (np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10))
 			release.wait(timeout=10)
 

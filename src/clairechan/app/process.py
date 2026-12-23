@@ -244,6 +244,8 @@ def run() -> None:
 	).start()
 	# Its waits for the session and Whisper would otherwise freeze the app until they are done
 	threading.Thread(target=report_ready, args=(core.focused(), listener, face), daemon=True).start()
+	# A transcription the last run left unstopped, once Whisper is loaded so it is not loaded twice
+	threading.Thread(target=MEETING.resume, args=(listener.loaded,), daemon=True).start()
 	tell_models = (lambda: hub.send(account_list(core.pool))) if hub else lambda: None
 	threading.Thread(target=follow_claude_code, args=(face, tell_models), daemon=True).start()
 

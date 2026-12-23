@@ -1,5 +1,6 @@
 """ The permission requests of her sessions, as her core asks them of her face and the hub and gives their answer back. """
 # Imports
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,6 +20,7 @@ from clairechan.claude_code import stream
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import asked_of
 from clairechan.link import to_face
+from clairechan.voice.meeting import MEETING
 
 
 # Functions
@@ -213,6 +215,23 @@ def test_a_change_of_code_waits_for_the_stop_hooks_of_a_turn_that_ended(core: tu
 
 	ended.hooks_running = False
 	eventually(lambda: face.applied, "the change to be applied")
+
+
+def test_a_change_of_code_waits_for_the_transcription_to_stop(
+	core: tuple[app_module.Core, Peer], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	core_, _peer = core
+	face = core_.face
+	assert isinstance(face, Stub)
+	running = threading.Event()
+	running.set()
+	monkeypatch.setattr(MEETING, "running", running)
+	core_.reload.apply_when_free()
+	assert face.applied == 0 and core_.reload.waiting
+
+	running.clear()
+	core_.reload.apply_when_free()
+	assert face.applied == 1
 
 
 def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tuple[app_module.Core, Peer]) -> None:
