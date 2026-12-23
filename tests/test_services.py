@@ -224,7 +224,8 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 			typed.append(text)
 
 		def close(self, *, force: bool) -> None:
-			pass
+			# As winpty does when the attach ends on its own while it is being killed
+			raise PermissionError(5, "Access is denied")
 
 	# A reboot of the PC leaves "ef56" without a process: attaching starts it again on the path of its transcript
 	active: list[JsonDict] = [{"id": "ab12", "name": "Rêve", "status": "idle"}, {"id": "cd34", "name": "Tri", "status": "waiting"}]

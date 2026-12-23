@@ -100,6 +100,21 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 	assert json.loads((folder / ".claude.json").read_text(encoding="utf-8"))["hasCompletedOnboarding"]
 
 
+def test_a_job_claude_code_is_rewriting_is_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	job = tmp_path / "jobs" / "ab12" / "state.json"
+	job.parent.mkdir(parents=True)
+	job.write_text(json.dumps({"respawnFlags": ["--effort", "max"]}), encoding="utf-8")
+	read_text, refusals = Path.read_text, [PermissionError(13, "Permission denied")]
+
+	def refused_once(path: Path, encoding: str) -> str:
+		if refusals:
+			raise refusals.pop()
+		return read_text(path, encoding=encoding)
+
+	monkeypatch.setattr(Path, "read_text", refused_once)
+	assert background.flags_of("ab12", {"CLAUDE_CONFIG_DIR": str(tmp_path)}) == ["--effort", "max"]
+
+
 @pytest.mark.parametrize("working", [True, False])
 def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if_it_was_working(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, working: bool,

@@ -81,10 +81,16 @@ def job_file(child_id: str, env: Mapping[str, str]) -> Path:
 	return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "jobs" / child_id / "state.json"
 
 
+@stp.retry(exceptions=PermissionError, max_attempts=5, delay=0.05)
+def job_text(file: Path) -> str:
+	""" Tried again when refused, as Windows does while Claude Code replaces the file. """
+	return file.read_text(encoding="utf-8")
+
+
 def flags_of(child_id: str, env: Mapping[str, str]) -> list[str]:
 	""" The options a child runs with, those picked inside it among them, empty when this account keeps no job of it. """
 	file = job_file(child_id, env)
-	return json.loads(file.read_text(encoding="utf-8"))["respawnFlags"] if file.exists() else []
+	return json.loads(job_text(file))["respawnFlags"] if file.exists() else []
 
 
 def settings_of(child_id: str, env: Mapping[str, str]) -> str:
@@ -110,7 +116,7 @@ def change_flags(child_id: str, env: Mapping[str, str], choice: Choice) -> None:
 	What the choice leaves empty stays, and so does the exact model of a family the child already runs. """
 	given = settings_of(child_id, env)
 	file = job_file(child_id, env)
-	job = json.loads(file.read_text(encoding="utf-8"))
+	job = json.loads(job_text(file))
 	flags: list[str] = job["respawnFlags"]
 	settings = json.dumps((json.loads(given) if given else {}) | {"autoCompactWindow": choice.autocompact})
 	changes = {
@@ -130,7 +136,7 @@ def change_flags(child_id: str, env: Mapping[str, str], choice: Choice) -> None:
 def broken_job(child_id: str, env: Mapping[str, str]) -> str | None:
 	""" What the app reads of a background session's job that it does not have, None when it has it all. """
 	file = job_file(child_id, env)
-	return None if file.exists() and "respawnFlags" in json.loads(file.read_text(encoding="utf-8")) else f"no respawnFlags in {file}"
+	return None if file.exists() and "respawnFlags" in json.loads(job_text(file)) else f"no respawnFlags in {file}"
 
 
 def broken_rows(listed: list[JsonDict]) -> str | None:

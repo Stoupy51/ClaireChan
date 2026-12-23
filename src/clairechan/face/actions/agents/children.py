@@ -287,7 +287,9 @@ def type_into(child_id: str, text: str, config: Path | None) -> bool:
 		time.sleep(terminal.PASTE_DELAY_MS / 1000)
 		pty.write("\r")
 		time.sleep(SUBMIT_S)
-	pty.close(force=True)
+	# The attach may end on its own while winpty kills it, which Windows then refuses
+	with suppress(PermissionError):
+		pty.close(force=True)
 	return shown
 
 
