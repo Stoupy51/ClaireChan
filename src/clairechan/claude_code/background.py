@@ -5,12 +5,13 @@ import json
 import re
 import subprocess
 from collections.abc import Mapping
+from itertools import pairwise
 from pathlib import Path
 
 import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import environment, run
+from clairechan.claude_code import MODELS, Choice, environment, run
 
 # Constants
 STARTED: re.Pattern[str] = re.compile(r"backgrounded\W+(?P<id>[0-9a-f]+)")
@@ -28,6 +29,8 @@ ATTACH_HELP: str = "attach <id"
 """ What `claude attach --help` says while the command exists. """
 RESPAWN_HELP: str = "respawn <id"
 """ What `claude respawn --help` says while the command exists, which restarts a child on its conversation. """
+ALL_HELP: str = "--all"
+""" The option of `claude agents` that also lists the background sessions with no process. """
 
 
 # Functions
@@ -42,15 +45,23 @@ def started_id(output: str) -> str | None:
 	return match["id"] if (match := STARTED.search(output)) else None
 
 
-def rows(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None) -> list[JsonDict]:
-	""" Every session `claude agents` lists for the account of `config`, which has a daemon and a list of its own. """
+def rows(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None, ended: bool = False) -> list[JsonDict]:
+	""" Every session `claude agents` lists for the account of `config`, which has a daemon and a list of its own.
+
+	Args:
+		ended: Also the background sessions with no process, as after a reboot of the PC: `claude attach` starts one again
+			with the options it had, and one cut in the middle of a turn has "failed" as its `state`.
+	"""
 	env = environment(config) if config else None
-	return json.loads(run("agents", "--json", creationflags=creationflags, env=env).stdout)
+	every = ("--all",) if ended else ()
+	return json.loads(run("agents", "--json", *every, creationflags=creationflags, env=env).stdout)
 
 
-def sessions(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None) -> dict[str, JsonDict]:
+def sessions(
+	creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None, ended: bool = False,
+) -> dict[str, JsonDict]:
 	""" What `claude agents` tells about each background session, its `state` and `sessionId` among it, by id. """
-	return {row["id"]: row for row in rows(creationflags, config=config) if row["kind"] == "background"}
+	return {row["id"]: row for row in rows(creationflags, config=config, ended=ended) if row["kind"] == "background"}
 
 
 def awake(row: JsonDict) -> bool:
@@ -70,11 +81,28 @@ def job_file(child_id: str, env: Mapping[str, str]) -> Path:
 	return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "jobs" / child_id / "state.json"
 
 
+def flags_of(child_id: str, env: Mapping[str, str]) -> list[str]:
+	""" The options a child runs with, those picked inside it among them, empty when this account keeps no job of it. """
+	file = job_file(child_id, env)
+	return json.loads(file.read_text(encoding="utf-8"))["respawnFlags"] if file.exists() else []
+
+
 def settings_of(child_id: str, env: Mapping[str, str]) -> str:
 	""" The `--settings` a child was started with, empty when it was given none. """
-	file = job_file(child_id, env)
-	flags: list[str] = json.loads(file.read_text(encoding="utf-8"))["respawnFlags"] if file.exists() else []
+	flags = flags_of(child_id, env)
 	return flags[flags.index("--settings") + 1] if "--settings" in flags else ""
+
+
+def choice_of(flags: list[str]) -> Choice:
+	""" The model, by its alias, and the effort the options of a child give it.
+
+	>>> choice = choice_of(["--effort", "max", "--model", "claude-opus-5-6"])
+	>>> choice.model, choice.effort
+	('opus', 'max')
+	"""
+	given = dict(pairwise(flags))
+	model = next((alias for alias in MODELS if alias in given.get("--model", "").split("-")), "")
+	return Choice.offered(model, given.get("--effort", ""))
 
 
 def set_compact_window(child_id: str, env: Mapping[str, str], tokens: int) -> None:

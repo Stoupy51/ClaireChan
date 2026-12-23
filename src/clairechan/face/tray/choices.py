@@ -1,8 +1,8 @@
-""" The rows of the tray menu that pick one value among several, such as the session's model, effort and advisor. """
+""" The rows of the tray menu that pick one value among several, such as the session's model and effort. """
 # Imports
 from collections.abc import Callable
 
-from clairechan.claude_code import ADVISORS, EFFORTS, MODELS, catalog
+from clairechan.claude_code import EFFORTS, MODELS, catalog
 from clairechan.config import Config
 from clairechan.conversations.accounts import Pool
 from clairechan.face import actions
@@ -37,15 +37,13 @@ def offered(current: str, known: tuple[tuple[str, str], ...]) -> tuple[tuple[str
 
 
 def session_choices(save: Callable[[str, str], None], config: Config) -> list[Row]:
-	""" The model, effort and advisor of her session, then the model of her sister sessions, each saved as a setting of its own. """
+	""" The model and effort of her session, then the model of her sister sessions, each saved as a setting of its own. """
 	versions = catalog.versions()
 	named = {model: f"{model.title()} {versions.get(model, '')}".rstrip() for model in MODELS}
 	models = tuple((model, named.get(model, model)) for model in Pool.load().models)
-	advisors = (("", "None"), *((model, named[model]) for model in ADVISORS))
 	return [
 		picker(save, "Session model", "\ue99a", "model", config.model, models),
 		picker(save, "Session effort", "\ue9d9", "effort", config.effort, EFFORT_CHOICES),
-		picker(save, "Session advisor", "\ue8f1", "advisor", config.advisor, advisors),
 		picker(save, "Agent model", "\ue7ad", "agent_model", config.agent_model, models),
 	]
 

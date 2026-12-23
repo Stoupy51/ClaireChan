@@ -1,6 +1,6 @@
 // @ts-check
 
-import { ADVISORS, EFFORTS, MODELS } from "./models.js";
+import { EFFORTS, MODELS } from "./models.js";
 import { state } from "./state.js";
 import { $, PHONE, element } from "./dom.js";
 import { ask, confirmAction } from "./dialog.js";
@@ -119,7 +119,8 @@ export function modelPickers(conversation) {
 	const account = names.includes(conversation.account) ? conversation.account : preferred;
 	const chatgpt = Object.hasOwn(catalogs, account);
 	const claude = !names.length || names.some((name) => !Object.hasOwn(catalogs, name));
-	const offered = [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
+	// A sister session on Claude Code takes none of ChatGPT's models
+	const offered = conversation.child ? MODELS : [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
 	const placed = place.model || state.contexts[conversation.id]?.model || "";
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(placed) || [];
@@ -138,12 +139,11 @@ export function modelPickers(conversation) {
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
 	menu.dataset.conversation = conversation.id || "";
-	/** @type {{model: string, effort: string} | null} What the sheet holds until its last step, the advisor, is answered or it closes */
+	/** @type {{model?: string, effort?: string, autocompact?: number} | null} What was picked in the menu, applied once it closes */
 	let pending = null;
-	// `changes` is what a click sets, among model, effort, autocompact, reviewer and advisor: the rest stays as it is
+	// `changes` is what a click sets, among model, effort, autocompact and reviewer: the rest stays as it is
 	const choose = (changes) => async () => {
 		pending = null;
-		if (menu.matches(":popover-open")) menu.hidePopover();
 		if (changes.model && conversation.id && !conversation.child && !MODELS.includes(changes.model) !== chatgpt) {
 			const provider = chatgpt ? "Claude" : "ChatGPT";
 			if (!await confirmAction(t("providerConfirm", provider, named(changes.model)), "changeProvider")) return;
@@ -156,7 +156,7 @@ export function modelPickers(conversation) {
 			if (!commands.every((text) => send({ kind: "prompt", conversation: conversation.id, text }))) notice(t("noConnection"));
 			return;
 		}
-		const picked = { model: conversation.model, effort: conversation.effort, advisor: conversation.advisor || "", ...changes };
+		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
 		if (!("reviewer" in changes) && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";
 		// Back to the default, what the last turn ran with no longer says what the next one will
 		for (const key of ["model", "effort"]) if (key in changes && !changes[key]) place[key] = "";
@@ -168,85 +168,69 @@ export function modelPickers(conversation) {
 		renderBar();
 	};
 
-	// Hovering a model opens its efforts and context windows beside it, one click picking the model with them
+	// Hovering a model opens its efforts and context windows beside it, a click on one picking the model with it
 	const models = element("div", "menu-panel");
 	const efforts = element("div", "menu-panel efforts");
 	efforts.hidden = true;
-	const advisors = element("div", "menu-panel advisors");
-	advisors.hidden = true;
 	const values = ["", ...offered];
-	const hasSubmenu = (value) => !conversation.child || value === model;
-	const advisable = (value) => !conversation.child && (value ? MODELS.includes(value) : !chatgpt);
+	const hasSubmenu = (value) => !conversation.child || value === (pending?.model ?? model);
 	const windowed = runner === "pc" && !conversation.child;
 	const current = conversation.autocompact || 0;
 	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
 	const labelled = (value) => value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");
-	const advisorLabel = (advisor) => advisor ? nameOf(advisor, versions[advisor]) : t("advisorNone");
-	// The sheet of a phone goes from one panel to another by these rows, which the panels side by side do without
-	const stepRow = (step, label, back = false) => {
-		const row = element("button", back ? "menu-step back" : "menu-step", label);
-		row.type = "button";
-		row.onclick = () => (menu.dataset.step = step);
-		row[back ? "prepend" : "append"](svgIcon(CHEVRON));
-		return row;
-	};
 	const rows = values.map((value) => {
 		const row = menuItem(labelled(value), value === model, (event) => {
 			if (PHONE.matches && hasSubmenu(value)) {
 				show(value);
 				menu.dataset.step = "efforts";
 			} else if (event.pointerType === "touch" && hasSubmenu(value) && row.ariaExpanded !== "true") show(value);
-			else choose({ model: value })();
+			else pick({ model: value })();
 		});
 		row.append(svgIcon(CHEVRON, "chevron"));
 		row.onpointerenter = (event) => event.pointerType === "mouse" && show(value);
 		row.onfocus = () => row.matches(":focus-visible") && show(value);
 		return row;
 	});
+	// Only the user closes the menu, so that several things are picked in one opening
+	const pick = (changes) => () => {
+		pending = { ...pending, ...changes };
+		show(changes.model);
+	};
 	const show = (value) => {
-		const own = value === model;
+		const held = { model, effort, autocompact: current, ...pending };
+		const own = value === held.model;
 		const row = rows[values.indexOf(value)];
 		efforts.hidden = !hasSubmenu(value);
-		advisors.hidden = efforts.hidden || !advisable(value);
-		rows.forEach((each) => { each.ariaExpanded = String(each === row && !efforts.hidden); });
-		const toModels = stepRow("", labelled(value), true);
-		toModels.onclick = () => {
-			pending = null;
-			menu.dataset.step = "";
-		};
-		// On a phone the advisor is the next question after the effort
-		const takeEffort = (level) => PHONE.matches && advisable(value) ? () => {
-			pending = { model: value, effort: level };
-			menu.dataset.step = "advisors";
-		} : choose({ model: value, effort: level });
+		rows.forEach((each, at) => {
+			each.ariaChecked = String(values[at] === held.model);
+			each.ariaExpanded = String(each === row && !efforts.hidden);
+		});
+		// The sheet of a phone shows one panel at a time and goes back by this row, which panels side by side do without
+		const toModels = element("button", "menu-step back", labelled(value));
+		toModels.type = "button";
+		toModels.onclick = () => (menu.dataset.step = "");
+		toModels.prepend(svgIcon(CHEVRON));
 		efforts.replaceChildren(toModels, element("p", "menu-hint", t("effortHint")));
 		efforts.append(...["", ...Object.keys(EFFORTS)].map((level) =>
-			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === effort, takeEffort(level))));
+			menuItem(level ? t(EFFORTS[level]) : t("defaultEffort"), own && level === held.effort, pick({ model: value, effort: level }))));
 		if (windowed && (value ? MODELS.includes(value) : !chatgpt)) {
 			const chips = element("div", "menu-chips");
 			chips.append(...sizes.map(([size, label]) => {
 				const chip = element("button", "menu-chip", label || t("autoCompactAuto"));
 				chip.type = "button";
 				chip.setAttribute("role", "menuitemradio");
-				chip.ariaChecked = String(own && size === current);
-				chip.onclick = choose({ model: value, autocompact: size });
+				chip.ariaChecked = String(own && size === held.autocompact);
+				chip.onclick = pick({ model: value, autocompact: size });
 				return chip;
 			}));
 			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips);
 		}
-		const fromAdvisor = stepRow("", t("advisorName"), true);
-		fromAdvisor.onclick = () => (menu.dataset.step = pending ? "efforts" : "");
-		advisors.replaceChildren(fromAdvisor, element("p", "menu-hint", t("advisorHint")));
-		advisors.append(...["", ...ADVISORS].map((advisor) =>
-			menuItem(advisorLabel(advisor), (conversation.advisor || "") === advisor, () => choose({ ...pending, advisor })())));
 		const stacked = getComputedStyle(menu).flexDirection === "column";
 		const offset = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;
 		efforts.style.marginTop = offset;
-		advisors.style.marginTop = offset;
 	};
 	models.append(...rows);
-	if (advisable(model)) models.append(stepRow("advisors", `${t("advisorName")}: ${advisorLabel(conversation.advisor || "")}`));
-	menu.append(models, efforts, advisors);
+	menu.append(models, efforts);
 
 	const button = element("button", "info model-button", `${modelLabel} · ${effortLabel}`);
 	button.type = "button";
@@ -261,16 +245,17 @@ export function modelPickers(conversation) {
 		menu.style.top = `${box.bottom + 6}px`;
 		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
 	};
+	// Before the click that closes it acts, unlike `toggle`: a prompt that click sends goes with what was picked
+	menu.onbeforetoggle = (event) => {
+		if (event.newState !== "open" && pending) choose(pending)();
+	};
 	menu.ontoggle = (event) => {
-		if (event.newState !== "open") {
-			// Left on the advisor step, the model and effort still apply
-			if (pending) choose(pending)();
-			// The bar takes in what the hub told while the menu was open
-			return renderBar();
-		}
+		// The bar takes in what the hub told while the menu was open
+		if (event.newState !== "open") return renderBar();
 		menu.dataset.step = "";
-		placeMenu();
 		show(model);
+		// Placed once its panels are there, whose widths keep it in the window
+		placeMenu();
 	};
 	if (!codex) return [button, menu];
 	const reviewer = element("select", "info");
@@ -288,7 +273,7 @@ function menuItem(label, checked, onClick) {
 	item.type = "button";
 	item.setAttribute("role", "menuitemradio");
 	item.ariaChecked = String(checked);
-	if (checked) item.append(svgIcon(CHECK));
+	item.append(svgIcon(CHECK, "check"));
 	item.onclick = onClick;
 	return item;
 }

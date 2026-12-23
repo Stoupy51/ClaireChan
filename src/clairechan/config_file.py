@@ -50,7 +50,6 @@ class Settings(msgspec.Struct, frozen=True, kw_only=True):
 	prompt: str
 	model: str
 	effort: str
-	advisor: str
 	agent_model: str
 	commit_changes: bool
 	update_branch: str

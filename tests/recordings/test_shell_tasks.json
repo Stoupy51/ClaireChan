@@ -1,6 +1,6 @@
 {
 	"test_a_phone_reads_the_commands_of_a_conversation_from_the_machine_that_holds_it": [
-		"hub hub>runner conversations: {conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
+		"hub hub>runner conversations: {conversations: [{account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
 		"hub hub>runner copies: {held: {}, kind: str}",
 		"hub hub>runner tasks: {conversation: str, kind: str, request: str, task: str}",
 		"hub runner>hub tasks: {files: [{path: str, skipped: number, text: str}], kind: str, request: str, tasks: [{code: null, command: str, description: str, ended: number, id: str, started: number, status: str}]}",
@@ -41,8 +41,8 @@
 	],
 	"test_how_far_a_turn_is_reaches_the_phones_as_it_changes_and_as_they_connect_and_is_not_kept": [
 		"hub hub>client event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {*: {kind: str, tasks: number, tokens: number}}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
-		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, advisor: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {*: {kind: str, tasks: number, tokens: number}}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",
+		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [], speech: bool, voice: str}",
 		"hub hub>client runners: {kind: str, runners: [str]}",
 		"hub runner>hub event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",

@@ -241,27 +241,25 @@ def test_the_tray_menu_holds_the_settings_in_submenus_and_explains_each_of_them(
 
 	agent = rows["Agent model"]
 	assert isinstance(agent, Choice)
-	session = (rows["Session model"], rows["Session effort"], rows["Session advisor"])
+	session = (rows["Session model"], rows["Session effort"])
 	match rows["Microphones"], session, rows["Wake gate"], rows["Pause"]:
 		case (
-			Checklist() as microphones, (Choice() as model, Choice() as effort, Choice() as advisor),
+			Checklist() as microphones, (Choice() as model, Choice() as effort),
 			Switch() as gate, Slider() as pause,
 		):
 			assert microphones.options == ("Microphone (RODE)", "Headset")
 			microphones.changed((1,))
 			assert agent.options == model.options
 			assert effort.options == ("Default effort", "Low", "Medium", "High", "Extra (xhigh)", "Max")
-			assert advisor.options == ("None", "Opus 5.5", "Fable 5.2")
 			model.picked(model.options.index("Opus 5.5"))
 			effort.picked(effort.options.index("High"))
-			advisor.picked(advisor.options.index("Opus 5.5"))
 			agent.picked(agent.options.index("Fable 5.2"))
 			gate.toggled(not gate.on)
 			pause.changed(0.0)
 		case _:
 			raise AssertionError(rows)
 	assert saved == [
-		("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("effort", '"high"'), ("advisor", '"opus"'),
+		("meeting_microphones", '["Headset"]'), ("model", '"opus"'), ("effort", '"high"'),
 		("agent_model", '"fable"'),
 		("wake_gate", "true"), ("pause_s", "3.0"),
 	]

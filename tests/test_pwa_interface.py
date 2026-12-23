@@ -238,63 +238,6 @@ def test_the_context_icon_fills_as_the_context_does_with_the_panel_closed(chrome
 		assert phone.run(filled) == "0 100"
 
 
-SHEET: str = """[...document.querySelectorAll('#where .menu-panel')].filter((panel) => panel.offsetParent)
-	.map((panel) => panel.classList[1] || 'models')"""
-""" The panels of the model menu that show. """
-PICKS: str = "JSON.stringify((window.__sent || []).filter((each) => each.kind === 'model'))"
-""" The picks of a model the page sent to the hub. """
-
-
-def pick(page: Gestures, label: str) -> None:
-	""" Taps the row of the model menu which reads `label`. """
-	page.press(f"""[...document.querySelectorAll('#where .model-menu button')]
-		.find((row) => row.offsetParent && row.textContent.includes('{label}'))""")
-
-
-def test_the_model_menu_of_a_phone_is_a_sheet_asking_one_thing_at_a_time(chrome: Devtools) -> None:
-	with driven(chrome, EVENTS[C1], ".hers", touch=True) as phone:
-		phone.press("document.querySelector('#where .model-button')")
-		eventually(lambda: phone.run(SHEET) == ["models"], "the models alone")
-		sheet = box(phone, "document.querySelector('#where .model-menu')")
-		assert (sheet["x"], sheet["width"], sheet["bottom"]) == (0, 390, 844)
-
-		pick(phone, "Opus 5.5")
-		assert phone.run(SHEET) == ["efforts"]
-		# News of the hub leaves the sheet under the finger
-		tell(phone, {
-			"kind": "conversation", "id": "c1", "title": "Missions", "runner": "pc", "account": "", "updated": 3,
-			"cwd": "", "session": "s1", "child": "",
-		})
-		assert phone.run(SHEET) == ["efforts"]
-
-		pick(phone, "Claude · Opus 5.5")
-		assert phone.run(SHEET) == ["models"]
-		pick(phone, "Advisor")
-		assert phone.run(SHEET) == ["advisors"]
-		pick(phone, "Advisor")
-		assert phone.run(SHEET) == ["models"]
-
-		# The advisor follows the effort, the three leaving together
-		pick(phone, "Opus 5.5")
-		pick(phone, "High")
-		assert phone.run(SHEET) == ["advisors"]
-		assert json.loads(str(phone.run(PICKS))) == []
-		pick(phone, "Fable 5.2")
-		eventually(lambda: phone.run(SHEET) == [], "the sheet to close")
-		picked = [("opus", "high", "fable")]
-		assert [(each["model"], each["effort"], each["advisor"]) for each in json.loads(str(phone.run(PICKS)))] == picked
-
-		# Closed on the last step, the sheet still applies the model and effort
-		phone.press("document.querySelector('#where .model-button')")
-		eventually(lambda: phone.run(SHEET) == ["models"], "the models again")
-		pick(phone, "Sonnet 5.5")
-		pick(phone, "Low")
-		phone.call("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 195, "y": 40}]})
-		phone.release()
-		eventually(lambda: len(json.loads(str(phone.run(PICKS)))) == 2, "the pick to be sent")
-		assert [(each["model"], each["effort"]) for each in json.loads(str(phone.run(PICKS)))][1] == ("sonnet", "low")
-
-
 SENT: list[JsonDict] = [
 	{"id": 1, "kind": "prompt", "text": "Build it", "images": ["a.png"], "at": 1},
 	{"id": 2, "kind": "reply", "text": "Done.", "at": 2},

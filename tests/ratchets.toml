@@ -1,6 +1,6 @@
 [lines]
 "src/clairechan/app/core.py" = 445
-"src/clairechan/app/hub_link/bridge.py" = 389
+"src/clairechan/app/hub_link/bridge.py" = 388
 "src/clairechan/claude_code/stream.py" = 310
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/face/actions/desktop/service.py" = 334
@@ -8,7 +8,7 @@
 "src/clairechan/face/bubble/__init__.py" = 307
 "src/clairechan/face/markdown.py" = 384
 "src/clairechan/face/menu/__init__.py" = 580
-"src/clairechan/face/tray/__init__.py" = 434
+"src/clairechan/face/tray/__init__.py" = 433
 "src/clairechan/voice/listener.py" = 356
 
 [cast]

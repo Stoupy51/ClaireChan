@@ -46,7 +46,6 @@ class Listed(msgspec.Struct, frozen=True):
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 	autocompact: int = 0
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
-	advisor: str = ""
 	resume_at: int = 0
 	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
 
@@ -106,7 +105,6 @@ class Prompt(About, tag="prompt", kw_only=True):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
-	advisor: str = ""
 	notice: str | msgspec.UnsetType = msgspec.UNSET
 	""" What a session that resumes a conversation copied from another machine is told before the prompt. """
 
@@ -144,7 +142,6 @@ class Model(About, tag="model"):
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
-	advisor: str = ""
 
 
 class Rename(About, tag="rename"):

@@ -78,6 +78,10 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": [picture]})
 		typed = receive_until(on_pc, "child_prompt")
 		assert (typed["conversation"], typed["text"], typed["images"]) == ("child-ab12", "Et ensuite ?", [picture])
+		# What it runs with, told alone as a client opens it, keeps its state and its steps
+		on_pc.send_json({"kind": "child", "conversation": "child-ab12", "model": "opus", "effort": "max"})
+		shown = receive_until(user, "conversation")
+		assert [shown[key] for key in ("child", "model", "effort")] == ["done", "opus", "max"]
 		# Told again without anything new, it does not move up the list
 		on_pc.send_json({**child, "state": "done", "events": []})
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})

@@ -1,5 +1,5 @@
 # ClaireChan settings, applied as soon as you save this file.
-# agent_model, effort, advisor and the prompt restart the hidden Claude Code session on the same conversation, once she has nothing running.
+# agent_model, effort and the prompt restart the hidden Claude Code session on the same conversation, once she has nothing running.
 
 # Who she is: the id of a folder of characters, "claire" (ClaireChan's own), or one of %APPDATA%\ClaireChan\characters or of an
 # installed package. A character gives her name, skin, chimes, voice, personality and wake phrase at once, each of which the keys
@@ -76,9 +76,6 @@ model = "sonnet"
 
 # Effort of the session when the conversation picks none: low, medium, high, xhigh or max, empty for Claude Code's own
 effort = ""
-
-# Model the session consults mid-turn when the conversation picks none: opus or fable, empty for none
-advisor = ""
 
 # Default model of sister sessions, a Claude or Codex model
 agent_model = "opus"

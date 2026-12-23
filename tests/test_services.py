@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -16,7 +17,7 @@ from clairechan import hidden_desktop, i18n
 from clairechan.claude_code import background, panels, terminal, transcripts
 from clairechan.conversations import registry
 from clairechan.face.actions import find, route
-from clairechan.face.actions.agents import children, service as agents
+from clairechan.face.actions.agents import children, restart, service as agents
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.desktop import programs
 from clairechan.face.actions.everyday import alarms, weather
@@ -186,6 +187,14 @@ def test_a_program_on_a_desktop_of_its_own_is_clicked_typed_into_saved_and_close
 		launcher.wait(timeout=10)
 
 
+def claude_agents(active: list[JsonDict], ended: list[JsonDict]) -> Callable[..., subprocess.CompletedProcess[str]]:
+	""" `claude agents --json`, which lists the sessions that have no process only with `--all`. """
+	def run(*args: str, **_: object) -> subprocess.CompletedProcess[str]:
+		rows = [{"kind": "background", **row} for row in (*active, *(ended if "--all" in args else []))]
+		return subprocess.CompletedProcess(args, 0, json.dumps(rows), "")
+	return run
+
+
 @pytest.mark.usefixtures("app")
 def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_permission_dialog(
 	monkeypatch: pytest.MonkeyPatch,
@@ -193,6 +202,14 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 	typed: list[str] = []
 	followed: list[str] = []
 	refused: list[str] = []
+	lowered: list[str] = []
+
+	class Process:
+		def __init__(self, *cmdline: str) -> None:
+			self.info = {"cmdline": list(cmdline)}
+
+		def nice(self, _priority: int) -> None:
+			lowered.append(self.info["cmdline"][-1])
 
 	class Terminal:
 		def __init__(self) -> None:
@@ -209,8 +226,12 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 		def close(self, *, force: bool) -> None:
 			pass
 
-	def sessions(*_: object, **__: object) -> dict[str, JsonDict]:
-		return {"ab12": {"name": "Rêve", "status": "idle"}, "cd34": {"name": "Tri", "status": "waiting"}}
+	# A reboot of the PC leaves "ef56" without a process: attaching starts it again on the path of its transcript
+	active: list[JsonDict] = [{"id": "ab12", "name": "Rêve", "status": "idle"}, {"id": "cd34", "name": "Tri", "status": "waiting"}]
+	processes = [Process("claude", "--resume", "D:/projects/x/ef56-0000.jsonl")]
+
+	def process_iter(_attributes: list[str]) -> list[Process]:
+		return processes
 	def spawn(*_arguments: object, **_options: object) -> Terminal:
 		return Terminal()
 	def follow(_self: object, _child_id: str, name: str, **_options: object) -> None:
@@ -218,7 +239,8 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 	def note(child_id: str, _why: str) -> None:
 		refused.append(child_id)
 
-	monkeypatch.setattr(background, "sessions", sessions)
+	monkeypatch.setattr(background, "run", claude_agents(active, [{"id": "ef56", "name": "MGS", "state": "failed"}]))
+	monkeypatch.setattr(restart.psutil, "process_iter", process_iter)
 	monkeypatch.setattr(children.PtyProcess, "spawn", spawn)
 	monkeypatch.setattr(children, "SUBMIT_S", 0)
 	watched = children.Children()
@@ -229,6 +251,9 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 	watched.deliver("cd34", "Oui")
 	assert typed == ["\x1b[200~Continue.\nMerci\x1b[201~", "\r"]
 	assert (followed, refused) == (["Rêve"], ["cd34"])
+
+	watched.deliver("ef56", "Continue.")
+	assert (followed, lowered) == (["Rêve", "MGS"], ["D:/projects/x/ef56-0000.jsonl"])
 
 
 def test_the_agent_progress_tells_what_a_running_agent_and_a_finished_one_did(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -525,14 +550,10 @@ def test_a_quiet_child_that_ended_while_the_app_was_closed_is_marked_done_with_i
 	monkeypatch.setattr(children, "WAITING", waiting)
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
-	ended: dict[str, JsonDict] = {
-		"915e": {"state": "done", "sessionId": "915e-0000"}, "ab12": {"state": "failed", "sessionId": "ab12-0000"},
-	}
-
-	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
-		return ended
-
-	monkeypatch.setattr(background, "sessions", poll)
+	ended: list[JsonDict] = [
+		{"id": "915e", "state": "done", "sessionId": "915e-0000"}, {"id": "ab12", "state": "failed", "sessionId": "ab12-0000"},
+	]
+	monkeypatch.setattr(background, "run", claude_agents([], ended))
 	sisters = children.Children()
 	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
 	done = finished_by(sisters)

@@ -13,7 +13,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from winpty import PtyProcess
 
-from clairechan.claude_code import ADVISORS, PROBE_FLAGS, background, environment, run, terminal, trust
+from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, trust
 from clairechan.config import Config
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
@@ -74,8 +74,8 @@ class Children(QObject):
 		self.waking: set[str] = set()
 		""" The children she asked to be woken for. """
 		self.dreams: set[str] = set()
-		self.restarting = threading.Lock()
-		""" Held while a child restarts, which no watch reads meanwhile. """
+		self.restarting = threading.RLock()
+		""" Held while a child restarts or is typed into: no watch reads a restart, and two terminals would mix their words. """
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
@@ -85,7 +85,7 @@ class Children(QObject):
 		""" The rules that deny the MCP servers and tools the tool matrix switched off, as the core last told them. """
 
 	def start(
-		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *, advisor: str = "",
+		self, name: str, brief: str, folder: str, model: str = "", effort: str = "", context: int = 0, *,
 		wake: bool = False, account: str = "", dream: bool = False,
 	) -> str:
 		""" Starts the child in `folder` and has it watched. Never `claude stop` it: that removes it from the user's list.
@@ -94,7 +94,6 @@ class Children(QObject):
 			model:   As `claude --model` takes it, empty for the default one.
 			effort:  As `claude --effort` takes it, empty for the default one.
 			context: Tokens the child fills before it compacts, 0 for `SISTER_COMPACT_WINDOW`.
-			advisor: One of `ADVISORS`, for this child only, anything else giving it none of its own.
 			wake:    Whether its end starts a turn of hers. The user is told it either way, and she learns it at her next turn.
 			account: The Claude account it runs on, as `accounts.toml` names it, empty for the default login.
 		"""
@@ -106,7 +105,6 @@ class Children(QObject):
 		trusted = any(path.is_relative_to(root) for root in Config.load().trusted_folders)
 		trust.prepare(login.config, *([path] if trusted else []))
 		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
-		options += ["--advisor", advisor] if advisor in ADVISORS else []
 		# Each account's folder has its own daemon, which ignores this process's environment: its settings give the child these
 		variables = environment(login.config, login.token, folder)
 		settings: dict[str, object] = {
@@ -139,11 +137,14 @@ class Children(QObject):
 		threading.Thread(target=self.deliver, args=(child_id, text), daemon=True).start()
 
 	def deliver(self, child_id: str, text: str) -> None:
-		child = listed().get(child_id)
-		# Enter would answer the permission dialog of a child that waits for one
-		if child and not child.waiting and type_into(child_id, text, child.config):
-			self.follow(child_id, child.name, config=child.config, quiet=True)
-			return
+		with self.restarting:
+			child = listed(ended=True).get(child_id)
+			# Enter would answer the permission dialog of a child that waits for one
+			if child and not child.waiting and type_into(child_id, text, child.config):
+				# Attaching starts again a child that has no process, at normal priority
+				lower_priority(child_id)
+				self.follow(child_id, child.name, config=child.config, quiet=True)
+				return
 		self.refused.emit(child_id, tr(
 			"Your message did not reach the sister session: it waits for a permission, or its terminal did not open.",
 			"Ton message n'a pas atteint la session sœur : elle attend une permission, ou son terminal ne s'est pas ouvert.",
@@ -233,7 +234,8 @@ class Children(QObject):
 			time.sleep(POLL_S)
 			try:
 				with self.restarting:
-					row = background.sessions(config=self.configs.get(child_id)).get(child_id, {})
+					# One cut by a reboot of the PC has no process: it is told failed, with its report
+					row = background.sessions(config=self.configs.get(child_id), ended=True).get(child_id, {})
 				state = row.get("state", "done")
 				worked = worked or state == "working"
 				# A child asking for a permission is blocked too, but its process says it waits

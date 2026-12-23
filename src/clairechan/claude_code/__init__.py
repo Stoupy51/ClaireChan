@@ -51,8 +51,6 @@ GIT_BIN: Path | None = next(
 )
 """ The `bin` folder of Git for Windows, whose `bash.exe` an agent needs ahead of the WSL launcher that `System32` holds. """
 MODELS: tuple[str, ...] = ("opus", "sonnet", "fable", "haiku")
-ADVISORS: tuple[str, ...] = ("opus", "fable")
-""" The advisors the page offers, which `claude --advisor` takes beside a session's model. """
 MODEL: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
 """ A model's name as `claude --model` or Codex take it, `opus` or `gpt-6.3-astra`, safe on a line cmd.exe reads. """
 EFFORTS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
@@ -74,11 +72,9 @@ class Choice:
 	reviewer: str = ""
 	autocompact: int = 0
 	""" The tokens the context fills before Claude Code compacts it, 0 for the default of the session. """
-	advisor: str = ""
-	""" The model Claude Code consults mid-turn, empty for none. """
 
 	@classmethod
-	def offered(cls, model: str, effort: str, reviewer: str = "", autocompact: int = 0, advisor: str = "") -> Choice:
+	def offered(cls, model: str, effort: str, reviewer: str = "", autocompact: int = 0) -> Choice:
 		""" A model and effort, each left out when it is not a valid one, as they reach a line cmd.exe reads.
 
 		>>> Choice.offered("gpt-6.3-astra", "high & del *").effort, Choice.offered("x & del *", "max").model
@@ -89,15 +85,13 @@ class Choice:
 		return cls(
 			model if MODEL.fullmatch(model) else "", effort if effort in EFFORTS else "",
 			reviewer if reviewer in ("auto_review", "user") else "", autocompact if autocompact in AUTOCOMPACT_RANGE else 0,
-			advisor if advisor in ADVISORS else "",
 		)
 
 	def options(self, default_model: str) -> list[str]:
 		""" The options of `claude` that apply it. """
 		effort = ["--effort", self.effort] if self.effort else []
 		window = ["--autocompact", str(self.autocompact)] if self.autocompact else []
-		advisor = ["--advisor", self.advisor] if self.advisor else []
-		return ["--model", self.model if is_claude(self.model) else default_model, *effort, *window, *advisor]
+		return ["--model", self.model if is_claude(self.model) else default_model, *effort, *window]
 
 
 # Functions

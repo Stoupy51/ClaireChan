@@ -89,6 +89,8 @@ def probe_background() -> str | None:
 		return "claude attach is gone"
 	if background.RESPAWN_HELP not in run("respawn", "--help", creationflags=PROBE_FLAGS).stdout:
 		return "claude respawn is gone"
+	if background.ALL_HELP not in run("agents", "--help", creationflags=PROBE_FLAGS).stdout:
+		return "claude agents --all is gone"
 
 	listed = background.rows(PROBE_FLAGS)
 	child_id = next((row["id"] for row in listed if row["kind"] == "background"), "")

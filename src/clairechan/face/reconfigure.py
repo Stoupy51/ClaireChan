@@ -17,7 +17,7 @@ LOG: logging.Logger = logging.getLogger("clairechan")
 CONFIG_NOTICE_MS: int = 6000
 """ How long she stays up to say what she applied from the saved config. """
 SESSION_KEYS: frozenset[str] = frozenset(
-	{"agent_model", "effort", "advisor", "prompt", "commit_changes", "rtk", "name", "intro", "tone"},
+	{"agent_model", "effort", "prompt", "commit_changes", "rtk", "name", "intro", "tone"},
 )
 """ Settings Claude Code reads only when it starts, applied by restarting the session on the same conversation. """
 

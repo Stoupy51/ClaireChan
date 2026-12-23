@@ -170,8 +170,7 @@ class Session(QObject):
 		trust.prepare(self.account.config, ROOT, CAPTURES, SCREENSHOTS)
 		# Deferred behind tool search, her tools would show the session their names only, so it would pick the ones it already loaded
 		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
-		default = Choice.offered("", config.effort, advisor=config.advisor)
-		chosen = replace(self.choice, effort=self.choice.effort or default.effort, advisor=self.choice.advisor or default.advisor)
+		chosen = replace(self.choice, effort=self.choice.effort or Choice.offered("", config.effort).effort)
 		picked = chosen.options(config.model if is_claude(config.model) else "sonnet")
 		if picked[1] == "opus" and not chosen.effort and self.account.effort:
 			picked.extend(["--effort", self.account.effort])

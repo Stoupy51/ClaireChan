@@ -148,7 +148,7 @@ class Runner:
 	async def prompt(self, message: to_runner.Prompt) -> None:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
 		conversation, text = message.conversation, message.text
-		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact, message.advisor)
+		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		if (live := self.processes.get(conversation)) and live.choice != choice:
 			await live.close()

@@ -49,8 +49,6 @@ class Sisters:
 			raise ValueError("Supply the name, brief and absolute path of an existing project")
 		if choice.model != model or is_claude(model) or choice.effort != effort:
 			raise ValueError("Invalid Codex model or effort")
-		if arguments.get("advisor"):
-			raise ValueError("A Codex session takes no advisor")
 
 		child = self.core.registry.adopt(str(uuid.uuid4()), title, "", str(folder.resolve()))
 		child.parent = parent

@@ -26,9 +26,16 @@ const ready = new Promise((resolve) => (window.__go = resolve));
 const after = (ms, act) => ready.then(() => setTimeout(act, ms));
 // Hovering a model row opens the efforts beside it: those are what a test then clicks
 const hoverModel = (label) => {
-	const rows = document.querySelectorAll("#where .menu-panel:not(.efforts):not(.advisors) [role=menuitemradio]");
+	const rows = document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]");
 	[...rows].find((item) => item.textContent === label).dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" }));
 	return document.querySelectorAll("#where .efforts [role=menuitemradio]");
+};
+// A pick applies once the menu it was made in closes, on its `toggle`, which is queued
+const inMenu = (picks, then) => {
+	document.querySelector("#where .model-button").click();
+	picks();
+	document.querySelector("#where .model-menu").hidePopover();
+	setTimeout(then, 200);
 };
 const face = location.search.startsWith("?face") ? "data:image/png;base64,iVBORw0KGgo=" : "";
 const hello = {
@@ -86,31 +93,37 @@ if (location.search === "?search") after(250, () => {
 });
 if (location.search === "?codex" || switching) after(1000, () => {
 	if (document.querySelector("#where .model-button").disabled) return;
-	const models = [...document.querySelectorAll("#where .menu-panel:not(.efforts):not(.advisors) [role=menuitemradio]")];
-	const target = models.find((item) => item.textContent === "ChatGPT · GPT-6.3 Astra");
+	const target = () => [...document.querySelectorAll("#where .menu-panel:not(.efforts) [role=menuitemradio]")]
+		.find((item) => item.textContent === "ChatGPT · GPT-6.3 Astra");
+	const pickTarget = (then) => inMenu(() => target().click(), then);
 	if (switching) {
-		target.click();
-		document.querySelector("dialog[open] button[type=button]").click();
-		target.click();
-		const dialog = document.querySelector("dialog[open]");
-		if (dialog.textContent.includes("ChatGPT") && dialog.textContent.includes("GPT-6.3 Astra")) {
-			dialog.querySelector("button[type=submit]").click();
-		}
+		pickTarget(() => {
+			document.querySelector("dialog[open] button[type=button]").click();
+			setTimeout(() => pickTarget(() => {
+				const dialog = document.querySelector("dialog[open]");
+				if (dialog.textContent.includes("ChatGPT") && dialog.textContent.includes("GPT-6.3 Astra")) {
+					dialog.querySelector("button[type=submit]").click();
+				}
+			}), 200);
+		});
 		return;
 	}
-	target.click();
-	const reviewer = document.querySelector("#where select");
-	reviewer.value = "auto_review";
-	reviewer.onchange();
-	hoverModel("ChatGPT · GPT-6.3 Astra")[3].click();
-	document.getElementById("text").value = "Salut";
-	document.getElementById("composer").requestSubmit();
+	pickTarget(() => {
+		const reviewer = document.querySelector("#where select");
+		reviewer.value = "auto_review";
+		reviewer.onchange();
+		inMenu(() => hoverModel("ChatGPT · GPT-6.3 Astra")[3].click(), () => {
+			document.getElementById("text").value = "Salut";
+			document.getElementById("composer").requestSubmit();
+		});
+	});
 });
 if (location.search === "?new") after(1000, () => {
 	// Hovering a model opens its efforts: the default, low, medium and high
-	hoverModel("Claude · Haiku 5.5")[3].click();
-	document.getElementById("text").value = "Salut";
-	document.getElementById("composer").requestSubmit();
+	inMenu(() => hoverModel("Claude · Haiku 5.5")[3].click(), () => {
+		document.getElementById("text").value = "Salut";
+		document.getElementById("composer").requestSubmit();
+	});
 });
 if (location.search === "?pictured") after(1500, async () => {
 	const { state } = await import("/static/js/state.js");
@@ -189,12 +202,8 @@ if (["?accounts", "?reset"].includes(location.search)) {
 		kind: "accounts", names: [], preferred: "pro", by_runner: {},
 	}) }));
 }
-if (location.search === "?menu" || location.search === "?advisor") after(1000, () => {
+if (location.search === "?menu") after(1000, () => {
 	document.querySelector("#where .model-button").click();
-});
-if (location.search === "?advisor") after(1500, () => {
-	const items = [...document.querySelectorAll("#where .advisors .menu-item")];
-	items.find((item) => item.textContent === "Fable 5.2").click();
 });
 after(3000, () => {
 	const report = document.createElement("pre");
@@ -209,7 +218,6 @@ after(3000, () => {
 		placeholder: document.getElementById("text").placeholder,
 		menu: {
 			labels: [...document.querySelectorAll("#where .model-menu .menu-item")].map((item) => item.textContent),
-			advisors: [...document.querySelectorAll("#where .advisors .menu-item")].map((item) => item.textContent),
 		},
 		sent: (window.__sent || []).filter((message) => ["prompt", "model"].includes(message.kind)),
 		preferred, prefer: (window.__sent || []).filter((message) => message.kind === "prefer"),
@@ -359,7 +367,7 @@ def test_a_new_conversation_sends_the_picked_model_and_effort_with_its_first_pro
 	report = report_of(chrome, tmp_path, "?new")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
-		"model": "haiku", "effort": "high", "advisor": ""}]
+		"model": "haiku", "effort": "high"}]
 
 
 def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> None:
@@ -372,28 +380,21 @@ def test_an_existing_claude_conversation_can_pick_codex(chrome: Devtools) -> Non
 		sent = eventually(lambda: msgspec.json.decode(str(page.run(picks))), "the pick to be sent")
 		assert page.run("window.__errors.length") == 0
 	assert sent == [
-		{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": "", "advisor": ""},
+		{"kind": "model", "conversation": "c1", "autocompact": 0, "model": "gpt-6.3-astra", "reviewer": ""},
 	]
 
 
-def test_the_model_menu_names_each_claude_version_and_offers_the_advisors(chrome: Devtools) -> None:
+def test_the_model_menu_names_each_claude_version(chrome: Devtools) -> None:
 	report = shown(chrome, serve({**EVENTS}, MOCK), "?menu#conversation=c1")
 	assert report["errors"] == []
 	assert {"Claude · Opus 5.5", "Claude · Sonnet 5.5", "Claude · Fable 5.2", "Claude · Haiku 5.5"} <= set(report["menu"]["labels"])
-	assert report["menu"]["advisors"] == ["None", "Opus 5.5", "Fable 5.2"]
-
-
-def test_an_advisor_is_sent_alone_with_its_conversation(chrome: Devtools) -> None:
-	report = shown(chrome, serve({**EVENTS}, MOCK), "?advisor#conversation=c1")
-	assert report["errors"] == []
-	assert report["sent"] == [{"kind": "model", "conversation": "c1", "advisor": "fable", "autocompact": 0}]
 
 
 def test_a_chatgpt_prompt_keeps_auto_review_while_picking_the_model_and_effort(chrome: Devtools, tmp_path: Path) -> None:
 	report = report_of(chrome, tmp_path, "?codex")
 	assert report["errors"] == []
 	assert report["sent"] == [{"kind": "prompt", "conversation": "", "text": "Salut", "images": [], "runner": "pc",
-		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review", "advisor": ""}]
+		"model": "gpt-6.3-astra", "effort": "high", "reviewer": "auto_review"}]
 
 
 def test_forgetting_a_disconnected_machine_clears_its_hub_name(chrome: Devtools, tmp_path: Path) -> None:

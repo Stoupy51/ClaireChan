@@ -315,9 +315,6 @@ def test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder(core: tupl
 		"name": "Review", "brief": "Check the change", "folder": str(tmp_path), "effort": "high", "context": 120_000,
 	})
 	assert task["engine"] == "codex"
-	with pytest.raises(ValueError, match="no advisor"):
-		core_.sisters.launch_sister(parent.conversation.id, task | {"advisor": "opus"})
-	assert not any(entry.parent for entry in core_.registry.conversations)
 	core_.sisters.launch_sister(parent.conversation.id, task)
 	child = next(entry for entry in core_.registry.conversations if entry.parent)
 	assert child.cwd == str(tmp_path.resolve()) and child.model == "gpt-6.10-astra"

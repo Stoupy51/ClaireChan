@@ -44,8 +44,6 @@ class Conversation:
 	""" Both as the user picked them, empty for the default of the machine that runs it. """
 	autocompact: int = 0
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
-	advisor: str = ""
-	""" The model Claude Code consults mid-turn, empty for none. """
 	resume_at: int = 0
 	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
 

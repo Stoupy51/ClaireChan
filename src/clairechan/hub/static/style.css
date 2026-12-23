@@ -135,12 +135,13 @@ button:not(:disabled):active { transform: scale(0.97); }
 .model-menu:popover-open { max-height: 75dvh; overflow-y: auto; display: flex; align-items: flex-start; gap: 6px; }
 .menu-panel { flex-shrink: 0; display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
 .menu-panel[hidden] { display: none; }
-.menu-panel.efforts, .menu-panel.advisors { max-width: 22rem; }
+.menu-panel.efforts { max-width: 22rem; }
 .menu-panel hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line); }
 .menu-item, .menu-step { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
 .menu-item:hover, .menu-item[aria-expanded="true"] { background: var(--panel); }
 .menu-item svg, .menu-step svg { flex: none; width: 16px; height: 16px; margin-left: auto; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .menu-item[aria-checked="true"] svg:not(.chevron) { color: var(--accent); }
+.menu-item:not([aria-checked="true"]) svg.check { display: none; }
 .menu-item svg.chevron { margin-left: 0; color: var(--muted); }
 .menu-item:not([aria-checked="true"]) svg.chevron { margin-left: auto; }
 .menu-hint { margin: 4px 10px 6px; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
@@ -149,13 +150,12 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-chip:hover { background: var(--panel); }
 .menu-chip[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 .menu-step { display: none; }
-/* A sheet rising from the bottom of a phone, showing one panel at a time: the header has no room for three side by side */
+/* A sheet rising from the bottom of a phone, showing one panel at a time: the header has no room for them side by side */
 @media (max-width: 760px) {
 	.model-menu:popover-open { inset: auto 0 0; width: 100%; max-height: 75dvh; flex-direction: column; align-items: stretch; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--raised); }
 	.model-menu::backdrop { background: oklch(0 0 0 / 0.5); }
 	.model-menu > .menu-panel { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
-	.model-menu[data-step=""] > .menu-panel:not(:first-child), .model-menu:not([data-step=""]) > .menu-panel:first-child,
-	.model-menu[data-step="efforts"] > .advisors, .model-menu[data-step="advisors"] > .efforts { display: none; }
+	.model-menu[data-step=""] > .menu-panel:not(:first-child), .model-menu:not([data-step=""]) > .menu-panel:first-child { display: none; }
 	.menu-item, .menu-step { min-height: 44px; }
 	.menu-step { display: flex; color: var(--muted); }
 	.menu-step.back svg { margin: 0; transform: rotate(180deg); }
@@ -206,7 +206,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .list[hidden], .children[hidden] { display: none; }
 #matches .excerpt { font-size: 0.8rem; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
 .thread .match { outline: 2px solid var(--accent); outline-offset: 2px; }
-.earlier { align-self: center; padding: 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
+.earlier { align-self: center; padding: 8px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); cursor: pointer; }
+.earlier:hover { border-color: var(--accent); color: var(--accent-strong); }
 
 .item {
 	position: relative;

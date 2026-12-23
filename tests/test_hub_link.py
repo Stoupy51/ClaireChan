@@ -236,7 +236,7 @@ def test_a_model_picked_on_the_hub_is_kept_for_the_conversation(
 def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_saved_as_files(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	hub, _core, _sent = bridge
+	hub, _, sent = bridge
 	told: list[msgspec.Struct] = []
 
 	def send(message: msgspec.Struct) -> None:
@@ -252,6 +252,14 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 
 	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "autocompact": 700_000}))
 	assert told[1:] == [to_face.ResizeChild(id="ab12", window=700_000)]
+
+	# Opened on the hub, a session no run of the app has followed yet, as after a reboot, is told with what it runs with
+	job = tmp_path / "codex" / "pro" / "jobs" / "ab12" / "state.json"
+	job.parent.mkdir(parents=True)
+	flags = ["--effort", "max", "--model", "claude-opus-5-6"]
+	job.write_text(json.dumps({"respawnFlags": flags}), encoding="utf-8")
+	hub.on_message(decoded({"kind": "context", "conversation": "child-ab12"}))
+	assert [sent[-1][key] for key in ("conversation", "model", "effort")] == ["child-ab12", "opus", "max"]
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(
@@ -664,7 +672,7 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", events=events))
 	told: JsonDict = {
 		"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running",
-		"session": "s1", "cwd": "D:/home", "start": 0, "events": events,
+		"session": "s1", "cwd": "D:/home", "start": 0, "events": events, "model": "", "effort": "",
 	}
 	assert sent[-1] == told
 	# Only the steps it gained go to the hub, even when her face starts again and tells them all

@@ -483,26 +483,6 @@ def test_the_header_shows_the_running_model_even_outside_the_catalog(chrome: Dev
 		assert "GPT-6.3 Astra" in str(page.run(f"{button}.textContent"))
 
 
-def test_a_sister_session_shows_its_model_and_changes_it_by_typing_the_command_in_its_terminal(chrome: Devtools) -> None:
-	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
-		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
-		tell(page, {
-			"kind": "conversation", "id": "child-1", "title": "Reve", "runner": "pc", "child": "running", "updated": 3, "cwd": "",
-			"session": "s2", "account": "",
-		})
-		tell(page, CONTEXT | {"conversation": "child-1"})
-		eventually(lambda: page.run("!!document.querySelector('.item.child')"), "the sister session in the list")
-		page.press("document.querySelector('.item.child')")
-		eventually(lambda: page.run("!!document.querySelector('#where .model-button')"), "the model button")
-		assert "Opus 5.5" in str(page.run("document.querySelector('#where .model-button').textContent"))
-		page.run("""[...document.querySelectorAll("#where .model-menu .menu-item")]
-			.find((each) => each.textContent.endsWith("Sonnet 5.5")).click()""")
-		eventually(lambda: page.run("""window.__sent.some(
-			(each) => each.kind === "prompt" && each.conversation === "child-1" && each.text === "/model sonnet"
-		)"""), "the command typed in the sister session")
-		assert page.run("window.__errors") == []
-
-
 def test_a_sister_session_takes_another_auto_compact_window_once_its_restart_is_confirmed(chrome: Devtools) -> None:
 	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
 		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})

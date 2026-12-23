@@ -39,10 +39,15 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	The clients are sent the new steps as they come, or told to read its history again when it was rewritten. """
 	conversation_id = message.conversation
 	existing = hub.store.conversation(conversation_id)
-	if message.state not in CHILD_STATES or not conversation_id or (existing and not existing.child):
+	if not conversation_id or (existing and not existing.child):
 		return
+	if message.state not in CHILD_STATES:
+		await on_choice(hub, existing, message)
+		return
+
 	conversation = existing or Conversation(conversation_id, title=message.title.strip())
 	before = (conversation.child, conversation.session)
+	chosen = take_choice(conversation, message)
 	conversation.runner, conversation.child = runner, message.state
 	conversation.session = message.session or conversation.session
 	conversation.cwd = message.cwd or conversation.cwd
@@ -53,7 +58,7 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 
 	sent = hub.sent_pictures.get(conversation_id, [])
 	added, rewritten = follow_child(hub.store, conversation_id, message.start, message.events, sent)
-	if existing and not added and before == (conversation.child, conversation.session):
+	if existing and not added and not chosen and before == (conversation.child, conversation.session):
 		return
 	conversation.updated = time.time()
 	hub.store.save(conversation)
@@ -64,6 +69,21 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 		if event["kind"] == "reply" and hub.notifications:
 			hub.notifications.on_reply(conversation_id, str(event.get("text", "")))
 	await hub.broadcast(to_client.Changed(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
+
+
+async def on_choice(hub: Hub, existing: Conversation | None, message: to_hub.Child) -> None:
+	""" Keeps what a sister session the clients see runs with, told alone, which leaves its place in the list. """
+	if existing and take_choice(existing, message):
+		hub.store.save(existing)
+		await hub.broadcast(to_client.changed(existing))
+
+
+def take_choice(conversation: Conversation, message: to_hub.Child) -> bool:
+	""" Gives the conversation what the PC says its session runs with, when it knows, and says whether that changed. """
+	before = (conversation.model, conversation.effort)
+	if message.model:
+		conversation.model, conversation.effort = message.model, message.effort
+	return before != (conversation.model, conversation.effort)
 
 
 def follow_child(

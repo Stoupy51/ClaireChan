@@ -9,6 +9,7 @@ from typing import dataclass_transform
 import msgspec
 
 from clairechan.conversations.permission import Detail
+from clairechan.hub_protocol.matrix_tree import Theme
 from clairechan.hub_protocol.shell_tasks import Live, Tasks
 from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture
 
@@ -46,7 +47,10 @@ class Child(ToHub, tag="child"):
 	conversation: str
 	title: str = ""
 	state: str = ""
-	""" One of `running`, `done` or `failed`. """
+	""" One of `running`, `done` or `failed`, empty to tell only what the session runs with. """
+	model: str = ""
+	""" The alias of its model, empty when unknown, its `effort` then saying nothing. """
+	effort: str = ""
 	session: str = ""
 	cwd: str = ""
 	start: int = 0
@@ -65,19 +69,6 @@ class Mcp(ToHub, tag="mcp"):
 	call: str
 	request: msgspec.Raw
 	server: McpServer = "maps"
-
-
-class Item(msgspec.Struct, frozen=True):
-	""" A group of actions or a server of the matrix, with its tools. """
-	id: str
-	title: str
-	tools: list[str]
-
-
-class Theme(msgspec.Struct, frozen=True):
-	id: str
-	title: str
-	items: list[Item]
 
 
 class Matrix(ToHub, tag="matrix"):

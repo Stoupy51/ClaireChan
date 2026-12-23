@@ -95,7 +95,6 @@ HINTS: dict[str, str] = {
 	"On click": "What a click on her does.",
 	"Session model": "The model that answers your requests.",
 	"Session effort": "How hard it thinks, when its conversation picks none. Claude only, applies when she is idle.",
-	"Session advisor": "A model it consults mid-turn, when its conversation picks none. Claude only, applies when she is idle.",
 	"Agent model": "The default model of sister sessions.",
 	"Commit her changes": "When she changes her own code, she commits it herself instead of leaving it for your review.",
 	"Shorter outputs (RTK)": "Shortens what shell commands print before the model reads it, which saves tokens. Needs RTK.",

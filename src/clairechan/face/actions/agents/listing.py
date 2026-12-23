@@ -19,12 +19,13 @@ class Listed:
 
 
 # Functions
-def listed(creationflags: int = NO_WINDOW) -> dict[str, Listed]:
-	""" Every background session of the default login and of each Claude account's folder, by id. """
+def listed(creationflags: int = NO_WINDOW, *, ended: bool = False) -> dict[str, Listed]:
+	""" Every background session of the default login and of each Claude account's folder, by id.
+	`ended` as `background.rows` takes it. """
 	pool = accounts.Pool.load(accounts.FILE)
 	configs = dict.fromkeys([None, *(account.config for account in pool.accounts if account.engine == "claude")])
 	return {
 		child_id: Listed(config, str(row.get("name") or child_id), row.get("status") == "waiting", background.awake(row))
-		for config in configs for child_id, row in background.sessions(creationflags, config=config).items()
+		for config in configs for child_id, row in background.sessions(creationflags, config=config, ended=ended).items()
 	}
 

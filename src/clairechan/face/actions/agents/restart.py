@@ -1,6 +1,7 @@
 """ The process of a sister session: its priority, and its restart with another context window. """
 # Imports
 import threading
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import psutil
@@ -21,7 +22,7 @@ def resize(children: Children, child_id: str, tokens: int) -> None:
 
 def restart(children: Children, child_id: str, tokens: int) -> None:
 	""" Restarts the child on its conversation with the window, which a running one never takes, and has it go on. """
-	child = listed().get(child_id)
+	child = listed(ended=True).get(child_id)
 	# A restart would drop the permission request it waits on
 	if not child or child.waiting:
 		children.refused.emit(child_id, tr(
@@ -49,8 +50,8 @@ def lower_priority(child_id: str) -> None:
 	""" Puts the child's `claude` at idle priority, which the daemon that started it left at normal, and so what it runs. """
 	for process in psutil.process_iter(["cmdline"]):
 		cmdline: list[str] = process.info["cmdline"] or []
-		# A child restarted on its conversation may carry its id after `--resume`
+		# A child started again on its conversation resumes it by its id or by the path of its transcript
 		sessions = [cmdline[at + 1] for at, argument in enumerate(cmdline[:-1]) if argument in ("--session-id", "--resume")]
-		if any(session.startswith(child_id) for session in sessions):
+		if any(Path(session).stem.startswith(child_id) for session in sessions):
 			process.nice(psutil.IDLE_PRIORITY_CLASS)
 

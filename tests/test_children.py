@@ -75,7 +75,7 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 		launched_in.append(env["CLAUDE_CONFIG_DIR"])
 		return started()
 
-	def listed_there(*_: object, config: Path | None = None) -> dict[str, JsonDict]:
+	def listed_there(*_: object, config: Path | None = None, **__: object) -> dict[str, JsonDict]:
 		return listed_done() if config == folder else {}
 
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
@@ -117,7 +117,7 @@ def test_a_sister_resized_is_respawned_with_the_window_and_told_to_go_on_if_it_w
 		typed.append(text)
 		return True
 
-	def listed() -> dict[str, listing.Listed]:
+	def listed(**_: object) -> dict[str, listing.Listed]:
 		return {"ab12": listing.Listed(tmp_path, "Reticle", waiting=False, awake=working)}
 
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")

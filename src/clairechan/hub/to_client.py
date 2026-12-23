@@ -13,6 +13,7 @@ import msgspec
 from clairechan.hub.store import Conversation
 from clairechan.hub.store.maps import AnyChange, MapEntry
 from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.matrix_tree import Theme
 
 
 # Classes
@@ -48,7 +49,7 @@ class Switches(msgspec.Struct, frozen=True):
 	""" The PC's tool matrix as the hub keeps it, with the time the PC told it, in seconds since 1970. """
 	revision: int
 	off: list[str]
-	themes: list[to_hub.Theme]
+	themes: list[Theme]
 	at: float
 
 

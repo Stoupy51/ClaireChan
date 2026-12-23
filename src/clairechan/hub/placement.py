@@ -46,7 +46,7 @@ async def prompt(
 	if conversation is None:
 		conversation = hub.store.create(title_of(text))
 		conversation.model, conversation.effort = choice.model, choice.effort
-		conversation.reviewer, conversation.autocompact, conversation.advisor = choice.reviewer, choice.autocompact, choice.advisor
+		conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
 		conversation.runner = picked
 		# The PWA picks the server by itself while it is the only machine: only a choice between both is the user's
 		conversation.pinned = picked == "server" and "pc" in hub.runners
@@ -98,7 +98,6 @@ async def prompt(
 		conversation=conversation.id, session=conversation.session, account=conversation.account, cwd=conversation.cwd,
 		title=conversation.title, text=text, history=history, images=previous + pictures, moved=moved,
 		model=conversation.model, effort=conversation.effort, reviewer=conversation.reviewer, autocompact=conversation.autocompact,
-		advisor=conversation.advisor,
 		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
 	)
 	if await hub.send_runner(runner, sent):
@@ -196,16 +195,16 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 
 async def choose_model(hub: Hub, conversation: Conversation, message: from_client.Model) -> None:
 	""" Each prompt carries the saved choice. Only an idle runner can apply it immediately. """
-	choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact, message.advisor)
+	choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 	conversation.model, conversation.effort = choice.model, choice.effort
-	conversation.reviewer, conversation.autocompact, conversation.advisor = choice.reviewer, choice.autocompact, choice.advisor
+	conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
 	hub.store.save(conversation)
 	if conversation.id in hub.busy:
 		hub.changed_choice.add(conversation.id)
 	else:
 		await hub.tell_runner(conversation, to_runner.Model(
 			conversation=conversation.id, model=choice.model, effort=choice.effort, reviewer=choice.reviewer,
-			autocompact=choice.autocompact, advisor=choice.advisor,
+			autocompact=choice.autocompact,
 		))
 	await hub.broadcast(to_client.changed(conversation))
 

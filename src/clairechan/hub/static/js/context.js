@@ -134,8 +134,8 @@ function autoCompactRow(measured) {
 	const current = conversation.autocompact || (child ? measured : 0);
 	const choose = async (autocompact) => {
 		if (child && !await confirmAction("restartSisterConfirm", "restartSister")) return renderContext();
-		const { id, model = "", effort = "", reviewer = "", advisor = "" } = conversation;
-		if (!send({ kind: "model", conversation: id, model, effort, reviewer, advisor, autocompact })) notice(t("noConnection"));
+		const { id, model = "", effort = "", reviewer = "" } = conversation;
+		if (!send({ kind: "model", conversation: id, model, effort, reviewer, autocompact })) notice(t("noConnection"));
 	};
 	const offered = child ? COMPACT_PRESETS.filter(([value]) => value) : COMPACT_PRESETS;
 	const presets = offered.some(([value]) => value === current) ? offered : [...offered, [current, `${current / 1000}K`]];

@@ -185,18 +185,18 @@ def test_the_model_and_effort_of_the_conversation_reach_claude_code_once_it_star
 	assert (picked[picked.index("--model") + 1], picked[picked.index("--effort") + 1]) == ("haiku", "high")
 
 
-def test_the_effort_and_advisor_of_the_config_apply_unless_the_conversation_picks_its_own(
+def test_the_effort_of_the_config_applies_unless_the_conversation_picks_its_own(
 	app: QApplication, session: RemoteSession,
 ) -> None:
 	eventually(session.started.is_set, "the session to start")
-	config = replace(Config.load(), effort="high", advisor="opus")
+	config = replace(Config.load(), effort="high")
 	session.restart(config)
 	argv = FakePty.spawned[-1].argv
-	assert (argv[argv.index("--effort") + 1], argv[argv.index("--advisor") + 1]) == ("high", "opus")
-	session.conversation.effort, session.conversation.advisor = "low", "fable"
+	assert argv[argv.index("--effort") + 1] == "high"
+	session.conversation.effort = "low"
 	session.restart(config)
 	argv = FakePty.spawned[-1].argv
-	assert (argv[argv.index("--effort") + 1], argv[argv.index("--advisor") + 1]) == ("low", "fable")
+	assert argv[argv.index("--effort") + 1] == "low"
 
 
 def test_the_address_a_terminal_shows_after_a_restart_replaced_it_leaves_the_new_one_starting(

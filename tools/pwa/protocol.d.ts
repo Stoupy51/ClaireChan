@@ -52,7 +52,6 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
-			advisor?: string;
 			resume_at?: number;
 			rewritten?: boolean;
 		}
@@ -194,7 +193,6 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
-			advisor?: string;
 			resume_at?: number;
 		}
 		/** How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. */
@@ -361,7 +359,6 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
-			advisor?: string;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {
@@ -397,7 +394,6 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
-			advisor?: string;
 		}
 		interface Rename {
 			kind: "rename";

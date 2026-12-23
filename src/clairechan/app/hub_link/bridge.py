@@ -87,7 +87,7 @@ class HubBridge(QObject):
 		self.sign_ins = SignIns()
 		self.child_sessions: dict[str, to_hub.Child] = {}
 		""" Each child session with all of its steps, by its conversation's id. """
-		self.teller = sisters.Teller(link.send)
+		self.teller = sisters.Teller(link.send, core.pool)
 		link.received.connect(self.on_message)
 		link.opened.connect(self.adopt_all)
 
@@ -143,9 +143,8 @@ class HubBridge(QObject):
 				session.stop() if session.occupied else self.on_stopped(conversation)
 			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
 				session.measure()
-			case to_runner.Context(conversation=conversation_id) if child := self.child_sessions.get(conversation_id):
-				env = self.core.pool.environment_of(child.session)
-				sisters.measure(child, env, lambda told: self.link.tell(conversation_id, told))
+			case to_runner.Context(conversation=cid) if cid.startswith(CHILD_PREFIX):
+				self.teller.opened(cid, self.child_sessions.get(cid), lambda told: self.link.tell(cid, told))
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
@@ -196,7 +195,7 @@ class HubBridge(QObject):
 
 	def choose(self, conversation: Conversation, message: to_runner.Picked, account: str = "") -> None:
 		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
-		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact, message.advisor)
+		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 		if choice != conversation.choice or (account and account != conversation.account):
 			conversation.account = account or conversation.account
 			conversation.choice = choice
