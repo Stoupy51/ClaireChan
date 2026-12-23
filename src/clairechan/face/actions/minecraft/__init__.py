@@ -17,7 +17,7 @@ ACTIONS: list[Action] = [
 		description="Starts a test Minecraft client, a game instance of its own, never the user's, with the options, mods and "
 		"resource pack of the user's install in a 1280x720 window, and tells its number, which the other minecraft tools take. "
 		"Up to 3 run at once: call it again for more players on your server. Ready once minecraft_state says loading: false.",
-		run=lambda arguments: minecraft.start(arguments["folder"] or "", arguments["pack"] or "", Config.load()),
+		run=lambda arguments: minecraft.start(arguments["folder"] or "", arguments.get("pack") or "", Config.load()),
 		parameters={"folder": FOLDER, "pack": PACK},
 		child=True,
 	),

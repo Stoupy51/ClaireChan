@@ -169,8 +169,6 @@ def replied(span: Span, message: Message, blocks: list[Block], seen: set[str]) -
 def digest_lines(row: JsonDict) -> list[str]:
 	""" The lines an entry of a transcript adds to a digest, none for what Claude Code writes for itself or for a tool that worked.
 
-	>>> digest_lines({"type": "user", "message": {"content": "Fix the build"}})
-	['USER: Fix the build']
 	>>> call = {"type": "tool_use", "name": "Bash", "input": {"command": "uv run pytest", "timeout": 60}}
 	>>> digest_lines({"type": "assistant", "message": {"content": [{"type": "text", "text": "On it."}, call]}})
 	['CLAUDE: On it.', 'TOOL Bash: uv run pytest']
@@ -179,9 +177,14 @@ def digest_lines(row: JsonDict) -> list[str]:
 	['INTERRUPTED: Exit code 1']
 	>>> digest_lines({"type": "user", "message": {"content": [{"type": "tool_result", "content": "1 passed"}]}})
 	[]
-	>>> digest_lines({"type": "api-request-blob", "message": {"content": "Fix the build"}})
-	[]
+	>>> queued = {"type": "queued_command", "prompt": "Pas ce bleu.", "origin": {"kind": "human"}}
+	>>> digest_lines({"type": "attachment", "attachment": queued})
+	['USER: Pas ce bleu.']
 	"""
+	# A message the user sends during a turn is an attachment of that turn, and not a `user` entry
+	if row.get("attachment", {}).get("type") == "queued_command":
+		row = {"type": "user", "message": {"content": row["attachment"]["prompt"]}, "origin": row["attachment"]["origin"]}
+
 	if row.get("type") not in ("user", "assistant") or row.get("isMeta") or row.get("isCompactSummary"):
 		return []
 	# What a background task or another session sent arrives as a user message too

@@ -85,7 +85,9 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(
 	assert sorted(jar.name for jar in (run3 / "mods").iterdir()) == ["jei.jar", "sodium-fabric.jar"]
 
 
-def test_a_minecraft_test_client_loads_the_resource_pack_of_its_project(tmp_path: Path, minecraft_install: Path) -> None:
+def test_a_minecraft_test_client_loads_the_resource_pack_of_its_project(
+	tmp_path: Path, minecraft_install: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 	packs = {"Switch": "switch_pack.zip"}
 	settings = replace(Config.load(user=False), minecraft_install=str(minecraft_install), minecraft_packs=packs)
 
@@ -93,4 +95,8 @@ def test_a_minecraft_test_client_loads_the_resource_pack_of_its_project(tmp_path
 	run = tmp_path / "client" / "run"
 	assert (run / "resourcepacks" / "switch_pack.zip").exists()
 	assert 'resourcePacks:["vanilla","file/switch_pack.zip"]' in (run / "options.txt").read_text(encoding="utf-8").splitlines()
+
+	# A call over the tool leaves out the argument it does not give
+	monkeypatch.setattr(Config, "load", lambda: settings)
+	assert str(find("minecraft_start").run({"folder": str(tmp_path / "Other")})).startswith("Test client 2 is starting")
 
