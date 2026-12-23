@@ -6,7 +6,7 @@ import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, rememberLimits, renderUsage } from "./usage.js";
-import { contextOpen, renderContext, renderGauge } from "./context.js";
+import { contextOpen, refreshContext, renderContext, renderGauge } from "./context.js";
 import { $ } from "./dom.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
@@ -184,6 +184,8 @@ function onEvent({ conversation: id, event }) {
 		state.pending = null;
 		state.loaded.add(id);
 		listen();
+		// The panel still shows the conversation that was open before this one
+		if (contextOpen()) refreshContext();
 	}
 	if (event.kind === "limits") {
 		rememberLimits(event.account || "", event);

@@ -160,7 +160,7 @@ class HubBridge(QObject):
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
 				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
-				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall()
+				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall() | to_runner.Video()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 			case _:

@@ -367,6 +367,25 @@
 				"title": "Reveal",
 				"type": "object"
 			},
+			"SendNow": {
+				"description": "The user had what waits for the running turn go at once, which interrupts it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"send_now"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "SendNow",
+				"type": "object"
+			},
 			"SignIn": {
 				"properties": {
 					"code": {
@@ -580,6 +599,9 @@
 					"$ref": "#/$defs/Stop"
 				},
 				{
+					"$ref": "#/$defs/SendNow"
+				},
+				{
 					"$ref": "#/$defs/Delete"
 				},
 				{
@@ -616,6 +638,7 @@
 					"rename": "#/$defs/Rename",
 					"resume": "#/$defs/Resume",
 					"reveal": "#/$defs/Reveal",
+					"send_now": "#/$defs/SendNow",
 					"sign_in": "#/$defs/SignIn",
 					"speak": "#/$defs/Speak",
 					"stop": "#/$defs/Stop",
@@ -3428,6 +3451,33 @@
 				"title": "Usage",
 				"type": "object"
 			},
+			"VideoPiece": {
+				"description": "A piece of the video of the same `request`, in base64, `more` until the last one. A first empty one, no video. ",
+				"properties": {
+					"data": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"video_piece"
+						]
+					},
+					"more": {
+						"type": "boolean"
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"data",
+					"more"
+				],
+				"title": "VideoPiece",
+				"type": "object"
+			},
 			"Waiting": {
 				"description": "A prompt the runner holds during a turn until its session takes it, which the hub shows and may cancel by its `key`. ",
 				"properties": {
@@ -3500,6 +3550,9 @@
 					"$ref": "#/$defs/Tasks"
 				},
 				{
+					"$ref": "#/$defs/VideoPiece"
+				},
+				{
 					"$ref": "#/$defs/Event"
 				}
 			],
@@ -3520,7 +3573,8 @@
 					"mirror": "#/$defs/Mirror",
 					"sign_in_status": "#/$defs/SignInStatus",
 					"tasks": "#/$defs/Tasks",
-					"uncopy": "#/$defs/Uncopy"
+					"uncopy": "#/$defs/Uncopy",
+					"video_piece": "#/$defs/VideoPiece"
 				},
 				"propertyName": "kind"
 			}
@@ -4486,6 +4540,33 @@
 				],
 				"title": "Verdict",
 				"type": "object"
+			},
+			"Video": {
+				"description": "A client asks for the video at `path`, relative to `cwd` when not absolute, which `video_piece` answers. ",
+				"properties": {
+					"cwd": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"video"
+						]
+					},
+					"path": {
+						"type": "string"
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request",
+					"path",
+					"cwd"
+				],
+				"title": "Video",
+				"type": "object"
 			}
 		},
 		"schema": {
@@ -4576,6 +4657,9 @@
 				},
 				{
 					"$ref": "#/$defs/McpCall"
+				},
+				{
+					"$ref": "#/$defs/Video"
 				}
 			],
 			"discriminator": {
@@ -4608,7 +4692,8 @@
 					"tasks": "#/$defs/Tasks",
 					"uncopy": "#/$defs/Uncopy",
 					"unqueue": "#/$defs/Unqueue",
-					"verdict": "#/$defs/Verdict"
+					"verdict": "#/$defs/Verdict",
+					"video": "#/$defs/Video"
 				},
 				"propertyName": "kind"
 			}

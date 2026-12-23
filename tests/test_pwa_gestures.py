@@ -420,6 +420,21 @@ def test_delete_with_browser_dialogs_blocked(chrome: Devtools) -> None:
 		assert page.run("window.__sent.filter(item => item.kind === 'delete')") == [{"kind": "delete", "conversation": "c1"}]
 
 
+def test_the_context_panel_never_keeps_the_last_conversation_once_a_new_one_starts(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		tell(page, CONTEXT)
+		page.press("document.querySelector('#toggle-context')")
+		eventually(lambda: page.run("!!document.querySelector('#context-body .context-total')"), "the context of c1")
+		page.press("document.querySelector('#new')")
+		page.press("document.querySelector('#text')")
+		page.type("Cartes")
+		page.press("document.querySelector('#send')")
+		tell(page, {"kind": "event", "conversation": "c2", "event": {"id": 1, "kind": "prompt", "text": "Cartes", "at": 1}})
+		assert not page.run("!!document.querySelector('#context-body .context-total')")
+		assert page.run("window.__sent.findLast((each) => each.kind === 'context').conversation") == "c2"
+
+
 def test_the_context_panel_sets_the_auto_compact_window_by_a_preset_or_a_number_of_thousands(chrome: Devtools) -> None:
 	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
 		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 900, "deviceScaleFactor": 1, "mobile": False})
@@ -481,6 +496,17 @@ def test_the_header_shows_the_running_model_even_outside_the_catalog(chrome: Dev
 		button = "document.querySelector('#where .model-button')"
 		eventually(lambda: page.run(f"{button}.title === 'gpt-6.3-astra'"), "the model reported by Codex")
 		assert "GPT-6.3 Astra" in str(page.run(f"{button}.textContent"))
+
+
+def test_a_waiting_prompt_is_sent_at_once_by_its_button(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
+		waiting = {"id": 1, "text": "Vite", "images": 0, "held": False}
+		tell(page, {"kind": "queue", "conversation": "c1", "items": [waiting], "late": False})
+		button = "[...document.querySelectorAll('.msg.queued button')].find((each) => each.textContent === 'Send now')"
+		eventually(lambda: page.run(f"!!{button}"), "the button on the waiting prompt")
+		page.press(button)
+		sent = "window.__sent.filter((each) => each.kind === 'send_now').map((each) => each.conversation).join()"
+		eventually(lambda: page.run(sent) == "c1", "the order to send it now")
 
 
 def test_a_sister_session_takes_another_auto_compact_window_once_its_restart_is_confirmed(chrome: Devtools) -> None:

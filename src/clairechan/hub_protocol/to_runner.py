@@ -197,6 +197,13 @@ class Reveal(ToRunner, tag="reveal"):
 	path: str
 
 
+class Video(ToRunner, tag="video"):
+	""" A client asks for the video at `path`, relative to `cwd` when not absolute, which `video_piece` answers. """
+	request: str
+	path: str
+	cwd: str
+
+
 class McpCall(ToRunner, tag="mcp_call"):
 	""" A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. """
 	runner: str
@@ -267,7 +274,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | Reveal
 	| SignIn | Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted
-	| Carry | Carried | Tasks | McpCall
+	| Carry | Carried | Tasks | McpCall | Video
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

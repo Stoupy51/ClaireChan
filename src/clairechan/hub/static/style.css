@@ -816,6 +816,18 @@ time.at {
 .wrap-code .wrap { color: var(--accent-strong); border-color: currentColor; }
 .wrap { border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px; background: var(--bg); color: var(--muted); font-size: 0.72rem; cursor: pointer; }
 .msg.hers:hover > .copy, .code:hover .copy, .copy:focus-visible { opacity: 1; }
+/* A video a reply names, and the player it opens in */
+.video {
+	display: block; max-width: 100%; margin: 6px 0 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px;
+	background: var(--raised); color: var(--text); font-size: 0.85rem; text-align: left; overflow-wrap: anywhere; cursor: pointer;
+}
+.video:hover { background: var(--line); }
+.player { width: min(960px, calc(100vw - 24px)); padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
+.player::backdrop { background: oklch(0 0 0 / 0.7); }
+.player video { display: block; width: 100%; min-height: 54px; max-height: 75vh; border-radius: 10px; background: #000; }
+.player form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.player span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player button { flex: none; width: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); }
 /* The choices for a message held under a finger, which no longer selects its text */
 dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; background: var(--raised); }
 dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color: var(--text); font-weight: normal; }
@@ -959,11 +971,12 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	border: 1px dashed oklch(from var(--accent) l c h / 0.5);
 }
 .msg.queued .waiting { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
-.msg.queued .cancel {
-	display: block; margin: 8px 0 0 auto; border: 0; border-radius: 8px; padding: 3px 10px;
+.msg.queued .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.msg.queued .actions button {
+	border: 0; border-radius: 8px; padding: 3px 10px;
 	background: var(--raised); color: var(--text); font-size: 0.8rem; cursor: pointer;
 }
-.msg.queued .cancel:hover { background: var(--line); }
+.msg.queued .actions button:hover { background: var(--line); }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before { animation: none !important; transition: none !important; }

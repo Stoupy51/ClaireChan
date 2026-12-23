@@ -16,7 +16,6 @@ from clairechan.claude_code import Choice
 from clairechan.hub import accounts, appearance, from_client, placement, queues, resume, runners, security, to_client, voice
 from clairechan.hub.store import FILE_BYTES, Conversation, Device, Store
 from clairechan.hub_protocol import to_hub, to_runner
-from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGES
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -25,12 +24,11 @@ if TYPE_CHECKING:
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
 SOCKET_ERRORS: tuple[type[Exception], ...] = (WebSocketDisconnect, RuntimeError, OSError)
 """ What sending on a socket whose device went away raises. """
-LOCATED: int = 20
-""" The most dropped items the PC looks for at once. """
 RENEW_S: float = 86400.0
 """ How old a client's token is when the hub asks the PWA to renew it, so that a phone used now and then keeps it. """
-MESSAGE_BYTES: int = IMAGES * IMAGE_CHARS + 1_000_000
-""" The largest WebSocket message the hub reads: a prompt with its most pictures, each of the largest, and its text. """
+MESSAGE_BYTES: int = 64_000_000
+""" The largest WebSocket message the hub reads. It alone bounds the pictures of a prompt, of which about a hundred fit
+as the page shrinks them, and it holds a reply with its `IMAGES` of `IMAGE_CHARS` each. """
 USAGE_DAYS: int = 30
 """ How many days of usage the PWA shows unless it asks for another span. """
 
@@ -96,8 +94,8 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 		case from_client.NameMachine(machine=machine, name=name):
 			await hub.name_machine(machine, name)
 		case (
-			from_client.Stop() | from_client.Delete() | from_client.Rename() | from_client.Move() | from_client.Context()
-			| from_client.Unclear() | from_client.Model() | from_client.Resume()
+			from_client.Stop() | from_client.SendNow() | from_client.Delete() | from_client.Rename() | from_client.Move()
+			| from_client.Context() | from_client.Unclear() | from_client.Model() | from_client.Resume()
 		):
 			if conversation := hub.store.conversation(message.conversation):
 				await on_conversation(hub, conversation, message)
@@ -115,6 +113,8 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 			await hub.tell_runner(conversation, to_runner.Stop(conversation=conversation.id))
 			# A terminal session, which no runner holds even on a machine that has one, is stopped by its next hook
 			hub.stopping.add(conversation.id)
+		case from_client.SendNow():
+			await queues.send_now(hub, conversation)
 		case from_client.Model():
 			await placement.choose_model(hub, conversation, message)
 		case from_client.Rename(title=title):
@@ -144,15 +144,15 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 
 async def locate(hub: Hub, message: from_client.Locate) -> None:
 	""" Asks the PC where files dropped into a client's page lie, which the browser does not tell: none while it is away. """
-	items = message.items[:LOCATED]
-	if "pc" not in hub.runners or not await hub.send_runner("pc", to_runner.Locate(request=message.request, items=items)):
+	looked = to_runner.Locate(request=message.request, items=message.items)
+	if "pc" not in hub.runners or not await hub.send_runner("pc", looked):
 		await hub.broadcast(to_hub.Located(request=message.request, paths=[]))
 
 
 def drop(hub: Hub, conversation_id: str) -> None:
 	""" Forgets the turn, queues and held prompts of a deleted conversation, so that no waiting queue brings it back. """
 	hub.busy.pop(conversation_id, None)
-	hub.changed_choice.discard(conversation_id)
+	hub.after_turn.discard(conversation_id)
 	hub.queues.pop(conversation_id, None)
 	hub.held.pop(conversation_id, None)
 	hub.sent_pictures.pop(conversation_id, None)

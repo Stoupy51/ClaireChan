@@ -135,8 +135,12 @@ class Resume(About, tag="resume"):
 	at: int
 
 
+class SendNow(About, tag="send_now"):
+	""" The user had what waits for the running turn go at once, which interrupts it. """
+
+
 # Constants
-Known = Stop | Delete | Rename | Move | Context | Unclear | Model | Resume
+Known = Stop | SendNow | Delete | Rename | Move | Context | Unclear | Model | Resume
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

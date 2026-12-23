@@ -15,6 +15,7 @@ import logging
 import math
 import time
 import tomllib
+import weakref
 from collections.abc import AsyncGenerator, Callable, Iterable
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from clairechan.hub import (
 	shell_tasks,
 	terminals,
 	to_client,
+	videos,
 	voice,
 )
 from clairechan.hub.copying import Copying, Notifier as CopyNotifier
@@ -87,8 +89,8 @@ class Hub:
 		""" The conversation the PC's voice talks to, which its push to talk goes to, while the PC is connected. """
 		self.busy: dict[str, str] = {}
 		""" The runner that runs each conversation's turn, between a prompt and its reply, even once it went elsewhere. """
-		self.changed_choice: set[str] = set()
-		""" Conversations whose queued prompts need the next turn's settings. """
+		self.after_turn: set[str] = set()
+		""" Conversations whose queued prompts go once the turn ended: they need other settings, or interrupt it. """
 		self.grace = GRACE
 		self.waits: dict[str, asyncio.Task[None]] = {}
 		""" The queues waiting for their runner to come back, by conversation. """
@@ -117,6 +119,8 @@ class Hub:
 		""" How far each conversation's turn is, as its runner last told it. """
 		self.asked: dict[str, asyncio.Future[to_hub.Tasks]] = {}
 		""" The answers waited for of the runners asked for background commands, by request. """
+		self.videos: weakref.WeakValueDictionary[str, asyncio.Queue[to_hub.VideoPiece]] = weakref.WeakValueDictionary()
+		""" The pieces of the videos the runners send, by request, kept while a client's answer reads them. """
 		self.matrix = appearance.read(appearance.matrix_file(self), to_client.Switches)
 		""" The PC's tool matrix as it last told it, with when, shown read only while the PC is away. """
 		self.pc_tools = appearance.read(mcp.pc_tools_file(self), list[dict[str, object]]) or []
@@ -254,6 +258,7 @@ def create_app(
 	clients.add_clients(app, authorize, hub)
 	clients.add_usage(app, store, authorize)
 	shell_tasks.add_tasks(app, authorize, hub)
+	videos.add_videos(app, authorize, hub)
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
 	maps.add_attachments(app, authorize, hub)

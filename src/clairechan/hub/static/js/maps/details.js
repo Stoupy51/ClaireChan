@@ -4,7 +4,7 @@ import { $, PHONE, element } from "../dom.js";
 import { stamp, t } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { rich } from "../markdown.js";
-import { view } from "../attachments.js";
+import { play, view } from "../attachments.js";
 import { editAll, idea, map } from "./model.js";
 import { select } from "./selection.js";
 import { sendFile } from "./clipboard.js";
@@ -149,21 +149,4 @@ export async function openFile(file) {
 	}
 }
 
-function play(url, name) {
-	const dialog = element("dialog", "map-player");
-	dialog.ariaLabel = name;
-	const player = element("video");
-	Object.assign(player, { src: url, controls: true, autoplay: true, playsInline: true });
-	const form = element("form");
-	form.method = "dialog";
-	form.append(element("span", "", name), element("button", "", t("close")));
-	dialog.append(player, form);
-	dialog.onclose = () => {
-		player.pause();
-		dialog.remove();
-		URL.revokeObjectURL(url);
-	};
-	document.body.append(dialog);
-	dialog.showModal();
-}
 

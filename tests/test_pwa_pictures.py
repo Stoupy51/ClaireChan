@@ -18,6 +18,21 @@ window.fetch = (url, options) => String(url).startsWith("/api/images/")
 
 
 # Functions
+def test_a_message_takes_as_many_pictures_as_are_attached_to_it(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/c1/events": []}, PICTURES_MOCK)
+	with opened(chrome, server, touch=False) as page:
+		loaded(page, f"http://127.0.0.1:{server.server_port}/?perf#conversation=c1")
+		page.run("""(async () => {
+			const { attach } = await import("/static/js/attachments.js");
+			const icon = await (await fetch("/static/icon-192.png")).blob();
+			await attach(Array.from({ length: 9 }, (_, at) => new File([icon], `${at}.png`, { type: "image/png" })));
+		})()""")
+		eventually(lambda: page.run("document.querySelectorAll('#attachments img').length") == 9, "every picture attached")
+		page.press("document.getElementById('send')")
+		sent = "(window.__sent || []).find((message) => message.kind === 'prompt')?.images.length"
+		eventually(lambda: page.run(sent) == 9, "every picture sent")
+
+
 def test_reply_pictures_open_in_thread_order_including_on_a_phone(chrome: Devtools) -> None:
 	name = "a" * 32 + ".png"
 	text = f"![Quiz](/api/images/{name})\n\n`![Example](/api/images/{name})`"

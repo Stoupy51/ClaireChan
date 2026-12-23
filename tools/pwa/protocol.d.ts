@@ -411,6 +411,11 @@ declare namespace Protocol {
 			kind: "reveal";
 			path: string;
 		}
+		/** The user had what waits for the running turn go at once, which interrupts it. */
+		interface SendNow {
+			kind: "send_now";
+			conversation: string;
+		}
 		interface SignIn {
 			kind: "sign_in";
 			runner: string;
@@ -452,6 +457,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | Delete | Rename | Move | Context | Unclear | Model | Resume;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Delete | Rename | Move | Context | Unclear | Model | Resume;
 	}
 }

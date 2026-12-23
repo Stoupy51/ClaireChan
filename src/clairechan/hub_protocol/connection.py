@@ -12,7 +12,7 @@ from websockets.exceptions import WebSocketException
 from websockets.typing import Subprotocol
 
 from clairechan.claude_code.stream import Image
-from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
+from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner, videos
 
 if TYPE_CHECKING:
 	from websockets.asyncio.client import ClientConnection
@@ -107,7 +107,11 @@ async def carry_out(runner: Handler, socket: Socket, line: str | bytes) -> None:
 		LOG.warning("Dropped a message from the hub: %s", error)
 		return
 	try:
-		await runner.handle(message)
+		# Sent from here for every machine, whose own handling never sees it
+		if isinstance(message, to_runner.Video):
+			videos.send_soon(message, socket)
+		else:
+			await runner.handle(message)
 	except Exception as error:
 		LOG.exception("Could not carry out the hub's %s", type(message).__name__)
 		match message:

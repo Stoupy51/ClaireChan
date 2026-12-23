@@ -71,6 +71,9 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.Tasks(request=request):
 			if (waiting := hub.asked.get(request)) and not waiting.done():
 				waiting.set_result(message)
+		case to_hub.VideoPiece(request=request):
+			if pieces := hub.videos.get(request):
+				pieces.put_nowait(message)
 		case to_hub.Child():
 			await children.on_child(hub, name, message)
 		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():

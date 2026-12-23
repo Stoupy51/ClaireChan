@@ -3,7 +3,7 @@
 import { state } from "./state.js";
 import { $, element, grow, onSwipe } from "./dom.js";
 import { t } from "./i18n.js";
-import { api, send } from "./hub.js";
+import { api, reason, send } from "./hub.js";
 import { notice } from "./thread.js";
 import { preferred } from "./machines.js";
 
@@ -33,7 +33,7 @@ export async function shrink(file) {
 
 export async function attach(files) {
 	for (const file of files) {
-		if (!file.type.startsWith("image/") || state.attachments.length >= 4) continue;
+		if (!file.type.startsWith("image/")) continue;
 		try {
 			state.attachments.push(await shrink(file));
 		} catch {
@@ -162,6 +162,56 @@ export function picture(name, alt = t("sentImage")) {
 	};
 	source(name).then((url) => { image.src = url; }, () => {});
 	return image;
+}
+
+// A video or sound in a player of its own, closed by its button, the page's copy freed with it
+export function play(url, name) {
+	const dialog = element("dialog", "player");
+	dialog.ariaLabel = name;
+	const player = element("video");
+	Object.assign(player, { src: url, controls: true, autoplay: true, playsInline: true });
+	const form = element("form");
+	form.method = "dialog";
+	form.append(element("span", "", name), element("button", "", t("close")));
+	dialog.append(player, form);
+	dialog.onclose = () => {
+		player.pause();
+		dialog.remove();
+		URL.revokeObjectURL(url);
+	};
+	document.body.append(dialog);
+	dialog.showModal();
+}
+
+// A video a reply names: in code, as the target of a link, or as a bare path, a Windows one holding spaces
+const VIDEO_PATH = /`([^`\n]+\.(?:mp4|webm|mov|m4v))`|\]\(<?([^)>\n]+\.(?:mp4|webm|mov|m4v))>?\)|((?:(?<![\p{L}\p{N}_])[a-z]:[\\/][^\n"'`<>|*?]*?|(?:~?\/)?[\p{L}\p{N}_.\\/-]*[\p{L}\p{N}_-])\.(?:mp4|webm|mov|m4v))\b/giu;
+
+// A button per video the text names, which asks the conversation's machine for the file and plays it
+export function videoButtons(conversation, text) {
+	const paths = new Map();
+	for (const match of text.replace(/https?:\/\/\S+/g, "").matchAll(VIDEO_PATH)) {
+		const path = match[1] || match[2] || match[3];
+		const name = path.split(/[\\/]/).at(-1);
+		// A file named alone and by its path is one, asked by its path
+		if (!(paths.get(name)?.length >= path.length)) paths.set(name, path);
+	}
+	return [...paths].map(([name, path]) => {
+		const button = element("button", "video", `▶ ${name}`);
+		button.type = "button";
+		button.onclick = async () => {
+			button.disabled = true;
+			button.textContent = t("videoLoading", name);
+			try {
+				const url = `/api/conversations/${encodeURIComponent(conversation)}/video?path=${encodeURIComponent(path)}`;
+				play(URL.createObjectURL(await (await api(url)).blob()), name);
+				button.textContent = `▶ ${name}`;
+			} catch (error) {
+				button.textContent = t("videoFailed", name, reason(error));
+			}
+			button.disabled = false;
+		};
+		return button;
+	});
 }
 
 // The viewer goes through every picture of the conversation in the thread's order, or the ones waiting in the composer

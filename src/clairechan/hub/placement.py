@@ -13,7 +13,7 @@ from clairechan.hub import children, from_client, queues, to_client
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import moved_notice
-from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES, IMAGES
+from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -200,7 +200,7 @@ async def choose_model(hub: Hub, conversation: Conversation, message: from_clien
 	conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
 	hub.store.save(conversation)
 	if conversation.id in hub.busy:
-		hub.changed_choice.add(conversation.id)
+		hub.after_turn.add(conversation.id)
 	else:
 		await hub.tell_runner(conversation, to_runner.Model(
 			conversation=conversation.id, model=choice.model, effort=choice.effort, reviewer=choice.reviewer,
@@ -235,11 +235,11 @@ def moved_folder(cwd: str, runner: str) -> str:
 
 
 def fit(pictures: list[to_runner.Picture]) -> list[to_runner.Picture]:
-	""" The pictures the hub keeps of those it is given: the first `IMAGES`, of a type it serves and at most `IMAGE_CHARS` long.
+	""" The pictures the hub keeps of those it is given: all those of a type it serves and at most `IMAGE_CHARS` long.
 
-	>>> given = [to_runner.Picture(type="image/png", data="iVBO"), to_runner.Picture(type="image/tiff", data="SUkq")]
-	>>> [picture.type for picture in fit(given)]
-	['image/png']
+	>>> png, tiff = to_runner.Picture(type="image/png", data="iVBO"), to_runner.Picture(type="image/tiff", data="SUkq")
+	>>> len(fit([png] * 9 + [tiff]))
+	9
 	"""
-	return [picture for picture in pictures[:IMAGES] if picture.type in IMAGE_TYPES and len(picture.data) <= IMAGE_CHARS]
+	return [picture for picture in pictures if picture.type in IMAGE_TYPES and len(picture.data) <= IMAGE_CHARS]
 

@@ -64,6 +64,13 @@ class Located(ToHub, tag="located"):
 	paths: list[str]
 
 
+class VideoPiece(ToHub, tag="video_piece"):
+	""" A piece of the video of the same `request`, in base64, `more` until the last one. A first empty one, no video. """
+	request: str
+	data: str
+	more: bool
+
+
 class Mcp(ToHub, tag="mcp"):
 	""" A session of the runner sends a JSON-RPC request, or a hook's payload to `ask_first`, which `mcp_answer` answers. """
 	call: str
@@ -280,10 +287,10 @@ class Died(Happened, tag="died"):
 
 # Constants
 Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp | Matrix | Appearance | Agents | Accounts | Focus
-""" Every message of a runner but its events, `Tasks` and `McpAnswer`. The `copy` is the one the hub passes on to the PC as it is. """
+""" Every message of a runner but its events and the rest of `Frame`. The `copy` is the one the hub passes on to the PC as it is. """
 Events = Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
 """ Every event an agent tells, which its runner passes on. """
-Frame = Message | McpAnswer | Tasks | Event
+Frame = Message | McpAnswer | Tasks | VideoPiece | Event
 """ Everything a runner sends, the `mcp_answer` being the PC's to a call of another machine. """
 DECODER: msgspec.json.Decoder[Frame] = msgspec.json.Decoder(Frame)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()

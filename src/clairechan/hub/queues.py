@@ -100,6 +100,19 @@ async def unqueue(hub: Hub, conversation_id: str, number: int) -> None:
 	await tell_queue(hub, conversation_id)
 
 
+async def send_now(hub: Hub, conversation: Conversation) -> None:
+	""" Interrupts the running turn, whose end sends what waits for it.
+	Stopping drops what the runner holds for the turn, which the hub takes into its own queue first. """
+	if conversation.id not in hub.busy:
+		return
+	held = [Waiting(id=item.id, text=item.text, images=[]) for item in hub.held.pop(conversation.id, [])]
+	hub.queues[conversation.id] = held + hub.queues.get(conversation.id, [])
+	await tell_queue(hub, conversation.id)
+	await hub.tell_runner(conversation, to_runner.Stop(conversation=conversation.id))
+	hub.stopping.add(conversation.id)
+	hub.after_turn.add(conversation.id)
+
+
 async def enqueue(hub: Hub, conversation_id: str, text: str, images: list[to_runner.Picture]) -> None:
 	""" Puts a prompt at the end of the conversation's queue, which the clients see. """
 	hub.queued += 1
@@ -130,10 +143,10 @@ async def follow_turn(hub: Hub, conversation_id: str, kind: str, runner: str) ->
 		hub.busy[conversation_id] = runner
 	elif kind in ("reply", "failed", "died"):
 		hub.busy.pop(conversation_id, None)
-		hub.changed_choice.discard(conversation_id)
+		hub.after_turn.discard(conversation_id)
 		hub.stopping.discard(conversation_id)
 	await took(hub, conversation_id, kind)
-	if kind in ("said", "tool", "reply", "failed", "died") and conversation_id not in hub.changed_choice:
+	if kind in ("said", "tool", "reply", "failed", "died") and conversation_id not in hub.after_turn:
 		await release(hub, conversation_id)
 
 
@@ -142,7 +155,7 @@ async def forget_turns(hub: Hub, runner: str) -> None:
 	takes the conversations now if it does not within `grace`. """
 	for conversation_id in [conversation for conversation, by in hub.busy.items() if by == runner]:
 		del hub.busy[conversation_id]
-		hub.changed_choice.discard(conversation_id)
+		hub.after_turn.discard(conversation_id)
 		await took(hub, conversation_id, "died")
 		if hub.queues.get(conversation_id) and conversation_id not in hub.waits:
 			hub.waits[conversation_id] = asyncio.create_task(release_later(hub, conversation_id))

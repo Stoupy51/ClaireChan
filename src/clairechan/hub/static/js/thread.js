@@ -10,7 +10,7 @@ import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
 import { steps } from "./steps.js";
 import { progress } from "./progress.js";
 import { renderAsk } from "./asks.js";
-import { picture } from "./attachments.js";
+import { picture, videoButtons } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
 
@@ -126,15 +126,19 @@ function renderEvent(event, next, last, expired, brief) {
 			if (event.heard) node.append(heardMark(node, event));
 			return node;
 		}
-		case "said":
+		case "said": {
 			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
-			return next?.kind === "reply" && next.text ? null : rich(element("div", "msg interim"), event.text);
+			if (next?.kind === "reply" && next.text) return null;
+			const node = rich(element("div", "msg interim"), event.text);
+			node.append(...videoButtons(state.current, event.text));
+			return node;
+		}
 		case "asked":
 			return renderAsk(event, last, expired.has(event.request));
 		case "reply": {
 			const text = hubText(event.text);
 			const node = rich(element("div", "msg hers"), text);
-			node.append(copyButton(() => text));
+			node.append(...videoButtons(state.current, text), copyButton(() => text));
 			return node;
 		}
 		case "failed": {
@@ -285,18 +289,27 @@ function pictureRow(names) {
 	return row;
 }
 
-// A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it, and may still be cancelled
+// A prompt sent while the turn runs: it waits at the bottom until the turn's next step takes it,
+// and may still be cancelled, or sent at once by interrupting the step
 function queued(item) {
 	const node = element("div", "msg mine queued");
 	const runner = state.conversations.get(state.current)?.runner;
-	const away = runner && !state.runners.includes(runner) ? t("queuedAway", machineName(runner)) : t("queuedWaiting");
-	node.append(element("div", "waiting", item.held ? t("queuedHeld") : away));
+	const away = Boolean(runner) && !state.runners.includes(runner);
+	const waiting = away ? t("queuedAway", machineName(runner)) : t("queuedWaiting");
+	node.append(element("div", "waiting", item.held ? t("queuedHeld") : waiting));
 	if (item.images) node.append(element("div", "waiting", item.images > 1 ? t("images", item.images) : t("oneImage")));
 	if (item.text) rich(node, item.text);
-	const cancel = element("button", "cancel", t("cancel"));
-	cancel.type = "button";
-	cancel.onclick = () => send({ kind: "unqueue", conversation: state.current, id: item.id });
-	node.append(cancel);
+	const actions = element("div", "actions");
+	const action = (label, message) => {
+		const button = element("button", "", t(label));
+		button.type = "button";
+		button.onclick = () => send({ conversation: state.current, ...message });
+		actions.append(button);
+	};
+	action("cancel", { kind: "unqueue", id: item.id });
+	// A machine that is away runs no step to interrupt
+	if (!away) action("sendNow", { kind: "send_now" });
+	node.append(actions);
 	return node;
 }
 
