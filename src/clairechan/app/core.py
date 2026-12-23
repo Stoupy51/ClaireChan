@@ -292,14 +292,12 @@ class Core(QObject):
 				self.on_session_died(session)
 			case to_hub.Expired(request=request):
 				self.permissions.expire(session, request)
-				# An expiry is a step of the turn, which goes on: the prompts held for it are sent
-				if self.hub:
-					self.hub.release(session.conversation)
 			case to_hub.Limits(used=used, allowed=allowed):
 				self.pool.update(session.account.name, used, allowed=allowed)
 			case (
 				stream.Started() | to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting()
-				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Place() | to_hub.Reply() | to_hub.Failed()
+				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Answered() | to_hub.Place()
+				| to_hub.Reply() | to_hub.Failed()
 			):
 				pass
 			case _:

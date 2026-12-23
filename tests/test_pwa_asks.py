@@ -27,6 +27,9 @@ def test_a_request_keeps_its_buttons_while_other_calls_run_beside_it_until_the_t
 		page.press("document.querySelector('.ask .no')")
 		assert page.run(buttons) == [0, 2]
 		assert page.state()["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
-		tell(page, happened | {"event": {"id": 6, "kind": "said", "at": 3, "text": "Allowed by voice."}})
-		assert page.run(buttons) == [0, 0]
+		tell(page, happened | {"event": {"id": 6} | request | {"request": "r3"}})
+		tell(page, happened | {"event": {"id": 7, "kind": "answered", "at": 3, "request": "r2"}})
+		assert page.run(buttons) == [0, 0, 2]
+		tell(page, happened | {"event": {"id": 8, "kind": "said", "at": 3, "text": "Read."}})
+		assert page.run(buttons) == [0, 0, 0]
 

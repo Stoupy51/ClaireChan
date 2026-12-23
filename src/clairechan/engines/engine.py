@@ -131,9 +131,10 @@ class Engine[Message]:
 			expiry.cancel()
 		tool_input = self.asked.pop(request, None)
 		if tool_input is not None:
-			reason = reason or refusal(tool_input, REFUSED)
 			asked = answered(tool_input, answers) if answers else tool_input
-			await self.write(self.verdict(request, asked, allowed=allowed, reason=reason))
+			await self.write(self.verdict(request, asked, allowed=allowed, reason=reason or refusal(tool_input, REFUSED)))
+			if reason not in (UNANSWERED, STOPPED_REASON):
+				await self.report(to_hub.Answered(request=request))
 
 	async def refuse_all(self) -> None:
 		""" Refuses the permission requests that wait, as a turn stops. """

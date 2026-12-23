@@ -259,14 +259,13 @@ class RemoteSession(Session):
 		if allowed and request == self.blocked_request and terminal.blocked_call(self.text()) == self.blocked_call:
 			self.pty.write(terminal.ALLOW_ONCE)
 			self.busy = True
+		if allowed is not None:
+			self.happened.emit(self, to_hub.Answered(request=request))
 
 	def on_wait_ended(self) -> None:
-		""" Ends the wait of the request the timer is named after. A `partial` of the session kept by its own timer would make
-		a cycle, which the garbage collector may free on any thread, where Qt crashes. """
-		self.expire(self.sender().objectName())
-
-	def expire(self, request: str) -> None:
-		""" Gives up on a request nobody answered, which Claude Code's own dialog then asks. """
+		""" Gives up on the request the timer is named after, which Claude Code's own dialog then asks. A `partial` of the session
+		kept by its own timer would make a cycle, which the garbage collector may free on any thread, where Qt crashes. """
+		request = self.sender().objectName()
 		self.answer(request, {}, allowed=None)
 		self.happened.emit(self, to_hub.Expired(request=request))
 

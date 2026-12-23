@@ -192,7 +192,7 @@ def test_a_verdict_from_her_face_lets_the_tool_run(headless: Headless) -> None:
 	assert answers(headless) == ["allow"]
 	told = headless.told()
 	assert told[told.index("prompt write notes.txt"):told.index("reply Written.") + 1] == [
-		"prompt write notes.txt", "session", "tool Write", "asked Write r1", "place", "reply Written.",
+		"prompt write notes.txt", "session", "tool Write", "asked Write r1", "answered r1", "place", "reply Written.",
 	]
 
 
@@ -368,9 +368,9 @@ def test_a_codex_sister_reports_its_tools_and_cumulative_usage(codex: Headless) 
 	for size in (45, 28):
 		codex.core.on_happened(session, to_hub.Usage(model=child.model, context=size, input=8, cache_read=3, output=2))
 	row, = usage_log.for_hub()
-	assert (row["turns"], row["peak_context"], row["input"], row["cache_read"], row["output"]) == (2, 45, 16, 6, 4)
+	assert (row.turns, row.peak_context, row.input, row.cache_read, row.output) == (2, 45, 16, 6, 4)
 	codex.core.on_happened(session, to_hub.Usage(model="gpt-6.2-sol", context=50, input=9))
-	assert {row["model"]: row["input"] for row in usage_log.for_hub()} == {child.model: 16, "gpt-6.2-sol": 9}
+	assert {row.model: row.input for row in usage_log.for_hub()} == {child.model: 16, "gpt-6.2-sol": 9}
 
 
 def test_codex_compacts_the_calling_thread_after_answering(codex: Headless) -> None:

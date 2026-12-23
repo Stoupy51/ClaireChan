@@ -147,7 +147,7 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
 		assert (await wait_for(hub, "asked"))["input"] == {"file_path": "notes.txt"}
 		await runner.handle(decoded({"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": True}))
-		await wait_for(hub, "reply")
+		assert (await wait_for(hub, "answered"))["request"] == "r1"
 		await eventually_async(lambda: "control_response" in seen.read_text(encoding="utf-8"), "the answer to reach the agent", WAIT_S)
 		rows = map(json.loads, seen.read_text(encoding="utf-8").splitlines())
 		answer = next(row for row in rows if row["type"] == "control_response")

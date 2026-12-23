@@ -43,7 +43,7 @@ MACHINE: str = "pc"
 LOCAL: Path = Path(os.environ["LOCALAPPDATA"]) / "ClaireChan" if os.environ.get("LOCALAPPDATA") else APP_DATA
 """ Where the PC keeps what only it needs: never in a roaming profile or in a folder synchronized elsewhere. """
 SEND_WAIT_S: float = 60.0
-ENDINGS: tuple[type[to_hub.Happened], ...] = (to_hub.Reply, to_hub.Failed, to_hub.Expired, to_hub.Died)
+ENDINGS: tuple[type[to_hub.Happened], ...] = (to_hub.Reply, to_hub.Failed, to_hub.Answered, to_hub.Expired, to_hub.Died)
 """ What ends a turn or a request, which the hub would show as running forever if it missed it. """
 MISSED_MAX: int = 200
 """ How many `ENDINGS` are kept while the hub is out of reach, the oldest dropped first. """

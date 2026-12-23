@@ -53,19 +53,20 @@ export function renderThread(append = false) {
 	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
 	const brief = isChild(state.current) && !state.earlier.has(state.current) && history.find((event) => event.kind === "prompt");
 	const settled = events.findLastIndex((event) => SETTLES.has(event.kind));
+	const closed = new Set(events.filter((event) => ["answered", "expired"].includes(event.kind)).map((event) => event.request));
+	const waiting = events.filter((event, index) => event.kind === "asked" && index > settled && !closed.has(event.request));
 	let tools = [];
 	events.forEach((event, index) => {
 		if (event.kind === "tool") {
 			tools.push(event);
 			return;
 		}
-		if (event.kind === "result") return;
+		if (["result", "answered"].includes(event.kind)) return;
 		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
-		const waiting = event.kind === "asked" && index > settled && !expired.has(event.request);
-		if (!tail?.waiting) tail = { history, start: start + index, kept: kept + nodes.length, waiting };
+		if (!waiting.length || event === waiting[0]) tail = { history, start: start + index, kept: kept + nodes.length };
 		const node = event.kind === "asked"
-			? renderAsk(event, waiting, expired.has(event.request))
+			? renderAsk(event, waiting.includes(event), expired.has(event.request))
 			: renderEvent(event, events[index + 1], index === events.length - 1, brief);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) {
@@ -74,7 +75,7 @@ export function renderThread(append = false) {
 		}
 	});
 	if (tools.length) {
-		if (!tail?.waiting) tail = {
+		if (!waiting.length) tail = {
 			history, start: start + events.indexOf(tools[0]), kept: kept + nodes.length,
 			tools: new Set(tools.map((tool) => tool.use)),
 		};
