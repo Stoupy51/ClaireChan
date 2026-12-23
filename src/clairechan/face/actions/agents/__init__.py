@@ -4,6 +4,7 @@ from clairechan.claude_code import EFFORTS, REPORTS
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.i18n import tr
 
 # Constants
 GROUP: Group = Group("agents", "Agents and sister sessions")
@@ -53,6 +54,17 @@ ACTIONS: list[Action] = [
 		threaded=True,
 	),
 	Action(
+		name="tell_assistant",
+		description="For a sister session only: writes to the assistant the user talks to, who reads it as a turn of their own. "
+		"Use it when asked to send them a message, never SendMessage, whose names do not tell which session is theirs.",
+		run=lambda arguments: tell_assistant(arguments["name"] or "", arguments["message"] or ""),
+		parameters={
+			"name": Parameter("The short name of your session.", required=True),
+			"message": Parameter("All they need to act, as they have not read your conversation.", required=True),
+		},
+		child=True,
+	),
+	Action(
 		name="agent_usage",
 		description="What the background agents and the sister sessions used over a period, in all and by model or by conversation: "
 		"turns, largest context, tokens read from the cache, written to it, uncached and output.",
@@ -68,4 +80,14 @@ ACTIONS: list[Action] = [
 		},
 	),
 ]
+
+
+# Functions
+def tell_assistant(name: str, message: str) -> str:
+	""" Has the conversation her voice talks to read what a sister session writes, told it is not the user who speaks. """
+	CHILDREN.written.emit(tr(
+		f"The sister session {name} writes to you, it is not the user: {message}",
+		f"La session sœur {name} t'écrit, ce n'est pas l'utilisateur : {message}",
+	))
+	return tr("Sent.", "Envoyé.")
 

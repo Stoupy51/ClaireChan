@@ -93,6 +93,7 @@ def run(core: str) -> None:
 	CHILDREN.dreaming.connect(windows.dreams.on_started)
 	CHILDREN.changed.connect(PEER.send)
 	CHILDREN.refused.connect(tell_refused)
+	CHILDREN.written.connect(partial(assistant.turn.queue, origin="child"))
 	CHILDREN.resume()
 	CHILDREN.keep_rescanning()
 
