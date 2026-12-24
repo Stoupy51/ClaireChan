@@ -85,6 +85,14 @@ button:not(:disabled):active { transform: scale(0.97); }
 /* Pinned to the viewport, which the keyboard resizes: only the thread scrolls, never the page under the composer */
 .app { display: flex; position: fixed; inset: 0; overflow: hidden; }
 
+/* iPadOS blurs the top of an installed app unless WebKit finds, 4 px down, an opaque fixed box that takes presses: it colors the status bar with it */
+.status-edge { display: none; }
+@supports (-webkit-touch-callout: none) {
+	@media (display-mode: standalone) {
+		.status-edge { display: block; position: fixed; inset: 0 0 auto; height: 5px; background: var(--bg); }
+	}
+}
+
 .drawer {
 	--gap: 14px;
 	width: 296px;
