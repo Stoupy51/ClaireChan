@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import subprocess
 import time
 from datetime import date
 from pathlib import Path
@@ -13,6 +14,7 @@ from stouputils.typing import JsonDict
 
 from clairechan.conversations import accounts
 from clairechan.face.actions import find, route
+from clairechan.face.actions.agents import children
 from clairechan.face.actions.dream import load, memory as dream_memory, proposals, rollouts, service as dream, transcripts
 from clairechan.face.actions.report import Answer
 
@@ -417,6 +419,29 @@ def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dr
 	assert find("dream_review").run({}) == "No proposal is waiting."
 	assert "- Say how to run the tests: c'est déjà dans le README" in str(find("dream_digest").run({}))
 	assert not proposals.proposals()
+
+
+@pytest.mark.parametrize(("asked", "readers"), [({}, "sonnet"), ({"readers": "opus"}, "opus")])
+def test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model(
+	memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: dict[str, str], readers: str,
+) -> None:
+	briefs: list[str] = []
+
+	def run(*command: str, **_: object) -> subprocess.CompletedProcess[str]:
+		briefs.append(command[-1])
+		return subprocess.CompletedProcess(command, 0, "backgrounded - ab12 - Dream", "")
+
+	def ignored(*_: object) -> None:
+		return None
+
+	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
+	monkeypatch.setattr(children, "run", run)
+	monkeypatch.setattr(children, "lower_priority", ignored)
+	monkeypatch.setattr(children.Children, "start_watching", ignored)
+	monkeypatch.setattr(dream, "CHILDREN", children.Children())
+	find("dream").run({"account": "default", **asked})
+
+	assert [brief.splitlines()[-1] for brief in briefs] == [f"Readers: {readers}"]
 
 
 def test_a_dream_without_an_index_still_digests_and_proposes_one_and_without_a_memory_repository_says_so(

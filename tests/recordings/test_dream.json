@@ -46,5 +46,11 @@
 	],
 	"test_the_first_dream_reads_the_transcripts_written_in_its_last_days": [
 		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, read: {*: number}}"
+	],
+	"test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model[asked0-sonnet]": [
+		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}"
+	],
+	"test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model[asked1-opus]": [
+		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}"
 	]
 }
