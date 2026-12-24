@@ -323,7 +323,7 @@ export function renderList() {
 export function renderBar() {
 	const conversation = state.conversations.get(state.current);
 	$("title").textContent = title(conversation);
-	$("tasks").hidden = $("rename").hidden = $("delete").hidden = $("more").hidden = $("toggle-context").hidden = !conversation;
+	for (const id of ["tasks", "session-messages", "rename", "delete", "more", "toggle-context"]) $(id).hidden = !conversation;
 	placeContext();
 	renderGauge();
 	const child = Boolean(conversation?.child);

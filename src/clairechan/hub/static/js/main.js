@@ -13,6 +13,7 @@ import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from 
 import { open, prompt, remove, rename, renderAll, search, showPage } from "./conversations.js";
 import { languagePicker, showSettings, showSubscription, subscribe, unsubscribe, zonePicker } from "./settings.js";
 import { wireBackdrop } from "./dialog.js";
+import { showMessages } from "./session-messages.js";
 import { showTasks } from "./tasks.js";
 import { listen, unlockVoice } from "./voice.js";
 import { cancelDictation, deliberate, finishDictation, startDictation } from "./dictation.js";
@@ -92,6 +93,7 @@ function wire() {
 	};
 
 	$("tasks").onclick = () => showTasks(state.current);
+	$("session-messages").onclick = () => showMessages(state.current);
 	$("promote").onclick = () => send({ kind: "promote", conversation: state.current }) || notice(t("noConnection"));
 	$("rename").onclick = () => rename(state.conversations.get(state.current));
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });

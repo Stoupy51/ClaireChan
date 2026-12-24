@@ -4,6 +4,7 @@ from clairechan.claude_code import EFFORTS, REPORTS
 from clairechan.face.actions.agents import service as agents
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import Action, Group, Parameter
+from clairechan.hub_protocol.session_messages import sister_prompt
 from clairechan.i18n import tr
 
 # Constants
@@ -87,9 +88,6 @@ ACTIONS: list[Action] = [
 # Functions
 def tell_assistant(name: str, message: str) -> str:
 	""" Has the conversation her voice talks to read what a sister session writes, told it is not the user who speaks. """
-	CHILDREN.written.emit(tr(
-		f"The sister session {name} writes to you, it is not the user: {message}",
-		f"La session sœur {name} t'écrit, ce n'est pas l'utilisateur : {message}",
-	))
+	CHILDREN.written.emit(sister_prompt(name, message))
 	return tr("Sent.", "Envoyé.")
 

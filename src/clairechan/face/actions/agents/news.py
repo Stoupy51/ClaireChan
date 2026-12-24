@@ -1,11 +1,14 @@
 """ What the hub is told of a sister session while it works, read from its transcript. """
 # Imports
 import json
+from typing import assert_never
 
 import msgspec
 
 from clairechan.claude_code import stream, transcripts
+from clairechan.claude_code.progress import Progress, Prompt, Reply, Step
 from clairechan.conversations import accounts
+from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import outcome_of, tool_of
 from clairechan.link import to_core
 
@@ -19,7 +22,7 @@ class News:
 		self.child_id, self.name = child_id, name
 		self.session = self.cwd = self.state = ""
 		self.tail: transcripts.Tail | None = None
-		self.progress = transcripts.Progress()
+		self.progress = Progress()
 		self.sent = 0
 		""" How many events the hub was told. """
 
@@ -32,24 +35,35 @@ class News:
 		rows = self.tail.read() if self.tail else []
 		self.cwd = self.cwd or transcripts.folder_of_session(rows)
 		# Each entry's steps, then the outcomes of the tool calls it answers that failed or returned pictures
-		events = [
-			event for row in rows for event in [
-				*self.progress.steps([row]),
-				*(
-					msgspec.to_builtins(outcome_of(result)) for result in stream.read(json.dumps(row))
-					if isinstance(result, stream.Result)
-				),
+		steps = [
+			step for row in rows for step in [
+				*self.progress.steps([row]), *(each for each in stream.read(json.dumps(row)) if isinstance(each, stream.Result)),
 			]
 		] + (self.progress.end() if state != "running" else [])
-		if not events and before == (self.session, self.cwd, self.state):
+		if not steps and before == (self.session, self.cwd, self.state):
 			return None
-		shown = [
-			msgspec.to_builtins(tool_of(event["tool"], event["input"], event["use"])) if event["kind"] == "tool" else event
-			for event in events
-		]
 		told = to_core.Child(
-			id=self.child_id, name=self.name, state=state, session=self.session, cwd=self.cwd, start=self.sent, events=shown,
+			id=self.child_id, name=self.name, state=state, session=self.session, cwd=self.cwd, start=self.sent,
+			events=[msgspec.to_builtins(kept(step)) for step in steps],
 		)
-		self.sent += len(events)
+		self.sent += len(steps)
 		return told
+
+
+# Functions
+def kept(step: Step | stream.Result) -> to_hub.Events:
+	""" A step as the hub keeps it. """
+	match step:
+		case Prompt(text):
+			return to_hub.Prompt(text=text)
+		case stream.Said(text):
+			return to_hub.Said(text=text)
+		case stream.Used(tool, tool_input, use):
+			return tool_of(tool, tool_input, use)
+		case stream.Result():
+			return outcome_of(step)
+		case Reply(text):
+			return to_hub.Reply(text=text)
+		case _:
+			assert_never(step)
 

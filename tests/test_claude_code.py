@@ -31,6 +31,7 @@ from clairechan.claude_code import (
 	trust,
 	updates,
 )
+from clairechan.claude_code.progress import Progress, Prompt, Reply
 from clairechan.hub.store import Store
 
 # Constants
@@ -91,16 +92,16 @@ def test_a_compaction_asked_for_is_a_turn_of_its_own_and_its_summary_is_no_promp
 		return {"type": "user", "message": {"content": text}, **fields}
 
 	name = "<command-name>/compact</command-name>\n<command-message>compact</command-message>"
-	progress = transcripts.Progress()
+	progress = Progress()
 	rows = [
 		user("This session is being continued from a previous conversation.", isCompactSummary=True),
 		user("<local-command-caveat>Caveat</local-command-caveat>", isMeta=True),
 		user(f"{name}\n<command-args></command-args>"),
 		user("<local-command-stdout>Compacted</local-command-stdout>"),
 	]
-	assert progress.steps(rows) == [{"kind": "prompt", "text": "/compact"}]
-	assert progress.end() == [{"kind": "reply", "text": COMPACTED}]
-	assert progress.steps([user(f"{name}\n<command-args>keep the plan</command-args>")])[0]["text"] == "/compact keep the plan"
+	assert progress.steps(rows) == [Prompt("/compact")]
+	assert progress.end() == [Reply(COMPACTED)]
+	assert progress.steps([user(f"{name}\n<command-args>keep the plan</command-args>")]) == [Prompt("/compact keep the plan")]
 
 
 def test_the_selection_the_editor_adds_before_a_prompt_is_left_out_of_it() -> None:

@@ -920,6 +920,19 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 .tasks code { padding: 0; background: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .tasks summary code { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .tasks details[open] summary code { display: block; }
+/* What was received on the left and what was sent on the right, as in a messaging app */
+.exchanges { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; padding-right: 8px; }
+.exchanges .msg { max-width: min(92%, 640px); font-size: 0.88rem; }
+.exchanges .msg p { color: inherit; font-size: inherit; }
+.exchanges .msg code { white-space: pre-wrap; }
+.exchanges button { width: auto; }
+.exchanges .msg.got { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.exchange { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 12px; color: var(--muted); font-size: 0.78rem; }
+.exchange.sent { justify-content: flex-end; text-align: right; }
+.exchange.refused { margin-top: 0; color: var(--danger); }
+.exchange time.at { position: static; opacity: 1; }
+.exchange .peer { padding: 4px 0; background: none; color: var(--text); font-size: 0.82rem; font-weight: 600; text-align: inherit; }
+.exchange button.peer:hover { color: var(--accent-strong); text-decoration: underline; }
 .task-state { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .task-state[data-status="running"] { color: var(--accent-strong); }
 .task-state[data-status="failed"] { color: var(--danger); }

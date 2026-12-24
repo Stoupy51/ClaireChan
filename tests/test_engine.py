@@ -14,7 +14,7 @@ from waiting import eventually_async
 import clairechan.engines.codex_process as codex_module
 import clairechan.engines.engine as engine_module
 import clairechan.engines.process as process_module
-from clairechan.claude_code import stream
+from clairechan.claude_code import peers, stream
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.hub_protocol import to_hub
 from clairechan.runner.client import Runner
@@ -74,7 +74,7 @@ def test_a_process_starts_claude_code_with_the_options_and_environment_its_host_
 		await agent.close()
 
 	asyncio.run(scenario())
-	assert replies == ["given " + " ".join([*stream.OPTIONS, "--mine", "value", "--session-id", "c1"])]
+	assert replies == ["given " + " ".join([*stream.OPTIONS, peers.REPLAY, "--mine", "value", "--session-id", "c1"])]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="idle priority is a Windows process class")

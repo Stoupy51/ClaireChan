@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime
 
-from clairechan.claude_code import effort, panels, resume, stream, usage
+from clairechan.claude_code import effort, panels, peers, resume, stream, usage
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Engine, Listener
 from clairechan.hub_protocol import to_hub
@@ -37,7 +37,7 @@ class Process(Engine[stream.Event]):
 	async def start(self) -> None:
 		pick = resume.pick(self.session, self.conversation, self.account.projects)
 		self.resumed = pick[0] == "--resume"
-		await self.launch([*COMMAND, *stream.OPTIONS, *self.options, *pick], self.variables, errors=True)
+		await self.launch([*COMMAND, *stream.OPTIONS, peers.REPLAY, *self.options, *pick], self.variables, errors=True)
 
 	async def send(self, text: str, images: Sequence[stream.Image] = ()) -> None:
 		await self.ensure_started()
@@ -74,6 +74,8 @@ class Process(Engine[stream.Event]):
 			case stream.Limits(used, allowed, resets):
 				self.limited = not allowed
 				await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name, resets=resets))
+			case peers.Written(text):
+				await self.report(to_hub.Prompt(text=text))
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
 			case stream.Used(tool, tool_input, use):

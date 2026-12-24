@@ -11,6 +11,7 @@ import { $ } from "./dom.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList, settleDrafts } from "./conversations.js";
 import { renderTools } from "./settings.js";
+import { followMessages } from "./session-messages.js";
 import { listen, say } from "./voice.js";
 import { onHello, onMapChanged, onMaps } from "./maps/page.js";
 
@@ -215,6 +216,7 @@ function onEvent({ conversation: id, event }) {
 		if (id === state.current && contextOpen()) renderContext();
 		if (id === state.current) renderGauge();
 	}
+	followMessages(id, event);
 	const busy = state.busy.has(id);
 	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);

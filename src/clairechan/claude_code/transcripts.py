@@ -9,7 +9,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import COMPACTED, NOTES_OPEN, PROJECTS, unwrap_pastes
+from clairechan.claude_code import NOTES_OPEN, PROJECTS, peers, unwrap_pastes
 
 # Constants
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -22,8 +22,6 @@ FOLDER: re.Pattern[bytes] = re.compile(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"')
 """ The working folder an entry records, found in a transcript's raw lines without reading them as JSON. """
 MCP_SERVER: re.Pattern[bytes] = re.compile(rb'"name":\s*"mcp__([A-Za-z0-9_-]+?)__')
 """ The MCP server of a tool a session called, found the same way. """
-COMPACT: re.Pattern[str] = re.compile(r"<command-name>/compact</command-name>(?:.*<command-args>(.*)</command-args>)?", re.DOTALL)
-""" A `/compact` asked for, with what to keep of the conversation, which Claude Code writes once it is compacted. """
 
 
 # Functions
@@ -117,6 +115,19 @@ def is_prompt(row: JsonDict) -> bool:
 	return bool(texts) and not texts[0].startswith("<")
 
 
+def prompt_in(row: JsonDict) -> str:
+	""" The prompt of the user or of another session an entry holds, empty for any other entry.
+	One sent during a turn is an attachment of that turn, and not a `user` entry. """
+	queued: JsonDict = row.get("attachment", {})
+	if queued.get("type") == "queued_command":
+		origin: JsonDict = queued.get("origin") or {}
+		told: JsonDict = {"type": "user", "message": {"content": queued["prompt"]}, "origin": origin}
+		return prompt_in(told) if origin.get("kind") in ("human", "peer") else ""
+
+	text = " ".join(texts_of(row))
+	return peers.written_by_peer(row.get("origin"), text) or (text if is_prompt(row) else "")
+
+
 def texts_of(row: JsonDict) -> list[str]:
 	""" The texts of an entry's message, minus its tool calls, results, thinking, the editor's context and the notes the app adds. """
 	content = row.get("message", {}).get("content", "")
@@ -166,59 +177,6 @@ class Tail:
 		self.offset += start
 		self.lines += data.count(b"\n", 0, start)
 		return rows
-
-
-class Progress:
-	""" A session's work as it goes, turned from its transcript's entries into steps: the prompts the user typed,
-	every text of the model (`said`), every tool it called (`tool`, with its `input`), and once a turn is over its last text (`reply`).
-	Tool results, agents and slash commands but `/compact` are left out.
-
-	>>> progress = Progress()
-	>>> user = {"type": "user", "message": {"content": "Lance les tests."}}
-	>>> said = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Je lance."}, {"type": "tool_use"}]}}
-	>>> [step["kind"] for step in progress.steps([user, said])]
-	['prompt', 'said', 'tool']
-	>>> queued = {"type": "queued_command", "prompt": "Et le lint.", "origin": {"kind": "human"}}
-	>>> progress.steps([{"type": "attachment", "attachment": queued}])
-	[{'kind': 'prompt', 'text': 'Et le lint.'}]
-	>>> progress.end(), progress.end()
-	([{'kind': 'reply', 'text': 'Je lance.'}], [])
-	"""
-
-	def __init__(self) -> None:
-		self.last = ""
-		""" The last text of the turn running, which becomes its reply once the turn is over. """
-
-	def steps(self, rows: Iterable[JsonDict]) -> list[JsonDict]:
-		""" The steps of new entries of the transcript, a prompt ending the turn before it unless that turn took it in. """
-		found: list[JsonDict] = []
-		for row in rows:
-			# A message the user sends during a turn is an attachment of that turn, and not a `user` entry
-			queued: JsonDict = row.get("attachment", {})
-			if queued.get("type") == "queued_command" and queued.get("origin", {}).get("kind") == "human":
-				told: JsonDict = {"type": "user", "message": {"content": queued["prompt"]}}
-				found += [{"kind": "prompt", "text": " ".join(texts_of(told))}] if is_prompt(told) else []
-			elif is_prompt(row):
-				found += [*self.end(), {"kind": "prompt", "text": " ".join(texts_of(row))}]
-			elif row.get("type") == "user" and (compact := COMPACT.match(" ".join(texts_of(row)))):
-				found += [*self.end(), {"kind": "prompt", "text": f"/compact {compact[1] or ''}".strip()}]
-				self.last = COMPACTED
-			elif row.get("type") == "assistant" and not (row.get("isSidechain") or row.get("isMeta")):
-				found += [step for block in row["message"]["content"] if (step := self.step(block))]
-		return found
-
-	def step(self, block: JsonDict) -> JsonDict | None:
-		if block.get("type") == "tool_use":
-			return {"kind": "tool", "tool": str(block.get("name", "")), "input": block.get("input") or {}, "use": block.get("id", "")}
-		if block.get("type") == "text" and (text := str(block.get("text", "")).strip()):
-			self.last = text
-			return {"kind": "said", "text": text}
-		return None
-
-	def end(self) -> list[JsonDict]:
-		""" The reply of the turn running, once it is over, nothing when it said nothing. """
-		reply, self.last = self.last, ""
-		return [{"kind": "reply", "text": reply}] if reply else []
 
 
 def folder_of_session(rows: Iterable[JsonDict]) -> str:

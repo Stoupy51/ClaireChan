@@ -17,7 +17,7 @@ import msgspec
 import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import unwrap_pastes
+from clairechan.claude_code import peers, unwrap_pastes
 from clairechan.claude_code.stream import ERROR_CHARS, Result, pictures
 from clairechan.paths import APP_DATA
 
@@ -237,8 +237,8 @@ def result_of(event: PostToolUse | PostToolUseFailure) -> Result | None:
 		case PostToolUseFailure(tool_use_id=use, error=error):
 			return Result(use, failed=True, text=error[:ERROR_CHARS], images=[])
 		case PostToolUse(tool_use_id=use, tool_response=response):
-			images = pictures(response)
-			return Result(use, failed=False, text="", images=images) if images else None
+			images, refused = pictures(response), peers.refusal(response)
+			return Result(use, failed=bool(refused), text=refused, images=images) if images or refused else None
 
 
 def tool_decision(decision: Literal["ask", "deny"], reason: str) -> bytes:

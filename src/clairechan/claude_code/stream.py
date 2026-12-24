@@ -9,7 +9,7 @@ import msgspec
 import stouputils as stp
 from stouputils.typing import JsonDict, is_generic_instance
 
-from clairechan.claude_code import mcp_servers
+from clairechan.claude_code import mcp_servers, peers
 from clairechan.claude_code.transcripts import context_size
 from clairechan.claude_code.usage import Measured, Spent, breakdown, spent
 from clairechan.paths import APP_DATA
@@ -18,7 +18,7 @@ from clairechan.paths import APP_DATA
 FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
 	"--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
-	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session",
+	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session", peers.REPLAY,
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
@@ -107,7 +107,7 @@ class Finished:
 	text: str
 
 
-type Event = Started | Asked | Limits | Said | Used | Result | Context | Spent | Finished | Measured
+type Event = Started | Asked | Limits | Said | Used | Result | Context | Spent | Finished | Measured | peers.Written
 type Image = tuple[str, str]
 """ A picture sent with a prompt: its media type, such as image/jpeg, and its bytes in base64. """
 
@@ -192,9 +192,8 @@ def read(line: str) -> list[Event]:
 	row: JsonDict = json.loads(line)
 	match row.get("type"):
 		case "system" if row.get("subtype") == "init":
-			names: list[object] = row.get("tools") or []
-			tools = tuple(str(tool) for tool in names)
-			return [Started(row["session_id"], str(row.get("model") or ""), mcp_servers.init_servers(row), tools)]
+			tools: list[str] = row.get("tools") or []
+			return [Started(row["session_id"], str(row.get("model") or ""), mcp_servers.init_servers(row), tuple(tools))]
 		case "control_request" if row["request"].get("subtype") == "can_use_tool":
 			return [Asked(row["request_id"], row["request"]["tool_name"], row["request"]["input"])]
 		case "rate_limit_event":
@@ -210,6 +209,8 @@ def read(line: str) -> list[Event]:
 			return [found for found in blocks(row["message"].get("content", [])) if isinstance(found, Used)]
 		case "user" if isinstance(row["message"].get("content"), list):
 			return [found for block in row["message"]["content"] if (found := result(block))]
+		case "user" if told := peers.written_by_peer(row.get("origin"), str(row["message"].get("content"))):
+			return [peers.Written(told)]
 		case "control_response":
 			answered: JsonDict = row["response"].get("response") or {}
 			return [Measured(breakdown(answered))] if "categories" in answered else []
@@ -241,11 +242,12 @@ def result(block: JsonDict) -> Result | None:
 		return None
 	failed, content = bool(block.get("is_error")), block.get("content")
 	images = pictures(content)
-	if not failed and not images:
-		return None
 	parts = msgspec.convert(content, list[object]) if isinstance(content, list) else [content]
 	text = "\n".join(str(part.get("text", "")) if is_generic_instance(part, dict[str, object]) else str(part or "") for part in parts)
-	return Result(str(block.get("tool_use_id") or ""), failed, text.strip()[:ERROR_CHARS] if failed else "", images)
+	error = peers.refusal(text) or (text.strip() if failed else "")
+	if not failed and not error and not images:
+		return None
+	return Result(str(block.get("tool_use_id") or ""), failed or bool(error), error[:ERROR_CHARS], images)
 
 
 def pictures(value: object) -> list[Image]:
@@ -274,9 +276,7 @@ def pictures(value: object) -> list[Image]:
 def record(line: str) -> None:
 	""" Keeps the field names of the last line of each kind the app reads, which `broken_lines` checks. """
 	row: JsonDict = json.loads(line)
-	kind = row.get("type", "")
-	if kind == "system" and row.get("subtype") == "init":
-		kind = "system/init"
+	kind = "system/init" if row.get("subtype") == "init" else row.get("type", "")
 	if kind not in FIELDS:
 		return
 

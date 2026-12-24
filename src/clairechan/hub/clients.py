@@ -227,6 +227,13 @@ def add_clients(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device 
 		history = hub.store.events(conversation_id, max(after, start), before=before)
 		return Response(msgspec.json.encode(history), media_type="application/json", headers={"X-Earlier": str(int(bool(start)))})
 
+	@app.get("/api/conversations/{conversation_id}/messages")
+	async def session_messages(conversation_id: str, connection: HTTPConnection) -> Response:
+		if not authorize(connection, "client"):
+			return JSONResponse({"error": "unauthorized"}, status_code=401)
+		found = msgspec.json.encode(hub.store.session_messages(conversation_id))
+		return Response(found, media_type="application/json", headers={"Cache-Control": "no-store"})
+
 	@app.websocket("/ws/client")
 	async def client(socket: WebSocket) -> None:
 		if device := authorize(socket, "client"):

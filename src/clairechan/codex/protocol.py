@@ -16,6 +16,7 @@ from clairechan.claude_code.stream import Asked, Event, Finished, Image, Limits,
 from clairechan.claude_code.usage import Measured
 from clairechan.codex.shell import unwrapped
 from clairechan.conversations.permission import QUESTION_TOOL, mask_text
+from clairechan.hub_protocol.events import tool_of
 from clairechan.hub_protocol.to_hub import Tool
 
 # Constants
@@ -204,7 +205,8 @@ def item(entry: JsonDict) -> list[Message]:
 		case "fileChange" if entry["status"] == "completed":
 			return [file_edit(change["path"], change["kind"]["type"], change["diff"]) for change in entry["changes"]]
 		case "mcpToolCall":
-			return [Tool(tool=f"{entry['server']}.{entry['tool']}", input={})]
+			# Codex gives null for a call without arguments
+			return [tool_of(f"{entry['server']}.{entry['tool']}", entry["arguments"] or {})]
 		case _:
 			return []
 

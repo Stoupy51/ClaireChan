@@ -12,6 +12,7 @@ import stouputils as stp
 from clairechan.claude_code import HOME, edits, stream, usage
 from clairechan.conversations.permission import detail_of
 from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol.session_messages import SENDERS
 
 # Constants
 STOPPED: str = "Stopped."
@@ -37,13 +38,17 @@ def shortened(tool_input: dict[str, object]) -> dict[str, object]:
 
 
 def tool_of(tool: str, tool_input: Mapping[str, object], use: str | msgspec.UnsetType = msgspec.UNSET) -> to_hub.Tool:
-	""" A tool call as the hub keeps it: its input shortened, and the lines it adds and removes when it writes a file.
+	""" A tool call as the hub keeps it: its input shortened, but for a message to another session, which the hub lists whole,
+	and the lines it adds and removes when it writes a file.
 
 	>>> tool_of("Edit", {"file_path": "a.py", "old_string": "a", "new_string": "b\\nc"}, "t1")
 	Tool(tool='Edit', input={'file_path': 'a.py', 'old_string': 'a', 'new_string': 'b\\nc'}, use='t1', added=2, removed=1)
+	>>> len(tool_of("SendMessage", {"to": "Tests", "message": "x" * 400}).input["message"])
+	400
 	"""
 	added, removed = edits.lines_changed(tool, tool_input)
-	return to_hub.Tool(tool=tool, input=shortened(dict(tool_input)), use=use, added=added, removed=removed)
+	whole = {"message": tool_input["message"]} if tool in SENDERS and "message" in tool_input else {}
+	return to_hub.Tool(tool=tool, input=shortened(dict(tool_input)) | whole, use=use, added=added, removed=removed)
 
 
 def asked_of(request: str, tool: str, tool_input: Mapping[str, object]) -> to_hub.Asked:
