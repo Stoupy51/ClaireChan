@@ -45,8 +45,10 @@ LOAD: str = """JSON.stringify({
 	files: performance.getEntriesByType("resource").map((entry) => `${entry.responseStatus} ${entry.name}`),
 })"""
 """ What a page tells of its load: its address and state, its errors, and each file it fetched with its status, 0 when refused. """
-REFUSED: str = 'performance.getEntriesByType("resource").some((entry) => !entry.responseStatus)'
-""" Whether a file of the page never came, which Chrome does not always tell by an event. """
+LACKING: str = """(
+	document.readyState === "complete" && performance.getEntriesByType("resource").some((entry) => !entry.responseStatus)
+)"""
+""" Whether the page ended its load without one of its files, which Chrome does not always tell by an event. """
 QUESTIONS_MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -148,6 +150,11 @@ def serve(api: dict[str, object], mock: str, *, worker: bool = False) -> PageSer
 	With `worker`, it serves its service worker and the files of the shell too,
 	which the page then keeps for a start without network. """
 	class Hub(BaseHTTPRequestHandler):
+		# Chrome then keeps its connections: one per file, about 54 a page, would end up leaving Windows without ports or buffers
+		protocol_version = "HTTP/1.1"
+		# The headers leave with the body, which would else wait for the page to acknowledge them
+		wbufsize = -1
+
 		def do_GET(self) -> None:
 			if answer := next((value for path, value in api.items() if self.path.startswith(path)), None):
 				body, kind = json.dumps(answer).encode(), "application/json"
@@ -260,16 +267,17 @@ def loaded(page: Devtools, address: str) -> None:
 	page.call("Network.enable")
 	for attempt in range(3):
 		page.failed.clear()
+		# The address a page is already at, when it ends with a "#" part, would not load it again
+		page.call("Page.navigate", {"url": "about:blank"})
 		navigated = page.call("Page.navigate", {"url": address})
 		assert "errorText" not in navigated, navigated
 		try:
-			eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
-		except AssertionError as error:
-			if attempt == 2 or not page.run(REFUSED):
-				raise AssertionError(f"{error}: {page.run(LOAD)}, failed loads: {page.failed}") from None
-		else:
-			if "net::ERR_NO_BUFFER_SPACE" not in page.failed:
+			eventually(lambda: page.run(f"Boolean(window.__socket) || {LACKING}"), "the page to open its socket, its modules loaded")
+			if page.run("Boolean(window.__socket)") and "net::ERR_NO_BUFFER_SPACE" not in page.failed:
 				return
+		except AssertionError as error:
+			raise AssertionError(f"{error}: {page.run(LOAD)}, failed loads: {page.failed}") from None
+		assert attempt < 2, f"the page lacks a file: {page.run(LOAD)}, failed loads: {page.failed}"
 		page.run('localStorage.removeItem("loads")')  # The mock counts its loads, which start over with this one
 
 
