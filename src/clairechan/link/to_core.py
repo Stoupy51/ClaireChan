@@ -121,7 +121,7 @@ class Child(ToCore, tag="child"):
 	id: str
 	name: str
 	state: str
-	""" `running`, `done` or `failed`. """
+	""" `running`, `done` or `failed`, or `released` once its process ended for the PC to resume its session itself. """
 	session: str = ""
 	cwd: str = ""
 	start: int = 0

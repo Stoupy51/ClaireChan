@@ -89,6 +89,39 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
 
 
+def test_a_sister_session_at_rest_becomes_a_conversation_the_pc_resumes(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "session": "s1", "cwd": "D:/dev", "events": []}
+	asked: JsonDict = {"kind": "promote", "conversation": "child-ab12"}
+	context: JsonDict = {
+		"kind": "context", "model": "opus", "used": 90_000, "window": 1_000_000, "categories": [], "mcp_tools": [], "mcp_deferred": [],
+		"agents": [],
+	}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({**child, "state": "running"})
+		receive_until(user, "conversation")
+		user.send_json(asked)
+		assert receive_until(user, "error")["text"] == "It runs a turn: move it once done."
+
+		on_pc.send_json({**child, "state": "done", "model": "opus", "effort": "max"})
+		on_pc.send_json({"kind": "event", "conversation": "child-ab12", "event": context})
+		receive_until(user, "context")
+		user.send_json(asked)
+		assert receive_until(on_pc, "promote")["conversation"] == "child-ab12"
+		on_pc.send_json({"kind": "adopt", "conversation": "child-ab12", "title": "Tests"})
+		shown = receive_until(user, "conversation")
+		assert [shown[key] for key in ("child", "title", "model", "effort", "autocompact")] == ["", "Tests", "opus", "max", 1_000_000]
+		held: JsonDict = {"kind": "session", "session": "s1", "account": "pro"}
+		on_pc.send_json({"kind": "event", "conversation": "child-ab12", "event": held})
+		assert receive_until(user, "conversation")["account"] == "pro"
+
+		# What its watch still tells leaves it a conversation
+		on_pc.send_json({**child, "state": "done"})
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": []})
+		sent = receive_until(on_pc, "prompt")
+		assert [sent[key] for key in ("session", "account", "cwd", "autocompact")] == ["s1", "pro", "D:/dev", 1_000_000]
+
+
 def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_once(store: Store, client: TestClient) -> None:
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "state": "running", "session": "s1"}

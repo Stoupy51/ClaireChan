@@ -5,7 +5,7 @@ import base64
 import uuid
 from typing import TYPE_CHECKING
 
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub, to_runner
 
 if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
@@ -29,5 +29,5 @@ async def written(hub: Hub, sound: bytes) -> str:
 		return ""
 	finally:
 		del hub.asked[request]
-	return told.text if isinstance(told, to_runner.Transcribed) else ""
+	return told.text if isinstance(told, to_hub.Transcribed) else ""
 

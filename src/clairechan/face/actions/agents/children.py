@@ -4,19 +4,17 @@ and the end of their work. """
 import logging
 import threading
 import time
-from contextlib import suppress
 from pathlib import Path
 
 import msgspec
-import pyte
 import stouputils as stp
 from PySide6.QtCore import QObject, Signal
-from winpty import PtyProcess
 
-from clairechan.claude_code import background, environment, run, terminal, trust
+from clairechan.claude_code import background, environment, run, trust
 from clairechan.config import Config
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
+from clairechan.face.actions.agents.attached import type_into
 from clairechan.face.actions.agents.listing import listed
 from clairechan.face.actions.agents.news import News
 from clairechan.face.actions.agents.restart import lower_priority
@@ -32,10 +30,6 @@ SHORT_JOB_S: int = 60
 """ A child that never shows as working is done once it has been idle this long. """
 RESCAN_S: int = 30
 """ How often every background session is read again, to follow those that work while nobody watches them. """
-ATTACH_S: float = 20.0
-""" How long a child's terminal has to draw its prompt box. """
-SUBMIT_S: float = 3.0
-""" How long the terminal stays open after Enter, so that the child takes the message. """
 WAITING: Path = APP_DATA / "children.json"
 """ Each child not done yet, by its id, as a `Followed` for the face that starts again to keep watching them.
 An older file gives the name alone. """
@@ -261,35 +255,6 @@ class Children(QObject):
 			self.save()
 		agents.log_child_usage(session, name)
 		self.finished.emit(ending.read(name, child_id, session, failed=failed, quiet=quiet, wake=wake, dream=dream))
-
-
-# Functions
-def type_into(child_id: str, text: str, config: Path | None) -> bool:
-	""" Types the text into the child through a terminal nobody sees, closed once sent, and says whether it could. """
-	screen = pyte.Screen(200, 50)
-	output = pyte.Stream(screen)
-	ready = threading.Event()
-	argv = [*terminal.UTF8, *background.ATTACH, child_id]
-	pty = PtyProcess.spawn(argv, env=environment(config), dimensions=(screen.lines, screen.columns))
-
-	def read() -> None:
-		# Read until it closes, so that the terminal never blocks on a full pipe
-		with suppress(EOFError, OSError):
-			while True:
-				output.feed(pty.read(4096))
-				if terminal.takes_input(terminal.screen_text(screen)):
-					ready.set()
-
-	threading.Thread(target=read, daemon=True).start()
-	if shown := ready.wait(ATTACH_S):
-		pty.write(terminal.PASTE.format(text))
-		time.sleep(terminal.PASTE_DELAY_MS / 1000)
-		pty.write("\r")
-		time.sleep(SUBMIT_S)
-	# The attach may end on its own while winpty kills it, which Windows then refuses
-	with suppress(PermissionError):
-		pty.close(force=True)
-	return shown
 
 
 # Constants

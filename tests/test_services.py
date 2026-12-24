@@ -18,7 +18,7 @@ from clairechan import hidden_desktop, i18n
 from clairechan.claude_code import background, panels, terminal, transcripts
 from clairechan.conversations import registry
 from clairechan.face.actions import find, route
-from clairechan.face.actions.agents import children, restart, service as agents
+from clairechan.face.actions.agents import attached, children, restart, service as agents
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.desktop import programs
 from clairechan.face.actions.everyday import alarms, weather
@@ -244,8 +244,8 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 
 	monkeypatch.setattr(background, "run", claude_agents(active, [{"id": "ef56", "name": "MGS", "state": "failed"}]))
 	monkeypatch.setattr(restart.psutil, "process_iter", process_iter)
-	monkeypatch.setattr(children.PtyProcess, "spawn", spawn)
-	monkeypatch.setattr(children, "SUBMIT_S", 0)
+	monkeypatch.setattr(attached.PtyProcess, "spawn", spawn)
+	monkeypatch.setattr(attached, "SUBMIT_S", 0)
 	watched = children.Children()
 	monkeypatch.setattr(children.Children, "follow", follow)
 	watched.refused.connect(note)

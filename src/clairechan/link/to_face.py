@@ -36,6 +36,16 @@ class TellChild(ToFace, tag="tell_child"):
 	text: str
 
 
+class LeaveRunning(ToFace, tag="leave_running"):
+	""" The hub has the commands a sister session's turn waits for go on in the background. """
+	id: str
+
+
+class ReleaseChild(ToFace, tag="release_child"):
+	""" The hub makes a sister session a conversation: its process ends, which a `released` child then tells. """
+	id: str
+
+
 class RestartChild(ToFace, tag="restart_child"):
 	""" The hub picked what a sister session runs with next: its model, its effort, the window it compacts at.
 	An empty one, or 0, stays as it is. """
@@ -224,7 +234,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
-	| ConfirmModel | RestartChild
+	| ConfirmModel | RestartChild | LeaveRunning | ReleaseChild
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

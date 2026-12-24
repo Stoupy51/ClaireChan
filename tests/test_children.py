@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -10,11 +11,12 @@ from pathlib import Path
 import pytest
 from pc_app import sent_by
 
-from clairechan.claude_code import Choice, background, transcripts
+from clairechan.claude_code import Choice, background, terminal, transcripts
 from clairechan.face import notices
 from clairechan.face.actions import find
-from clairechan.face.actions.agents import children, ending, listing, restart, service as agents
+from clairechan.face.actions.agents import attached, children, ending, listing, restart, service as agents
 from clairechan.face.assistant import Assistant
+from clairechan.link import to_core
 
 
 # Functions
@@ -111,6 +113,7 @@ def test_a_sister_with_a_process_is_followed_from_its_files_without_starting_cla
 
 	monkeypatch.setattr(background, "sessions", asks_claude)
 	(tmp_path / "sessions").mkdir()
+	(tmp_path / "sessions" / "print.json").write_text(json.dumps({"pid": os.getpid(), "sessionId": "print-0"}), encoding="utf-8")
 	# A process number Windows and Linux never give stands for a session that crashed
 	for child_id, status, pid in (("busy", "busy", os.getpid()), ("asks", "waiting", os.getpid()), ("gone", "busy", 2**31 - 1)):
 		(tmp_path / "jobs" / child_id).mkdir(parents=True)
@@ -179,6 +182,72 @@ def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if
 
 	restart.restart(children.Children(), "ab12", Choice(model="sonnet"))
 	assert json.loads(job.read_text(encoding="utf-8"))["respawnFlags"][:2] == ["--model", "sonnet"]
+
+
+@pytest.mark.parametrize(("waiting", "awake", "typed"), [(False, True, [terminal.BACKGROUND]), (True, True, []), (False, False, [])])
+def test_the_command_a_sister_waits_for_is_left_to_run_by_a_key_unless_it_asks_a_permission_or_rests(
+	monkeypatch: pytest.MonkeyPatch, *, waiting: bool, awake: bool, typed: list[str],
+) -> None:
+	keys: list[str] = []
+
+	class Terminal:
+		""" Stands in for the pseudo-terminal of `claude attach`: draws the prompt box, then keeps what is typed until it closes. """
+		closed = threading.Event()
+
+		def read(self, _size: int) -> str:
+			if keys or self.closed.wait(0.05):
+				raise EOFError
+			return f"\x1b[H{terminal.RULE * 3}\r\n{terminal.PROMPT} "
+
+		def write(self, text: str) -> None:
+			keys.append(text)
+
+		def close(self, *, force: bool) -> None:
+			self.closed.set()
+
+	def spawn(*_: object, **__: object) -> Terminal:
+		return Terminal()
+
+	def listed(**_: object) -> dict[str, listing.Listed]:
+		return {"ab12": listing.Listed(None, "Reticle", waiting=waiting, awake=awake)}
+
+	monkeypatch.setattr(attached.PtyProcess, "spawn", spawn)
+	monkeypatch.setattr(attached, "listed", listed)
+	monkeypatch.setattr(attached, "SUBMIT_S", 0)
+	attached.leave_running(children.Children(), "ab12")
+	assert keys == typed
+
+
+@pytest.mark.parametrize(("status", "returncode", "stopped", "told"), [
+	("idle", 0, True, "released"), ("idle", 1, True, "refused"), ("shell", 0, False, "refused"), ("busy", 0, False, "refused"),
+	("", 0, False, "released"),
+])
+def test_a_sister_made_a_conversation_is_stopped_first_unless_it_or_its_command_still_works(
+	monkeypatch: pytest.MonkeyPatch, *, status: str, returncode: int, stopped: bool, told: str,
+) -> None:
+	commands: list[tuple[str, ...]] = []
+	heard: list[str] = []
+
+	def run(*arguments: str, **_: object) -> subprocess.CompletedProcess[str]:
+		commands.append(arguments)
+		return subprocess.CompletedProcess(arguments, returncode, "", "")
+
+	def live(_config: Path | None) -> dict[str, background.Row]:
+		return {"ab12": background.Row("working" if status == "busy" else "done", "ab12-0", "Tests", status)} if status else {}
+
+	def note_refused(_child_id: str, _why: str) -> None:
+		heard.append("refused")
+
+	def note_changed(child: to_core.Child) -> None:
+		heard.append(child.state)
+
+	monkeypatch.setattr(restart, "run", run)
+	monkeypatch.setattr(background, "live", live)
+	sisters = children.Children()
+	sisters.refused.connect(note_refused)
+	sisters.changed.connect(note_changed)
+	restart.release(sisters, "ab12")
+	assert (commands, heard) == ([("stop", "ab12")] if stopped else [], [told])
 
 
 def test_a_sister_that_ends_is_read_from_its_report_and_what_was_last_asked_of_it(

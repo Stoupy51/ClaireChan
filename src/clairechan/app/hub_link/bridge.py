@@ -14,7 +14,6 @@ from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import echoes, resumes, took_sent
 from clairechan.app.hub_link.sisters import CHILD_PREFIX
 from clairechan.app.permissions import Permissions
-from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, hooks, transcripts
 from clairechan.conversations import usage_log
@@ -25,7 +24,7 @@ from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import STOPPED
-from clairechan.link import PEER, to_core, to_face
+from clairechan.link import to_core
 
 if TYPE_CHECKING:
 	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
@@ -109,13 +108,10 @@ class HubBridge(QObject):
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
 				session.send(text, images_of(message.images))
-			case to_runner.ChildPrompt(conversation=conversation_id):
-				text = with_pictures(message.text, images_of(message.images))
-				PEER.send(to_face.TellChild(id=conversation_id.removeprefix(CHILD_PREFIX), text=text))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				self.choose(conversation, message)
-			case to_runner.Model():
-				sisters.restart(message)
+			case to_runner.ChildPrompt() | to_runner.Model() | to_runner.Promote():
+				sisters.on_message(message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -143,8 +139,8 @@ class HubBridge(QObject):
 				session.stop() if session.occupied else self.on_stopped(conversation)
 			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
 				session.measure()
-			case to_runner.Background(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
-				session.background()
+			case to_runner.Background():
+				sisters.leave_running(message, self.core.sessions.get(message.conversation))
 			case to_runner.Context(conversation=cid) if cid.startswith(CHILD_PREFIX):
 				self.teller.opened(cid, self.child_sessions.get(cid), lambda told: self.link.tell(cid, told))
 			case to_runner.MatrixSet(path=path, on=on):
@@ -161,7 +157,7 @@ class HubBridge(QObject):
 				shell_tasks.answer(self, message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Background()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
 				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
@@ -291,6 +287,9 @@ class HubBridge(QObject):
 	def on_child(self, child: to_core.Child) -> None:
 		""" Tells the hub what a child session her face follows did since the last time, all of it kept to be told on reconnection. """
 		conversation_id = CHILD_PREFIX + child.id
+		if child.state == "released":
+			sisters.promote(self, conversation_id)
+			return
 		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
 		told = to_hub.Child(
 			conversation=conversation_id, title=child.name, state=child.state, session=child.session, cwd=child.cwd,

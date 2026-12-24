@@ -13,7 +13,19 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.requests import HTTPConnection
 
 from clairechan.claude_code import Choice
-from clairechan.hub import accounts, appearance, from_client, placement, queues, resume, runners, security, to_client, voice
+from clairechan.hub import (
+	accounts,
+	appearance,
+	children,
+	from_client,
+	placement,
+	queues,
+	resume,
+	runners,
+	security,
+	to_client,
+	voice,
+)
 from clairechan.hub.store import FILE_BYTES, Conversation, Device, Store
 from clairechan.hub_protocol import to_hub, to_runner
 
@@ -96,6 +108,7 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 		case (
 			from_client.Stop() | from_client.SendNow() | from_client.Delete() | from_client.Rename() | from_client.Move()
 			| from_client.Context() | from_client.Unclear() | from_client.Model() | from_client.Resume() | from_client.Background()
+			| from_client.Promote()
 		):
 			if conversation := hub.store.conversation(message.conversation):
 				await on_conversation(hub, conversation, message)
@@ -120,6 +133,8 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 			# Claude Code reads a prompt typed now with the result of the command, at the step this opens
 			if conversation.id not in hub.after_turn:
 				await queues.release(hub, conversation.id)
+		case from_client.Promote():
+			await children.promote(hub, conversation)
 		case from_client.Model():
 			await placement.choose_model(hub, conversation, message)
 		case from_client.Rename(title=title):

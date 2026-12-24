@@ -3,7 +3,6 @@
 import { state } from "./state.js";
 import { element } from "./dom.js";
 import { t } from "./i18n.js";
-import { isChild } from "./conversations.js";
 import { send } from "./hub.js";
 import { describe } from "./steps.js";
 import { showTasks } from "./tasks.js";
@@ -26,11 +25,11 @@ const BACKGROUND_TOOLS = new Set(["Bash", "PowerShell", "Agent", "Task"]);
 // A shorter call ends before its button could be pressed
 const BACKGROUND_AFTER_S = 3;
 
-// The call the turn waits for, when it may go on in the background. A sister session has no terminal open to be asked in
+// The call the turn waits for, when it may go on in the background
 /** @param {string} id */
 function waited(id) {
 	const last = state.events.get(id)?.at(-1);
-	const able = last?.kind === "tool" && BACKGROUND_TOOLS.has(last.tool) && !last.input?.run_in_background && !isChild(id);
+	const able = last?.kind === "tool" && BACKGROUND_TOOLS.has(last.tool) && !last.input?.run_in_background;
 	return able && last.id !== state.backgrounded && Date.now() / 1000 - last.at >= BACKGROUND_AFTER_S ? last : null;
 }
 

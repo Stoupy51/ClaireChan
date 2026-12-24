@@ -18,7 +18,7 @@ from clairechan.hub.ears import DICTATE_URL, FRESH_BYTES, RATE, Dictation, Ears,
 from clairechan.hub.security import UNAUTHORIZED
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import to_hub
 from clairechan.voice import correction
 from clairechan.voice.correction import Corrector
 
@@ -140,7 +140,7 @@ def test_the_pc_writes_a_finished_dictation_while_it_is_connected(store: Store, 
 		socket.send_bytes(bytes(2 * RATE))
 		socket.send_text("end")
 		asked = receive_until(on_pc, "transcribe")
-		send(on_pc, to_runner.Transcribed(request=str(asked["request"]), text="Deux armes dual wield"))
+		send(on_pc, to_hub.Transcribed(request=str(asked["request"]), text="Deux armes dual wield"))
 		while not (heard := socket.receive_json())["final"]:
 			pass
 

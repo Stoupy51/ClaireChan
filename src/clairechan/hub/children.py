@@ -33,6 +33,14 @@ async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: 
 		hub.sent_pictures.setdefault(conversation.id, []).append((f"{text} {PICTURES}".lstrip(), pictures))
 
 
+async def promote(hub: Hub, conversation: Conversation) -> None:
+	""" Has the PC take a sister session as one of its conversations, once it has ended the process that holds its session. """
+	if conversation.child == "running":
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="It runs a turn: move it once done."))
+	elif conversation.child and not await hub.send_runner(conversation.runner, to_runner.Promote(conversation=conversation.id)):
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text="No runner is connected."))
+
+
 async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	""" Shows a child session a runner started in the background: its name, whether it still works,
 	and its steps (`prompt`, `said`, `tool`, `reply`), the `events` that follow its `start` first ones.

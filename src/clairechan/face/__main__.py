@@ -23,7 +23,7 @@ from clairechan import garbage, i18n, matrix, modules, parts
 from clairechan.claude_code import Choice
 from clairechan.config import USER_CONFIG, Config
 from clairechan.face import actions, notices, reconfigure
-from clairechan.face.actions.agents import restart
+from clairechan.face.actions.agents import attached, restart
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.dream import load
@@ -174,6 +174,10 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 			assistant.turn.terminal = terminal
 		case to_face.TellChild(id=child_id, text=text):
 			CHILDREN.tell(child_id, text)
+		case to_face.LeaveRunning(id=child_id):
+			attached.leave_running_later(CHILDREN, child_id)
+		case to_face.ReleaseChild(id=child_id):
+			restart.release_later(CHILDREN, child_id)
 		case to_face.RestartChild(id=child_id, model=model, effort=effort, window=window):
 			restart.restart_later(CHILDREN, child_id, Choice.offered(model, effort, autocompact=window))
 		case to_face.Hook(event=event):

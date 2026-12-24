@@ -32,7 +32,8 @@ function foreignPart(tag, attributes, body) {
 		return { title: t("fromAgent"), text: dedent(body.replace(/^\s*\[Subagent hand-back\][^\n]*\n/, "")), open: false };
 	}
 	const field = name => unescape(body.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] || "").trim();
-	return { title: t("fromTask"), text: [field("summary"), field("result")].filter(Boolean).join("\n\n"), open: false };
+	const result = field("result");
+	return { title: t("fromTask"), text: [field("summary"), result].filter(Boolean).join("\n\n"), open: !result };
 }
 
 // One card per block, as Claude Code may join several in one prompt, the text around them going in the last card

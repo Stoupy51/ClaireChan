@@ -48,7 +48,8 @@ class Process(msgspec.Struct, frozen=True, rename="camel"):
 	""" The file a running session keeps in the `sessions` folder of its account. """
 	pid: int
 	session_id: str
-	status: str
+	status: str = ""
+	""" Missing from the file of a `claude -p`. """
 	name: str = ""
 	job_id: str = ""
 	""" The id of a background session, empty for another. """

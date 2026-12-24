@@ -12,6 +12,7 @@ export const fr = {
 	accountUsage: "Usage des comptes",
 	listen: "Y attacher l'assistant du PC",
 	unlisten: "En détacher l'assistant du PC, qui ouvrira une nouvelle conversation",
+	promote: "En faire une conversation",
 	rename: "Renommer la conversation",
 	more: "Plus",
 	delete: "Supprimer la conversation",

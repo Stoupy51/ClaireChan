@@ -6,7 +6,7 @@ import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY
 import { $, PHONE, closeDrawer, grow, onSwipe } from "./dom.js";
 import { resetClocks, t, translatePage } from "./i18n.js";
 import { connect, reloadIfIdle, send, signOut } from "./hub.js";
-import { renderThread, showJump, toBottom } from "./thread.js";
+import { notice, renderThread, showJump, toBottom } from "./thread.js";
 import { attach, dropped, wireViewer } from "./attachments.js";
 import { showConsumption } from "./usage.js";
 import { ROOMY, contextOpen, placeContext, refreshContext, toggleContext } from "./context.js";
@@ -92,6 +92,7 @@ function wire() {
 	};
 
 	$("tasks").onclick = () => showTasks(state.current);
+	$("promote").onclick = () => send({ kind: "promote", conversation: state.current }) || notice(t("noConnection"));
 	$("rename").onclick = () => rename(state.conversations.get(state.current));
 	$("listen").onclick = () => send({ kind: "voice", conversation: state.voice === state.current ? "" : state.current });
 	$("delete").onclick = () => remove(state.conversations.get(state.current));

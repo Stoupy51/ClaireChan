@@ -272,6 +272,25 @@
 				"title": "Prefer",
 				"type": "object"
 			},
+			"Promote": {
+				"description": "The user made a sister session a conversation like the others. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"promote"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Promote",
+				"type": "object"
+			},
 			"Prompt": {
 				"description": "A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. ",
 				"properties": {
@@ -643,6 +662,9 @@
 				},
 				{
 					"$ref": "#/$defs/Resume"
+				},
+				{
+					"$ref": "#/$defs/Promote"
 				}
 			],
 			"discriminator": {
@@ -657,6 +679,7 @@
 					"move": "#/$defs/Move",
 					"name_machine": "#/$defs/NameMachine",
 					"prefer": "#/$defs/Prefer",
+					"promote": "#/$defs/Promote",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
 					"resume": "#/$defs/Resume",
@@ -3424,7 +3447,7 @@
 				"type": "object"
 			},
 			"Transcribed": {
-				"description": "What the PC wrote of the `transcribe` of the same `request`, which it sends the hub. ",
+				"description": "What the PC wrote of the `transcribe` of the same `request`. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -4367,6 +4390,25 @@
 				"title": "Prefer",
 				"type": "object"
 			},
+			"Promote": {
+				"description": "The user makes a sister session at rest a conversation of the PC, which `adopt` then tells. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"promote"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Promote",
+				"type": "object"
+			},
 			"Prompt": {
 				"description": "A prompt for a conversation, with the history a session that cannot resume it is told first. ",
 				"properties": {
@@ -4804,6 +4846,9 @@
 				},
 				{
 					"$ref": "#/$defs/Background"
+				},
+				{
+					"$ref": "#/$defs/Promote"
 				}
 			],
 			"discriminator": {
@@ -4829,6 +4874,7 @@
 					"mcp_call": "#/$defs/McpCall",
 					"model": "#/$defs/Model",
 					"prefer": "#/$defs/Prefer",
+					"promote": "#/$defs/Promote",
 					"prompt": "#/$defs/Prompt",
 					"rename": "#/$defs/Rename",
 					"reveal": "#/$defs/Reveal",

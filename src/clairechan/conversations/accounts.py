@@ -213,10 +213,14 @@ class Pool:
 		""" The transcript folders of the Claude accounts that have their own, the default login's left out. """
 		return list(dict.fromkeys(account.projects for account in self.accounts if account.engine == "claude" and account.config))
 
-	def environment_of(self, session: str) -> dict[str, str]:
-		""" The environment of a `claude` that resumes the session, on the account whose folder holds its transcript. """
+	def holder_of(self, session: str) -> Account:
+		""" The Claude account whose folder holds the transcript of the session, the default login when none has it. """
 		own = (account for account in self.accounts if account.engine == "claude" and account.config)
-		held = next((account for account in own if transcripts.sessions(session, account.projects)), Account(DEFAULT))
+		return next((account for account in own if transcripts.sessions(session, account.projects)), Account(DEFAULT))
+
+	def environment_of(self, session: str) -> dict[str, str]:
+		""" The environment of a `claude` that resumes the session, on the account that holds it. """
+		held = self.holder_of(session)
 		return environment(held.config, held.token)
 
 	def transcripts(self, session: str) -> list[Path]:

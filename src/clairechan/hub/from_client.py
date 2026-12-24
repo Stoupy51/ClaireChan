@@ -143,8 +143,12 @@ class Background(About, tag="background"):
 	""" The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. """
 
 
+class Promote(About, tag="promote"):
+	""" The user made a sister session a conversation like the others. """
+
+
 # Constants
-Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume
+Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

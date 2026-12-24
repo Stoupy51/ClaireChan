@@ -327,6 +327,7 @@ export function renderBar() {
 	placeContext();
 	renderGauge();
 	const child = Boolean(conversation?.child);
+	$("promote").hidden = !child || isBusy(conversation.id);
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	const assistant = /** @type {HTMLButtonElement} */ ($("listen"));
 	const attached = pc && conversation.id === state.voice;

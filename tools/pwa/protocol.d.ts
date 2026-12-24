@@ -388,6 +388,11 @@ declare namespace Protocol {
 			kind: "prefer";
 			account: string;
 		}
+		/** The user made a sister session a conversation like the others. */
+		interface Promote {
+			kind: "promote";
+			conversation: string;
+		}
 		/** A prompt for a conversation, a new one when `conversation` is empty, started on the `runner`, model and effort picked. */
 		interface Prompt {
 			kind: "prompt";
@@ -462,6 +467,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote;
 	}
 }

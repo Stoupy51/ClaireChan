@@ -85,6 +85,12 @@
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}"
 	],
+	"test_a_sister_session_whose_process_ended_becomes_a_conversation_of_the_account_that_holds_it": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
+		"hub runner>hub child: {conversation: str, cwd: str, effort: str, events: [], kind: str, model: str, session: str, start: number, state: str, title: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+	],
 	"test_a_spoken_prompt_shows_on_the_hub_with_its_conversation": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",

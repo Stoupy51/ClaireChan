@@ -111,6 +111,10 @@ class ChildPrompt(About, tag="child_prompt"):
 	images: list[Picture]
 
 
+class Promote(About, tag="promote"):
+	""" The user makes a sister session at rest a conversation of the PC, which `adopt` then tells. """
+
+
 class Verdict(About, tag="verdict"):
 	""" The answer of a device to the permission request `request`, with the `answers` picked for a question. """
 	request: str
@@ -213,12 +217,6 @@ class Transcribe(ToRunner, tag="transcribe"):
 	sound: str
 
 
-class Transcribed(ToRunner, tag="transcribed"):
-	""" What the PC wrote of the `transcribe` of the same `request`, which it sends the hub. """
-	request: str
-	text: str
-
-
 class McpCall(ToRunner, tag="mcp_call"):
 	""" A session of another machine, `runner`, calls the PC: the `mcp` request of that runner, which `mcp_answer` answers. """
 	runner: str
@@ -289,7 +287,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | Reveal
 	| SignIn | Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted
-	| Carry | Carried | Tasks | McpCall | Video | Transcribe | Background
+	| Carry | Carried | Tasks | McpCall | Video | Transcribe | Background | Promote
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

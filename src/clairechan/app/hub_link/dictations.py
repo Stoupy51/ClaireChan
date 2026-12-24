@@ -37,5 +37,5 @@ async def write(message: to_runner.Transcribe, listener: Listener, socket: Socke
 	text, _language, _probability = await asyncio.wrap_future(listener.transcribing(whisper, sound))
 
 	LOG.info("Wrote a dictation of the hub, %d characters", len(text))
-	await socket.send(to_hub.ENCODER.encode(to_runner.Transcribed(request=message.request, text=text)).decode())
+	await socket.send(to_hub.ENCODER.encode(to_hub.Transcribed(request=message.request, text=text)).decode())
 

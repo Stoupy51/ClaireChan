@@ -68,7 +68,7 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 			await hub.copying.on_uncopy(name, message)
 		case to_hub.Mirror():
 			await hub.copying.on_mirror(name, message)
-		case to_hub.Tasks(request=request) | to_runner.Transcribed(request=request):
+		case to_hub.Tasks(request=request) | to_hub.Transcribed(request=request):
 			if (waiting := hub.asked.get(request)) and not waiting.done():
 				waiting.set_result(message)
 		case to_hub.VideoPiece(request=request):
@@ -200,13 +200,17 @@ async def on_prompt(hub: Hub, runner: str, conversation: Conversation, event: to
 
 
 async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
-	""" A conversation a runner started by itself, such as one the PC app's voice talks to: the hub lists it as held there. """
+	""" A conversation a runner started by itself, such as one the PC app's voice talks to: the hub lists it as held there.
+	A sister session it made one of its conversations is one from then on, and compacts at the window it had. """
 	existing = hub.store.conversation(message.conversation)
 	title = message.title.strip()
-	if existing and (not title or existing.title == title):
+	if existing and not existing.child and (not title or existing.title == title):
 		return
 	conversation = existing or Conversation(message.conversation, runner=runner, updated=time.time())
 	conversation.title = title or conversation.title
+	if conversation.child:
+		known = hub.contexts.get(conversation.id)
+		conversation.child, conversation.updated, conversation.autocompact = "", time.time(), known.window if known else 0
 	hub.store.save(conversation)
 	await hub.broadcast(to_client.changed(conversation))
 

@@ -119,7 +119,7 @@ class Hub:
 		""" What last filled each conversation's context, as its runner told it. """
 		self.live: dict[str, to_hub.Live] = {}
 		""" How far each conversation's turn is, as its runner last told it. """
-		self.asked: dict[str, asyncio.Future[to_hub.Tasks | to_runner.Transcribed]] = {}
+		self.asked: dict[str, asyncio.Future[to_hub.Tasks | to_hub.Transcribed]] = {}
 		""" The answers waited for of the runners asked for background commands or for the words of a dictation, by request. """
 		self.videos: weakref.WeakValueDictionary[str, asyncio.Queue[to_hub.VideoPiece]] = weakref.WeakValueDictionary()
 		""" The pieces of the videos the runners send, by request, kept while a client's answer reads them. """

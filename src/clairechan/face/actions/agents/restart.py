@@ -1,4 +1,4 @@
-""" The process of a sister session: its priority, and its restart with another model, effort or context window. """
+""" The process of a sister session: its priority, its restart with another model, effort or context window, and its end. """
 # Imports
 import threading
 from pathlib import Path
@@ -9,6 +9,7 @@ import psutil
 from clairechan.claude_code import Choice, background, environment, run
 from clairechan.face.actions.agents.listing import listed
 from clairechan.i18n import tr
+from clairechan.link import to_core
 
 if TYPE_CHECKING:
 	from clairechan.face.actions.agents.children import Children
@@ -44,6 +45,25 @@ def restart(children: Children, child_id: str, choice: Choice) -> None:
 				"You were restarted to change your settings: go on with what you were doing.",
 				"Tu as été relancée pour changer tes réglages : reprends ce que tu faisais.",
 			))
+
+
+def release_later(children: Children, child_id: str) -> None:
+	""" Ends the child's process on a thread of its own, for the core to resume its session as one of her conversations. """
+	threading.Thread(target=release, args=(children, child_id), daemon=True).start()
+
+
+def release(children: Children, child_id: str) -> None:
+	with children.restarting:
+		child = listed().get(child_id)
+		if child and (child.awake or child.shell):
+			children.refused.emit(child_id, tr(
+				"The sister session did not become a conversation: it still works, or a command it left in the background runs.",
+				"La session sœur n'est pas devenue une conversation : elle travaille encore, ou une commande en arrière-plan tourne.",
+			))
+		elif child and run("stop", child_id, env=environment(child.config)).returncode:
+			children.refused.emit(child_id, tr("The sister session did not stop.", "La session sœur ne s'est pas arrêtée."))
+		else:
+			children.changed.emit(to_core.Child(id=child_id, name="", state="released"))
 
 
 def lower_priority(child_id: str) -> None:

@@ -23,7 +23,7 @@ from test_shell_tasks import launched, prompted, write
 from waiting import WAIT_S, eventually, eventually_async
 from websockets.exceptions import ConnectionClosedError
 
-from clairechan.app.hub_link import bridge as bridge_module, link as link_module
+from clairechan.app.hub_link import link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
@@ -37,7 +37,7 @@ from clairechan.conversations.registry import Conversation, Registry, full_listi
 from clairechan.hub.clients import MESSAGE_BYTES
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
 from clairechan.hub_protocol.steps import digests
-from clairechan.link import to_core, to_face
+from clairechan.link import PEER, to_core, to_face
 from clairechan.voice import audio
 from clairechan.voice.correction import Corrector
 from clairechan.voice.listener import Listener
@@ -285,7 +285,7 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 	def send(message: msgspec.Struct) -> None:
 		told.append(message)
 
-	monkeypatch.setattr(bridge_module.PEER, "send", send)
+	monkeypatch.setattr(PEER, "send", send)
 	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
 	picture = {"type": "image/png", "data": "iVBO"}
 	hub.on_message(decoded({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]}))
@@ -294,7 +294,10 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 	assert told == [to_face.TellChild(id="ab12", text=f"Regarde. (pictures: {saved})")]
 
 	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "model": "sonnet", "autocompact": 700_000}))
-	assert told[1:] == [to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000)]
+	hub.on_message(decoded({"kind": "background", "conversation": "child-ab12"}))
+	assert told[1:] == [
+		to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000), to_face.LeaveRunning(id="ab12"),
+	]
 
 	# Opened on the hub, a session no run of the app has followed yet, as after a reboot, is told with what it runs with
 	job = tmp_path / "codex" / "pro" / "jobs" / "ab12" / "state.json"
@@ -303,6 +306,35 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 	job.write_text(json.dumps({"respawnFlags": flags}), encoding="utf-8")
 	hub.on_message(decoded({"kind": "context", "conversation": "child-ab12"}))
 	assert [sent[-1][key] for key in ("conversation", "model", "effort")] == ["child-ab12", "opus", "max"]
+
+
+def test_a_sister_session_whose_process_ended_becomes_a_conversation_of_the_account_that_holds_it(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, core, sent = bridge
+	told: list[msgspec.Struct] = []
+	monkeypatch.setattr(PEER, "send", told.append)
+	transcript = tmp_path / "codex" / "pro" / "projects" / "p" / "s1.jsonl"
+	transcript.parent.mkdir(parents=True)
+	transcript.write_text("{}", encoding="utf-8")
+	entry = {
+		"id": "child-ab12", "title": "Tests", "runner": "pc", "session": "s1", "cwd": "D:/dev", "child": "done", "model": "opus",
+		"effort": "max",
+	}
+	hub.on_message(decoded({"kind": "conversations", "conversations": [entry]}))
+	hub.on_child(to_core.Child(id="ab12", name="Tests", state="done", session="s1"))
+	hub.on_message(decoded({"kind": "promote", "conversation": "child-ab12"}))
+	assert told == [to_face.ReleaseChild(id="ab12")] and not core.registry.get("child-ab12")
+
+	hub.on_child(to_core.Child(id="ab12", name="", state="released"))
+	kept = Registry(tmp_path / "conversations.json", tmp_path / "session_id").get("child-ab12")
+	assert kept and (kept.title, kept.session, kept.account, kept.cwd) == ("Tests", "s1", "pro", "D:/dev")
+	assert (kept.model, kept.effort) == ("opus", "max")
+	assert sent[-2:] == [
+		{"kind": "adopt", "conversation": "child-ab12", "title": "Tests"},
+		{"kind": "event", "conversation": "child-ab12", "event": {"kind": "session", "session": "s1", "account": "pro"}},
+	]
+	assert not hub.child_sessions
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(

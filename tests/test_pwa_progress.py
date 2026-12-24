@@ -70,28 +70,60 @@ def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sess
 		assert re.fullmatch(r"\ds · 1 task running · 1 sister session running · Thinking", str(page.run(PROGRESS)))
 
 
-@pytest.mark.parametrize("screen", ["phone", "desktop"])
-def test_a_command_that_lasts_can_be_left_to_run_in_the_background(chrome: Devtools, screen: str) -> None:
-	server = serve({"/api/conversations/c1/events": HISTORY}, MOCK)
+@pytest.mark.parametrize(("screen", "conversation"), [("phone", "c1"), ("desktop", "child-1")])
+def test_a_command_that_lasts_can_be_left_to_run_in_the_background(chrome: Devtools, screen: str, conversation: str) -> None:
+	server = serve({f"/api/conversations/{conversation}/events": HISTORY}, MOCK)
 	with opened(chrome, server, touch=screen == "phone") as page:
-		start(page, server.server_port, "c1")
+		start(page, server.server_port, conversation)
 		call = "{ id: %d, kind: 'tool', tool: '%s', input: %s, at: Date.now() / 1000 - %d }"
 		wait = "{ command: 'sleep 200', description: 'Wait for the whole cut of the film before the next step' }"
-		page.run(TELL % ("c1", "{ id: 1, kind: 'prompt', text: 'Go', at: Date.now() / 1000 - 200 }"))
+		page.run(TELL % (conversation, "{ id: 1, kind: 'prompt', text: 'Go', at: Date.now() / 1000 - 200 }"))
 		apart = "{ run_in_background: true }"
 		for tool, tool_input, ago in (("Bash", wait, 0), ("Read", "{}", 60), ("shell", wait, 60), ("Bash", apart, 60)):
-			page.run(TELL % ("c1", call % (2, tool, tool_input, ago)))
+			page.run(TELL % (conversation, call % (2, tool, tool_input, ago)))
 			assert not page.run(f"Boolean({BUTTON})"), (tool, tool_input, ago)
 
-		page.run(TELL % ("c1", call % (3, "Bash", wait, 1)))
+		page.run(TELL % (conversation, call % (3, "Bash", wait, 1)))
 		eventually(lambda: page.run(f"Boolean({BUTTON})"), "the button of a command that lasts")
 		assert not cut(page)
 		page.press(BUTTON)
-		assert page.run(SENT) == [{"kind": "background", "conversation": "c1"}]
+		assert page.run(SENT) == [{"kind": "background", "conversation": conversation}]
 		assert not page.run(f"Boolean({BUTTON})") and str(page.run(PROGRESS)).endswith("Thinking")
 
-		page.run(TELL % ("c1", call % (4, "Agent", "{}", 60)))
+		page.run(TELL % (conversation, call % (4, "Agent", "{}", 60)))
 		assert page.run(f"Boolean({BUTTON})")
+
+
+@pytest.mark.parametrize("screen", ["phone", "desktop"])
+def test_a_sister_session_at_rest_becomes_a_conversation_from_its_header(chrome: Devtools, screen: str) -> None:
+	server = serve({"/api/conversations/child-1/events": HISTORY}, MOCK)
+	listed = "window.__socket.onmessage({ data: JSON.stringify({ kind: 'conversation', id: 'child-1', title: 'Skills pack', %s }) })"
+	button = "document.querySelector('#promote:not([hidden])')"
+	with opened(chrome, server, touch=screen == "phone") as page:
+		start(page, server.server_port, "child-1")
+		page.run(listed % "runner: 'pc', updated: 3, child: 'running'")
+		assert not page.run(f"Boolean({button})")
+		page.run(listed % "runner: 'pc', updated: 3, child: 'done'")
+		if screen == "phone":
+			page.press("document.querySelector('#more')")
+		page.press(button)
+		assert page.run("window.__sent.filter(({ kind }) => kind === 'promote')") == [{"kind": "promote", "conversation": "child-1"}]
+
+		page.run(listed % "runner: 'pc', updated: 3, child: ''")
+		assert not page.run(f"Boolean({button})")
+		assert page.run("[document.querySelector('.child-prompt'), document.querySelector('#listen').hidden]") == [None, False]
+		assert "Skills pack" in str(page.run("document.querySelector('#list').textContent"))
+		assert "Skills pack" not in str(page.run("document.querySelector('#children').textContent"))
+
+
+def test_the_end_of_a_background_command_shows_whole_and_an_agent_s_report_folded(chrome: Devtools) -> None:
+	note = "<task-notification>\n<summary>%s</summary>\n%s</task-notification>"
+	ends = (note % ("Background command \"Film\" completed (exit code 0)", ""), note % ("Agent done", "<result>Long.</result>\n"))
+	history: list[JsonDict] = [{"id": at, "kind": "prompt", "text": text, "at": at} for at, text in enumerate(ends, start=1)]
+	server = serve({"/api/conversations/c1/events": history}, MOCK)
+	with opened(chrome, server) as page:
+		start(page, server.server_port, "c1")
+		assert page.run("[...document.querySelectorAll('#thread details.agent')].map((card) => card.open)") == [True, False]
 
 
 def test_compacting_a_sister_session_shows_at_once_until_it_is_done(chrome: Devtools) -> None:

@@ -16,6 +16,8 @@ class Listed:
 	waiting: bool
 	""" Whether it waits for a permission. """
 	awake: bool
+	shell: bool = False
+	""" Whether a command it left in the background still runs, its turn ended or not. """
 
 
 # Functions
@@ -26,7 +28,7 @@ def listed(*, ended: bool = False) -> dict[str, Listed]:
 	configs = dict.fromkeys([None, *(account.config for account in pool.accounts if account.engine == "claude")])
 	rows_of = background.sessions if ended else background.live
 	return {
-		child_id: Listed(config, row.name or child_id, row.status == "waiting", background.awake(row))
+		child_id: Listed(config, row.name or child_id, row.status == "waiting", background.awake(row), row.status == "shell")
 		for config in configs for child_id, row in rows_of(config).items()
 	}
 

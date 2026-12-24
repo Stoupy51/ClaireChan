@@ -12,7 +12,7 @@ from clairechan.conversations.permission import Detail
 from clairechan.conversations.usage_log import Agent
 from clairechan.hub_protocol.matrix_tree import Theme
 from clairechan.hub_protocol.shell_tasks import Live, Tasks
-from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture, Transcribed
+from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture
 
 
 # Classes
@@ -31,6 +31,12 @@ class Adopt(ToHub, tag="adopt"):
 	""" The runner holds a conversation it started by itself, such as one the PC app's voice talks to. """
 	conversation: str
 	title: str = ""
+
+
+class Transcribed(ToHub, tag="transcribed"):
+	""" What the PC wrote of the `transcribe` of the same `request`. """
+	request: str
+	text: str
 
 
 class Uncopy(ToHub, tag="uncopy"):
