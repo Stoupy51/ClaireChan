@@ -171,8 +171,9 @@ class ActionServer(QObject):
 		if name == "child_session":
 			args = self.core.sisters.resolve(args)
 			if args["engine"] == "codex" and not parent:
-				raise ValueError("Codex needs a parent session on the PC")
-		if not parent or name not in ("child_session", "dream", "model", "stop_all", "context", "plan_usage", "agent_progress"):
+				raise ValueError("Only a conversation of the user on the PC starts a Codex sister session")
+		of_session = ("child_session", "dream", "model", "stop_all", "context", "plan_usage", "agent_progress")
+		if name not in (of_session if parent else ("child_session",)):
 			return self.call(name, args)
 
 		result: Future[str | CodexProcess | None] = Future()
@@ -184,6 +185,11 @@ class ActionServer(QObject):
 
 	def on_request(self, parent: str, name: str, args: dict[str, object], result: Future[str | CodexProcess | None]) -> None:
 		try:
+			if self.core and not parent:
+				# A sister session starts another: waking on its end would wake the user's assistant instead of the caller
+				args.update(account=self.core.pool.for_sister(self.core.registry.current().account).name, wake="false")
+				result.set_result(None)
+				return
 			if not self.core or not (session := self.core.sessions.get(parent)):
 				raise ValueError("The calling session has ended")
 			result.set_result(desktop.session_tool(self.core, session, name, args))

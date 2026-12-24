@@ -84,6 +84,9 @@
 	"test_a_sister_asked_aloud_is_told_the_account_picked_on_the_hub": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_sister_starts_another_on_the_account_picked_on_the_hub_without_waking_the_assistant": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_spoken_turn_reaches_the_hub_once_each_in_order_with_the_tools_of_its_agent": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"file hook_payloads: {*: [str]}",

@@ -121,7 +121,10 @@ class Children(QObject):
 		self.follow(child_id, name, config=login.config, wake=wake, dream=dream)
 		told = (
 			tr("Its end wakes you with its report.", "Sa fin te réveillera avec son rapport.") if wake
-			else tr("The user is told its end, you at your next turn.", "L'utilisateur est prévenu, toi à ton prochain tour.")
+			else tr(
+				"The user is told its end, and their assistant at its next turn.",
+				"L'utilisateur est prévenu de sa fin, et son assistante à son prochain tour.",
+			)
 		)
 		return tr(
 			f"Sister session {name} ({child_id}) started, the user reads it in the Code list. {told}",

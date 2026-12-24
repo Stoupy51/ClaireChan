@@ -32,6 +32,7 @@ from clairechan.config import Config
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
+from clairechan.face.actions import tools
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
 from clairechan.link import Link, Reply, to_core, to_face
 from clairechan.voice.correction import Corrector
@@ -305,6 +306,32 @@ def test_her_face_is_asked_for_a_sister_on_the_account_picked_on_the_hub(
 	monkeypatch.setattr(core.tools, "call", call)
 	core.tools.dispatch(name, arguments, headless.conversation.id)
 	assert asked == ["max"]
+
+
+def test_a_sister_starts_another_on_the_account_picked_on_the_hub_without_waking_the_assistant(
+	headless: Headless, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	core = headless.core
+	core.tools = ActionServer(Link())
+	core.tools.core = core
+	core.tools.offer({"child": tools.listed(child=True)})
+	core.pool.accounts.append(Account("max", headless.seen.parent / "max"))
+	core.pool.preferred = "max"
+	asked: list[dict[str, object]] = []
+
+	def call(_name: str, args: dict[str, object]) -> dict[str, object]:
+		asked.append(args)
+		return {}
+
+	monkeypatch.setattr(core.tools, "call", call)
+	params = {"name": "child_session", "arguments": {"name": "tests", "model": "opus", "wake": "true"}}
+	with ThreadPoolExecutor() as pool:
+		wait_for(pool.submit(post, core.tools.urls["child"], "tools/call", params))
+		refused = wait_for(pool.submit(
+			post, core.tools.urls["child"], "tools/call", {"name": "child_session", "arguments": {"model": "gpt-6.3-astra"}},
+		))
+	assert [(args["name"], args["account"], args["wake"]) for args in asked] == [("tests", "max", "false")]
+	assert "Only a conversation of the user" in refused["error"]["message"]
 
 
 def test_a_sister_asked_aloud_is_told_the_account_picked_on_the_hub(headless: Headless) -> None:

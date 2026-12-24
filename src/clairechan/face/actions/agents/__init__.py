@@ -23,7 +23,8 @@ ACTIONS: list[Action] = [
 			"Starts a sister session in the same project folder. Use engine=codex for ChatGPT or claude for Claude Code, "
 			"for a long job instead of a subagent. The brief must hold the rules a subagent brief holds and the path of a rapport.md "
 			f"the session writes when done, in the format of {REPORTS}, outside any git repository. "
-			"The user is told when it has finished. Never run claude stop on it."
+			"The user is told when it has finished. Never run claude stop on it. "
+			"From a sister session, start one only when the user asks for it, and wait for its rapport.md: you are not told its end."
 		),
 		run=lambda arguments: CHILDREN.start(
 			arguments["name"] or "", arguments["brief"] or "", arguments["folder"] or "",
@@ -51,6 +52,7 @@ ACTIONS: list[Action] = [
 				kind="number",
 			),
 		},
+		child=True,
 		threaded=True,
 	),
 	Action(
