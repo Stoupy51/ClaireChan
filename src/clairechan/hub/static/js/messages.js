@@ -14,6 +14,8 @@ import { renderTools } from "./settings.js";
 import { followMessages } from "./session-messages.js";
 import { listen, say } from "./voice.js";
 import { onHello, onMapChanged, onMaps } from "./maps/page.js";
+import { followLive, onLiveHello } from "./live/page.js";
+import { onWork, setWorks } from "./live/works.js";
 
 /** @param {Protocol.ToClient.Message} message */
 export function receive(message) {
@@ -34,6 +36,7 @@ export function receive(message) {
 			state.late = new Set(message.late || []);
 			state.busy = new Set(message.busy || []);
 			state.live = message.live || {};
+			setWorks(message.works || {});
 			state.matrix = message.matrix || null;
 			applyAppearance(message.appearance);
 			if (message.renew) renew();
@@ -47,8 +50,10 @@ export function receive(message) {
 			else renderAll();
 			renderTools();
 			onHello();
+			onLiveHello();
 			break;
 		case "conversation": {
+			followLive(message.id, message);
 			const before = state.conversations.get(message.id);
 			state.conversations.set(message.id, { ...before, ...message });
 			if (message.rewritten) reread(message.id);
@@ -80,6 +85,7 @@ export function receive(message) {
 			renderBar();
 			break;
 		case "deleted":
+			followLive(message.conversation, message);
 			state.conversations.delete(message.conversation);
 			state.events.delete(message.conversation);
 			state.earlier.delete(message.conversation);
@@ -149,6 +155,9 @@ export function receive(message) {
 		case "map_changed":
 			onMapChanged(message);
 			break;
+		case "work":
+			onWork(message);
+			break;
 		case "error":
 			state.childDrafts.get(message.conversation)?.shift();
 			if (message.conversation) state.busy.delete(message.conversation);
@@ -185,6 +194,7 @@ function onChild(message, before) {
 }
 
 function onEvent({ conversation: id, event }) {
+	followLive(id, event);
 	if (event.kind === "prompt" && !state.current && (event.text ?? "") === state.pending) {
 		state.current = id;
 		save(CURRENT_KEY, id);

@@ -25,10 +25,11 @@ def test_reply_images_survive_reopening_the_thread_without_publishing_other_file
 	(folder / "quiz 1.png").write_bytes(png)
 	(folder / "code.png").write_bytes(png)
 	(folder / "secret.png").write_text("private", encoding="utf-8")
-	(tmp_path / "outside.png").write_bytes(png)
-	text = "![Quiz](./quiz%201.png) `![Example](code.png)` ![Other](../outside.png) ![Hidden](secret.png)"
+	elsewhere = (tmp_path / "elsewhere.png").as_posix()
+	Path(elsewhere).write_bytes(png + b" 2")
+	text = f"![Quiz](./quiz%201.png) `![Example](code.png)` ![Other]({elsewhere}) ![Hidden](secret.png)"
 	reply = to_hub.Reply(text=text, images=in_reply(text, folder))
-	assert list(reply.images) == ["./quiz%201.png"]
+	assert list(reply.images) == ["./quiz%201.png", elsewhere]
 
 	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
@@ -36,9 +37,9 @@ def test_reply_images_survive_reopening_the_thread_without_publishing_other_file
 		conversation = receive_until(on_pc, "prompt")["conversation"]
 		on_pc.send_text(to_hub.ENCODER.encode(to_hub.Event(conversation=conversation, event=reply)).decode())
 		shown = receive_until(user, "event", "reply")
-	(name,) = shown["images"]
-	assert shown["text"] == text.replace("./quiz%201.png", f"/api/images/{name}")
-	assert store.events(conversation)[-1]["images"] == [name]
+	name, other = shown["images"]
+	assert shown["text"] == text.replace("./quiz%201.png", f"/api/images/{name}").replace(elsewhere, f"/api/images/{other}")
+	assert store.events(conversation)[-1]["images"] == [name, other]
 	assert client.get(f"/api/images/{name}", headers={"Authorization": f"Bearer {phone}"}).content == png
 
 

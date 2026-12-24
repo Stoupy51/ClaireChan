@@ -133,6 +133,7 @@ declare namespace Protocol {
 			appearance: Look;
 			accounts: Accounts;
 			live: { [key: string]: Live };
+			works: { [key: string]: Work };
 			renew?: boolean;
 		}
 		/** An idea of a map, its fields empty for the look the page gives it by default. */
@@ -195,11 +196,12 @@ declare namespace Protocol {
 			autocompact?: number;
 			resume_at?: number;
 		}
-		/** How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. */
+		/** How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run, and the list its session keeps of what it set out to do. */
 		interface Live {
 			kind: "live";
 			tokens: number;
 			tasks: number;
+			plan?: Planned[];
 		}
 		/** The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. */
 		interface Located {
@@ -251,6 +253,12 @@ declare namespace Protocol {
 			id: string;
 			parent: string;
 			index?: number;
+		}
+		/** An entry of the list a session keeps of what it set out to do. */
+		interface Planned {
+			subject: string;
+			status: string;
+			doing?: string;
 		}
 		/** The prompts waiting in a conversation, and whether the runner they wait for is late. */
 		interface Queue {
@@ -314,7 +322,20 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Error;
+		/** The idea of a mind map a conversation works on. */
+		interface Work {
+			map: string;
+			idea: string;
+			at: number;
+		}
+		/** The idea of a mind map a conversation works on, as its session said it or the user corrected it, none when `map` is empty. */
+		interface Working {
+			kind: "work";
+			conversation: string;
+			map: string;
+			idea: string;
+		}
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Error;
 	}
 	namespace FromClient {
 		/** The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. */
@@ -467,6 +488,13 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote;
+		/** The user said which idea of a mind map the conversation works on, none when `map` is empty. */
+		interface Work {
+			kind: "work";
+			conversation: string;
+			map?: string;
+			idea?: string;
+		}
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work;
 	}
 }

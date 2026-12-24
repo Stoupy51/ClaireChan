@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import urllib.request
+import weakref
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -17,6 +18,7 @@ from typing import ClassVar, Self
 import pytest
 import stouputils as stp
 from claude_hooks import body, event
+from PySide6.QtCore import QObject
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
@@ -27,6 +29,7 @@ import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.session import RemoteSession
+from clairechan.app.sessions.remote.workers import HELD, work
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import COMPACTED, CONFIG_VAR, hooks, stream, terminal, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
@@ -318,6 +321,20 @@ def test_what_fills_the_context_is_asked_of_a_copy_of_the_conversation_that_is_k
 	assert argv[argv.index("--resume"):][:4] == ["--resume", "s1", "--fork-session", "--no-session-persistence"]
 	assert "--settings" in argv and "--remote-control" not in argv
 	assert json.loads(seen.read_text(encoding="utf-8"))["request"]["subtype"] == "get_context_usage"
+
+
+def test_a_session_dropped_while_a_thread_of_its_own_runs_is_kept_until_that_thread_ended(app: QApplication) -> None:
+	dropped, done = QObject(), threading.Event()
+	work(dropped, done.wait, "turn")
+	(running,) = HELD[dropped]
+	kept = weakref.ref(dropped)
+	del dropped
+	assert kept()
+
+	done.set()
+	running.join()
+	work(QObject(), done.wait, "turn")
+	assert not kept()
 
 
 def test_a_terminal_that_ends_by_itself_is_told(app: QApplication, session: RemoteSession) -> None:

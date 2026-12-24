@@ -18,6 +18,7 @@ from clairechan.hub import (
 	appearance,
 	children,
 	from_client,
+	live_view,
 	placement,
 	queues,
 	resume,
@@ -108,7 +109,7 @@ async def on_message(hub: Hub, socket: WebSocket, message: from_client.Message) 
 		case (
 			from_client.Stop() | from_client.SendNow() | from_client.Delete() | from_client.Rename() | from_client.Move()
 			| from_client.Context() | from_client.Unclear() | from_client.Model() | from_client.Resume() | from_client.Background()
-			| from_client.Promote()
+			| from_client.Promote() | from_client.Work()
 		):
 			if conversation := hub.store.conversation(message.conversation):
 				await on_conversation(hub, conversation, message)
@@ -158,6 +159,8 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 			await placement.unclear(hub, conversation)
 		case from_client.Resume(at=at):
 			await resume.ask(hub, conversation, at)
+		case from_client.Work(map=map_id, idea=idea):
+			await live_view.link(hub, conversation.id, map_id, idea)
 		case _:
 			assert_never(message)
 

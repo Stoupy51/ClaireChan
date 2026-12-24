@@ -75,12 +75,12 @@ class Conversations(Files):
 			self.db.execute(SAVE, asdict(conversation))
 
 	def delete(self, conversation_id: str) -> bool:
-		""" Forgets a conversation, its history, the pictures pasted in it and what its turns used,
+		""" Forgets a conversation, its history, the pictures pasted in it, what its turns used and the idea it works on,
 		and says whether there was one. """
 		pictures = [name for event in self.events(conversation_id) for name in msgspec.convert(event.get("images") or [], list[str])]
 		with self.db:
-			self.db.execute("DELETE FROM events WHERE conversation = ?", (conversation_id,))
-			self.db.execute("DELETE FROM usage WHERE conversation = ?", (conversation_id,))
+			for table in ("events", "usage", "works"):
+				self.db.execute(f"DELETE FROM {table} WHERE conversation = ?", (conversation_id,))
 			found = self.db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0
 		for name in pictures:
 			if path := self.image(name):

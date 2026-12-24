@@ -500,7 +500,7 @@ time.at {
 }
 .views svg { display: block; width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .views .last { margin-top: auto; }
-@media (min-width: 761px) { #open-consumption, #open-settings { display: none; } }
+@media (min-width: 761px) { #open-live, #open-consumption, #open-settings { display: none; } }
 .context-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; font-size: 0.85rem; font-weight: 600; }
 .context-value, .context-share { font-variant-numeric: tabular-nums; text-align: right; }
 .context-value { color: var(--muted); font-weight: 400; }

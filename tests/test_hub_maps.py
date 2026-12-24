@@ -232,7 +232,8 @@ def test_the_sessions_read_and_change_a_map_through_their_runners_connection(cli
 
 	initialized, tools, change, read, missing = answers
 	assert initialized is None
-	assert tools and [tool["name"] for tool in tools.tools] == ["map_list", "map_read", "map_change", "map_create"]
+	listed = ["map_list", "map_read", "map_change", "map_create", "map_work", "live_sessions"]
+	assert tools and [tool["name"] for tool in tools.tools] == listed
 	assert change and "Added: " in change.content[0]["text"]
 	lines = read.content[0]["text"].splitlines() if read else []
 	assert (lines[1], lines[3]) == ("- [3] Switch 2.0  (color: purple, collapsed)", f"  - [5] Maps  (image: {name})")

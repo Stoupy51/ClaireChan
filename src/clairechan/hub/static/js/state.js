@@ -39,7 +39,7 @@ export const state = {
 	unreachable: new Map(),
 	busy: new Set(),
 	/** How far each conversation's turn is, as the hub last told it
-	 * @type {Record<string, {tokens: number, tasks: number}>} */
+	 * @type {Record<string, Omit<Protocol.ToClient.Live, "kind">>} */
 	live: {},
 	stick: true,
 	unread: new Set(),

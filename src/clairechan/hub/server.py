@@ -29,6 +29,7 @@ from clairechan.hub import (
 	appearance,
 	clients,
 	imports,
+	live_view,
 	maps,
 	mcp,
 	notifications,
@@ -47,6 +48,7 @@ from clairechan.hub.copying import Copying, Notifier as CopyNotifier
 from clairechan.hub.ears import Ears, Transcriber, add_ears
 from clairechan.hub.notifications import Notifications, Notifier
 from clairechan.hub.store import Conversation, Device, Store
+from clairechan.hub.store.session_messages import SessionMessage
 from clairechan.hub.voice import Speaker
 from clairechan.hub_protocol import PROTOCOL, to_hub, to_runner
 from clairechan.paths import APP_DATA
@@ -121,6 +123,8 @@ class Hub:
 		""" What last filled each conversation's context, as its runner told it. """
 		self.live: dict[str, to_hub.Live] = {}
 		""" How far each conversation's turn is, as its runner last told it. """
+		self.written: list[SessionMessage] | None = None
+		""" What the sessions wrote to one another, as the live view last read it: None once a step that may hold a message came. """
 		self.asked: dict[str, asyncio.Future[to_hub.Tasks | to_hub.Transcribed]] = {}
 		""" The answers waited for of the runners asked for background commands or for the words of a dictation, by request. """
 		self.videos: weakref.WeakValueDictionary[str, asyncio.Queue[to_hub.VideoPiece]] = weakref.WeakValueDictionary()
@@ -227,7 +231,7 @@ class Hub:
 				conversation: queue for conversation in {*self.queues, *self.held} if (queue := queues.queue_of(self, conversation))
 			},
 			late=sorted(self.late), matrix=self.matrix, appearance=self.appearance, accounts=accounts.listed(self), protocol=PROTOCOL,
-			live=self.live,
+			live=self.live, works=self.store.works(),
 		)
 
 
@@ -274,6 +278,7 @@ def create_app(
 	maps.add_maps(app, authorize, hub)
 	maps.add_edits(app, authorize, hub)
 	maps.add_attachments(app, authorize, hub)
+	live_view.add_live_view(app, authorize, hub)
 	security.add_tokens(app, store, authorize)
 	runners.add_runners(app, authorize, hub)
 	return app

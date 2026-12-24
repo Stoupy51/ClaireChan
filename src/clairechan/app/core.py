@@ -297,7 +297,7 @@ class Core(QObject):
 			case (
 				stream.Started() | to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting()
 				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Answered() | to_hub.Place()
-				| to_hub.Reply() | to_hub.Failed()
+				| to_hub.Reply() | to_hub.Failed() | to_hub.Live()
 			):
 				pass
 			case _:

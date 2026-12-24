@@ -194,7 +194,17 @@
 /* The rectangle drawn with Shift */
 .map-frame-pick { position: absolute; z-index: 4; border: 1px solid var(--accent); background: color-mix(in oklch, var(--accent) 14%, transparent); pointer-events: none; }
 
-/* What a press does while several ideas are picked, or a connection is drawn */
+/* The sessions at work on an idea, above its corner and out of its box, whose size they leave as it is */
+.idea-workers { position: absolute; left: 100%; bottom: 100%; z-index: 1; display: flex; gap: 4px; margin: 0 0 -7px -12px; }
+.idea[data-side="left"] .idea-workers { left: auto; right: 100%; margin: 0 -12px -7px 0; }
+.idea-worker {
+	display: inline-flex; align-items: center; gap: 5px; max-width: 150px; padding: 2px 9px 2px 7px; overflow: hidden; border: 1px solid var(--line); border-radius: 999px;
+	background: var(--panel); color: var(--text); font: 600 11px/1.5 var(--display); text-overflow: ellipsis; white-space: nowrap; box-shadow: var(--shadow); cursor: pointer;
+}
+.idea-worker::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite; }
+.idea-worker:hover { border-color: var(--accent); }
+
+/* What a press does while several ideas are picked, a connection is drawn, or the idea of a session is picked */
 .map-hint {
 	position: absolute; top: 12px; left: 50%; z-index: 7; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 6px 6px 6px 14px;
 	transform: translateX(-50%); border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: var(--shadow); font-size: 0.9rem;

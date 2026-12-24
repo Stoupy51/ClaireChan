@@ -6,12 +6,14 @@ import { ask, confirmAction } from "../dialog.js";
 import { t, when } from "../i18n.js";
 import { api, reason } from "../hub.js";
 import { showPage } from "../conversations.js";
+import { works, workersOn } from "../live/works.js";
 import { branch, idea, map, received, redo, replay, show, undo } from "./model.js";
 import { flush, keep, keepList, kept, keptList, sent, wireOutbox } from "./outbox.js";
-import { board, fit, hold, render, reveal, zoom } from "./view.js";
+import { board, center, drawWorkers, fit, hold, render, reveal, zoom } from "./view.js";
+import { visible } from "./lines.js";
 import { wireBoard } from "./gestures.js";
 import { onKey, status, wireSearch } from "./edit.js";
-import { leaveMode, select } from "./selection.js";
+import { leaveMode, pickWork, select } from "./selection.js";
 import { checkPanel, togglePanel, updateTools, wireTools } from "./tools.js";
 import { onClipboard } from "./clipboard.js";
 import { closeOutline, renderOutline, toggleOutline, wireOutline } from "./outline.js";
@@ -47,6 +49,7 @@ export function wireMaps() {
 		openMap(id);
 	});
 	wireBoard();
+	works.shown.push(drawWorkers, renderList);
 	wireTools();
 	wireSearch();
 	wireOutline();
@@ -116,6 +119,33 @@ export async function showMaps() {
 	else if (!map.id) listMaps();
 }
 
+/**
+ * Shows the idea a session works on in its map, the one that folds it when it is in a folded branch
+ * @param {string} mapId
+ * @param {string} ideaId
+ */
+export async function showIdea(mapId, ideaId) {
+	showPage("maps");
+	if (map.id !== mapId) await openMap(mapId);
+	const shown = map.id === mapId && visible(ideaId);
+	if (!shown) return;
+	select(shown);
+	center(shown);
+}
+
+/**
+ * Has the user press the idea a session works on, in the map it already said or in the one they open
+ * @param {string} conversation
+ * @param {string} name The name of its session
+ */
+export function pickIdea(conversation, name, mapId = "") {
+	if (mapId && map.id !== mapId) {
+		showPage("maps");
+		openMap(mapId);
+	} else showMaps();
+	pickWork(conversation, name);
+}
+
 async function listMaps() {
 	$("maps-list").hidden = false;
 	$("map-area").hidden = true;
@@ -133,7 +163,9 @@ async function listMaps() {
 function renderList() {
 	const live = listed.filter((entry) => !entry.deleted);
 	const binned = listed.filter((entry) => entry.deleted);
-	$("maps-cards").replaceChildren(...live.map((entry) => card(entry, t("mapIdeas", entry.ideas, when(entry.updated)), t("mapDelete"), BIN, async () => {
+	const working = (/** @type {string} */ id) => [...workersOn(id).values()].flat().length;
+	const detail = (/** @type {Protocol.ToClient.MapEntry} */ entry) => [t("mapIdeas", entry.ideas, when(entry.updated)), working(entry.id) ? t("liveWorking", working(entry.id)) : ""].filter(Boolean).join(", ");
+	$("maps-cards").replaceChildren(...live.map((entry) => card(entry, detail(entry), t("mapDelete"), BIN, async () => {
 		if (!await confirmAction(t("mapDeleteConfirm", entry.title), "mapDelete")) return;
 		await api(`/api/maps/${entry.id}`, { method: "DELETE" }).catch((error) => status(reason(error)));
 	})));

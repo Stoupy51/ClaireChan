@@ -5,10 +5,8 @@ One JSON object per line, without a "jsonrpc" field: a request has an `id` and a
 """
 # Imports
 import json
-import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 from stouputils.typing import JsonDict
 
@@ -17,6 +15,7 @@ from clairechan.claude_code.usage import Measured
 from clairechan.codex.shell import unwrapped
 from clairechan.conversations.permission import QUESTION_TOOL, mask_text
 from clairechan.hub_protocol.events import tool_of
+from clairechan.hub_protocol.shell_tasks import Live, Planned
 from clairechan.hub_protocol.to_hub import Tool
 
 # Constants
@@ -27,6 +26,8 @@ LIMIT_ERRORS: frozenset[str] = frozenset({"usageLimitExceeded", "rateLimitExceed
 """ The errors of a turn that mean the account reached its limits. """
 WINDOWS: dict[int, str] = {300: "five_hour", 10080: "seven_day"}
 """ The names Claude Code gives to the windows Codex counts in minutes. """
+PLAN_STATUS: dict[str, str] = {"pending": "pending", "inProgress": "in_progress", "completed": "completed"}
+""" The names Claude Code gives to the states of a step of Codex's plan. """
 
 
 # Classes
@@ -59,7 +60,7 @@ class Tokens:
 	response: str = ""
 
 
-type Message = Tokens | Answered | Refused | Begun | Event | Tool
+type Message = Tokens | Answered | Refused | Begun | Event | Tool | Live
 
 
 # Functions
@@ -156,9 +157,11 @@ def read(line: str) -> list[Message]:
 
 
 def notified(method: str, params: JsonDict) -> list[Message]:
-	""" What a notification of the server tells: the start of a turn, an item of it, the limits, what fills the context,
-	or the end of a turn.
+	""" What a notification of the server tells: the start of a turn, an item of it, its plan, the limits,
+	what fills the context, or the end of a turn.
 
+	>>> notified("turn/plan/updated", {"plan": [{"step": "Write the tests", "status": "inProgress"}]})
+	[Live(tokens=0, tasks=0, plan=[Planned(subject='Write the tests', status='in_progress', doing='')])]
 	>>> primary = {"usedPercent": 2, "windowDurationMins": 300, "resetsAt": 1800000000}
 	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": primary}})
 	[Limits(used={'five_hour': 0.02}, allowed=True, resets={'five_hour': 1800000000})]
@@ -174,6 +177,9 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 			return [Begun(str(params["turn"]["id"]))]
 		case "item/completed":
 			return item(params["item"])
+		case "turn/plan/updated":
+			plan = [Planned(subject=step["step"], status=PLAN_STATUS[step["status"]]) for step in params["plan"]]
+			return [Live(tokens=0, tasks=0, plan=plan)]
 		case "account/rateLimits/updated":
 			return [limits(params["rateLimits"])]
 		case "thread/tokenUsage/updated" if window := params["tokenUsage"].get("modelContextWindow"):
@@ -189,7 +195,11 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 
 
 def item(entry: JsonDict) -> list[Message]:
-	""" A step of a turn: a text of the model, or a tool it used. """
+	""" A step of a turn: a text of the model, or a tool it used.
+
+	>>> item({"type": "mcpToolCall", "server": "maps", "tool": "map_work", "arguments": {"map": "m1", "idea": "i1"}})
+	[Tool(tool='maps.map_work', input={'map': 'm1', 'idea': 'i1'}, use=UNSET, added=0, removed=0)]
+	"""
 	match entry.get("type"):
 		case "agentMessage" if entry.get("phase") != "final_answer" and entry.get("text"):
 			return [Said(entry["text"])]
@@ -222,43 +232,6 @@ def file_edit(path: str, kind: str, diff: str) -> Tool:
 		added = sum(line.startswith("+") for line in body)
 		removed = sum(line.startswith("-") for line in body)
 	return Tool(tool="Edit", input={"file_path": path}, added=added, removed=removed)
-
-
-def activity(path: Path, offset: int | None, turn: str) -> tuple[int | None, list[str | Tokens]]:
-	""" Calls and per-response usage. Only the rollout counts compaction and identifies repeated responses.
-	A None offset starts at the end so that resuming a thread never publishes its history. """
-	items: list[str | Tokens] = []
-	try:
-		with path.open("rb") as file:
-			if offset is None:
-				return file.seek(0, os.SEEK_END), []
-			file.seek(offset)
-			for line in file:
-				if not line.endswith(b"\n"):
-					break
-				offset += len(line)
-				if not any(tag in line for tag in (b'"custom_tool_call"', b'"function_call"', b'"token_usage_record"')):
-					continue
-				match json.loads(line):
-					case {"type": "token_usage_record", "payload": {
-						"turn_id": current, "response_id": str(response), "usage": {
-							"input_tokens": int(read), "cached_input_tokens": int(cached), "output_tokens": int(written),
-						},
-					}} if current == turn:
-						items.append(Tokens(read, cached, written, response))
-					case {"type": "response_item", "payload": {"type": "custom_tool_call", "name": "exec", "input": str(code)}}:
-						items.append(mask_text(code))
-					case {"type": "response_item", "payload": {
-						"type": "function_call", "name": "exec_command", "arguments": str(args),
-					}}:
-						items.append(mask_text(args))
-					case _:
-						pass
-	except FileNotFoundError:
-		return offset or 0, items
-	except (OSError, ValueError):
-		pass
-	return offset, items
 
 
 def limits(snapshot: JsonDict) -> Limits:

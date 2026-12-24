@@ -21,6 +21,7 @@ from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.answers import settle, wait_for_answer
 from clairechan.app.sessions.remote.measure import measure_copy
+from clairechan.app.sessions.remote.workers import work
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import effort, environment, hooks, stream, terminal
 from clairechan.conversations.accounts import Account
@@ -98,7 +99,7 @@ class RemoteSession(Session):
 		terminal.lower_priority(self.pty.pid)
 		self.screen = pyte.Screen(COLUMNS, ROWS)
 		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
-		threading.Thread(target=self.read_output, args=(self.pty, self.screen), daemon=True).start()
+		work(self, partial(self.read_output, self.pty, self.screen), "terminal")
 		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
 
 	@override
@@ -172,7 +173,7 @@ class RemoteSession(Session):
 		super().on_hook(event)
 		told = turns.told_by(event, self.saying)
 		if isinstance(told, to_hub.Reply) and "![" in told.text and self.hub_listens:
-			threading.Thread(target=self.show_reply, args=(told.text, folder_of(self.conversation.cwd)), daemon=True).start()
+			work(self, partial(self.show_reply, told.text, folder_of(self.conversation.cwd)), "reply")
 		elif told:
 			self.happened.emit(self, told)
 		match event:
@@ -180,8 +181,7 @@ class RemoteSession(Session):
 				self.submitted += 1
 			# What a turn used and where it ended is for the hub only
 			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
-				read = partial(self.read_turn, Path(folder), Path(transcript), limits_of=turns.limits_due(self.account))
-				threading.Thread(target=read, daemon=True, name="turn").start()
+				work(self, partial(self.read_turn, Path(folder), Path(transcript), limits_of=turns.limits_due(self.account)), "turn")
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):
 				self.requests.add(request)
 				wait_ms = min(round((self.permission_wait_s or ENDLESS_S) * 1000), LONGEST_MS)
@@ -247,7 +247,8 @@ class RemoteSession(Session):
 		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. """
 		if self.transcript:
 			env, tell = environment(self.account.config, self.account.token), partial(self.happened.emit, self)
-			measure_copy(Path(self.transcript).stem, folder_of(self.conversation.cwd), env, tell, self.options)
+			copy = partial(measure_copy, Path(self.transcript).stem, folder_of(self.conversation.cwd), env, tell, self.options)
+			work(self, copy, "context")
 
 	@override
 	def answer(self, request: str, tool_input: JsonDict, *, allowed: bool | None, answers: dict[str, str] | None = None) -> None:

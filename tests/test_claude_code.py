@@ -191,6 +191,8 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	)
 	hooks.record(body("PreCompact", session_id="a", transcript_path="b", reason="auto"))
 	stream.record(json.dumps({"type": "result", "is_error": False, "result": "Done."}))
+	(tmp_path / "tasks" / "abc").mkdir(parents=True)
+	(tmp_path / "tasks" / "abc" / "1.json").write_text(json.dumps({"id": "1", "status": "pending"}), encoding="utf-8")
 
 	def copy_not_found(_session: str) -> str:
 		return "No conversation found"
@@ -207,6 +209,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		"hooks": "PreCompact has no trigger",
 		"stream": "a result line has no session_id",
 		"resume_elsewhere": "a transcript copied into another project does not resume by its id",
+		"task_list": "a task has no subject",
 	}
 	assert sorted(path.name for path in (tmp_path / "projects").iterdir()) == ["D--repo"]
 

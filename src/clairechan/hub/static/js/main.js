@@ -18,6 +18,7 @@ import { showTasks } from "./tasks.js";
 import { listen, unlockVoice } from "./voice.js";
 import { cancelDictation, deliberate, finishDictation, startDictation } from "./dictation.js";
 import { showMaps, wireMaps } from "./maps/page.js";
+import { showLive, wireLive } from "./live/page.js";
 import { wireBack } from "./back.js";
 
 const UPDATE_CHECK_MS = 5 * 60 * 1000;
@@ -141,8 +142,10 @@ function wire() {
 	});
 	$("open-maps").onclick = showMaps;
 	wireMaps();
+	$("open-live").onclick = () => showLive();
+	wireLive();
 	wireBack();
-	const views = { "": () => showPage(""), maps: showMaps, consumption: showConsumption, settings: () => showSettings(true) };
+	const views = { "": () => showPage(""), maps: showMaps, live: () => showLive(), consumption: showConsumption, settings: () => showSettings(true) };
 	for (const button of $("views").querySelectorAll("button")) button.onclick = views[button.dataset.view];
 	/** @type {HTMLSelectElement} */
 	const span = $("usage-span");

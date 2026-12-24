@@ -10,7 +10,7 @@ from pathlib import Path
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code import COMPACTED, catalog, environment, is_claude, stream, usage
-from clairechan.codex import protocol, settings
+from clairechan.codex import protocol, rollout, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener, Told
 from clairechan.hub_protocol import to_hub
@@ -159,7 +159,7 @@ class CodexProcess(Engine[protocol.Message]):
 		self.stopping = False
 		await self.ensure_started()
 		if self.rollout and self.offset is None:
-			self.offset, _ = await asyncio.to_thread(protocol.activity, self.rollout, None, "")
+			self.offset, _ = await asyncio.to_thread(rollout.activity, self.rollout, None, "")
 		self.compacting = text == "/compact"
 		if self.compacting:
 			answer = await self.call("thread/compact/start", {"threadId": self.session})
@@ -206,7 +206,7 @@ class CodexProcess(Engine[protocol.Message]):
 
 	async def on_message(self, message: protocol.Message) -> None:
 		if self.rollout and self.turn and isinstance(message, (to_hub.Tool, protocol.Tokens, stream.Finished)):
-			self.offset, items = await asyncio.to_thread(protocol.activity, self.rollout, self.offset, self.turn)
+			self.offset, items = await asyncio.to_thread(rollout.activity, self.rollout, self.offset, self.turn)
 			for item in items:
 				if isinstance(item, protocol.Tokens):
 					self.responses[item.response] = item
@@ -234,7 +234,7 @@ class CodexProcess(Engine[protocol.Message]):
 					await self.report(to_hub.Limits(used=used, allowed=allowed, account=self.account.name, resets=resets))
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
-			case to_hub.Tool():
+			case to_hub.Tool() | to_hub.Live():
 				await self.report(message)
 			case usage.Measured(breakdown):
 				self.context = int(breakdown["used"])

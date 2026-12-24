@@ -147,8 +147,14 @@ class Promote(About, tag="promote"):
 	""" The user made a sister session a conversation like the others. """
 
 
+class Work(About, tag="work"):
+	""" The user said which idea of a mind map the conversation works on, none when `map` is empty. """
+	map: str = ""
+	idea: str = ""
+
+
 # Constants
-Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote
+Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

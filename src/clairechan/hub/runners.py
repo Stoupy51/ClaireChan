@@ -11,7 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
 from clairechan.conversations.registry import title_of
-from clairechan.hub import accounts, appearance, children, mcp, placement, queues, security, to_client, voice
+from clairechan.hub import accounts, appearance, children, live_view, mcp, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device, Store
 from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
 from clairechan.hub_protocol.pictures import IMAGES, MARKDOWN
@@ -174,6 +174,7 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 			hub.notifications.on_asked(conversation.id, tool, detail)
 		case _:
 			pass
+	await live_view.on_steps(hub, conversation.id, [{"kind": kind} | fields])
 	await queues.follow_turn(hub, conversation.id, kind, runner)
 
 

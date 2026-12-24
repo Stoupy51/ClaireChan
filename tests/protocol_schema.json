@@ -593,6 +593,33 @@
 				],
 				"title": "Voice",
 				"type": "object"
+			},
+			"Work": {
+				"description": "The user said which idea of a mind map the conversation works on, none when `map` is empty. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"idea": {
+						"default": "",
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"work"
+						]
+					},
+					"map": {
+						"default": "",
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Work",
+				"type": "object"
 			}
 		},
 		"schema": {
@@ -665,6 +692,9 @@
 				},
 				{
 					"$ref": "#/$defs/Promote"
+				},
+				{
+					"$ref": "#/$defs/Work"
 				}
 			],
 			"discriminator": {
@@ -691,7 +721,8 @@
 					"unclear": "#/$defs/Unclear",
 					"unqueue": "#/$defs/Unqueue",
 					"verdict": "#/$defs/Verdict",
-					"voice": "#/$defs/Voice"
+					"voice": "#/$defs/Voice",
+					"work": "#/$defs/Work"
 				},
 				"propertyName": "kind"
 			}
@@ -1271,6 +1302,12 @@
 					},
 					"voice": {
 						"type": "string"
+					},
+					"works": {
+						"additionalProperties": {
+							"$ref": "#/$defs/Work"
+						},
+						"type": "object"
 					}
 				},
 				"required": [
@@ -1288,7 +1325,8 @@
 					"matrix",
 					"appearance",
 					"accounts",
-					"live"
+					"live",
+					"works"
 				],
 				"title": "Hello",
 				"type": "object"
@@ -1554,12 +1592,19 @@
 				"type": "object"
 			},
 			"Live": {
-				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. ",
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nand the list its session keeps of what it set out to do. ",
 				"properties": {
 					"kind": {
 						"enum": [
 							"live"
 						]
+					},
+					"plan": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Planned"
+						},
+						"type": "array"
 					},
 					"tasks": {
 						"type": "integer"
@@ -1796,6 +1841,27 @@
 					"parent"
 				],
 				"title": "Move",
+				"type": "object"
+			},
+			"Planned": {
+				"description": "An entry of the list a session keeps of what it set out to do. ",
+				"properties": {
+					"doing": {
+						"default": "",
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"subject": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"subject",
+					"status"
+				],
+				"title": "Planned",
 				"type": "object"
 			},
 			"Queue": {
@@ -2047,6 +2113,54 @@
 				],
 				"title": "Voice",
 				"type": "object"
+			},
+			"Work": {
+				"description": "The idea of a mind map a conversation works on. ",
+				"properties": {
+					"at": {
+						"type": "number"
+					},
+					"idea": {
+						"type": "string"
+					},
+					"map": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"map",
+					"idea",
+					"at"
+				],
+				"title": "Work",
+				"type": "object"
+			},
+			"Working": {
+				"description": "The idea of a mind map a conversation works on, as its session said it or the user corrected it, none when `map` is empty. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"idea": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"work"
+						]
+					},
+					"map": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"conversation",
+					"map",
+					"idea"
+				],
+				"title": "Working",
+				"type": "object"
 			}
 		},
 		"schema": {
@@ -2106,6 +2220,9 @@
 					"$ref": "#/$defs/MapChanged"
 				},
 				{
+					"$ref": "#/$defs/Working"
+				},
+				{
 					"$ref": "#/$defs/Error"
 				}
 			],
@@ -2129,7 +2246,8 @@
 					"sign_in_status": "#/$defs/SignInStatus",
 					"takeover": "#/$defs/Takeover",
 					"usage": "#/$defs/Usage",
-					"voice": "#/$defs/Voice"
+					"voice": "#/$defs/Voice",
+					"work": "#/$defs/Working"
 				},
 				"propertyName": "kind"
 			}
@@ -2887,12 +3005,19 @@
 				"type": "object"
 			},
 			"Live": {
-				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. ",
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nand the list its session keeps of what it set out to do. ",
 				"properties": {
 					"kind": {
 						"enum": [
 							"live"
 						]
+					},
+					"plan": {
+						"default": [],
+						"items": {
+							"$ref": "#/$defs/Planned"
+						},
+						"type": "array"
 					},
 					"tasks": {
 						"type": "integer"
@@ -3122,6 +3247,27 @@
 					"effort"
 				],
 				"title": "Place",
+				"type": "object"
+			},
+			"Planned": {
+				"description": "An entry of the list a session keeps of what it set out to do. ",
+				"properties": {
+					"doing": {
+						"default": "",
+						"type": "string"
+					},
+					"status": {
+						"type": "string"
+					},
+					"subject": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"subject",
+					"status"
+				],
+				"title": "Planned",
 				"type": "object"
 			},
 			"Prompt": {

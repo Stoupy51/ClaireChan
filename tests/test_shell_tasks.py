@@ -91,6 +91,21 @@ def test_the_tokens_of_a_turn_count_each_message_once_and_start_over_with_the_ne
 	assert shell_tasks.live(transcript, 0) == shell_tasks.Live(tokens=0, tasks=1)
 
 
+def test_a_turn_tells_the_list_its_session_keeps_in_the_order_it_made_it(tmp_path: Path) -> None:
+	tasks = tmp_path / "tasks" / "s1"
+	tasks.mkdir(parents=True)
+	for number, status in ((10, "pending"), (2, "in_progress")):
+		task: JsonDict = {"id": str(number), "subject": f"Step {number}", "activeForm": f"Doing {number}", "status": status}
+		(tasks / f"{number}.json").write_text(json.dumps(task), encoding="utf-8")
+	(tasks / ".lock").touch()
+
+	# A session keeps its list before its first turn wrote a transcript
+	told = shell_tasks.live(tmp_path / "projects" / "D--site" / "s1.jsonl", 0)
+	assert [(step.subject, step.status, step.doing) for step in told.plan] == [
+		("Step 2", "in_progress", "Doing 2"), ("Step 10", "pending", "Doing 10"),
+	]
+
+
 def test_a_command_is_served_with_its_output_and_the_end_of_the_file_it_redirects_to_and_nothing_else(tmp_path: Path) -> None:
 	transcript = write(tmp_path / "s1.jsonl", *launched("b1", "make > build.log 2>&1", tmp_path), *launched("b2", "ls", tmp_path))
 	(tmp_path / "b1.output").write_text("[exited with code 0]", encoding="utf-8")

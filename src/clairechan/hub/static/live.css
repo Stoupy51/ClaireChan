@@ -1,0 +1,271 @@
+/* The live view: the sessions as a mind map or a column, each a card in the color of its project, the panel of the one picked,
+   what happened lately along the bottom, and the dream as a night of its own */
+
+.live [hidden] { display: none !important; }
+.live-area { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--map-board); }
+.live-stage { position: relative; flex: 1; min-width: 0; }
+.live-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--muted); text-align: center; text-wrap: balance; }
+.live-count { flex: none; margin-right: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.live-count:empty { display: none; }
+.live-count.asking { border-color: var(--accent); color: var(--accent-strong); }
+
+/* Which view and which shape, floating on the map as the zoom buttons do */
+.live-switches { position: absolute; left: 12px; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; }
+.live-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+.live-switch button { padding: 6px 12px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
+.live-switch button:hover { color: var(--text); }
+.live-switch button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+
+/* The root and the projects, drawn as a map draws its root and its branches */
+.live-root { width: max-content; padding: 9px 18px; border-radius: 12px; background: var(--map-root); color: var(--map-root-ink); font: 700 20px/1.25 var(--display); }
+.live-pill { width: max-content; max-width: 220px; margin: 0; padding: 5px 14px; border-radius: 16px; background: var(--c); color: var(--ink); font: 600 15px/1.4 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#live-nodes > * { position: absolute; left: 0; top: 0; }
+
+/* A session. Its height never changes, so that the map lays the cards out without measuring each */
+.live-card {
+	display: flex; flex-direction: column; gap: 6px; width: 252px; height: 118px; padding: 11px 12px 10px; border: 1px solid var(--line); border-radius: 12px;
+	background: var(--panel); color: var(--text); cursor: pointer; transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.live-card:hover { border-color: var(--muted); }
+.live-card.selected { border-color: var(--c); box-shadow: 0 0 0 2px var(--c); }
+.live-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.live-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 0.93rem/1.2 var(--display); letter-spacing: -0.01em; }
+.live-age { flex: none; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live-now { flex: 1; min-height: 0; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere; }
+.live-bar { display: flex; gap: 2px; height: 4px; }
+.live-bar i { position: relative; flex: 1; min-width: 0; overflow: hidden; border-radius: 2px; background: var(--raised); }
+.live-bar i[data-status="completed"] { background: var(--c); }
+.live-bar i[data-status="in_progress"] { background: color-mix(in oklch, var(--c) 30%, var(--raised)); }
+.live-bar i[data-status="in_progress"]::after { content: ""; position: absolute; inset: 0; background: var(--c); transform-origin: left; animation: live-step 2s var(--ease) infinite; }
+.live-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.live-model { overflow: hidden; text-overflow: ellipsis; }
+.live-steps { flex: none; font-variant-numeric: tabular-nums; }
+
+.live-card[data-status="work"] .live-dot { animation: live-pulse 1.7s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.live-card[data-status="ask"] { border-color: var(--accent); }
+.live-card[data-status="ask"] .live-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); animation: live-pulse 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.live-card[data-status="ask"] .live-now { color: var(--accent-strong); }
+.live-card:is([data-status="done"], [data-status="failed"]) { background: none; }
+.live-card:is([data-status="done"], [data-status="failed"]) :is(.live-name, .live-now) { color: var(--muted); }
+.live-card[data-status="done"] .live-dot { opacity: 0.45; }
+.live-card[data-status="failed"] .live-dot { background: var(--danger); }
+/* The dream is a session of the night: its dot is a crescent */
+.live-card.dream { border-color: oklch(0.4 0.07 275); background: oklch(0.2 0.045 275); color: oklch(0.93 0.01 275); }
+.live-card.dream .live-dot { width: 11px; height: 11px; background: oklch(0.91 0.08 95); box-shadow: inset -4px 0 0 oklch(0.2 0.045 275); animation: none; }
+.live-card.dream :is(.live-age, .live-foot) { color: oklch(0.72 0.03 275); }
+
+@keyframes live-pulse { 50% { opacity: 0.35; transform: scale(0.78); } }
+@keyframes live-step { from { transform: scaleX(0); } 70%, to { transform: scaleX(1); opacity: 0; } }
+
+/* The branches. Those that lead to a session at work flow toward it */
+.live-lines path { opacity: 0.5; transition: opacity 0.3s var(--ease); }
+.live-lines path.flow { opacity: 1; stroke-dasharray: 2 9; animation: live-flow 1.1s linear infinite; }
+@keyframes live-flow { to { stroke-dashoffset: -11; } }
+
+/* What a session writes to another flies from its card to the other's, along a way that fades once travelled */
+.live-lines .live-trail { opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; animation: live-trail 1.9s var(--ease) forwards; }
+.live-letter {
+	display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: var(--ink); box-shadow: var(--shadow);
+	offset-rotate: 0deg; animation: live-fly 1.7s cubic-bezier(0.5, 0, 0.2, 1) forwards;
+}
+.live-letter svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes live-trail { 10% { opacity: 0.9; } 60% { stroke-dashoffset: 0; opacity: 0.9; } to { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes live-fly {
+	from { offset-distance: 0%; opacity: 0; scale: 0.4; }
+	12%, 86% { opacity: 1; scale: 1; }
+	to { offset-distance: 100%; opacity: 0; scale: 0.5; }
+}
+
+/* The column: each project above its cards, tied to them by a rail of its color */
+.live-column { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 20px; padding: 66px 16px 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.live-column .live-root { flex: none; }
+.live-group { position: relative; flex: none; margin-left: 16px; padding-left: 20px; }
+.live-group::before { content: ""; position: absolute; left: 0; top: -20px; bottom: 58px; width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--c) 45%, transparent); }
+.live-group.flow::before { background: repeating-linear-gradient(to bottom, var(--c) 0 3px, transparent 3px 11px); animation: live-rail 1.1s linear infinite; }
+.live-group .live-pill { margin: 0 0 10px -30px; }
+.live-leaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.live-column .live-card { width: auto; }
+@keyframes live-rail { to { background-position-y: 11px; } }
+
+/* A message that just left a card, or reached it */
+.live-card[data-letter] { animation: live-posted 2.4s var(--ease); }
+@keyframes live-posted { 0%, 55% { box-shadow: 0 0 0 2px var(--c), 0 0 0 7px color-mix(in oklch, var(--c) 25%, transparent); } }
+
+/* The panel of the session picked */
+.live-panel { flex: none; display: flex; flex-direction: column; width: 390px; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); animation: live-panel 0.32s var(--ease); }
+.live-panel-head { display: flex; align-items: flex-start; gap: 8px; padding: 16px 10px 12px 18px; }
+.live-panel-titles { flex: 1; min-width: 0; }
+.live-panel h2 { margin: 0; font: 700 1.15rem/1.2 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.live-panel-sub { margin: 3px 0 0; font-size: 0.8rem; color: var(--muted); }
+.live-panel-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 4px 18px 18px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.live-section h3 { margin: 0 0 8px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.live-said { max-height: 240px; padding: 12px 14px; overflow-y: auto; border-radius: 14px; background: var(--raised); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.live-said > :first-child { margin-top: 0; }
+.live-said > :last-child { margin-bottom: 0; }
+.live-note { margin: 0; font-size: 0.85rem; color: var(--muted); }
+:is(.live-plan, .live-actions, .live-letters) { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.live-plan li { position: relative; padding-left: 26px; font-size: 0.9rem; line-height: 1.4; color: var(--muted); }
+.live-plan li::before { content: ""; position: absolute; left: 2px; top: 3px; width: 13px; height: 13px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line); }
+.live-plan li[data-status="in_progress"] { color: var(--text); font-weight: 600; }
+.live-plan li[data-status="in_progress"]::before { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 4px var(--accent-soft); }
+.live-plan li[data-status="completed"]::before { background: var(--ok); box-shadow: none; }
+.live-actions li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; font-size: 0.86rem; line-height: 1.4; }
+.live-actions time { padding-top: 1px; font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live-actions span { overflow-wrap: anywhere; }
+.live-letters { margin-bottom: 8px; }
+.live-letters li { padding: 8px 12px; border-radius: 12px; background: var(--raised); font-size: 0.86rem; }
+.live-letters li[data-way="sent"] { margin-left: 28px; }
+.live-letters li[data-way="received"] { margin-right: 28px; }
+.live-letters strong { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.live-letters p { margin: 2px 0 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.live-action { padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--text); font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.live-action:hover { border-color: var(--accent); color: var(--accent-strong); }
+.live-work { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-path { flex-basis: 100%; margin: 0 0 4px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.live-ask { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 14px; background: var(--accent-soft); }
+.live-ask strong { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-strong); }
+.live-ask p { margin: 0; font-size: 0.92rem; overflow-wrap: anywhere; }
+.live-write { position: relative; flex: none; display: flex; align-items: flex-end; gap: 6px; margin: 0 12px calc(12px + env(safe-area-inset-bottom)); padding: 5px 5px 5px 14px; border: 1px solid var(--line); border-radius: 22px; background: var(--bg); }
+.live-write:focus-within { border-color: oklch(from var(--accent) l c h / 0.6); }
+.live-write textarea { flex: 1; min-width: 0; max-height: 120px; padding: 8px 0; border: 0; outline: 0; resize: none; background: none; font-size: 0.95rem; line-height: 1.4; field-sizing: content; }
+.live-write .icon { width: 38px; height: 38px; }
+.live-told { position: absolute; right: 16px; bottom: 100%; margin: 0 0 6px; font-size: 0.78rem; color: var(--muted); }
+.live-told:empty { display: none; }
+@keyframes live-panel { from { opacity: 0; transform: translateX(24px); } }
+
+/* What happened lately, the last on the right */
+.live-timeline { flex: none; display: flex; align-items: center; gap: 6px; height: calc(48px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg); scrollbar-width: none; }
+.live-moment {
+	flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 340px; height: 32px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 999px;
+	background: var(--panel); color: var(--text); font-size: 0.8rem; white-space: nowrap; cursor: pointer;
+}
+.live-moment:hover:not(:disabled) { border-color: var(--c); }
+.live-moment:disabled { cursor: default; }
+.live-moment time { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live-moment-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.live-moment[data-kind="asked"] .live-moment-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.live-moment[data-kind="failed"] .live-moment-dot { background: var(--danger); }
+.live-moment[data-kind="message"] .live-moment-dot { width: 10px; border-radius: 2px; }
+.live-moment-text { font-weight: 600; }
+.live-moment-more { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.live-moment.fresh { animation: live-arrive 0.5s var(--ease); }
+@keyframes live-arrive { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+
+/* The dream, always a night whatever the phone or the PC prefers: the moon fills as its steps pass */
+.live-dream {
+	--night: oklch(0.17 0.035 275); --night-deep: oklch(0.12 0.03 275); --night-line: oklch(0.34 0.045 275); --night-text: oklch(0.94 0.01 275); --night-muted: oklch(0.74 0.03 275);
+	--moon: oklch(0.91 0.08 95);
+	position: absolute; inset: 0; overflow: hidden; color: var(--night-text); color-scheme: dark;
+}
+.dream-sky { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(140% 100% at 22% 12%, oklch(0.24 0.06 280), var(--night) 48%, var(--night-deep)); }
+.dream-aurora { position: absolute; inset: -40% -20%; background: linear-gradient(115deg, transparent 38%, oklch(0.55 0.11 285 / 0.17) 47%, oklch(0.62 0.09 215 / 0.12) 53%, transparent 62%); animation: dream-drift 40s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.dream-aurora.second { background: linear-gradient(100deg, transparent 55%, oklch(0.6 0.1 320 / 0.09) 63%, transparent 72%); animation-duration: 56s; animation-direction: alternate-reverse; }
+.dream-stars i { position: absolute; left: var(--x); top: var(--y); width: var(--size); height: var(--size); border-radius: 50%; background: oklch(0.95 0.03 95); animation: dream-twinkle 4.6s cubic-bezier(0.4, 0, 0.6, 1) var(--wait) infinite; }
+.dream-grain {
+	position: absolute; inset: 0; opacity: 0.1; mix-blend-mode: soft-light;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* A shooting star crosses the sky now and then, and two lines of hills close it at the bottom */
+.dream-meteor { position: absolute; left: 12%; top: 16%; width: 150px; height: 2px; border-radius: 1px; opacity: 0; background: linear-gradient(90deg, transparent, oklch(0.97 0.04 95)); animation: dream-meteor 13s cubic-bezier(0.3, 0, 0.2, 1) 4s infinite; }
+.dream-hill { position: absolute; left: -15%; bottom: -22%; width: 90%; height: 38%; border-radius: 50%; background: oklch(0.15 0.035 275); }
+.dream-hill.near { left: 35%; bottom: -27%; width: 85%; background: oklch(0.11 0.03 275); }
+@keyframes dream-drift { from { transform: translate3d(-4%, -2%, 0) rotate(-2deg); } to { transform: translate3d(4%, 3%, 0) rotate(2deg); } }
+@keyframes dream-twinkle { 50% { opacity: 0.2; transform: scale(0.7); } }
+@keyframes dream-meteor {
+	from, 88% { opacity: 0; transform: rotate(22deg) translateX(0); }
+	90% { opacity: 1; }
+	to { opacity: 0; transform: rotate(22deg) translateX(520px); }
+}
+
+.dream-content { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 62px 24px 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--night-line) transparent; }
+/* Each change the dream proposes lights a star, joined to the one before */
+.dream-constellation { position: relative; flex: none; width: 100%; max-width: 1040px; height: 120px; margin: 0 auto; }
+.dream-joins { position: absolute; inset: 0; }
+.dream-joins svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dream-joins polyline { fill: none; stroke: oklch(0.91 0.08 95 / 0.3); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.dream-star { position: absolute; display: grid; justify-items: center; gap: 4px; translate: -50% -50%; font: 600 11px/1 var(--display); color: var(--night-muted); font-variant-numeric: tabular-nums; cursor: help; }
+.dream-star::before { content: ""; width: 22px; height: 22px; background: var(--moon); clip-path: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%); animation: dream-glint 3.6s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.dream-star.fresh::before { animation: dream-born 0.9s var(--ease), dream-glint 3.6s cubic-bezier(0.4, 0, 0.6, 1) 0.9s infinite; }
+.dream-constellation:has(.fresh)::after {
+	content: ""; position: absolute; left: 0; top: 10%; width: 130px; height: 2px; border-radius: 1px; opacity: 0;
+	background: linear-gradient(90deg, transparent, oklch(0.97 0.04 95)); animation: dream-comet 1.3s cubic-bezier(0.3, 0, 0.2, 1) 0.1s;
+}
+@keyframes dream-glint { 50% { opacity: 0.7; transform: scale(0.72) rotate(18deg); } }
+@keyframes dream-born { from { opacity: 0; transform: scale(0) rotate(-90deg); } 60% { opacity: 1; transform: scale(1.8) rotate(10deg); } }
+@keyframes dream-comet { from { transform: rotate(14deg) translateX(-140px); } 15% { opacity: 1; } to { opacity: 0; transform: rotate(14deg) translateX(1100px); } }
+
+.dream-scene { flex: 1; display: grid; grid-template-columns: minmax(240px, 0.8fr) minmax(320px, 1.2fr); align-items: center; gap: 56px; width: 100%; max-width: 1000px; margin: 0 auto; }
+.dream-side { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.dream-moon { position: relative; width: min(230px, 46vw); aspect-ratio: 1; }
+/* Its halo breathes, and grows with the moon */
+.dream-moon::before {
+	content: ""; position: absolute; inset: -55%; border-radius: 50%; opacity: calc(0.35 + var(--lit) * 0.65);
+	background: radial-gradient(closest-side, oklch(0.91 0.09 95 / 0.34), oklch(0.91 0.09 95 / 0.12) 48%, transparent 72%);
+	animation: dream-breath 7s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate;
+}
+.dream-disc {
+	position: absolute; inset: 0; overflow: hidden; border-radius: 50%;
+	background:
+		radial-gradient(circle at 34% 30%, oklch(0.85 0.075 95 / 0.9) 0 7%, transparent 8%),
+		radial-gradient(circle at 64% 58%, oklch(0.85 0.075 95 / 0.8) 0 10%, transparent 11%),
+		radial-gradient(circle at 44% 74%, oklch(0.86 0.075 95 / 0.75) 0 5%, transparent 6%),
+		radial-gradient(circle at 76% 30%, oklch(0.87 0.075 95 / 0.6) 0 4%, transparent 5%),
+		radial-gradient(circle at 30% 30%, oklch(0.96 0.06 98), var(--moon) 60%, oklch(0.83 0.09 90));
+}
+.dream-shade { position: absolute; inset: -2%; border-radius: 50%; background: oklch(0.19 0.04 275); box-shadow: inset 12px 0 30px oklch(0.14 0.03 275); transform: translateX(calc(var(--lit) * -104%)); transition: transform 1.4s var(--ease); }
+@keyframes dream-breath { from { transform: scale(0.94); } to { transform: scale(1.06); } }
+.dream-stage { margin: 24px 0 0; font: 700 1.6rem/1.15 var(--display); letter-spacing: -0.02em; }
+.dream-time { margin: 0; font-size: 0.9rem; color: var(--night-muted); font-variant-numeric: tabular-nums; }
+.dream-meter { width: min(300px, 80%); height: 4px; margin-top: 14px; overflow: hidden; border-radius: 2px; background: var(--night-line); }
+.dream-meter i { display: block; height: 100%; background: var(--moon); transform: scaleX(var(--lit)); transform-origin: left; transition: transform 1.4s var(--ease); }
+.dream-open { margin-top: 20px; border-color: var(--night-line); color: var(--night-text); }
+.dream-open:hover { border-color: var(--moon); color: var(--moon); }
+
+.dream-steps { margin: 0; padding: 0; list-style: none; }
+.dream-steps > li { position: relative; display: grid; grid-template-columns: 22px 1fr auto; gap: 14px; padding-bottom: 26px; }
+.dream-steps > li:last-child { padding-bottom: 0; }
+.dream-steps > li:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 22px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--night-line); }
+.dream-steps > li[data-state="done"]:not(:last-child)::before { background: oklch(0.91 0.08 95 / 0.5); }
+.dream-mark { width: 16px; height: 16px; margin: 3px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--night-line); }
+.dream-steps > li[data-state="done"] .dream-mark { background: var(--moon); box-shadow: none; }
+.dream-steps > li[data-state="now"] .dream-mark { box-shadow: inset 0 0 0 2px var(--moon), 0 0 0 5px oklch(0.91 0.08 95 / 0.18); animation: live-pulse 1.7s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.dream-steps > li:is([data-state="next"], [data-state="skipped"]) strong { color: var(--night-muted); }
+.dream-steps > li[data-state="skipped"] { opacity: 0.5; }
+.dream-told strong { font: 650 1rem/1.3 var(--display); }
+.dream-told p { margin: 2px 0 0; font-size: 0.86rem; color: var(--night-muted); }
+.dream-steps time { padding-top: 3px; font-size: 0.8rem; color: var(--night-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A reader is a line being read: a light goes along it until the readers answered, then it stays lit */
+.dream-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 10px; margin-top: 12px; }
+.dream-readers span { position: relative; padding-bottom: 8px; overflow: hidden; font-size: 0.75rem; }
+.dream-readers span::before, .dream-readers span::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 4px; border-radius: 2px; background: var(--night-line); }
+.dream-readers span::after { background: var(--moon); }
+.dream-steps > li[data-state="now"] .dream-readers span::after { width: 40%; animation: dream-read 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.dream-readers span:nth-child(3n + 2)::after { animation-delay: 0.4s; }
+.dream-readers span:nth-child(3n)::after { animation-delay: 0.8s; }
+@keyframes dream-read { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.dream-proposals { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; counter-reset: proposal; }
+.dream-proposals li { position: relative; padding-left: 26px; font-size: 0.85rem; line-height: 1.4; counter-increment: proposal; overflow-wrap: anywhere; }
+.dream-proposals li::before { content: counter(proposal); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: oklch(0.91 0.08 95 / 0.16); color: var(--moon); font: 700 10px/1 var(--display); }
+
+/* The switches of the night sit on it */
+.live[data-shape="dream"] .live-switch { border-color: oklch(0.34 0.045 275); background: oklch(0.17 0.035 275 / 0.85); }
+.live[data-shape="dream"] .live-switch button { color: oklch(0.74 0.03 275); }
+.live[data-shape="dream"] .live-switch button[aria-pressed="true"] { background: oklch(0.27 0.045 275); color: oklch(0.94 0.01 275); }
+
+@media (max-width: 760px) {
+	/* The panel comes up from the bottom, over the sessions */
+	.live-panel { position: absolute; inset: auto 0 0; z-index: 6; width: auto; max-height: 80%; border-left: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); animation-name: live-sheet; }
+	.live-column { padding: 62px 12px 24px; }
+	.live-timeline { height: calc(44px + env(safe-area-inset-bottom)); }
+	.dream-content { padding: 58px 16px 24px; }
+	.dream-constellation { height: 96px; }
+	.dream-scene { grid-template-columns: 1fr; gap: 30px; align-items: start; }
+	.dream-moon { width: min(170px, 44vw); }
+}
+@keyframes live-sheet { from { opacity: 0; transform: translateY(40px); } }
+
+/* The page's rule stills every element and its ::before */
+@media (prefers-reduced-motion: reduce) {
+	.live *::after { animation: none !important; transition: none !important; }
+}

@@ -18,6 +18,7 @@ from clairechan.claude_code import (
 	panels,
 	run,
 	stream,
+	task_list,
 	transcripts,
 	trust,
 	usage,
@@ -151,10 +152,15 @@ def probe_hooks() -> str | None:
 	return hooks.broken_payloads()
 
 
+def probe_task_list() -> str | None:
+	return task_list.broken_files(PROJECTS.parent)
+
+
 PROBES: dict[str, Callable[[], str | None]] = {
 	"usage": probe_usage, "context": probe_context, "stream": probe_stream, "terminal": probe_terminal,
 	"background": probe_background, "transcripts": probe_transcripts,
 	"resume_elsewhere": probe_resume_elsewhere, "config": probe_config, "hooks": probe_hooks, "models": probe_models,
+	"task_list": probe_task_list,
 }
 """ What each surface's probe returns: why it is broken, None when it works. """
 

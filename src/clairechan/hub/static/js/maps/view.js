@@ -1,12 +1,15 @@
 // @ts-check
 
+import { state } from "../state.js";
 import { $, PHONE, element } from "../dom.js";
 import { inline } from "../markdown.js";
 import { source } from "../attachments.js";
 import { LOCALE, t } from "../i18n.js";
+import { viewport } from "../viewport.js";
+import { works, workersOn } from "../live/works.js";
 import { above, branch, commit, depth, editAll, idea, kids, map, shown } from "./model.js";
 import { layout } from "./layout.js";
-import { drawLines } from "./lines.js";
+import { drawLines, visible } from "./lines.js";
 import { editIdea } from "./edit.js";
 import { openFile, playable } from "./details.js";
 
@@ -21,12 +24,8 @@ const NOTE_ICON = icon('<path d="M5 6h14M5 12h14M5 18h9"/>');
 const COMMENT_ICON = icon('<path d="M20 12a7 7 0 0 1-7 7H5l1.6-3A7 7 0 1 1 20 12z"/>');
 const FILE_ICON = icon('<path d="M19 11l-7.5 7.5a4.5 4.5 0 0 1-6.4-6.4L13 4.2a3 3 0 0 1 4.3 4.3L9.6 16a1.5 1.5 0 0 1-2.1-2.1l6.8-6.8"/>');
 const PLAY_ICON = icon('<path d="M8 5l11 7-11 7z"/>');
-const MIN_SCALE = 0.15;
-const MAX_SCALE = 3;
 // Under it, a finger that aims at an idea would press the small buttons on it
 const FAR_SCALE = 0.65;
-// How fast the view glides to where a zoom sends it: it covers 63% of the way in this time, 95% in three times it
-const GLIDE_MS = 70;
 
 export const board = {
 	// The selected ideas, the last one picked being the one the toolbar and the keys follow
@@ -76,7 +75,7 @@ export function cssColor(name) {
 }
 
 // Dark text on a light fill, white on the others
-function ink(name) {
+export function ink(name) {
 	if (!HEX.test(name)) return LIGHT.has(name) ? "#1d1b1a" : "#fff";
 	const [r, g, b] = [1, 3, 5].map((start) => parseInt(name.slice(start, start + 2), 16));
 	return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#1d1b1a" : "#fff";
@@ -138,6 +137,37 @@ export function render() {
 	// Measured at once, for what reads the places right after
 	for (const id of changed) measure(board.nodes.get(id));
 	relayout();
+	drawWorkers();
+}
+
+// The sessions at work on the map, each a button on the idea it said, or on the one shown that folds it:
+// out of the idea's box, whose size they leave as it is
+export function drawWorkers() {
+	/** @type {Map<string, string[]>} */
+	const sessions = new Map();
+	for (const [id, working] of map.id ? workersOn(map.id) : []) {
+		const shown = visible(id);
+		if (shown) sessions.set(shown, [...(sessions.get(shown) || []), ...working]);
+	}
+	for (const [id, node] of board.nodes) {
+		const working = sessions.get(id) || [];
+		const names = working.map((session) => state.conversations.get(session)?.title || t("liveSomeone"));
+		/** @type {HTMLElement | null} */
+		const held = node.querySelector(".idea-workers");
+		if ((held?.dataset.sessions || "[]") === JSON.stringify(names)) continue;
+		held?.remove();
+		if (!working.length) continue;
+		const workers = element("span", "idea-workers");
+		workers.dataset.sessions = JSON.stringify(names);
+		workers.append(...working.map((session, index) => {
+			const worker = element("button", "idea-worker", names[index]);
+			worker.type = "button";
+			worker.title = t("liveWorker", worker.textContent);
+			worker.onclick = () => works.open(session);
+			return worker;
+		}));
+		node.append(workers);
+	}
 }
 
 /** @param {HTMLElement} node */
@@ -250,86 +280,27 @@ function applyView() {
 	placeTools();
 }
 
-let frame = 0;
-let lastFrame = 0;
-
-// Every zoom glides: x, y and the scale each cover the same share of their way per frame, which keeps the point
-// a zoom was aimed at still on the screen all along
-function glide() {
-	frame ||= requestAnimationFrame(step);
-}
-
-function step(now) {
-	const share = 1 - Math.exp(-(lastFrame ? now - lastFrame : 16) / GLIDE_MS);
-	const { aim } = board;
-	const arrived = Math.abs(aim.scale - board.scale) < 0.001 && Math.abs(aim.x - board.x) < 0.5 && Math.abs(aim.y - board.y) < 0.5;
-	for (const key of /** @type {const} */ (["x", "y", "scale"])) board[key] = arrived ? aim[key] : board[key] + (aim[key] - board[key]) * share;
-	applyView();
-	lastFrame = arrived ? 0 : now;
-	frame = arrived ? 0 : requestAnimationFrame(step);
-}
-
-// Puts the view at once where a finger or the mouse holds it, stopping a glide
-/** @param {{ x: number, y: number, scale: number }} view */
-export function hold(view = board) {
-	cancelAnimationFrame(frame);
-	frame = lastFrame = 0;
-	board.aim = { x: view.x, y: view.y, scale: view.scale };
-	Object.assign(board, board.aim);
-	applyView();
-}
+export const port = viewport(board, () => $("board"), applyView);
+export const { hold, zoom, onSheet } = port;
 
 export function center(id) {
 	const place = board.places.get(id);
 	if (!place) return;
 	const { width, height } = $("board").getBoundingClientRect();
 	const { scale } = board.aim;
-	board.aim = { x: width / 2 - (place.x + place.w / 2) * scale, y: height / 2 - (place.y + place.h / 2) * scale, scale };
-	glide();
+	port.glide({ x: width / 2 - (place.x + place.w / 2) * scale, y: height / 2 - (place.y + place.h / 2) * scale, scale });
 }
 
-// Shows a selected idea that went out of the screen, moving the map as little as it takes
+// Shows a selected idea that went out of the screen
 export function reveal(id) {
 	const place = board.places.get(id);
-	if (!place) return;
-	const { width, height } = $("board").getBoundingClientRect();
-	const margin = 40;
-	const { x, y, scale } = board.aim;
-	const [left, top] = [place.x * scale + x, place.y * scale + y];
-	const [right, bottom] = [left + place.w * scale, top + place.h * scale];
-	const [dx, dy] = [Math.max(0, margin - left) - Math.max(0, right - width + margin), Math.max(0, margin - top) - Math.max(0, bottom - height + margin)];
-	if (!dx && !dy) return;
-	board.aim = { x: x + dx, y: y + dy, scale };
-	glide();
+	if (place) port.reveal(place);
 }
 
 // Shows ideas as large as the screen holds them, the whole map unless told which, up to `largest` times their size
 export function fit(ids = [...board.places.keys()], largest = 1) {
 	const places = ids.map((id) => board.places.get(id)).filter(Boolean);
-	if (!places.length) return;
-	const [left, top] = [Math.min(...places.map((p) => p.x)), Math.min(...places.map((p) => p.y))];
-	const [right, bottom] = [Math.max(...places.map((p) => p.x + p.w)), Math.max(...places.map((p) => p.y + p.h))];
-	const { width, height } = $("board").getBoundingClientRect();
-	const scale = Math.min(largest, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
-	board.aim = { x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale, scale };
-	glide();
-}
-
-// The view scaled by `factor` around a point of the board, which stays where it is on the screen
-export function scaled(view, factor, cx, cy) {
-	const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, view.scale * factor));
-	return { x: cx - (cx - view.x) * (scale / view.scale), y: cy - (cy - view.y) * (scale / view.scale), scale };
-}
-
-export function zoom(factor, cx = $("board").clientWidth / 2, cy = $("board").clientHeight / 2) {
-	board.aim = scaled(board.aim, factor, cx, cy);
-	glide();
-}
-
-// A point of the screen on the sheet, where the root's middle is 0, 0
-export function onSheet(clientX, clientY) {
-	const { left, top } = $("board").getBoundingClientRect();
-	return [(clientX - left - board.x) / board.scale, (clientY - top - board.y) / board.scale];
+	if (places.length) port.show(places, largest);
 }
 
 // What the toolbar and the panel follow, in pixels of the board: the selected idea, or the label of the selected connection

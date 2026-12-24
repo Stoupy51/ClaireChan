@@ -35,11 +35,10 @@ def in_reply(text: str, folder: Path) -> dict[str, Picture]:
 
 def local_picture(folder: Path, name: str) -> Picture | None:
 	name = name.replace("\\", "/")
-	if name.startswith("//") or ":" in name[2:] or ".." in Path(name).parts:
+	if name.startswith("//") or ":" in name[2:]:
 		return None
-	root = folder.resolve(strict=True)
-	path = (root / name).resolve(strict=True)
-	if not path.is_relative_to(root) or not path.is_file():
+	path = (folder / name).resolve(strict=True)
+	if not path.is_file():
 		return None
 
 	extension = path.suffix.lower().removeprefix(".")

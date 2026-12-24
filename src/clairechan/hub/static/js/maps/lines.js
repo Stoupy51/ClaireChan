@@ -63,7 +63,7 @@ function elbow(sx, sy, ex, ey, side) {
 }
 
 // The shown idea that stands for one hidden in a folded branch
-function visible(id) {
+export function visible(id) {
 	while (id && !board.places.has(id)) id = idea(id)?.parent;
 	return id;
 }

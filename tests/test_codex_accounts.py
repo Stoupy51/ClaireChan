@@ -7,10 +7,11 @@ from pathlib import Path
 import pytest
 
 from clairechan.claude_code import Choice, stream
-from clairechan.codex import protocol, settings
+from clairechan.codex import protocol, rollout, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.sign_in import challenge, register
+from clairechan.hub_protocol.shell_tasks import Live, Planned
 from clairechan.hub_protocol.to_hub import Tool, Usage
 
 
@@ -133,6 +134,23 @@ def test_codex_reports_the_context_and_step_usage_separately() -> None:
 	assert events[-1] == protocol.Tokens(100, 60, 20)
 
 
+def test_codex_tells_its_plan_as_the_steps_of_its_turn(tmp_path: Path) -> None:
+	told: list[object] = []
+
+	async def capture(_agent: object, event: object) -> None:
+		told.append(event)
+
+	async def scenario() -> None:
+		process = CodexProcess("c", "", Account("plus", tmp_path, engine="codex"), "pc", capture, str(tmp_path))
+		plan = {"plan": [{"step": "Write the tests", "status": "inProgress"}, {"step": "Run them", "status": "pending"}]}
+		for message in protocol.read(json.dumps({"method": "turn/plan/updated", "params": plan})):
+			await process.on_message(message)
+
+	asyncio.run(scenario())
+	steps = [Planned(subject="Write the tests", status="in_progress"), Planned(subject="Run them", status="pending")]
+	assert told == [Live(tokens=0, tasks=0, plan=steps)]
+
+
 def test_codex_counts_each_response_once_including_compaction(tmp_path: Path) -> None:
 	told: list[Usage] = []
 
@@ -164,18 +182,18 @@ def test_codex_calls_skip_history_and_outputs_and_wait_for_a_whole_line(tmp_path
 	call = {"type": "custom_tool_call", "name": "exec", "input": "await run('git status')"}
 	row = json.dumps({"type": "response_item", "payload": call}).encode()
 	path.write_bytes(row + b"\n")
-	offset, history = protocol.activity(path, None, "turn")
+	offset, history = rollout.activity(path, None, "turn")
 	assert not history
 	with path.open("ab") as file:
 		file.write(json.dumps({"type": "response_item", "payload": call | {"type": "custom_tool_call_output"}}).encode() + b"\n")
 		file.write(row)
-	offset, pending = protocol.activity(path, offset, "turn")
+	offset, pending = rollout.activity(path, offset, "turn")
 	assert not pending
 	with path.open("ab") as file:
 		file.write(b"\n")
-	offset, sources = protocol.activity(path, offset, "turn")
+	offset, sources = rollout.activity(path, offset, "turn")
 	assert sources == [call["input"]]
-	assert protocol.activity(path, offset, "turn") == (offset, [])
+	assert rollout.activity(path, offset, "turn") == (offset, [])
 
 
 def test_codex_reports_reads_and_counts_only_applied_edits() -> None:

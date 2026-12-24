@@ -2,6 +2,7 @@
 
 import { $ } from "../dom.js";
 import { t } from "../i18n.js";
+import { link, works } from "../live/works.js";
 import { above, branch, commit, idea, map } from "./model.js";
 import { board, placeTools, reveal } from "./view.js";
 import { markRow } from "./outline.js";
@@ -11,9 +12,9 @@ import { openPanel, updateTools } from "./tools.js";
 // picking several ideas one tap after another, and picking the idea a connection goes to
 
 export const mode = {
-	/** @type {"" | "several" | "connect"} */
+	/** @type {"" | "several" | "connect" | "work"} */
 	kind: "",
-	// The idea a new connection starts from
+	// The idea a new connection starts from, or the conversation whose session works on the idea pressed next
 	from: "",
 };
 
@@ -73,13 +74,28 @@ export function enter(kind) {
 	$("map-hint-text").textContent = kind === "several" ? t("mapSeveral", board.picked.size) : t("mapConnectTo");
 }
 
+// Has the next idea pressed be the one the session of a conversation works on
+/** @param {string} conversation @param {string} name */
+export function pickWork(conversation, name) {
+	mode.kind = "work";
+	mode.from = conversation;
+	$("map-hint").hidden = false;
+	$("map-hint-text").textContent = t("mapWorkPick", name);
+}
+
 export function leaveMode() {
 	mode.kind = "";
 	$("map-hint").hidden = true;
 }
 
-// Ends a connection on the idea pressed, and says whether the press was for that
+// Ends a connection on the idea pressed, or gives it to the session that works on it, and says whether the press was for that
 export function pressed(id) {
+	if (mode.kind === "work") {
+		leaveMode();
+		link(mode.from, map.id, id);
+		works.open(mode.from);
+		return true;
+	}
 	if (mode.kind !== "connect") return false;
 	const { from } = mode;
 	leaveMode();

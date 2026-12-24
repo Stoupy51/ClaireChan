@@ -18,7 +18,8 @@ const LAYERS = [
 	["#maps:not([hidden]) #map-outline:not([hidden])", () => $("map-outline-close").click()],
 	["body.map-focus #maps:not([hidden])", () => $("map-unfocus").click()],
 	["#maps:not([hidden]) #map-area:not([hidden])", () => $("map-back").click()],
-	["#settings:not([hidden]), #consumption:not([hidden]), #maps:not([hidden])", () => showPage("")],
+	["#live:not([hidden]) #live-panel:not([hidden])", () => $("live-panel").querySelector("button").click()],
+	["#settings:not([hidden]), #consumption:not([hidden]), #maps:not([hidden]), #live:not([hidden])", () => showPage("")],
 ];
 
 export function wireBack() {

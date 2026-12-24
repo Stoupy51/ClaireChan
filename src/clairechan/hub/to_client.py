@@ -12,6 +12,7 @@ import msgspec
 
 from clairechan.hub.store import Conversation
 from clairechan.hub.store.maps import AnyChange, MapEntry
+from clairechan.hub.store.works import Work
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.matrix_tree import Theme
 
@@ -85,6 +86,8 @@ class Hello(ToClient, tag="hello"):
 	accounts: Accounts
 	live: dict[str, to_hub.Live]
 	""" How far each conversation's turn is, which its `live` events go on telling. """
+	works: dict[str, Work]
+	""" The idea of a mind map each conversation works on, which the `work` messages go on telling. """
 	renew: bool | msgspec.UnsetType = msgspec.UNSET
 
 
@@ -196,6 +199,13 @@ class MapChanged(ToClient, tag="map_changed"):
 	batch: str = ""
 
 
+class Working(ToClient, tag="work"):
+	""" The idea of a mind map a conversation works on, as its session said it or the user corrected it, none when `map` is empty. """
+	conversation: str
+	map: str
+	idea: str
+
+
 class Error(ToClient, tag="error"):
 	""" Something the user asked failed, as a line for the page, about a conversation when it has one. """
 	text: str
@@ -205,7 +215,7 @@ class Error(ToClient, tag="error"):
 # Constants
 Message = (
 	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Error
+	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

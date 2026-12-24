@@ -1,4 +1,5 @@
-""" The MCP tools through which a session reads and changes the mind maps, which `hub/mcp.py` serves. """
+""" The MCP tools through which a session reads and changes the mind maps, says the idea it works on and reads what the others do,
+which `hub/mcp.py` serves. """
 # Imports
 import asyncio
 import time
@@ -6,6 +7,8 @@ from typing import TYPE_CHECKING, assert_never
 
 import msgspec
 
+from clairechan.hub import live_view
+from clairechan.hub.live_view import told
 from clairechan.hub.maps import change, create
 from clairechan.hub.store.maps import Add, AnyChange, Idea, MindMap, Tree
 from clairechan.hub_protocol.pictures import IMAGES, local_picture
@@ -40,9 +43,22 @@ class MapCreate(msgspec.Struct, frozen=True):
 	title: str
 
 
+class MapWork(msgspec.Struct, frozen=True):
+	""" Tells the user which idea of a mind map you work on now: they see you on that idea and follow you from it.
+	Call it when your task comes from an idea, and again when you move to another. """
+	map: str
+	idea: str
+
+
+class LiveSessions(msgspec.Struct, frozen=True):
+	""" Lists the sessions that work or ended a turn lately, on every machine: the model of each, the idea it works on,
+	how far its steps are and what it did last. """
+
+
 # Constants
-TOOLS: dict[str, type[MapList | MapRead | MapChange | MapCreate]] = {
-	"map_list": MapList, "map_read": MapRead, "map_change": MapChange, "map_create": MapCreate,
+TOOLS: dict[str, type[MapList | MapRead | MapChange | MapCreate | MapWork | LiveSessions]] = {
+	"map_list": MapList, "map_read": MapRead, "map_change": MapChange, "map_create": MapCreate, "map_work": MapWork,
+	"live_sessions": LiveSessions,
 }
 """ Each tool by its name, as the struct of its arguments, whose docstrings describe the tool and its fields. """
 CHANGED: str = "%Y-%m-%d %H:%M UTC"
@@ -96,6 +112,14 @@ async def call(hub: Hub, name: str, raw: dict[str, object], machine: str) -> str
 			return f"Done, revision {revision}." + (f" Added: {', '.join(added)}." if added else "")
 		case MapCreate(title=title):
 			return f"Created the map {await create(hub, [Idea(id='root', title=title.strip())])}, whose root is the idea root."
+		case MapWork(map=map_id, idea=idea):
+			mind_map = hub.store.mind_map(map_id)
+			if mind_map is None:
+				raise KeyError(map_id)
+			# The hub ties the idea to the conversation from this call as the session's machine tells it, not from here
+			return f"The user sees you on {' > '.join(live_view.path_of(Tree.of(mind_map.ideas), idea)).replace('\n', ' ')}."
+		case LiveSessions():
+			return told.listing(hub)
 		case _:
 			assert_never(arguments)
 

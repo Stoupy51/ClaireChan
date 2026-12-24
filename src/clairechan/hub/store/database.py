@@ -84,6 +84,10 @@ STEPS: list[tuple[str, ...]] = [
 		"ALTER TABLE map_changes ADD COLUMN batch TEXT NOT NULL DEFAULT ''",
 		"CREATE INDEX map_batches ON map_changes (map, batch)",
 	),
+	(
+		"CREATE TABLE works (conversation TEXT PRIMARY KEY, map TEXT NOT NULL, idea TEXT NOT NULL, at REAL NOT NULL)",
+		"CREATE INDEX moments ON events (at) WHERE kind IN ('prompt', 'asked', 'reply', 'failed', 'died')",
+	),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

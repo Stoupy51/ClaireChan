@@ -1,6 +1,8 @@
 """ What the hub is told of a sister session of the PC, and asks of it: what it runs with, and what fills its context. """
 # Imports
+import threading
 from collections.abc import Callable, Iterable
+from functools import partial
 from typing import TYPE_CHECKING, assert_never
 
 import msgspec
@@ -48,7 +50,8 @@ class Teller:
 			# The copy takes none of the child's settings by itself, its window among them
 			env = self.pool.environment_of(child.session)
 			settings = background.settings_of(conversation_id.removeprefix(CHILD_PREFIX), env)
-			measure_copy(child.session, folder_of(child.cwd), env, tell, ["--settings", settings] if settings else [])
+			copy = partial(measure_copy, child.session, folder_of(child.cwd), env, tell, ["--settings", settings] if settings else [])
+			threading.Thread(target=copy, daemon=True, name="context").start()
 
 	def tell(self, child: to_hub.Child) -> None:
 		""" Sends the state of a session, given with all of its steps, and those the hub lacks.

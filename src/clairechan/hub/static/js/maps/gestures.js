@@ -3,7 +3,8 @@
 import { $ } from "../dom.js";
 import { view } from "../attachments.js";
 import { branch, commit, editAll, idea, isFloating, map, siblings } from "./model.js";
-import { board, colorOf, hold, onSheet,relayout, scaled, zoom } from "./view.js";
+import { pinched, wireWheel } from "../viewport.js";
+import { board, colorOf, hold, onSheet, port, relayout } from "./view.js";
 import { addFloating, editIdea } from "./edit.js";
 import { mode, pick, pickAll, pressed, select, selectLink, tops } from "./selection.js";
 import { takeFiles } from "./clipboard.js";
@@ -45,15 +46,7 @@ export function wireBoard() {
 		else if (target.classList.contains("resize")) commit([{ op: "edit", id: node.dataset.id, width: 0 }]);
 		else editIdea(node.dataset.id, "title");
 	});
-	// The wheel zooms toward the pointer, a pinch of a trackpad too (Ctrl); a trackpad's two fingers scrolling sideways,
-	// or Shift with the wheel, move the map
-	surface.addEventListener("wheel", (event) => {
-		event.preventDefault();
-		if (event.deltaX && !event.ctrlKey) return hold({ x: board.aim.x - event.deltaX, y: board.aim.y - event.deltaY, scale: board.aim.scale });
-		const rect = surface.getBoundingClientRect();
-		const pixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 40 : event.deltaY;
-		zoom(Math.exp(-pixels / 400), event.clientX - rect.left, event.clientY - rect.top);
-	}, { passive: false });
+	wireWheel(surface, board, port);
 	surface.addEventListener("dragover", (event) => event.preventDefault());
 	surface.addEventListener("drop", (event) => {
 		event.preventDefault();
@@ -96,9 +89,8 @@ function move(event) {
 	const rect = $("board").getBoundingClientRect();
 	if (gesture.kind === "pinch" && pointers.size === 2) {
 		const [a, b] = [...pointers.values()];
-		const distance = Math.hypot(a.x - b.x, a.y - b.y);
-		hold(scaled(board, distance / gesture.distance, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top));
-		gesture.distance = distance;
+		hold(pinched(board, a, b, gesture.distance, rect));
+		gesture.distance = Math.hypot(a.x - b.x, a.y - b.y);
 		return;
 	}
 	if (gesture.kind === "resize") return resize(event);

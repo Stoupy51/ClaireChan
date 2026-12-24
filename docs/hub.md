@@ -184,6 +184,20 @@ A deleted map waits 30 days in the bin under the list, where it can be restored 
 - **History**: the clock button lists every change kept, with its time and the device or machine that made it. A moment shows the map as it was then, read only, and **Restore this version** makes the map so again in one step that Ctrl+Z takes back.
 - **Sessions**: the Claude and Codex sessions of the PC and of the runners read and edit the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create`, with nothing to pair: each machine serves them on its loopback and relays the calls over its own connection to the hub. A Claude Code started by hand on a runner's machine gets them with `claude mcp add --transport http maps http://127.0.0.1:<port>/<token>`, the port and the token being those of `runner_address.json`, beside `runner.token`.
 
+## Live
+
+The page's pulse button shows every session that works, or ended a turn in the last 3 hours, on the PC and on the runners, sister sessions and the dream among them.
+
+- **Map or column**: the sessions spread as a mind map, a branch per folder they work in, which moves and zooms as a mind map does. A narrow screen opens them as a column, where **Spread** shows the map too.
+- **A session**: its card tells since when it works, what it does now, how far the steps it listed for itself are (Claude Code's task list, Codex's plan), its model and its machine. One that waits for your answer is ringed, one that ended tells when.
+- **Its panel**: a press on a card opens what it said last, its steps, its last tool calls, what it wrote to the other sessions, and a box to write to it.
+- **Its idea**: a session says which idea of a mind map it works on with the MCP tool `map_work`. Its panel names the idea and shows it in its map, and the map shows the session on that idea while it works. **Change**, then a press on an idea, corrects it. A session that keeps no list takes the tasks under its idea as its steps.
+- **Timeline**: along the bottom, the sessions that started, asked something or ended a turn in the last 12 hours, and what they wrote to one another, which flies from one card to the other as the hub learns it.
+- **Dream**: while the PC dreams, and for 3 hours after, **Dream** shows it as a night: its steps, its readers, and a star for each change it proposes.
+- **Sessions**: `live_sessions`, served beside the tools of the mind maps, tells a session what the others do.
+
+A session `claire` runs in a terminal shows there with what it does, without its steps. The hub knows nothing of one started with `claude --bg` outside ClaireChan.
+
 ## `claire` in a terminal
 
 `claire` starts Claude Code in the current folder and shows its prompts, tools and replies live on the phone, which can go on with the conversation afterwards.

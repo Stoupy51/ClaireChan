@@ -9,6 +9,7 @@ from pathlib import Path
 
 import msgspec
 
+from clairechan.claude_code import task_list
 from clairechan.claude_code.shell_tasks import RUNNING, work_in
 from clairechan.hub_protocol import to_runner
 
@@ -20,10 +21,21 @@ SETTLE_S: float = 1.0
 
 
 # Classes
-class Live(msgspec.Struct, frozen=True, tag_field="kind", tag="live"):
-	""" How far the running turn is: the `tokens` the model wrote since the last prompt, and the background commands that run. """
+class Planned(msgspec.Struct, frozen=True, omit_defaults=True):
+	""" An entry of the list a session keeps of what it set out to do. """
+	subject: str
+	status: str
+	""" One of `pending`, `in_progress` or `completed`. """
+	doing: str = ""
+	""" The subject as worded while the session is at it, empty when it gave none. """
+
+
+class Live(msgspec.Struct, frozen=True, tag_field="kind", tag="live", omit_defaults=True):
+	""" How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,
+	and the list its session keeps of what it set out to do. """
 	tokens: int
 	tasks: int
+	plan: list[Planned] = []
 
 
 class Task(msgspec.Struct, frozen=True):
@@ -73,10 +85,11 @@ class Pulse:
 # Functions
 def live(transcript: Path, since: float) -> Live:
 	""" How far a turn is, `since` being as `Work.read` takes it. A new session has no transcript until its first turn runs. """
+	plan = [Planned(subject=task.subject, status=task.status, doing=task.active_form) for task in task_list.read(transcript)]
 	if not transcript.exists():
-		return Live(tokens=0, tasks=0)
+		return Live(tokens=0, tasks=0, plan=plan)
 	tokens, tasks = work_in(transcript).read(since)
-	return Live(tokens=tokens, tasks=sum(task.status == RUNNING for task in tasks))
+	return Live(tokens=tokens, tasks=sum(task.status == RUNNING for task in tasks), plan=plan)
 
 
 def answer(asked: to_runner.Tasks, transcript: Path | None, since: float) -> Tasks:

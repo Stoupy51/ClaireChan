@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub import placement, runners, to_client
+from clairechan.hub import live_view, placement, runners, to_client
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
 from clairechan.hub_protocol import steps, to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
@@ -71,6 +71,7 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	conversation.updated = time.time()
 	hub.store.save(conversation)
 
+	await live_view.on_steps(hub, conversation_id, added)
 	for event in [] if rewritten else added:
 		fields = {key: value for key, value in event.items() if key != "kind"}
 		await hub.broadcast(to_client.frame(conversation_id, event["kind"], fields))

@@ -11,6 +11,7 @@
 	<link rel="apple-touch-icon" href="/face.png">
 	<link rel="stylesheet" href="/static/style.css">
 	<link rel="stylesheet" href="/static/maps.css">
+	<link rel="stylesheet" href="/static/live.css">
 	<script type="module" src="/static/js/main.js"></script>
 </head>
 <body>
@@ -33,6 +34,9 @@
 				</button>
 				<button class="icon small gear" id="open-maps" type="button" aria-label="Mind maps" title="Mind maps" data-i18n-aria-label="maps" data-i18n-title="maps">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="10" width="7" height="4" rx="2"/><path d="M8.5 12H6l-2-5M6 12l-2 5M15.5 12H18l2-5M18 12l2 5"/></svg>
+				</button>
+				<button class="icon small gear" id="open-live" type="button" aria-label="Live" title="Live" data-i18n-aria-label="live" data-i18n-title="live">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg>
 				</button>
 				<button class="icon small gear" id="open-consumption" type="button" aria-label="Consumption" title="Consumption" data-i18n-aria-label="consumption" data-i18n-title="consumption">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
@@ -337,6 +341,46 @@
 			</div>
 			<div class="map-status" id="map-status" role="status" hidden></div>
 		</main>
+		<main class="page live" id="live" aria-labelledby="live-title" hidden>
+			<header class="bar">
+				<button class="icon" id="close-live" type="button" aria-label="Back to the conversations" title="Back to the conversations" data-i18n-aria-label="back" data-i18n-title="back">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+				</button>
+				<div class="title"><div id="live-title" data-i18n="live">Live</div></div>
+				<span class="live-count" id="live-count" role="status"></span>
+			</header>
+			<div class="live-area">
+				<div class="live-stage">
+					<div class="board" id="live-board" tabindex="-1" hidden>
+						<div class="sheet" id="live-sheet">
+							<svg class="links live-lines" id="live-lines" aria-hidden="true"></svg>
+							<div id="live-nodes"></div>
+						</div>
+					</div>
+					<div class="live-column" id="live-column" hidden></div>
+					<section class="live-dream" id="live-dream" aria-label="Dream" data-i18n-aria-label="liveDream" hidden></section>
+					<p class="live-empty" id="live-empty" data-i18n="liveNone" hidden>No session works or ended a turn lately.</p>
+					<div class="live-switches">
+						<div class="live-switch" id="live-scene" role="group" aria-label="View" data-i18n-aria-label="liveScene">
+							<button type="button" data-scene="sessions" aria-pressed="true" data-i18n="liveSessions">Sessions</button>
+							<button type="button" data-scene="dream" aria-pressed="false" data-i18n="liveDream" hidden>Dream</button>
+						</div>
+						<div class="live-switch" id="live-shape" role="group" aria-label="Layout" data-i18n-aria-label="liveShape">
+							<button type="button" data-shape="spread" aria-pressed="true" data-i18n="liveSpread">Spread</button>
+							<button type="button" data-shape="column" aria-pressed="false" data-i18n="liveColumn">Column</button>
+						</div>
+					</div>
+					<div class="map-zoom" id="live-zoom" hidden>
+						<button type="button" id="live-zoom-out" aria-label="Zoom out" data-i18n-aria-label="mapZoomOut"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+						<span id="live-zoom-level">100%</span>
+						<button type="button" id="live-zoom-in" aria-label="Zoom in" data-i18n-aria-label="mapZoomIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+						<button type="button" id="live-fit" title="Show every session" aria-label="Show every session" data-i18n-title="liveFit" data-i18n-aria-label="liveFit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+					</div>
+				</div>
+				<aside class="live-panel" id="live-panel" aria-labelledby="live-panel-title" hidden></aside>
+			</div>
+			<nav class="live-timeline" id="live-timeline" aria-label="Timeline" data-i18n-aria-label="liveTimeline" hidden></nav>
+		</main>
 		<aside class="side" id="context" aria-labelledby="context-title" hidden>
 			<header class="bar side-head">
 				<h2 id="context-title" data-i18n="context">Context</h2>
@@ -352,6 +396,9 @@
 			</button>
 			<button type="button" data-view="maps" aria-label="Mind maps" title="Mind maps" data-i18n-aria-label="maps" data-i18n-title="maps">
 				<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="10" width="7" height="4" rx="2"/><path d="M8.5 12H6l-2-5M6 12l-2 5M15.5 12H18l2-5M18 12l2 5"/></svg>
+			</button>
+			<button type="button" data-view="live" aria-label="Live" title="Live" data-i18n-aria-label="live" data-i18n-title="live">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg>
 			</button>
 			<button type="button" data-view="consumption" aria-label="Graph" title="Graph" data-i18n-aria-label="graph" data-i18n-title="graph">
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>

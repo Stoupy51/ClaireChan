@@ -107,10 +107,9 @@ function nameOf(alias, version) {
 	return `${alias[0].toUpperCase()}${alias.slice(1)} ${version || ""}`.trimEnd();
 }
 
-// The model and effort of a conversation: those picked, else those its last turn answered with. A pick applies to its next turn.
-// Without an id, it is the next new conversation, whose first prompt takes the pick along.
-// One button opens a menu of the models, each opening its efforts and context windows beside it while hovered
-export function modelPickers(conversation) {
+// The model and effort of a conversation: those picked, else those its last turn answered with, as its pickers and the live view
+// name them
+export function chosen(conversation) {
 	const place = state.places[conversation.id] || {};
 	const runner = conversation.runner || state.picked;
 	const catalogs = state.accounts.models?.[runner] || {};
@@ -135,6 +134,13 @@ export function modelPickers(conversation) {
 	const displayed = model || placed;
 	const modelLabel = displayed ? named(displayed) : t("defaultModel");
 	const effortLabel = effort ? t(EFFORTS[effort]) : t("defaultEffort");
+	return { place, runner, chatgpt, offered, named, placed, model, effort, codex, modelLabel, effortLabel };
+}
+
+// A pick applies to the conversation's next turn. Without an id, it is the next new conversation, whose first prompt takes
+// the pick along. One button opens a menu of the models, each opening its efforts and context windows beside it while hovered
+export function modelPickers(conversation) {
+	const { place, runner, chatgpt, offered, named, placed, model, effort, codex, modelLabel, effortLabel } = chosen(conversation);
 
 	const menu = element("div", "model-menu");
 	menu.popover = "auto";
