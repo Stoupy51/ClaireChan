@@ -1,0 +1,35 @@
+""" The cards of the permission requests in the thread, driven in a headless Chrome. """
+# Imports
+import pytest
+from pwa_pages import Devtools
+from stouputils.typing import JsonDict
+from test_pwa_gestures import driven, tell
+
+# Constants
+pytestmark: pytest.MarkDecorator = pytest.mark.browser
+
+
+# Functions
+def test_a_request_keeps_its_buttons_while_other_calls_run_beside_it_until_the_turn_goes_on(chrome: Devtools) -> None:
+	request: JsonDict = {"kind": "asked", "at": 1, "request": "r1", "tool": "Read", "input": {"file_path": "a.py"}}
+	history: list[JsonDict] = [
+		{"id": 1, "kind": "tool", "at": 1, "tool": "Read", "input": {"file_path": "a.py"}, "use": "t1"},
+		{"id": 2} | request,
+		{"id": 3, "kind": "tool", "at": 1, "tool": "Bash", "input": {"command": "ls"}, "use": "t2"},
+	]
+	happened: JsonDict = {"kind": "event", "conversation": "c1"}
+	buttons = "[...document.querySelectorAll('.ask')].map((card) => card.querySelectorAll('.buttons button').length)"
+	with driven(chrome, history, ".ask", touch=False) as page:
+		assert page.run(buttons) == [2]
+		tell(page, happened | {"event": {"id": 4} | request | {"request": "r2"}})
+		tell(page, happened | {"event": {"id": 5, "kind": "result", "use": "t2", "failed": True, "text": "", "images": []}})
+		assert page.run(buttons) == [2, 2]
+		page.press("document.querySelector('.ask .no')")
+		assert page.run(buttons) == [0, 2]
+		assert page.state()["verdicts"] == [{"kind": "verdict", "conversation": "c1", "request": "r1", "allowed": False}]
+		tell(page, happened | {"event": {"id": 6} | request | {"request": "r3"}})
+		tell(page, happened | {"event": {"id": 7, "kind": "answered", "at": 3, "request": "r2"}})
+		assert page.run(buttons) == [0, 0, 2]
+		tell(page, happened | {"event": {"id": 8, "kind": "said", "at": 3, "text": "Read."}})
+		assert page.run(buttons) == [0, 0, 0]
+

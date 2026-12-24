@@ -74,6 +74,9 @@ class Permissions(QObject):
 			if asked.session is session and asked.id == request:
 				del self.open[number]
 				PEER.send(to_face.PermissionExpired(request=number, open=session.terminal))
+		# An expiry is a step of the turn, which goes on: the prompts held for it are sent
+		if self.hub:
+			self.hub.release(session.conversation)
 
 	def forget(self, session: Session) -> list[str]:
 		""" Has her face stop asking the requests of a session that ended its turn or stopped, whose answer reaches nobody,

@@ -2161,7 +2161,7 @@
 				"type": "object"
 			},
 			"Agent": {
-				"description": "What a background agent used, the last line of the PC's usage log, its time in seconds since 1970. ",
+				"description": "What a background agent used, as the hub is told it, its time in seconds since 1970. ",
 				"properties": {
 					"agent": {
 						"type": "string"
@@ -2233,6 +2233,25 @@
 					"agents"
 				],
 				"title": "Agents",
+				"type": "object"
+			},
+			"Answered": {
+				"description": "The user answered a permission request, by voice or on any device: the others close its card. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"answered"
+						]
+					},
+					"request": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"request"
+				],
+				"title": "Answered",
 				"type": "object"
 			},
 			"Appearance": {
@@ -2591,6 +2610,9 @@
 								"$ref": "#/$defs/Asked"
 							},
 							{
+								"$ref": "#/$defs/Answered"
+							},
+							{
 								"$ref": "#/$defs/Expired"
 							},
 							{
@@ -2611,6 +2633,7 @@
 						],
 						"discriminator": {
 							"mapping": {
+								"answered": "#/$defs/Answered",
 								"asked": "#/$defs/Asked",
 								"context": "#/$defs/Context",
 								"died": "#/$defs/Died",

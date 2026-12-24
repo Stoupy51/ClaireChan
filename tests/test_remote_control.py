@@ -281,10 +281,13 @@ def test_a_permission_request_waits_without_end_when_the_config_sets_no_limit(
 	app: QApplication, server: HookServer, session: RemoteSession,
 ) -> None:
 	asked: list[str] = []
+	answered: list[str] = []
 
 	def on_happened(_asking: Session, told: Told) -> None:
 		if isinstance(told, stream.Asked):
 			asked.append(told.request)
+		elif isinstance(told, to_hub.Answered):
+			answered.append(told.request)
 
 	session.happened.connect(on_happened)
 	with ThreadPoolExecutor() as pool:
@@ -295,6 +298,7 @@ def test_a_permission_request_waits_without_end_when_the_config_sets_no_limit(
 		session.answer(asked[0], {"file_path": "a.txt"}, allowed=True)
 		eventually(reply.done, "the reply")
 	assert reply.result()["hookSpecificOutput"]["decision"]["behavior"] == "allow"
+	assert answered == asked
 	assert not session.waits
 
 

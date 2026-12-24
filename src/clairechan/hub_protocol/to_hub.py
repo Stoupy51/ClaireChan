@@ -9,6 +9,7 @@ from typing import dataclass_transform
 import msgspec
 
 from clairechan.conversations.permission import Detail
+from clairechan.conversations.usage_log import Agent
 from clairechan.hub_protocol.matrix_tree import Theme
 from clairechan.hub_protocol.shell_tasks import Live, Tasks
 from clairechan.hub_protocol.to_runner import Copy, McpAnswer, McpServer, Picture, Transcribed
@@ -100,21 +101,6 @@ class Appearance(ToHub, tag="appearance"):
 	""" Her terms, each with the ways Whisper misheard it. """
 	correct: bool | msgspec.UnsetType = msgspec.UNSET
 	""" Whether the messages said to the phone are corrected with the glossary. """
-
-
-class Agent(msgspec.Struct, frozen=True):
-	""" What a background agent used, the last line of the PC's usage log, its time in seconds since 1970. """
-	agent: str
-	session: str
-	description: str
-	model: str
-	turns: int
-	peak_context: int
-	input: int
-	output: int
-	cache_read: int
-	cache_write: int
-	at: float
 
 
 class Agents(ToHub, tag="agents"):
@@ -257,6 +243,11 @@ class Asked(Happened, tag="asked"):
 	detail: Detail | msgspec.UnsetType = msgspec.UNSET
 
 
+class Answered(Happened, tag="answered"):
+	""" The user answered a permission request, by voice or on any device: the others close its card. """
+	request: str
+
+
 class Expired(Happened, tag="expired"):
 	""" A permission request waited as long as the settings allow: the card of the `asked` event with its `request` shows closed. """
 	request: str
@@ -290,7 +281,10 @@ class Died(Happened, tag="died"):
 # Constants
 Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp | Matrix | Appearance | Agents | Accounts | Focus
 """ Every message of a runner but its events and the rest of `Frame`. The `copy` is the one the hub passes on to the PC as it is. """
-Events = Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Expired | Place | Reply | Failed | Died
+Events = (
+	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Answered | Expired | Place
+	| Reply | Failed | Died
+)
 """ Every event an agent tells, which its runner passes on. """
 Frame = Message | McpAnswer | Tasks | VideoPiece | Transcribed | Event
 """ Everything a runner sends, the `mcp_answer` being the PC's to a call of another machine. """

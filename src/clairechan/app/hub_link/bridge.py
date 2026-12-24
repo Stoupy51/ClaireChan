@@ -267,7 +267,7 @@ class HubBridge(QObject):
 
 	def tell_agent_usage(self) -> None:
 		""" Sends the hub what each background agent used, which its consumption page shows with the turns of the conversations. """
-		self.link.send(to_hub.Agents(agents=msgspec.convert(usage_log.for_hub(), list[to_hub.Agent])))
+		self.link.send(to_hub.Agents(agents=usage_log.for_hub()))
 
 	def tell_appearance(self) -> None:
 		""" Sends the hub her name and the face of her skin, which the phones show in place of Claire's. """

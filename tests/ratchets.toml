@@ -1,5 +1,5 @@
 [lines]
-"src/clairechan/app/core.py" = 445
+"src/clairechan/app/core.py" = 443
 "src/clairechan/app/hub_link/bridge.py" = 388
 "src/clairechan/claude_code/stream.py" = 310
 "src/clairechan/claude_code/transcripts.py" = 331
@@ -45,7 +45,7 @@
 "src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
 "src/clairechan/conversations/permission.py" = 3
-"src/clairechan/conversations/usage_log.py" = 3
+"src/clairechan/conversations/usage_log.py" = 2
 "src/clairechan/engines/codex_process.py" = 3
 "src/clairechan/face/actions/agents/service.py" = 7
 "src/clairechan/face/actions/dream/memory.py" = 2
