@@ -280,7 +280,7 @@ class HubBridge(QObject):
 		self.voice = "" if current.blank else current.id
 		if self.voice:
 			self.adopt(current)
-			if current.session and self.core.pool.find(current.account).engine == "codex":
+			if current.session:
 				self.on_session(current)
 		self.link.send(to_hub.Focus(conversation=self.voice))
 

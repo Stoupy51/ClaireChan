@@ -849,6 +849,17 @@ def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_
 	assert core.pool.preferred == "pro"
 
 
+def test_the_hub_learns_as_the_pc_connects_which_account_holds_the_conversation_of_her_voice(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	link_bridge, core, sent = bridge
+	conversation = core.registry.adopt("c1", "Title", "s1", "")
+	conversation.account = "pro"
+	core.registry.focus(conversation)
+	link_bridge.adopt_all()
+	assert [entry["event"] for entry in sent if "event" in entry] == [{"kind": "session", "session": "s1", "account": "pro"}]
+
+
 def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_with_a_token_alone_tells_none(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

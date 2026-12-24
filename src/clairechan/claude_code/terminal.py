@@ -112,6 +112,20 @@ def takes_input(screen: str) -> bool:
 	return any(above.startswith(RULE) and line.startswith(PROMPT) for above, line in pairwise(screen.splitlines()))
 
 
+def ready_url(screen: str, account_choice: str | None) -> str | None:
+	""" Remote Control's address once the session takes prompts, None before.
+	It is empty for a session just copied from another account, which shows none.
+
+	Args:
+		account_choice: The last option chosen in the dialogs of `ACCOUNT_KEYS`, None when none was shown.
+
+	>>> box = f"{RULE * 3}\\n{PROMPT} "
+	>>> ready_url(box, "Continue"), ready_url(box, None) is None
+	('', True)
+	"""
+	return session_url(screen) or ("" if account_choice == "Continue" and takes_input(screen) else None)
+
+
 def blocked_call(screen: str) -> tuple[str, str] | None:
 	""" Why auto mode blocked the call the screen offers to allow, and that call, None when it offers nothing.
 

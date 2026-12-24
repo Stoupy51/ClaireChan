@@ -235,7 +235,13 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	assert "Remote Control active" in stuck[0]
 
 
-def test_a_session_another_account_wrote_is_copied_to_this_one(app: QApplication, session: RemoteSession) -> None:
+def test_a_session_another_account_wrote_is_copied_to_this_one_then_takes_the_prompt_that_waited(
+	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(remote_module, "READY_POLL_MS", 1)
+	eventually(session.started.is_set, "the first session to start")
+	session.restart(Config.load())
+	session.send("hello")
 	pty = FakePty.spawned[-1]
 	asked = ("This session belongs to another account", ("Exit Claude Code", "Change login", "Copy to me@example.com and continue"))
 	confirmed = ("Copy this session to me@example.com?", ("Continue", "Go Back"))
@@ -245,6 +251,8 @@ def test_a_session_another_account_wrote_is_copied_to_this_one(app: QApplication
 			pty.output.put(f"\x1b[2J\x1b[H  {title}\r\n\r\n{rows}\r\n")
 	eventually(lambda: len(pty.typed) >= 5, "the keys that answer the dialogs")
 	assert pty.typed == [terminal.DOWN, terminal.DOWN, terminal.ENTER, terminal.UP, terminal.ENTER]
+	pty.output.put(f"\x1b[2J\x1b[H  Copied to me@example.com.\r\n{terminal.RULE * 9}\r\n{terminal.PROMPT} \r\n")
+	eventually(lambda: pty.typed[5:] == ["hello", "\r"], "the prompt that waited")
 
 
 def test_a_blocked_call_is_asked_and_allowing_it_types_its_keys(

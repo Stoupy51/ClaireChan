@@ -146,6 +146,16 @@
 		"hub runner>hub focus: {conversation: str, kind: str}",
 		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
 	],
+	"test_the_hub_learns_as_the_pc_connects_which_account_holds_the_conversation_of_her_voice": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub accounts: {kind: str, models: {openai: [str]}, names: [str]}",
+		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
+		"hub runner>hub agents: {agents: [], kind: str}",
+		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
+		"hub runner>hub focus: {conversation: str, kind: str}",
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
+	],
 	"test_the_pc_answers_where_the_items_dropped_into_the_hubs_page_lie_without_the_qt_thread": [
 		"hub runner>hub located: {kind: str, paths: [], request: str}",
 		"hub runner>hub located: {kind: str, paths: [str], request: str}"

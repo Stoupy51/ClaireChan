@@ -124,11 +124,8 @@ class RemoteSession(Session):
 				if not resume_answered and terminal.asks_to_resume(shown):
 					resume_answered = True
 					pty.write("\r")
-				# One key per option: the dialog stays on screen over many reads
-				if (choice := terminal.account_choice(shown)) and choice != chosen:
-					chosen = choice
-					pty.write(terminal.ACCOUNT_KEYS[choice])
-				if not linked and (url := terminal.session_url(shown)):
+				chosen = self.answer_account(pty, shown, chosen)
+				if not linked and (url := terminal.ready_url(shown, chosen)) is not None:
 					linked = True
 					self.linked.emit(pty, url)
 
@@ -142,6 +139,15 @@ class RemoteSession(Session):
 			# pywinpty's close() does nothing once isalive() saw the end, which leaves its sockets to the garbage collector
 			pty.closed = False
 			pty.close(force=True)
+
+	@staticmethod
+	def answer_account(pty: PtyProcess, shown: str, chosen: str | None) -> str | None:
+		""" Leads the dialogs about a session of another account to its copy, one key per option as they stay over many reads.
+		Gives the last option they had chosen, `chosen` being the one before. """
+		if (choice := terminal.account_choice(shown)) is None or choice == chosen:
+			return chosen
+		pty.write(terminal.ACCOUNT_KEYS[choice])
+		return choice
 
 	def on_linked(self, pty: PtyProcess, url: str) -> None:
 		""" Claude Code started, unless that one was replaced by the one a restart started since. """
