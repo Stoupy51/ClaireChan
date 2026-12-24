@@ -598,6 +598,18 @@ def test_the_hub_is_told_which_conversation_her_voice_talks_to(bridge: tuple[Hub
 	assert sent[-1] == {"kind": "focus", "conversation": core.registry.focused}
 
 
+def test_the_session_kept_ready_shows_on_the_hub_only_once_it_ran_a_turn(bridge: tuple[HubBridge, FakeCore, list[JsonDict]]) -> None:
+	hub, core, sent = bridge
+	core.registry.conversations.append(ready := Conversation("ready", session="th1"))
+	adopted: JsonDict = {"kind": "adopt", "conversation": "ready", "title": ""}
+	hub.adopt_all()
+	assert adopted not in sent
+
+	core.registry.touch(ready)
+	hub.adopt_all()
+	assert adopted in sent
+
+
 def test_detached_from_the_phone_her_next_request_starts_a_new_conversation_shown_once_it_runs(
 	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
 ) -> None:

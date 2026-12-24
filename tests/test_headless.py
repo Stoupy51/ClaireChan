@@ -168,7 +168,7 @@ def test_a_spoken_turn_reaches_the_hub_once_each_in_order_with_the_tools_of_its_
 
 def test_her_face_follows_each_hook_of_the_turn_her_voice_started(headless: Headless) -> None:
 	headless.core.type("tools")
-	eventually(lambda: any(isinstance(message.event, hooks.Stop) for message in hook_messages(headless)), "the end of the turn")
+	eventually(lambda: "context" in headless.told(), "what fills the context once the turn ended")
 	assert [type(message.event) for message in hook_messages(headless)] == [
 		hooks.UserPromptSubmit, hooks.MessageDisplay, hooks.PreToolUse, hooks.PostToolUse, hooks.PreToolUse, hooks.SubagentStart,
 		hooks.PreToolUse, hooks.PostToolUse, hooks.SubagentStop, hooks.PostToolUse, hooks.Stop,

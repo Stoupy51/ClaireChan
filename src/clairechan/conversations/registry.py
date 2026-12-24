@@ -60,8 +60,13 @@ class Conversation:
 
 	@property
 	def blank(self) -> bool:
-		""" Whether it never ran a turn nor got a name, as her voice talks to once detached from every conversation. """
-		return not self.title and not self.session
+		""" Whether it never ran a turn nor got a name, as her voice talks to once detached from every conversation.
+		Codex names the session of one kept ready before any turn, which alone sets `updated`.
+
+		>>> Conversation("c1", session="th1").blank, Conversation("c1", session="th1", updated=5.0).blank
+		(True, False)
+		"""
+		return not self.title and not (self.session and self.updated)
 
 
 class Saved(msgspec.Struct, frozen=True):

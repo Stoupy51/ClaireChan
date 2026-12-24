@@ -247,7 +247,7 @@ class HubBridge(QObject):
 	def adopt_all(self) -> None:
 		""" Tells the hub the conversations the PC holds, each time the connection opens. """
 		for conversation in self.core.registry.conversations:
-			if conversation.title or conversation.session:
+			if not conversation.blank:
 				self.adopt(conversation)
 				self.copy(conversation.id)
 		self.tell_matrix()

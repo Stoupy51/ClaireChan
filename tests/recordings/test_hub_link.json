@@ -186,6 +186,15 @@
 	"test_the_phone_has_her_voice_talk_to_a_conversation_of_the_hub": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_the_session_kept_ready_shows_on_the_hub_only_once_it_ran_a_turn": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub accounts: {kind: str, models: {openai: [str]}, names: [str]}",
+		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",
+		"hub runner>hub agents: {agents: [], kind: str}",
+		"hub runner>hub appearance: {face: str, kind: str, name: str, skin: str}",
+		"hub runner>hub focus: {conversation: str, kind: str}",
+		"hub runner>hub matrix: {kind: str, off: [], remote: [], revision: number, themes: []}"
+	],
 	"test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_saved_as_files": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub child: {conversation: str, cwd: str, effort: str, events: [], kind: str, model: str, session: str, start: number, state: str, title: str}"
