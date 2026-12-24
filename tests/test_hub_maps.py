@@ -3,6 +3,7 @@ and the MCP tools the sessions reach through their runner. """
 # Imports
 import asyncio
 import json
+import socket
 import sqlite3
 import threading
 import urllib.error
@@ -17,6 +18,7 @@ from fastapi.testclient import TestClient
 from hub_clients import decoded, receive_until, runner, send
 from stouputils.typing import JsonDict
 
+from clairechan.conversations.accounts import Account, Pool
 from clairechan.hub.maps import mindmeister
 from clairechan.hub.store import Store
 from clairechan.hub.store.database import SCHEMA, STEP_COLUMNS, STEPS
@@ -24,6 +26,7 @@ from clairechan.hub.store.maps import Add, Attachment, Edit, Idea, MindMap, Move
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket
 from clairechan.hub_protocol.mcp_relay import Relay
+from clairechan.runner.client import Runner
 
 # Constants
 EXPORT: bytes = json.dumps({
@@ -288,11 +291,17 @@ def test_the_relay_hands_a_sessions_request_to_the_hub_and_its_answer_back() -> 
 	machine.loop.call_soon_threadsafe(machine.loop.stop)
 
 
-def test_a_relay_kept_by_name_serves_the_same_address_at_the_next_start() -> None:
-	machine = Machine()
-	first = Relay(machine, "maps")
-	first.server.shutdown()
-	first.server.server_close()
-	assert Relay(machine, "maps").servers == first.servers
-	machine.loop.call_soon_threadsafe(machine.loop.stop)
+def test_a_runner_that_answered_a_session_serves_the_maps_at_the_same_address_at_its_next_start(tmp_path: Path) -> None:
+	def started() -> Relay:
+		return Runner("server", "sonnet", Pool([Account("perso", tmp_path / "config")])).relay
+
+	relay = started()
+	# Linux holds the port of a server that closed a connection first, which the end of the answer tells
+	with socket.create_connection(("127.0.0.1", relay.server.server_port)) as client:
+		client.sendall(b"GET / HTTP/1.0\r\n\r\n")
+		assert client.makefile("rb").read()
+	relay.server.shutdown()
+	relay.server.server_close()
+
+	assert started().servers == relay.servers
 

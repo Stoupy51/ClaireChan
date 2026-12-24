@@ -2,6 +2,7 @@
 next, so that a session which outlives the app finds it again. """
 # Imports
 import secrets
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,8 +25,8 @@ class Address(msgspec.Struct, frozen=True):
 
 
 class Exclusive(ThreadingHTTPServer):
-	# Windows lets a second program bind a port whose server allows its reuse, and neither is told
-	allow_reuse_address = False
+	# With it, Windows lets a second program bind the port in use. Without it, Linux refuses a port for 1 min after its last request
+	allow_reuse_address = sys.platform != "win32"
 
 
 # Functions

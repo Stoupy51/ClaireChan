@@ -58,7 +58,7 @@ class Runner:
 		self.copying: set[str] = set()
 		""" The conversations whose copy is being brought up to date. """
 		self.loop: asyncio.AbstractEventLoop | None = None
-		self.relay = Relay(self)
+		self.relay = Relay(self, kept="runner")
 		self.pulse = Pulse()
 		self.telling: set[asyncio.Future[None]] = set()
 		""" What tells the hub how far the turns are, kept until done. """
