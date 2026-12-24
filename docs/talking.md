@@ -33,7 +33,7 @@ You may pause while you speak: she sends your request after 15 s of silence, or 
   `permission_wait_s` bounds the wait: past it, the request is refused, or handed to Claude Code's dialog in the Remote Control mode, and the phone shows it expired.
 - **Questions**: when Claude asks you a question, her bubble lists its options, then *Other* and *Chat about this*, marked ○ for a single choice and ☐ for several.
   Click an option, or say its label or its place in the list, *"other"* and then your answer, or *"no"*: Claude then asks what you would like to clarify. Several questions come one after the other.
-  A question that takes several options ticks those you click, until you click *Send*. *Other* takes your answer by voice.
+  A question that takes several options ticks those you click, until you click *Send*. *Other* takes your answer by voice. A question stays asked as long as your mouse is on her bubble.
 - **Her bubble and her**: a click on a link or a path in her bubble opens it. A click on her or on her pill opens the conversation your voice talks to on claude.ai, or lists the conversations with `remote_control = false`, as `click` in the config says (`conversations`, the agents' usage, or closing her).
   A long press on either drags it. Dropped on a second screen, she comes back there, and shows up on the main screen while it is unplugged. The close key, which "Close key" records, makes her step aside from any window.
 - **Her menu**, with a left or a right click on her tray icon or a right click on her pill, has *Session*, *Appearance*, *Voice*, *Listening*, *Meetings*, *Controls*, *Agent*, *Tools* and *System*. Each setting is saved in the config at once; the regexes, `prompt`, `apps` and `trusted_folders` stay in the file.

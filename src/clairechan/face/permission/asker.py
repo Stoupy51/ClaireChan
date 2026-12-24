@@ -9,6 +9,7 @@ The core decides what an open request becomes, and tells her when it ends.
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
@@ -41,9 +42,11 @@ class Asker(QObject):
 	opened = Signal(int)
 	""" How many requests stay open. """
 
-	def __init__(self, config: Config) -> None:
+	def __init__(self, config: Config, pointed: Callable[[], bool]) -> None:
 		super().__init__()
 		self.config = config
+		self.pointed = pointed
+		""" Whether the mouse is on her or on her bubble. """
 		self.pending: to_face.Permission | None = None
 		""" The request she asks, whose answer she takes. """
 		self.questionnaire: Questionnaire | None = None
@@ -224,8 +227,12 @@ class Asker(QObject):
 			self.on_verdict(asked.answers)
 
 	def on_window_end(self) -> None:
-		""" Her voice takes no answer to the request she asks any more: it stays open, and she asks the next one. """
+		""" Her voice takes no answer to the request she asks any more: it stays open, and she asks the next one.
+		A question under the mouse gets another window, as the user may still be reading it. """
 		if not self.pending:
+			return
+		if self.questionnaire and self.pointed():
+			self.start_window(0)
 			return
 		request, self.pending = self.pending, None
 		LOG.info("Permission %s takes no spoken answer, left open", request.request)

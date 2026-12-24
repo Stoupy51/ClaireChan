@@ -56,7 +56,7 @@ class Assistant(QObject):
 		self.showing_whisper = False
 		self.quiet: set[str] = set()
 		""" Settings changed from her menu and not reread yet, whose change she does not tell, the menu showing it already. """
-		self.permissions = Asker(config)
+		self.permissions = Asker(config, pointed=lambda: avatar.isVisible() and avatar.underMouse())
 		self.presence = Presence(avatar, pill)
 		self.turn = Turn(self.permissions, self.presence)
 

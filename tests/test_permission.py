@@ -182,6 +182,27 @@ def test_a_question_stops_scrolling_under_the_pointer(wired: Assistant) -> None:
 	assert bubble.scrolled == still > 0
 
 
+def test_a_question_is_asked_as_long_as_the_mouse_is_on_it_and_a_permission_is_not(
+	wired: Assistant, core: list[to_core.ToCore],
+) -> None:
+	question = ask(wired, "AskUserQuestion", {"questions": [{"question": "Which one?", "options": [{"label": "Red"}]}]})
+	wired.avatar.grab()
+	assert QTest.qWaitForWindowExposed(wired.avatar)
+	QTest.mouseMove(wired.avatar, wired.avatar.bubble.text_area.center().toPoint())
+	wired.permissions.window.timeout.emit()
+	assert wired.asking and wired.permissions.window.isActive()
+	assert verdicts(core) == []
+
+	wired.avatar.hide()
+	wired.permissions.window.timeout.emit()
+	assert verdicts(core) == [(question, None)]
+
+	permission = ask(wired, "Bash", {"command": "git push"})
+	assert wired.avatar.isVisible() and wired.avatar.underMouse()
+	wired.permissions.window.timeout.emit()
+	assert verdicts(core) == [(question, None), (permission, None)]
+
+
 def test_her_bubble_asks_with_the_detail_of_the_call(assistant: Assistant) -> None:
 	call: dict[str, object] = {"recipient": "Alice", "text": "Salut"}
 	assistant.permissions.on_request(to_face.Permission(request=1, tool="mcp__chat__send_message", input=call, title="Discord"))
