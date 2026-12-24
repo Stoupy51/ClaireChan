@@ -380,7 +380,7 @@ def test_swiping_right_goes_back_to_the_thread_from_a_menu_page(chrome: Devtools
 
 def test_the_mouse_wheel_scrolls_settings_in_both_margins(chrome: Devtools) -> None:
 	with driven(chrome, EVENTS["/api/conversations/c1/events"], ".msg", touch=False) as page:
-		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 450, "deviceScaleFactor": 1, "mobile": False})
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 1600, "height": 480, "deviceScaleFactor": 1, "mobile": False})
 		page.press('document.querySelector("[data-view=settings]")')
 		wheel: JsonDict = {"type": "mouseWheel", "y": 200, "deltaX": 0}
 		top = 'document.querySelector("#settings .page-body").scrollTop'

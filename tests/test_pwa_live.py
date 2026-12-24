@@ -215,6 +215,38 @@ def test_a_phone_opens_the_sessions_in_a_column_with_the_map_a_press_away(chrome
 		page.press("document.querySelector('#live-shape [data-shape=spread]')")
 		eventually(lambda: page.run("document.querySelectorAll('#live-nodes .live-card').length === 5"), "the map of the sessions")
 		assert page.run("document.getElementById('live-column').hidden && !window.__errors.length")
+		# The zoom leaves the top to the switches, which a phone is too narrow to show beside it
+		box = "getBoundingClientRect()"
+		assert page.run(f"document.getElementById('live-zoom').{box}.top > document.querySelector('.live-switches').{box}.bottom")
+
+
+def test_a_phone_turned_on_its_side_keeps_the_layout_of_a_phone(chrome: Devtools) -> None:
+	shown = "((id) => getComputedStyle(document.getElementById(id)).display !== 'none')"
+	with live_tab(chrome, touch=True) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": 844, "height": 390, "deviceScaleFactor": 3, "mobile": True})
+		page.frames()
+		assert (page.run(f"{shown}('views')"), page.run(f"{shown}('menu')"), page.run(f"{shown}('open-live')")) == (False, True, True)
+		# The drawer waits off the screen and the page takes its whole width
+		assert page.run("document.getElementById('drawer').getBoundingClientRect().right <= 0")
+		assert page.run("document.getElementById('live').getBoundingClientRect().width === innerWidth")
+
+		# The map shows its cards under the switches and the zoom, and the panel of one opens beside it
+		page.press("document.querySelector('#live-shape [data-shape=spread]')")
+		top = "getBoundingClientRect().top"
+		clear = f"""(() => {{
+			const band = document.querySelector(".live-switches").getBoundingClientRect().bottom;
+			const cards = [...document.querySelectorAll("#live-nodes .live-card")];
+			return cards.length === 5 && cards.every((card) => card.{top} >= band);
+		}})()"""
+		eventually(lambda: page.run(clear), "the cards to sit under the switches")
+		page.press("document.querySelector('#live-nodes [data-session=site]')")
+		assert page.run(f"document.getElementById('live-panel').{top} === document.querySelector('.live-area').{top}")
+
+		# The drawer has the conversations beside the sister sessions
+		page.run("document.getElementById('drawer').classList.add('open')")
+		left = "getBoundingClientRect().left"
+		assert page.run(f"document.getElementById('list').{left} > document.getElementById('children').{left}")
+		assert page.run("window.__errors") == []
 
 
 @pytest.mark.parametrize("shape", ["spread", "column"])

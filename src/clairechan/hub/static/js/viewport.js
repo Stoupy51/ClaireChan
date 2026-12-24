@@ -61,15 +61,17 @@ export function viewport(sheet, surface, draw) {
 		},
 
 		/**
-		 * Shows boxes of the sheet as large as the surface holds them all, up to `largest` times their size
+		 * Shows boxes of the sheet as large as the surface holds them all, up to `largest` times their size,
+		 * clear of the bands that controls cover along its top and its bottom
 		 * @param {{ x: number, y: number, w: number, h: number }[]} boxes
 		 */
-		show(boxes, largest = 1) {
+		show(boxes, largest = 1, covered = { top: 0, bottom: 0 }) {
 			const [left, top] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
 			const [right, bottom] = [Math.max(...boxes.map((box) => box.x + box.w)), Math.max(...boxes.map((box) => box.y + box.h))];
 			const { width, height } = surface().getBoundingClientRect();
-			const scale = Math.min(largest, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), height / (bottom - top + 60))));
-			glide({ x: width / 2 - ((left + right) / 2) * scale, y: height / 2 - ((top + bottom) / 2) * scale, scale });
+			const room = height - covered.top - covered.bottom;
+			const scale = Math.min(largest, Math.max(MIN_SCALE, Math.min(width / (right - left + 60), room / (bottom - top + 60))));
+			glide({ x: width / 2 - ((left + right) / 2) * scale, y: covered.top + room / 2 - ((top + bottom) / 2) * scale, scale });
 		},
 
 		/**

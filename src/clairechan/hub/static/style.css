@@ -159,7 +159,7 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-chip[aria-checked="true"] { border-color: var(--accent); color: var(--accent); }
 .menu-step { display: none; }
 /* A sheet rising from the bottom of a phone, showing one panel at a time: the header has no room for them side by side */
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 460px) {
 	.model-menu:popover-open { inset: auto 0 0; width: 100%; max-height: 75dvh; flex-direction: column; align-items: stretch; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; background: var(--raised); }
 	.model-menu::backdrop { background: oklch(0 0 0 / 0.5); }
 	.model-menu > .menu-panel { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
@@ -474,7 +474,7 @@ time.at {
 }
 .side[hidden] { display: none; }
 /* Too narrow for the conversation beside the drawer, the context and the views: the context covers its right */
-@media (min-width: 761px) and (max-width: 1100px) {
+@media (min-width: 761px) and (max-width: 1100px) and (min-height: 461px) {
 	.side { position: fixed; inset: 0 60px 0 auto; z-index: 3; box-shadow: var(--shadow); }
 }
 /* Laid out as Claude's own Context panel: a small title, then compact rows in a small font */
@@ -500,7 +500,7 @@ time.at {
 }
 .views svg { display: block; width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .views .last { margin-top: auto; }
-@media (min-width: 761px) { #open-live, #open-consumption, #open-settings { display: none; } }
+@media (min-width: 761px) and (min-height: 461px) { #open-live, #open-consumption, #open-settings { display: none; } }
 .context-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; font-size: 0.85rem; font-weight: 600; }
 .context-value, .context-share { font-variant-numeric: tabular-nums; text-align: right; }
 .context-value { color: var(--muted); font-weight: 400; }
@@ -939,7 +939,8 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 .task-output code { color: var(--muted); font-size: 0.72rem; }
 .task-output pre { margin: 4px 0 12px; padding: 10px 12px; max-height: 45dvh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--code); font-family: var(--mono); font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-@media (max-width: 760px) {
+/* A phone, upright or on its side: narrow or short */
+@media (max-width: 760px), (max-height: 460px) {
 	#menu { display: grid; }
 	.views { display: none; }
 	/* The context covers the right of the conversation, closed by its own button, the header's or a swipe */
@@ -985,6 +986,24 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.scrim { position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease), display 0.3s allow-discrete; }
 	.scrim.open { display: block; opacity: 1; pointer-events: auto; }
 	@starting-style { .scrim.open { opacity: 0; } }
+}
+
+/* A phone on its side has little height and much width: thinner bars, and a drawer in two columns */
+@media (max-height: 460px) {
+	:root { --bar-height: 48px; }
+	/* The notch and the rounded corners are on the sides */
+	.app { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+	.side { padding-right: env(safe-area-inset-right); }
+	.composer { margin-bottom: calc(6px + env(safe-area-inset-bottom)); }
+	/* The sister sessions under the actions, the conversations beside them over the usage */
+	.drawer {
+		display: grid; grid-template: auto auto minmax(0, 1fr) auto / 290px minmax(0, 1fr); gap: 8px 14px;
+		width: min(94vw, 660px); padding-left: calc(12px + env(safe-area-inset-left));
+	}
+	.drawer > .list { grid-area: 1 / 2 / 4 / 3; margin: 0; }
+	.drawer > .usage { grid-area: 4 / 2; max-height: 9.5rem; }
+	.drawer > .children, .drawer > .children:has(.open) { grid-area: 3 / 1 / 5 / 2; height: auto; max-height: none; min-height: 0; margin: 0; }
+	.drawer > #child-grip { display: none; }
 }
 
 .msg.queued {

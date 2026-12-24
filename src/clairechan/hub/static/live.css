@@ -3,7 +3,7 @@
 
 .live [hidden] { display: none !important; }
 .live-area { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--map-board); }
-.live-stage { position: relative; flex: 1; min-width: 0; }
+.live-stage { position: relative; flex: 1; min-width: 0; container-type: inline-size; }
 .live-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; color: var(--muted); text-align: center; text-wrap: balance; }
 .live-count { flex: none; margin-right: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .live-count:empty { display: none; }
@@ -11,6 +11,8 @@
 
 /* Which view and which shape, floating on the map as the zoom buttons do */
 .live-switches { position: absolute; left: 12px; top: 12px; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; }
+/* Too narrow for the zoom beside them at the top, where a phone has it: it goes to the bottom */
+@container (max-width: 488px) { #live-zoom { top: auto; bottom: 12px; } }
 .live-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
 .live-switch button { padding: 6px 12px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 0.85rem; cursor: pointer; }
 .live-switch button:hover { color: var(--text); }
@@ -270,6 +272,11 @@
 	.dream-moon { width: min(170px, 44vw); }
 }
 @keyframes live-sheet { from { opacity: 0; transform: translateY(40px); } }
+/* A phone on its side keeps the panel beside the sessions, which a sheet would cover whole */
+@media (max-height: 460px) {
+	.live-panel { width: min(390px, 42%); }
+	.live-timeline { height: calc(40px + env(safe-area-inset-bottom)); }
+}
 
 /* The page's rule stills every element and its ::before */
 @media (prefers-reduced-motion: reduce) {

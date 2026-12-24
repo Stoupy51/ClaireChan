@@ -109,7 +109,14 @@ export const sessionAt = (target) => /** @type {HTMLElement | null} */ (/** @typ
 function fit() {
 	moved = false;
 	if (!places.size || !$("live-board").clientWidth) return;
-	port.show([...places.values()]);
+
+	// The switches float on its top, and the zoom on its top or its bottom
+	const area = $("live-board").getBoundingClientRect();
+	const [switches, zoom] = [".live-switches", "#live-zoom"].map((floating) => document.querySelector(floating).getBoundingClientRect());
+	const low = zoom.top > area.top + area.height / 2;
+	const covered = { top: Math.max(switches.bottom, low ? 0 : zoom.bottom) - area.top, bottom: low ? area.bottom - zoom.top : 0 };
+	port.show([...places.values()], 1, covered);
+
 	// The first time, the map is there at once
 	if (!fitted) port.hold(sheet.aim);
 	fitted = [...places.keys()].join();

@@ -22,7 +22,8 @@ export function element(tag, className, text) {
 	return node;
 }
 
-export const PHONE = matchMedia("(max-width: 760px)");
+// Narrow, or short as a phone turned on its side
+export const PHONE = matchMedia("(max-width: 760px), (max-height: 460px)");
 
 /**
  * A panel on a side of the screen, which a swipe pulls in or pushes back with the finger.
