@@ -248,6 +248,13 @@ def test_stopping_a_turn_ends_it_on_the_hub_and_on_her_face_and_keeps_the_sessio
 	assert len(headless.starts()) == 1
 
 
+def test_a_command_left_to_run_from_the_phone_lets_the_turn_go_on(headless: Headless) -> None:
+	headless.core.type("work")
+	eventually(lambda: headless.session.busy, "the turn to start")
+	phone(headless, to_runner.Background(conversation=headless.conversation.id))
+	eventually(lambda: "reply Went on." in headless.told(), "the turn to go on")
+
+
 def test_a_claude_code_that_dies_in_a_turn_ends_it_on_the_hub_and_starts_again_on_the_same_session(headless: Headless) -> None:
 	headless.core.type("work")
 	eventually(lambda: headless.session.busy, "the turn to start")

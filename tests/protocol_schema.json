@@ -1,6 +1,25 @@
 {
 	"from_client": {
 		"components": {
+			"Background": {
+				"description": "The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"background"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Background",
+				"type": "object"
+			},
 			"Context": {
 				"description": "The user opened what fills the conversation's context. ",
 				"properties": {
@@ -602,6 +621,9 @@
 					"$ref": "#/$defs/SendNow"
 				},
 				{
+					"$ref": "#/$defs/Background"
+				},
+				{
 					"$ref": "#/$defs/Delete"
 				},
 				{
@@ -625,6 +647,7 @@
 			],
 			"discriminator": {
 				"mapping": {
+					"background": "#/$defs/Background",
 					"context": "#/$defs/Context",
 					"delete": "#/$defs/Delete",
 					"limits": "#/$defs/Limits",
@@ -3640,6 +3663,25 @@
 	},
 	"to_runner": {
 		"components": {
+			"Background": {
+				"description": "The user has the commands the conversation's turn waits for go on in the background, which lets the turn go on. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"background"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Background",
+				"type": "object"
+			},
 			"Carried": {
 				"description": "Every piece of a conversation's copy was sent: the machine it moved to resumes `session` from them. ",
 				"properties": {
@@ -4759,10 +4801,14 @@
 				},
 				{
 					"$ref": "#/$defs/Transcribe"
+				},
+				{
+					"$ref": "#/$defs/Background"
 				}
 			],
 			"discriminator": {
 				"mapping": {
+					"background": "#/$defs/Background",
 					"carried": "#/$defs/Carried",
 					"carry": "#/$defs/Carry",
 					"child_prompt": "#/$defs/ChildPrompt",

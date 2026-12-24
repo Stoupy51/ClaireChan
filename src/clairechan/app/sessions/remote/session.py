@@ -2,7 +2,6 @@
 pseudo-terminal, which Claude's own apps follow and drive. Its permission dialogs are answered by voice through the
 `PermissionRequest` hook. """
 # Imports
-import re
 import secrets
 import threading
 import time
@@ -32,8 +31,6 @@ from clairechan.hub_protocol.events import asked_of
 from clairechan.hub_protocol.pictures import in_reply
 
 # Constants
-NAME: str = "ClaireChan"
-""" Her sessions' name in the Code list of Claude's apps, followed by the conversation's title when it has one. """
 COLUMNS, ROWS = 200, 50
 """ The size of the hidden terminal, wide enough that the dialogs Claude Code draws keep their lines whole. """
 SUBMIT_WAIT_MS: int = 15_000
@@ -95,7 +92,7 @@ class RemoteSession(Session):
 		self.turn_read.connect(self.on_turn_read, Qt.ConnectionType.UniqueConnection)
 		self.blocked.connect(self.on_blocked, Qt.ConnectionType.UniqueConnection)
 		self.started.clear()
-		name = session_name(self.conversation.title)
+		name = terminal.session_name(self.conversation.title)
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
 		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
 		self.screen = pyte.Screen(COLUMNS, ROWS)
@@ -242,6 +239,10 @@ class RemoteSession(Session):
 		self.stopped.emit(self)
 
 	@override
+	def background(self) -> None:
+		self.pty.write(terminal.BACKGROUND)
+
+	@override
 	def measure(self) -> None:
 		""" Asks a copy of the conversation with the same options, as the terminal has no pipe to ask on. """
 		if self.transcript:
@@ -285,15 +286,4 @@ class RemoteSession(Session):
 	def pid(self) -> int:
 		# Killed outright: on a clean exit, Remote Control archives the session, which drops it from claude.ai's list
 		return self.pty.pid
-
-
-# Functions
-def session_name(title: str) -> str:
-	""" The session's name in Claude's apps: `NAME`, then the title, without the characters cmd.exe would read as its own syntax.
-
-	>>> session_name(""), session_name("Météo & 100% (demain)")
-	('ClaireChan', 'ClaireChan - Météo 100 demain')
-	"""
-	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
-	return f"{NAME} - {cleaned}" if cleaned else NAME
 

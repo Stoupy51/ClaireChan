@@ -101,6 +101,9 @@ class Engine[Message]:
 		""" Stops the running turn, which then ends as failed. """
 		raise NotImplementedError
 
+	async def background(self) -> None:
+		""" Has the commands the running turn waits for go on in the background: nothing for an agent that cannot. """
+
 	async def measure(self) -> None:
 		""" Has the agent tell what fills its context, as a `context` event: none for an agent that cannot. """
 

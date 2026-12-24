@@ -33,9 +33,23 @@ BLOCKED: re.Pattern[str] = re.compile(
 """ The notice Claude Code ends a turn with over a call auto mode blocked: why, the call, then the keys that answer it. """
 ALLOW_ONCE: str = "\x18o"
 """ The keys that have Claude retry that call once, adding no permission rule. No key refuses it. """
+BACKGROUND: str = "\x02"
+""" Ctrl+B: the commands and agents the turn waits for go on in the background. Without any, it moves the cursor of the prompt box. """
+NAME: str = "ClaireChan"
+""" Her sessions' name in the Code list of Claude's apps, followed by the conversation's title when it has one. """
 
 
 # Functions
+def session_name(title: str) -> str:
+	""" The session's name in Claude's apps: `NAME`, then the title, without the characters cmd.exe would read as its own syntax.
+
+	>>> session_name(""), session_name("Météo & 100% (demain)")
+	('ClaireChan', 'ClaireChan - Météo 100 demain')
+	"""
+	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
+	return f"{NAME} - {cleaned}" if cleaned else NAME
+
+
 def screen_text(screen: pyte.Screen) -> str:
 	""" The lines of the screen, read from its cells: `screen.display` raises on what is left of a wide character written over.
 

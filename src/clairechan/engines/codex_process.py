@@ -9,12 +9,12 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import catalog, environment, is_claude, stream, usage
+from clairechan.claude_code import COMPACTED, catalog, environment, is_claude, stream, usage
 from clairechan.codex import protocol, settings
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.engines.engine import PROMPT, Engine, Listener, Told
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED, STOPPED, asked_of, context_of, place_of
+from clairechan.hub_protocol.events import STOPPED, asked_of, context_of, place_of
 
 # Constants
 COMMAND: tuple[str, ...] = ("codex", "app-server")

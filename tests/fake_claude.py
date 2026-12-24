@@ -1,6 +1,7 @@
 """ Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "ask" asks a question,
-"limit" hits the account's limits, "work" runs until it is interrupted, "junk" writes lines that are not events before its answer,
-"tools" runs a command and an agent that runs a tool of its own, "/compact" compacts, other prompts are answered.
+"limit" hits the account's limits, "work" runs until it is interrupted or left in the background,
+"junk" writes lines that are not events before its answer, "tools" runs a command and an agent that runs a tool of its own,
+"/compact" compacts, other prompts are answered.
 
 Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent,
 and the options of each start to the same file with the suffix `.argv`.
@@ -179,6 +180,9 @@ def main() -> None:
 			turn(row["message"]["content"])
 		elif row["type"] == "control_request" and row["request"]["subtype"] == "interrupt":
 			write({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": "fake"})
+		elif row["type"] == "control_request" and row["request"]["subtype"] == "background_tasks":
+			write({"type": "control_response", "response": {"subtype": "success", "request_id": row["request_id"], "response": {}}})
+			finish("Went on.")
 		elif row["type"] == "control_request" and row["request"]["subtype"] == "get_context_usage":
 			write({"type": "control_response", "response": {"subtype": "success", "request_id": row["request_id"], "response": USAGE}})
 		elif row["type"] == "control_response":

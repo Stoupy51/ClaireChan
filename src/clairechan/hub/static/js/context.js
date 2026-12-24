@@ -2,6 +2,7 @@
 
 import { CONTEXT_KEY, save, state } from "./state.js";
 import { $, element } from "./dom.js";
+import { prompt } from "./conversations.js";
 import { confirmAction } from "./dialog.js";
 import { LANG, LOCALE, TEXT, t } from "./i18n.js";
 import { send } from "./hub.js";
@@ -92,8 +93,10 @@ export function renderContext() {
 	const known = state.contexts[state.current];
 	const actions = element("div", "context-actions");
 	actions.append(
-		commandButton("compactConversation", t("compactConfirm"), "/compact"),
-		commandButton("clearConversation", t("clearConfirm"), "/clear"),
+		commandButton("compactConversation", t("compactConfirm"), () => prompt("/compact", [])),
+		commandButton("clearConversation", t("clearConfirm"), (conversation) => {
+			if (!send({ kind: "prompt", conversation, text: "/clear" })) notice(t("noConnection"));
+		}),
 	);
 	if (!known) {
 		body.replaceChildren(element("div", "empty-note", t("contextWaiting")), actions);
@@ -161,12 +164,11 @@ function autoCompactRow(measured) {
 }
 
 // A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does
-function commandButton(action, confirmation, text) {
+function commandButton(action, confirmation, run) {
 	const button = element("button", "context-action", t(action));
 	button.onclick = async () => {
 		const conversation = state.current;
-		if (!await confirmAction(confirmation, action)) return;
-		if (!send({ kind: "prompt", conversation, text })) notice(t("noConnection"));
+		if (await confirmAction(confirmation, action) && conversation === state.current) run(conversation);
 	};
 	return button;
 }

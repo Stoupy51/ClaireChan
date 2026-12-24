@@ -5,16 +5,38 @@ import re
 
 import pytest
 from pwa_pages import Devtools, loaded, serve
-from test_pwa_gestures import opened
+from stouputils.typing import JsonDict
+from test_pwa_gestures import Gestures, opened
 from test_pwa_page import MOCK
 from waiting import eventually
 
 # Constants
 pytestmark: pytest.MarkDecorator = pytest.mark.browser
 PROGRESS: str = "document.querySelector('.typing .progress').textContent"
+TELL: str = "window.__socket.onmessage({ data: JSON.stringify({ kind: 'event', conversation: '%s', event: %s }) })"
+SENT: str = "(window.__sent || []).filter(({ kind }) => ['background', 'prompt'].includes(kind))"
+BUTTON: str = "document.querySelector('.typing .to-background:not([hidden])')"
+HISTORY: list[JsonDict] = [
+	{"id": 0, "kind": "prompt", "text": "Write it", "at": 1}, {"id": 0.5, "kind": "reply", "text": "Done.", "at": 2},
+]
 
 
 # Functions
+def start(page: Devtools, port: int, conversation: str) -> None:
+	""" Opens a conversation of the page and waits for its history. """
+	loaded(page, f"http://127.0.0.1:{port}/?perf#conversation={conversation}")
+	ready = f"import('/static/js/state.js').then(({{ state }}) => state.loaded.has('{conversation}') && state.current)"
+	eventually(lambda: page.run(ready) == conversation, "the conversation to open")
+
+
+def cut(page: Gestures) -> object:
+	""" Whether something of the line under the thread leaves the screen or its button is squeezed on two lines. """
+	return page.run(f"""(() => {{
+		const box = {BUTTON}.getBoundingClientRect();
+		return box.right > innerWidth || box.height > 34 || document.documentElement.scrollWidth > innerWidth;
+	}})()""")
+
+
 def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sessions_and_current_step(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/c1/events": []}, MOCK)
 	with opened(chrome, server) as page:
@@ -26,7 +48,8 @@ def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sess
 			const now = Date.now() / 1000;
 			state.events.set("c1", [
 				{ id: 1, kind: "prompt", text: "Go", at: now - 128 },
-				{ id: 2, kind: "tool", tool: "Bash", input: { command: "ls", description: "List files" }, at: now - 60 },
+				{ id: 2, kind: "said", text: "I look.", at: now - 90 },
+				{ id: 3, kind: "tool", tool: "Bash", input: { command: "ls", description: "List files" }, at: now - 60 },
 			]);
 			state.conversations.get("child-1").child = "running";
 			state.busy.add("c1");
@@ -39,11 +62,64 @@ def test_a_working_conversation_shows_its_time_tokens_steps_commands_sister_sess
 		eventually(lambda: str(page.run(PROGRESS)).endswith("Thinking"), "the line to tick again with nothing but the request")
 		assert re.fullmatch(r"2m \ds · 1 sister session running · Thinking", str(page.run(PROGRESS)))
 
-		tell = "window.__socket.onmessage({ data: JSON.stringify({ kind: 'event', conversation: 'c1', event: %s }) })"
-		page.run(tell % "{ kind: 'live', tokens: 4210, tasks: 1 }")
+		page.run(TELL % ("c1", "{ kind: 'live', tokens: 4210, tasks: 1 }"))
 		eventually(lambda: "4.2K tokens" in str(page.run(PROGRESS)), "the line to tell the tokens")
 		expected = r"2m \ds · 4.2K tokens · 1 task running · 1 sister session running · Thinking"
 		assert re.fullmatch(expected, str(page.run(PROGRESS)))
-		page.run(tell % "{ id: 9, kind: 'prompt', text: 'Next', at: Date.now() / 1000 }")
+		page.run(TELL % ("c1", "{ id: 9, kind: 'prompt', text: 'Next', at: Date.now() / 1000 }"))
 		assert re.fullmatch(r"\ds · 1 task running · 1 sister session running · Thinking", str(page.run(PROGRESS)))
+
+
+@pytest.mark.parametrize("screen", ["phone", "desktop"])
+def test_a_command_that_lasts_can_be_left_to_run_in_the_background(chrome: Devtools, screen: str) -> None:
+	server = serve({"/api/conversations/c1/events": HISTORY}, MOCK)
+	with opened(chrome, server, touch=screen == "phone") as page:
+		start(page, server.server_port, "c1")
+		call = "{ id: %d, kind: 'tool', tool: '%s', input: %s, at: Date.now() / 1000 - %d }"
+		wait = "{ command: 'sleep 200', description: 'Wait for the whole cut of the film before the next step' }"
+		page.run(TELL % ("c1", "{ id: 1, kind: 'prompt', text: 'Go', at: Date.now() / 1000 - 200 }"))
+		apart = "{ run_in_background: true }"
+		for tool, tool_input, ago in (("Bash", wait, 0), ("Read", "{}", 60), ("shell", wait, 60), ("Bash", apart, 60)):
+			page.run(TELL % ("c1", call % (2, tool, tool_input, ago)))
+			assert not page.run(f"Boolean({BUTTON})"), (tool, tool_input, ago)
+
+		page.run(TELL % ("c1", call % (3, "Bash", wait, 1)))
+		eventually(lambda: page.run(f"Boolean({BUTTON})"), "the button of a command that lasts")
+		assert not cut(page)
+		page.press(BUTTON)
+		assert page.run(SENT) == [{"kind": "background", "conversation": "c1"}]
+		assert not page.run(f"Boolean({BUTTON})") and str(page.run(PROGRESS)).endswith("Thinking")
+
+		page.run(TELL % ("c1", call % (4, "Agent", "{}", 60)))
+		assert page.run(f"Boolean({BUTTON})")
+
+
+def test_compacting_a_sister_session_shows_at_once_until_it_is_done(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/child-1/events": HISTORY}, MOCK)
+	with opened(chrome, server) as page:
+		start(page, server.server_port, "child-1")
+		page.run("localStorage.setItem('claire.skip-confirm.compactConversation', '1')")
+		page.run("import('/static/js/context.js').then(({ renderContext }) => renderContext())")
+		page.run("[...document.querySelectorAll('.context-action')].find((node) => node.textContent === 'Compact').click()")
+
+		eventually(lambda: page.run("Boolean(document.querySelector('.typing'))"), "the sister session to show at work")
+		assert re.fullmatch(r"\ds · Compacting the conversation", str(page.run(PROGRESS)))
+		assert page.run(SENT) == [{"kind": "prompt", "conversation": "child-1", "text": "/compact", "images": []}]
+		thread = "document.getElementById('thread').textContent.split('/compact').length - 1"
+		assert page.run(thread) == 1
+
+		page.run(TELL % ("child-1", "{ id: 3, kind: 'prompt', text: '/compact', at: Date.now() / 1000 }"))
+		page.run(TELL % ("child-1", "{ id: 4, kind: 'reply', text: 'Conversation compacted.', at: Date.now() / 1000 }"))
+		assert page.run(thread) == 1
+		assert not page.run("Boolean(document.querySelector('.typing'))")
+
+
+def test_a_message_a_sister_session_refused_leaves_it_at_rest(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/child-1/events": HISTORY}, MOCK)
+	with opened(chrome, server) as page:
+		start(page, server.server_port, "child-1")
+		page.run("import('/static/js/conversations.js').then(({ prompt }) => prompt('Again', []))")
+		assert re.fullmatch(r"\ds · Thinking", str(page.run(PROGRESS)))
+		page.run(TELL % ("child-1", "{ id: 2, kind: 'failed', text: 'The session is closed.', at: Date.now() / 1000 }"))
+		assert not page.run("Boolean(document.querySelector('.typing'))")
 

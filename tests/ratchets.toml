@@ -1,7 +1,7 @@
 [lines]
 "src/clairechan/app/core.py" = 443
 "src/clairechan/app/hub_link/bridge.py" = 388
-"src/clairechan/claude_code/stream.py" = 310
+"src/clairechan/claude_code/stream.py" = 307
 "src/clairechan/claude_code/transcripts.py" = 331
 "src/clairechan/face/actions/desktop/service.py" = 334
 "src/clairechan/face/avatar/__init__.py" = 522

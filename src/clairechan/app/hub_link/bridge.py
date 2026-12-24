@@ -143,6 +143,8 @@ class HubBridge(QObject):
 				session.stop() if session.occupied else self.on_stopped(conversation)
 			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
 				session.measure()
+			case to_runner.Background(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
+				session.background()
 			case to_runner.Context(conversation=cid) if cid.startswith(CHILD_PREFIX):
 				self.teller.opened(cid, self.child_sessions.get(cid), lambda told: self.link.tell(cid, told))
 			case to_runner.MatrixSet(path=path, on=on):
@@ -159,7 +161,7 @@ class HubBridge(QObject):
 				shell_tasks.answer(self, message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.Background()
 				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
@@ -287,8 +289,7 @@ class HubBridge(QObject):
 		self.link.send(to_hub.Focus(conversation=self.voice))
 
 	def on_child(self, child: to_core.Child) -> None:
-		""" Tells the hub what a child session her face follows has done since the last time. All of its events are kept,
-		told again once reconnected. """
+		""" Tells the hub what a child session her face follows did since the last time, all of it kept to be told on reconnection. """
 		conversation_id = CHILD_PREFIX + child.id
 		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
 		told = to_hub.Child(
@@ -354,8 +355,7 @@ class HubBridge(QObject):
 		self.link.tell(conversation.id, to_hub.Prompt.of(prompt, found[1] if found else "", heard))
 
 	def expect(self, conversation: Conversation, text: str, origin: str) -> None:
-		""" Keeps who wrote a prompt the app sends the conversation, such as `child` for a child session's report,
-		which the hub then shows apart from the user's prompts. """
+		""" Keeps who wrote a prompt the app sends, such as `child` for a child's report: the hub shows it apart from the user's. """
 		self.written.setdefault(conversation.id, []).append((text, origin))
 
 	def hold(self, conversation: Conversation, text: str) -> None:

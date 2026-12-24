@@ -9,7 +9,7 @@ from pathlib import Path
 
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import NOTES_OPEN, PROJECTS, unwrap_pastes
+from clairechan.claude_code import COMPACTED, NOTES_OPEN, PROJECTS, unwrap_pastes
 
 # Constants
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -22,6 +22,8 @@ FOLDER: re.Pattern[bytes] = re.compile(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"')
 """ The working folder an entry records, found in a transcript's raw lines without reading them as JSON. """
 MCP_SERVER: re.Pattern[bytes] = re.compile(rb'"name":\s*"mcp__([A-Za-z0-9_-]+?)__')
 """ The MCP server of a tool a session called, found the same way. """
+COMPACT: re.Pattern[str] = re.compile(r"<command-name>/compact</command-name>(?:.*<command-args>(.*)</command-args>)?", re.DOTALL)
+""" A `/compact` asked for, with what to keep of the conversation, which Claude Code writes once it is compacted. """
 
 
 # Functions
@@ -36,17 +38,14 @@ def read_rows(transcript: Path) -> list[JsonDict]:
 
 def replies(rows: Iterable[JsonDict]) -> list[JsonDict]:
 	""" The model's replies that report their usage, as the `message` of their last entry:
-	a reply has one entry per block it holds, each repeating its usage.
-	"""
+	a reply has one entry per block it holds, each repeating its usage. """
 	messages = (row["message"] for row in rows if row["type"] == "assistant")
 	return list({message["id"]: message for message in messages if "usage" in message}.values())
 
 
 def last_turn(transcript: Path) -> list[JsonDict]:
 	""" The entries of a transcript from the last prompt the user typed on.
-
-	It is read from its end, as a long conversation's transcript holds hundreds of megabytes.
-	"""
+	It is read from its end, as a long conversation's transcript holds hundreds of megabytes. """
 	size, tail = transcript.stat().st_size, TAIL_BYTES
 	while True:
 		with transcript.open("rb") as file:
@@ -111,8 +110,8 @@ def exchanges(rows: Iterable[JsonDict]) -> list[tuple[str, str]]:
 
 
 def is_prompt(row: JsonDict) -> bool:
-	""" Whether the entry is a prompt the user typed, not a tool result, a slash command or an agent's. """
-	if row.get("type") != "user" or row.get("isSidechain") or row.get("isMeta"):
+	""" Whether the entry is a prompt the user typed, not a tool result, a slash command, an agent's or a compaction's summary. """
+	if row.get("type") != "user" or row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary"):
 		return False
 	texts = texts_of(row)
 	return bool(texts) and not texts[0].startswith("<")
@@ -172,7 +171,7 @@ class Tail:
 class Progress:
 	""" A session's work as it goes, turned from its transcript's entries into steps: the prompts the user typed,
 	every text of the model (`said`), every tool it called (`tool`, with its `input`), and once a turn is over its last text (`reply`).
-	Tool results, slash commands and agents are left out, as `exchanges` does.
+	Tool results, agents and slash commands but `/compact` are left out.
 
 	>>> progress = Progress()
 	>>> user = {"type": "user", "message": {"content": "Lance les tests."}}
@@ -201,6 +200,9 @@ class Progress:
 				found += [{"kind": "prompt", "text": " ".join(texts_of(told))}] if is_prompt(told) else []
 			elif is_prompt(row):
 				found += [*self.end(), {"kind": "prompt", "text": " ".join(texts_of(row))}]
+			elif row.get("type") == "user" and (compact := COMPACT.match(" ".join(texts_of(row)))):
+				found += [*self.end(), {"kind": "prompt", "text": f"/compact {compact[1] or ''}".strip()}]
+				self.last = COMPACTED
 			elif row.get("type") == "assistant" and not (row.get("isSidechain") or row.get("isMeta")):
 				found += [step for block in row["message"]["content"] if (step := self.step(block))]
 		return found
@@ -227,8 +229,7 @@ def folder_of_session(rows: Iterable[JsonDict]) -> str:
 def carry(session_id: str, source: Path, target: Path) -> None:
 	""" Copies a session's transcript, and its agents', from the `projects` folder of one account to another's,
 	so that `--resume` finds it there, unless the target holds one written since: a conversation that comes back to an account
-	it left takes there what it wrote on the other one.
-	"""
+	it left takes there what it wrote on the other one. """
 	for transcript in source.glob(f"*/{session_id}.jsonl"):
 		folder = target / transcript.parent.name
 		copy = folder / transcript.name
@@ -264,8 +265,7 @@ def session_files(transcript: Path) -> list[tuple[str, Path]]:
 def place(session_id: str, copy: Path, projects: Path, folder: Path) -> Path:
 	""" Puts a copy of a session's files, laid out as `session_files` names them, in the `projects` folder of an account,
 	so that `--resume` finds it there, and returns its transcript: over the session where the account has it already,
-	else in the project of the working `folder`. Any other transcript of the session there goes, as two make `--resume` find none.
-	"""
+	else in the project of the working `folder`. Any other transcript of the session there goes, as two make `--resume` find none. """
 	found = sessions(session_id, projects)
 	project = found[0].parent if found else projects / project_name(str(folder))
 	for other in found[1:]:

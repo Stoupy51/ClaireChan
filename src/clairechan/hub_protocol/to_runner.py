@@ -1,8 +1,5 @@
 """ What the hub tells a runner, `clairechan-runner` or the PC app's core as one: the conversations to run and what became of them.
-
-One frozen `Struct` per message, tagged with its `kind`. Each end decodes a frame once, in `connection.py`,
-and its dispatcher matches on the class it gets.
-"""
+One frozen `Struct` per message, tagged with its `kind`: each end decodes a frame once, in `connection.py`, and matches its class. """
 # Imports
 from typing import Literal, dataclass_transform
 
@@ -15,8 +12,7 @@ its agent stops, and its next prompt goes to that session. """
 CONTINUE: str = "Continue."
 """ What a conversation is told to take up a turn its account's limits ended. """
 type McpServer = Literal["maps", "clairechan", "ask_first"]
-""" What a session's request is for: the hub's mind maps, the PC's actions, or the hook that asks the PC whether one of its actions
-needs the user's permission. """
+""" What a session's request is for: the hub's mind maps, the PC's actions, or the hook asking the PC if one needs the user's word. """
 
 
 # Classes
@@ -124,6 +120,10 @@ class Verdict(About, tag="verdict"):
 
 class Stop(About, tag="stop"):
 	""" The user stopped the conversation's turn. """
+
+
+class Background(About, tag="background"):
+	""" The user has the commands the conversation's turn waits for go on in the background, which lets the turn go on. """
 
 
 class Context(About, tag="context"):
@@ -289,7 +289,7 @@ class Carried(About, tag="carried"):
 Message = (
 	Prompt | ChildPrompt | Verdict | Stop | Context | Model | Rename | Focus | Forget | Unqueue | MatrixSet | Prefer | Locate | Reveal
 	| SignIn | Limits | McpAnswer | Conversations | Conversation | Deleted | Held | Copied | Copy | Uncopy | CopyWanted
-	| Carry | Carried | Tasks | McpCall | Video | Transcribe
+	| Carry | Carried | Tasks | McpCall | Video | Transcribe | Background
 )
 """ Every message a runner reads. """
 Picked = Prompt | Model | Listed

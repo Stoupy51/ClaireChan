@@ -16,8 +16,6 @@ from clairechan.hub_protocol import to_hub, to_runner
 # Constants
 STOPPED: str = "Stopped."
 """ What the hub shows of a turn stopped from a device. """
-COMPACTED: str = "Conversation compacted."
-""" What the hub shows of a `/compact` asked for, which ends without a reply of the model. """
 BRANCH_S: float = 5.0
 """ Seconds git has to tell the branch of a folder. """
 INPUT_CHARS: int = 300

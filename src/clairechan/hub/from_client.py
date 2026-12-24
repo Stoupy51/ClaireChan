@@ -139,8 +139,12 @@ class SendNow(About, tag="send_now"):
 	""" The user had what waits for the running turn go at once, which interrupts it. """
 
 
+class Background(About, tag="background"):
+	""" The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. """
+
+
 # Constants
-Known = Stop | SendNow | Delete | Rename | Move | Context | Unclear | Model | Resume
+Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

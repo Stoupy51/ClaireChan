@@ -17,6 +17,7 @@ from waiting import eventually
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import (
+	COMPACTED,
 	NOTES_OPEN,
 	background,
 	catalog,
@@ -84,6 +85,23 @@ def test_the_notes_the_app_adds_to_a_prompt_for_the_model_stay_out_of_its_text()
 def test_a_prompt_wrapped_in_a_paste_block_by_claude_code_is_a_prompt_of_the_text_it_holds() -> None:
 	row = {"type": "user", "message": {"content": '\n\n<pasted_content id="7fdb">\nLance les tests.\n</pasted_content id="7fdb">\n'}}
 	assert transcripts.is_prompt(row) and transcripts.texts_of(row) == ["Lance les tests."]
+
+
+def test_a_compaction_asked_for_is_a_turn_of_its_own_and_its_summary_is_no_prompt() -> None:
+	def user(text: str, **fields: bool) -> JsonDict:
+		return {"type": "user", "message": {"content": text}, **fields}
+
+	name = "<command-name>/compact</command-name>\n<command-message>compact</command-message>"
+	progress = transcripts.Progress()
+	rows = [
+		user("This session is being continued from a previous conversation.", isCompactSummary=True),
+		user("<local-command-caveat>Caveat</local-command-caveat>", isMeta=True),
+		user(f"{name}\n<command-args></command-args>"),
+		user("<local-command-stdout>Compacted</local-command-stdout>"),
+	]
+	assert progress.steps(rows) == [{"kind": "prompt", "text": "/compact"}]
+	assert progress.end() == [{"kind": "reply", "text": COMPACTED}]
+	assert progress.steps([user(f"{name}\n<command-args>keep the plan</command-args>")])[0]["text"] == "/compact keep the plan"
 
 
 def test_the_selection_the_editor_adds_before_a_prompt_is_left_out_of_it() -> None:

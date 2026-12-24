@@ -9,7 +9,7 @@ import { onUsage, rememberLimits, renderUsage } from "./usage.js";
 import { contextOpen, refreshContext, renderContext, renderGauge } from "./context.js";
 import { $ } from "./dom.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
-import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList } from "./conversations.js";
+import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList, settleDrafts } from "./conversations.js";
 import { renderTools } from "./settings.js";
 import { listen, say } from "./voice.js";
 import { onHello, onMapChanged, onMaps } from "./maps/page.js";
@@ -173,7 +173,9 @@ function reread(id) {
  */
 function onChild(message, before) {
 	if (message.child !== "running") state.busy.delete(message.id);
-	if (message.id !== state.current && before?.child === "running" && message.child !== "running") state.unread.add(message.id);
+	const ended = before?.child === "running" && message.child !== "running";
+	if (ended) settleDrafts(message.id);
+	if (ended && message.id !== state.current) state.unread.add(message.id);
 	if (message.id === state.current && before?.child !== message.child) renderThread();
 }
 
@@ -212,6 +214,7 @@ function onEvent({ conversation: id, event }) {
 	const busy = state.busy.has(id);
 	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
+	if (["said", "tool", "failed"].includes(event.kind)) settleDrafts(id);
 	if (state.loaded.has(id)) {
 		confirmChildPrompt(id, event);
 		if (!state.events.has(id)) state.events.set(id, []);

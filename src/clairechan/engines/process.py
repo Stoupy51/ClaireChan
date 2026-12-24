@@ -47,7 +47,11 @@ class Process(Engine[stream.Event]):
 		if self.process and self.process.returncode is None:
 			self.stopping = True
 			await self.refuse_all()
-			await self.write(stream.interrupt(f"stop-{uuid.uuid4()}"))
+			await self.write(stream.control(f"stop-{uuid.uuid4()}", "interrupt"))
+
+	async def background(self) -> None:
+		if self.process and self.process.returncode is None:
+			await self.write(stream.control(f"background-{uuid.uuid4()}", "background_tasks"))
 
 	async def measure(self) -> None:
 		if self.process and self.process.returncode is None:

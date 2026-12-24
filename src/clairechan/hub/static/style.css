@@ -729,7 +729,8 @@ time.at {
 
 .typing { align-self: flex-start; display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 12px 14px; border-radius: 14px; background: var(--panel); }
 .typing .progress { margin-left: 6px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.85em; }
-.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+.typing .to-background { flex: none; margin: -4px -4px -4px 6px; }
+.typing span { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .typing span:nth-child(2) { animation-delay: 0.2s; }
 .typing span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
@@ -972,11 +973,11 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 }
 .msg.queued .waiting { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
 .msg.queued .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
-.msg.queued .actions button {
+.msg.queued .actions button, .to-background {
 	border: 0; border-radius: 8px; padding: 3px 10px;
 	background: var(--raised); color: var(--text); font-size: 0.8rem; cursor: pointer;
 }
-.msg.queued .actions button:hover { background: var(--line); }
+.msg.queued .actions button:hover, .to-background:hover { background: var(--line); }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before { animation: none !important; transition: none !important; }

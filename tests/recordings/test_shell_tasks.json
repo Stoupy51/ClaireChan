@@ -39,6 +39,11 @@
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
 		"hub runner>hub tasks: {files: [], kind: str, request: str, tasks: [{code: null, command: str, description: str, ended: number, id: str, started: number, status: str}]}"
 	],
+	"test_a_turn_on_a_runner_goes_on_without_the_command_left_to_run": [
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+	],
 	"test_how_far_a_turn_is_reaches_the_phones_as_it_changes_and_as_they_connect_and_is_not_kept": [
 		"hub hub>client event/live: {conversation: str, event: {kind: str, tasks: number, tokens: number}, kind: str}",
 		"hub hub>client hello: {accounts: {kind: str, names: [], preferred: str}, appearance: {}, busy: [], conversations: [{account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str, late: [], limits: {}, live: {*: {kind: str, tasks: number, tokens: number}}, machines: {}, matrix: null, protocol: number, queues: {}, renew: bool, runners: [str], speech: bool, voice: str}",

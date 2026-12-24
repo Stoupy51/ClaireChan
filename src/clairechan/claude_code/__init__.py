@@ -59,6 +59,8 @@ AUTOCOMPACT_RANGE: range = range(100_000, 1_000_001)
 """ The tokens `claude --autocompact` takes, from its minimum to the largest window of a model. """
 NOTES_OPEN: str = "\n\n(Since your last turn:\n"
 """ Opens what the app adds to a prompt for the model alone, after the words of whoever wrote it: the sister sessions that ended. """
+COMPACTED: str = "Conversation compacted."
+""" The reply the hub shows of a `/compact` asked for, which ends without one of the model. """
 PASTE_BLOCK: re.Pattern[str] = re.compile(r'\n*<pasted_content id="(\w+)">\n?(.*?)\n?</pasted_content id="\1">\n*', re.DOTALL)
 """ The block Claude Code wraps a long or multi-line paste in, which the prompt it echoes to the hooks keeps. """
 

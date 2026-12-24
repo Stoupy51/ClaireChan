@@ -60,6 +60,7 @@ class FakeSession(QObject):
 		self.occupied = True
 		self.stopped = 0
 		self.measured = 0
+		self.backgrounded = 0
 		self.started_at = 0.0
 		self.choice = conversation.choice
 
@@ -71,6 +72,9 @@ class FakeSession(QObject):
 
 	def stop(self) -> None:
 		self.stopped += 1
+
+	def background(self) -> None:
+		self.backgrounded += 1
 
 	def measure(self) -> None:
 		self.measured += 1
@@ -645,6 +649,17 @@ def test_a_request_said_during_a_turn_waits_for_its_next_step_and_the_phone_may_
 	assert core.sessions[conversation.id].sent == ["Et la couverture ?"]
 	hub.on_hook(conversation, hook("Stop", last_assistant_message="Fait."))
 	assert core.sessions[conversation.id].sent == ["Et la couverture ?"]
+
+
+def test_a_command_left_to_run_from_the_phone_goes_to_the_background_of_her_session_and_of_no_other(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]],
+) -> None:
+	hub, core, _sent = bridge
+	session: FakeSession = core.session_of(core.registry.current())  # type: ignore[assignment]
+	hub.on_message(decoded({"kind": "background", "conversation": session.conversation.id}))
+	hub.on_message(decoded({"kind": "background", "conversation": "never-run"}))
+	assert session.backgrounded == 1
+	assert "never-run" not in core.sessions
 
 
 def test_a_turn_stopped_on_the_phone_stops_her_session_and_drops_what_was_held(

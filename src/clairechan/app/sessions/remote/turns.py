@@ -10,12 +10,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from clairechan.claude_code import PROBE_FLAGS, environment, hooks, panels, transcripts
+from clairechan.claude_code import COMPACTED, PROBE_FLAGS, environment, hooks, panels, transcripts
 from clairechan.claude_code.usage import Spent, spent_in_transcript
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Told
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED, branch_of, outcome_of, place_of, tool_of, usage_of
+from clairechan.hub_protocol.events import branch_of, outcome_of, place_of, tool_of, usage_of
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")

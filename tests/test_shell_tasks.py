@@ -142,6 +142,23 @@ def test_how_far_a_turn_is_reaches_the_phones_as_it_changes_and_as_they_connect_
 	assert store.events(conversation.id) == []
 
 
+def test_a_turn_on_a_runner_goes_on_without_the_command_left_to_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		told = Runner("pc", "sonnet", Pool([Account("perso", tmp_path / "config")]))
+		told.socket = hub
+		await told.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "work"}))
+		await wait_for(hub, "session")
+		await told.handle(decoded({"kind": "background", "conversation": "c1"}))
+		assert (await wait_for(hub, "reply"))["text"] == "Went on."
+		await told.close()
+
+	asyncio.run(scenario())
+
+
 def test_a_runner_tells_how_far_its_turn_is_and_the_commands_it_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "seen.jsonl")))
 	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")

@@ -155,13 +155,10 @@ def result_of(lines: Iterable[str]) -> str:
 	return str(next((row.get("result") or "" for row in rows if row.get("type") == "result"), ""))
 
 
-def interrupt(request: str) -> str:
-	""" The line that stops the running turn at once: the session ends it as failed, without its Stop hook, and waits for a prompt.
-
-	>>> json.loads(interrupt("stop-1"))["request"]
-	{'subtype': 'interrupt'}
-	"""
-	return json.dumps({"type": "control_request", "request_id": request, "request": {"subtype": "interrupt"}}) + "\n"
+def control(request: str, subtype: str) -> str:
+	""" The line that acts on the running turn: `interrupt` ends it at once as failed, without its Stop hook,
+	and `background_tasks` has it go on without the commands and agents it waits for, which run on in the background. """
+	return json.dumps({"type": "control_request", "request_id": request, "request": {"subtype": subtype}}) + "\n"
 
 
 def answer(request: str, tool_input: JsonDict, *, allowed: bool, reason: str = "") -> str:

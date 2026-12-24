@@ -317,6 +317,11 @@ declare namespace Protocol {
 		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Error;
 	}
 	namespace FromClient {
+		/** The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. */
+		interface Background {
+			kind: "background";
+			conversation: string;
+		}
 		/** The user opened what fills the conversation's context. */
 		interface Context {
 			kind: "context";
@@ -457,6 +462,6 @@ declare namespace Protocol {
 			kind: "voice";
 			conversation: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Delete | Rename | Move | Context | Unclear | Model | Resume;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume;
 	}
 }

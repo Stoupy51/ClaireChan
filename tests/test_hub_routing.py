@@ -312,6 +312,20 @@ def test_send_now_interrupts_the_turn_and_everything_that_waited_for_it_follows(
 		assert [receive_until(on_pc, "prompt")["text"] for _ in range(2)] == ["Sans push.", "Et lance les tests."]
 
 
+def test_a_command_left_to_run_lets_the_turn_take_what_waited_for_it_at_once(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le projet."})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		user.send_json({"kind": "prompt", "conversation": conversation, "text": "Et lance les tests."})
+		receive_until(user, "queue")
+
+		user.send_json({"kind": "background", "conversation": conversation})
+		assert receive_until(on_pc, "background") == {"kind": "background", "conversation": conversation}
+		assert receive_until(on_pc, "prompt")["text"] == "Et lance les tests."
+		assert receive_until(user, "queue")["items"] == []
+
+
 def test_the_queue_of_a_runner_that_went_away_waits_for_it_instead_of_moving_the_conversation(
 	store: Store, client: TestClient,
 ) -> None:

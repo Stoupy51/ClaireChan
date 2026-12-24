@@ -1,9 +1,7 @@
 """ Claude Code on one conversation, as the core reads it, whichever engine runs it.
-
 `Session` is what the core reads of a session: `stream.StreamSession`, a `claude --print` reading prompts and writing events as
 JSON lines, or in the remote control mode `remote.RemoteSession`, an interactive Claude Code. Its hooks post to
-`hook_server.HookServer`, and `prompt` gives what it is told.
-"""
+`hook_server.HookServer`, and `prompt` gives what it is told. """
 # Imports
 import json
 import math
@@ -272,6 +270,10 @@ class Session(QObject):
 
 	def stop(self) -> None:
 		""" Stops the running turn at once, keeping the session and its conversation. """
+		raise NotImplementedError
+
+	def background(self) -> None:
+		""" Has the commands the running turn waits for go on in the background, so that the turn goes on. """
 		raise NotImplementedError
 
 	def measure(self) -> None:

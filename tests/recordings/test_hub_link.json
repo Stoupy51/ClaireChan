@@ -11,6 +11,9 @@
 	"test_a_clear_tells_the_session_that_follows_its_history_again": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_command_left_to_run_from_the_phone_goes_to_the_background_of_her_session_and_of_no_other": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_compaction_asked_from_the_phone_ends_its_turn_there_and_sends_what_waited": [
 		"file conversations: {conversations: [{account: str, cwd: str, effort: str, id: str, model: str, session: str, title: str, updated: number}], focused: str}",
 		"hub runner>hub adopt: {conversation: str, kind: str, title: str}",

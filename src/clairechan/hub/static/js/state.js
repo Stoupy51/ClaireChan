@@ -48,7 +48,10 @@ export const state = {
 	drafts: new Map(),
 	// The text of the prompt this page sent from the new conversation's page, whose echo opens the conversation it created
 	pending: null,
+	// The messages to each sister session until its steps tell them. One sent while it was idle `opens` its turn, at work from then on
 	childDrafts: new Map(),
+	// The event of the last call left to run in the background, which the turn waits for no more
+	backgrounded: undefined,
 	voice: "",
 	speech: false,
 	said: 0,

@@ -19,14 +19,13 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.sessions import session
 from clairechan.app.sessions.prompt import SYSTEM_PROMPT
-from clairechan.claude_code import hooks, stream
+from clairechan.claude_code import COMPACTED, hooks, stream
 from clairechan.config import Config
 from clairechan.conversations.permission import refusal
 from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import UNANSWERED, Told
 from clairechan.engines.process import Process
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import COMPACTED
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
@@ -148,6 +147,10 @@ class StreamSession(session.Session):
 			return
 		self.stopping = True
 		loop.submit(self.process.stop())
+
+	@override
+	def background(self) -> None:
+		loop.submit(self.process.background())
 
 	@override
 	def measure(self) -> None:

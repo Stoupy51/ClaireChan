@@ -1,8 +1,5 @@
 """ `clairechan-runner`: connects this machine to the hub, runs the conversations it gives, and tells it what they do.
-
-Its token, from `clairechan-hub pair <machine> --role runner`, is read from `CLAIRECHAN_TOKEN`,
-or from the file `runner.token` of `APP_DATA`.
-"""
+Its token, from `clairechan-hub pair <machine> --role runner`, is read from `CLAIRECHAN_TOKEN` or `runner.token` in `APP_DATA`. """
 # Imports
 import asyncio
 import concurrent.futures
@@ -106,6 +103,8 @@ class Runner:
 				await process.answer(message.request, allowed=message.allowed, answers=message.answers)
 			case to_runner.Stop(conversation=conversation) if process := self.processes.get(conversation):
 				await process.stop()
+			case to_runner.Background(conversation=conversation) if process := self.processes.get(conversation):
+				await process.background()
 			case to_runner.Context(conversation=conversation) if process := self.processes.get(conversation):
 				await process.measure()
 			case to_runner.Forget(conversation=conversation):
@@ -132,7 +131,7 @@ class Runner:
 				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
 				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
+				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe() | to_runner.Background()
 			):
 				# Asked of a conversation this runner has no agent for, or of the PC's app only
 				pass

@@ -28,14 +28,13 @@ from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.session import RemoteSession
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import CONFIG_VAR, hooks, stream, terminal, transcripts
+from clairechan.claude_code import COMPACTED, CONFIG_VAR, hooks, stream, terminal, transcripts
 from clairechan.claude_code.panels import Limit, PlanUsage
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.engine import Told
 from clairechan.hub_protocol import to_hub, to_runner
-from clairechan.hub_protocol.events import COMPACTED
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
@@ -381,6 +380,12 @@ def test_a_permission_request_that_waited_as_long_as_the_config_permits_is_left_
 	assert reply.result() == {}
 	assert not session.requests
 	assert not session.waits
+
+
+def test_a_command_goes_to_the_background_on_the_key_of_claude_code(app: QApplication, session: RemoteSession) -> None:
+	eventually(session.started.is_set, "the session to start")
+	session.background()
+	assert FakePty.spawned[-1].typed == [terminal.BACKGROUND]
 
 
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(

@@ -192,6 +192,11 @@ export function confirmChildPrompt(id, event) {
 	if (!drafts.length) state.childDrafts.delete(id);
 }
 
+// The turn a message opened is told by its own steps from the first one on, and is over once the sister session ends
+export function settleDrafts(id) {
+	for (const draft of state.childDrafts.get(id) || []) draft.opens = false;
+}
+
 /** Sends `text` to the open conversation, with `pictures`, or else the ones waiting in the composer. */
 export function prompt(text, pictures) {
 	text = text.trim();
@@ -206,7 +211,7 @@ export function prompt(text, pictures) {
 	if (isChild(state.current)) {
 		const drafts = state.childDrafts.get(state.current) || [];
 		const previews = images.map(({ type, data }) => `data:${type};base64,${data}`);
-		drafts.push({ text, images: previews, at: Date.now() / 1000 });
+		drafts.push({ text, images: previews, at: Date.now() / 1000, opens: !isBusy(state.current) });
 		state.childDrafts.set(state.current, drafts);
 		renderThread(true);
 	}
