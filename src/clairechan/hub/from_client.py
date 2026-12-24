@@ -153,8 +153,12 @@ class Work(About, tag="work"):
 	idea: str = ""
 
 
+class Dismiss(About, tag="dismiss"):
+	""" The user took the conversation out of the live view, which shows it again at its next turn. """
+
+
 # Constants
-Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work
+Known = Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work | Dismiss
 """ The messages about a conversation the hub must have, and ignores otherwise. """
 Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Known
 """ Every message of a client. """

@@ -40,8 +40,8 @@ let fitted = "";
 // The session picked, which the map keeps in view at the size it has
 let picked = "";
 
-/** @param {(session: string) => void} select Told the session of the card pressed, none for a press beside them */
-export function wireBoard(select) {
+/** @param {(target: EventTarget | null) => void} press Told what a press that did not move the map lands on */
+export function wireBoard(press) {
 	const surface = $("live-board");
 	/** @type {Map<number, import("../viewport.js").Point>} */
 	const pointers = new Map();
@@ -75,12 +75,12 @@ export function wireBoard(select) {
 		const [left] = [...pointers.values()];
 		// The finger that stays after a pinch moves the map from where it is
 		if (left) start = { ...left, viewX: sheet.x, viewY: sheet.y };
-		else if (!dragged && event.type === "pointerup") select(sessionAt(document.elementFromPoint(event.clientX, event.clientY)));
+		else if (!dragged && event.type === "pointerup") press(document.elementFromPoint(event.clientX, event.clientY));
 	};
 	surface.addEventListener("pointerup", up);
 	surface.addEventListener("pointercancel", up);
 	surface.addEventListener("keydown", (event) => {
-		if (event.key === "Enter" || event.key === " ") select(sessionAt(event.target));
+		if (event.key === "Enter" || event.key === " ") press(event.target);
 	});
 	surface.addEventListener("wheel", () => { moved = true; }, { passive: true });
 	wireWheel(surface, sheet, port);

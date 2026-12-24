@@ -80,6 +80,11 @@ declare namespace Protocol {
 			kind: "deleted";
 			conversation: string;
 		}
+		/** The user took a conversation out of the live view. */
+		interface Dismissed {
+			kind: "dismissed";
+			conversation: string;
+		}
 		/** New values for the fields of an idea it names, the others left as they are. */
 		interface Edit {
 			op: "edit";
@@ -335,7 +340,7 @@ declare namespace Protocol {
 			map: string;
 			idea: string;
 		}
-		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Error;
+		type Message = Hello | Changed | Deleted | Usage | Context | Voice | Located | Queue | Runners | SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Dismissed | Error;
 	}
 	namespace FromClient {
 		/** The user has the commands the running turn waits for go on in the background, and what waits for the turn go to it. */
@@ -351,6 +356,11 @@ declare namespace Protocol {
 		/** The user deleted the conversation. */
 		interface Delete {
 			kind: "delete";
+			conversation: string;
+		}
+		/** The user took the conversation out of the live view, which shows it again at its next turn. */
+		interface Dismiss {
+			kind: "dismiss";
 			conversation: string;
 		}
 		/** An item dropped into the hub's page, as a browser describes it: never with its path. */
@@ -495,6 +505,6 @@ declare namespace Protocol {
 			map?: string;
 			idea?: string;
 		}
-		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work;
+		type Message = SignIn | Prompt | Speak | Unqueue | Verdict | Voice | Limits | Locate | Reveal | MatrixSet | Prefer | NameMachine | Stop | SendNow | Background | Delete | Rename | Move | Context | Unclear | Model | Resume | Promote | Work | Dismiss;
 	}
 }

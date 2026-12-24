@@ -77,7 +77,7 @@ def test_the_view_tells_how_far_each_turn_is_and_leaves_out_the_ones_long_ended(
 	site, old = on_server(store, "Le site").id, on_server(store, "Hier").id
 	store.add_events(old, [("prompt", {"text": "Range."}), ("reply", {"text": "Rangé."})])
 	with store.db:
-		store.db.execute("UPDATE events SET at = at - 4 * 3600")
+		store.db.execute("UPDATE events SET at = at - 25 * 3600")
 
 	phone = store.pair("phone", "client")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as server:
@@ -97,6 +97,22 @@ def test_the_view_tells_how_far_each_turn_is_and_leaves_out_the_ones_long_ended(
 	assert (shown["ended"]["kind"], shown["said"], "asked" in shown) == ("reply", "Refait.", False)
 	told = [(moment["kind"], moment["text"]) for moment in seen["moments"] if moment["conversation"] == site]
 	assert told == [("started", "Refais le menu."), ("asked", "Run a command: Vider le dossier"), ("ended", "Refait.")]
+
+
+def test_a_session_the_user_dismissed_leaves_the_view_until_its_next_turn(client: TestClient, store: Store) -> None:
+	site = on_server(store, "Le site").id
+	phone = store.pair("phone", "client")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as server:
+		tell(server, site, to_hub.Prompt(text="Refais le menu."), to_hub.Reply(text="Refait."))
+		receive_until(user, "event", "reply")
+		user.send_json({"kind": "dismiss", "conversation": site})
+		assert receive_until(user, "dismissed") == {"kind": "dismissed", "conversation": site}
+		assert view(client, store)["sessions"] == []
+
+		tell(server, site, to_hub.Prompt(text="Et le pied de page."), to_hub.Reply(text="Refait aussi."))
+		receive_until(user, "event", "reply")
+		[shown] = view(client, store)["sessions"]
+	assert shown["said"] == "Refait aussi."
 
 
 def test_a_dream_gives_all_its_steps_and_a_sister_session_says_its_idea(client: TestClient, store: Store) -> None:

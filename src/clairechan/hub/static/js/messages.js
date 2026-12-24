@@ -15,6 +15,7 @@ import { followMessages } from "./session-messages.js";
 import { listen, say } from "./voice.js";
 import { onHello, onMapChanged, onMaps } from "./maps/page.js";
 import { followLive, onLiveHello } from "./live/page.js";
+import { onDismissed } from "./live/model.js";
 import { onWork, setWorks } from "./live/works.js";
 
 /** @param {Protocol.ToClient.Message} message */
@@ -157,6 +158,9 @@ export function receive(message) {
 			break;
 		case "work":
 			onWork(message);
+			break;
+		case "dismissed":
+			onDismissed(message);
 			break;
 		case "error":
 			state.childDrafts.get(message.conversation)?.shift();

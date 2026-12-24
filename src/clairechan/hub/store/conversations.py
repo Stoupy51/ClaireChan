@@ -79,7 +79,7 @@ class Conversations(Files):
 		and says whether there was one. """
 		pictures = [name for event in self.events(conversation_id) for name in msgspec.convert(event.get("images") or [], list[str])]
 		with self.db:
-			for table in ("events", "usage", "works"):
+			for table in ("events", "usage", "works", "dismissed"):
 				self.db.execute(f"DELETE FROM {table} WHERE conversation = ?", (conversation_id,))
 			found = self.db.execute("DELETE FROM conversations WHERE id = ?", (conversation_id,)).rowcount > 0
 		for name in pictures:

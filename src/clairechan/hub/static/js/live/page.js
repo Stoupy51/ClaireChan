@@ -3,6 +3,7 @@
 import { load, save, state } from "../state.js";
 import { $ } from "../dom.js";
 import { t } from "../i18n.js";
+import { send } from "../hub.js";
 import { isBusy, showPage } from "../conversations.js";
 import { drawBoard, fly, sessionAt, wireBoard } from "./board.js";
 import { groups } from "./cards.js";
@@ -35,10 +36,10 @@ export function wireLive() {
 	shown.shape = load(SHAPE_KEY);
 	view.changed = draw;
 	works.open = showLive;
-	wireBoard(select);
-	$("live-column").onclick = (event) => select(sessionAt(event.target));
+	wireBoard(press);
+	$("live-column").onclick = (event) => press(event.target);
 	$("live-column").onkeydown = (event) => {
-		if (event.key === "Enter" || event.key === " ") select(sessionAt(event.target));
+		if (event.key === "Enter" || event.key === " ") press(event.target);
 	};
 	$("close-live").onclick = () => showPage("");
 	$("live-shape").onclick = (event) => {
@@ -67,6 +68,16 @@ export function showLive(session = "") {
 	if (session) shown.scene = "sessions";
 	draw();
 	refresh(0);
+}
+
+/**
+ * A press on the sessions: the cross of a card takes its session out of the view, the rest of it opens its panel
+ * @param {EventTarget | null} target
+ */
+function press(target) {
+	const session = sessionAt(target);
+	if (/** @type {Element | null} */ (target)?.closest(".live-dismiss")) send({ kind: "dismiss", conversation: session });
+	else select(session);
 }
 
 /** @param {string} session */

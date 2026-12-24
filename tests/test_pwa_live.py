@@ -217,6 +217,20 @@ def test_a_phone_opens_the_sessions_in_a_column_with_the_map_a_press_away(chrome
 		assert page.run("document.getElementById('live-column').hidden && !window.__errors.length")
 
 
+@pytest.mark.parametrize("shape", ["spread", "column"])
+def test_the_cross_of_a_session_that_ended_takes_it_out_of_the_view(chrome: Devtools, shape: str) -> None:
+	cross = "document.querySelector('#live [data-session={}] .live-dismiss')"
+	with live_tab(chrome, touch=shape == "column") as page:
+		assert page.run(f"getComputedStyle({cross.format('site')}).display") == "none"
+		page.press(cross.format("guide"))
+		assert page.run("window.__sent.at(-1)") == {"kind": "dismiss", "conversation": "guide"}
+		assert page.run("document.getElementById('live-panel').hidden")
+
+		tell(page, {"kind": "dismissed", "conversation": "guide"})
+		eventually(lambda: page.run("document.querySelectorAll('#live .live-card').length === 4"), "the session to leave the view")
+		assert page.run("window.__errors") == []
+
+
 def test_a_session_shows_on_the_idea_it_works_on_and_the_user_gives_it_another(chrome: Devtools) -> None:
 	worker = "document.querySelector('.idea[data-id=menu] .idea-worker')"
 	with live_tab(chrome, touch=False) as page:

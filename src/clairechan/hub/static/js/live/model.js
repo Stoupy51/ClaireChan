@@ -94,6 +94,12 @@ export function follow(id, event) {
 	redraw();
 }
 
+/** @param {Protocol.ToClient.Dismissed} message */
+export function onDismissed({ conversation }) {
+	view.sessions.delete(conversation);
+	redraw();
+}
+
 // How long something lasts or lasted, to the minute
 /** @param {number} seconds */
 export function lasting(seconds) {

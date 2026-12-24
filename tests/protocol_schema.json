@@ -58,6 +58,25 @@
 				"title": "Delete",
 				"type": "object"
 			},
+			"Dismiss": {
+				"description": "The user took the conversation out of the live view, which shows it again at its next turn. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"dismiss"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Dismiss",
+				"type": "object"
+			},
 			"Dropped": {
 				"description": "An item dropped into the hub's page, as a browser describes it: never with its path. ",
 				"properties": {
@@ -695,6 +714,9 @@
 				},
 				{
 					"$ref": "#/$defs/Work"
+				},
+				{
+					"$ref": "#/$defs/Dismiss"
 				}
 			],
 			"discriminator": {
@@ -702,6 +724,7 @@
 					"background": "#/$defs/Background",
 					"context": "#/$defs/Context",
 					"delete": "#/$defs/Delete",
+					"dismiss": "#/$defs/Dismiss",
 					"limits": "#/$defs/Limits",
 					"locate": "#/$defs/Locate",
 					"matrix_set": "#/$defs/MatrixSet",
@@ -1063,6 +1086,25 @@
 					"conversation"
 				],
 				"title": "Deleted",
+				"type": "object"
+			},
+			"Dismissed": {
+				"description": "The user took a conversation out of the live view. ",
+				"properties": {
+					"conversation": {
+						"type": "string"
+					},
+					"kind": {
+						"enum": [
+							"dismissed"
+						]
+					}
+				},
+				"required": [
+					"kind",
+					"conversation"
+				],
+				"title": "Dismissed",
 				"type": "object"
 			},
 			"Edit": {
@@ -2223,6 +2265,9 @@
 					"$ref": "#/$defs/Working"
 				},
 				{
+					"$ref": "#/$defs/Dismissed"
+				},
+				{
 					"$ref": "#/$defs/Error"
 				}
 			],
@@ -2233,6 +2278,7 @@
 					"context": "#/$defs/Context",
 					"conversation": "#/$defs/Changed",
 					"deleted": "#/$defs/Deleted",
+					"dismissed": "#/$defs/Dismissed",
 					"error": "#/$defs/Error",
 					"event": "#/$defs/Event",
 					"hello": "#/$defs/Hello",

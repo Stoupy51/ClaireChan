@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 	from clairechan.hub.server import Hub
 
 # Constants
-RECENT_S: float = 3 * 3600
+RECENT_S: float = 86400
 """ How long a session whose turn ended stays in the view. """
 TIMELINE_S: float = 12 * 3600
 """ How far back the view tells what happened. """

@@ -1,6 +1,7 @@
 """ How far the last turn of a conversation is, and what happened lately in all of them, read from their histories. """
 # Imports
 import sqlite3
+import time
 from collections.abc import Iterable
 
 import msgspec
@@ -39,12 +40,20 @@ class Step(msgspec.Struct, frozen=True, omit_defaults=True):
 
 class Turns(Conversations):
 	def active(self, since: float) -> list[str]:
-		""" The sister sessions that run, and the conversations a turn of which started, asked or ended since `since`. """
+		""" The sister sessions that run, and the conversations a turn of which started, asked or ended since `since`
+		and since the user dismissed them. """
 		rows = self.db.execute(
-			f"SELECT id FROM conversations WHERE child = 'running' UNION SELECT conversation FROM events WHERE at >= ? AND {MOMENTS}",
+			"SELECT id FROM conversations WHERE child = 'running' UNION "
+			f"SELECT conversation FROM events AS moment WHERE at >= ? AND {MOMENTS} "
+			"AND at > COALESCE((SELECT at FROM dismissed WHERE conversation = moment.conversation), 0)",
 			(since,),
 		)
 		return [row[0] for row in rows]
+
+	def dismiss(self, conversation_id: str) -> None:
+		""" Takes a conversation out of `active` until a turn of it starts, asks or ends. """
+		with self.db:
+			self.db.execute("INSERT OR REPLACE INTO dismissed (conversation, at) VALUES (?, ?)", (conversation_id, time.time()))
 
 	def turn_start(self, conversation_id: str) -> Step:
 		""" The prompt that started a conversation's last turn, an empty step when its history holds none. """

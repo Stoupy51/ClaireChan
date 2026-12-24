@@ -13,6 +13,7 @@ import { facts, lasting, view } from "./model.js";
 /** @typedef {{ project: string, hue: string, members: Shown[] }} Group */
 
 const RANK = { ask: 0, work: 1, failed: 2, done: 3 };
+export const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 // Whether the user asked that nothing moves: what a message draws on its way then never ends, so it is not drawn
 export const STILL = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -49,8 +50,14 @@ function build(id) {
 	card.dataset.session = id;
 	card.tabIndex = 0;
 	card.setAttribute("role", "button");
+	// Pressed as the card is, by what holds the cards: a button of its own would take the press of the map
+	const dismiss = element("span", "live-dismiss");
+	dismiss.innerHTML = CLOSE;
+	dismiss.tabIndex = 0;
+	dismiss.setAttribute("role", "button");
+	dismiss.ariaLabel = dismiss.title = t("liveDismiss");
 	const head = element("div", "live-card-head");
-	head.append(element("span", "live-dot"), element("strong", "live-name"), element("span", "live-age"));
+	head.append(element("span", "live-dot"), element("strong", "live-name"), element("span", "live-age"), dismiss);
 	const foot = element("div", "live-foot");
 	foot.append(element("span", "live-model"), element("span", "live-steps"));
 	card.append(head, element("p", "live-now"), element("div", "live-bar"), foot);

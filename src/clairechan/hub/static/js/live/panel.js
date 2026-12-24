@@ -9,13 +9,13 @@ import { open } from "../conversations.js";
 import { describe } from "../steps.js";
 import { showMessages } from "../session-messages.js";
 import { pickIdea, showIdea } from "../maps/page.js";
+import { CLOSE } from "./cards.js";
 import { facts, lasting, question, view } from "./model.js";
 import { link } from "./works.js";
 
 // What a session of the live view tells once picked: what it said last, its steps, what it did, the messages it exchanged
 // and the idea it works on, with a box to write to it
 
-const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>';
 // How many of the messages a session exchanged its panel lists, the others being a press away
 const MESSAGES = 4;

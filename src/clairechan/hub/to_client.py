@@ -206,6 +206,11 @@ class Working(ToClient, tag="work"):
 	idea: str
 
 
+class Dismissed(ToClient, tag="dismissed"):
+	""" The user took a conversation out of the live view. """
+	conversation: str
+
+
 class Error(ToClient, tag="error"):
 	""" Something the user asked failed, as a line for the page, about a conversation when it has one. """
 	text: str
@@ -214,8 +219,8 @@ class Error(ToClient, tag="error"):
 
 # Constants
 Message = (
-	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners
-	| to_hub.SignInStatus | Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Error
+	Hello | Changed | to_runner.Deleted | Usage | Context | Voice | to_hub.Located | Queue | Runners | to_hub.SignInStatus
+	| Accounts | Machines | Matrix | Appearance | Takeover | Event | Maps | MapChanged | Working | Dismissed | Error
 )
 """ Every message of the hub to a client. """
 type Fields = dict[str, object]

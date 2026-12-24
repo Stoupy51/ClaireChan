@@ -32,6 +32,12 @@
 .live-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .live-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 0.93rem/1.2 var(--display); letter-spacing: -0.01em; }
 .live-age { flex: none; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Shown once the turn ended: a session at work stays in the view. What lies around the cross is pressed as it is */
+.live-dismiss { position: relative; display: none; flex: none; place-items: center; width: 22px; height: 22px; margin: -5px -5px -5px -2px; border-radius: 7px; color: var(--muted); transition: background 0.15s var(--ease), color 0.15s var(--ease); }
+.live-dismiss::before { content: ""; position: absolute; inset: -9px; }
+.live-dismiss svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.live-dismiss:hover { background: var(--raised); color: var(--text); }
+.live-card:is([data-status="done"], [data-status="failed"]) .live-dismiss { display: grid; }
 .live-now { flex: 1; min-height: 0; margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere; }
 .live-bar { display: flex; gap: 2px; height: 4px; }
 .live-bar i { position: relative; flex: 1; min-width: 0; overflow: hidden; border-radius: 2px; background: var(--raised); }
