@@ -148,6 +148,6 @@ def plan_usage(creationflags: int = NO_WINDOW, *, env: dict[str, str] | None = N
 
 def context(session_id: str, creationflags: int = NO_WINDOW, *, env: dict[str, str] | None = None) -> ContextUsage | None:
 	""" The `/context` of a conversation. """
-	arguments = ("-p", "/context", "--no-session-persistence", "--resume", session_id, "--fork-session")
+	arguments = ("-p", "/context", "--no-session-persistence", "--resume", session_id, "--fork-session", "--allow-account-switch")
 	return read_context(run(*arguments, cwd=HOME, timeout=PANEL_S, creationflags=creationflags, env=env).stdout)
 

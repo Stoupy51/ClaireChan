@@ -19,22 +19,22 @@ FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
 	"--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
 	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session", peers.REPLAY,
+	"--allow-account-switch",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (
 	"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--permission-prompt-tool", "stdio",
+	"--allow-account-switch",
 )
-""" A session that reads prompts and writes events as JSON lines, and asks its permissions on the same pipes. """
+""" A session that speaks JSON lines, permission requests included, and goes on with a conversation another account started. """
 SEEN: Path = APP_DATA / "stream_lines.json"
 """ The field names of the last line of each kind the session wrote, which no `claude` command can produce without a model call. """
 FIELDS: dict[str, tuple[str, ...]] = {
 	"assistant": ("message",),
-	"control_request": ("request_id", "request"),
-	"control_response": ("response",),
+	"control_request": ("request_id", "request"), "control_response": ("response",),
 	"rate_limit_event": ("rate_limit_info",),
 	"result": ("is_error", "session_id"),
-	"system": ("subtype", "session_id"),
-	"system/init": ("session_id", "tools", "mcp_servers"),
+	"system": ("subtype", "session_id"), "system/init": ("session_id", "tools", "mcp_servers"),
 	"user": ("message",),
 }
 """ What the app reads of each kind of line. """

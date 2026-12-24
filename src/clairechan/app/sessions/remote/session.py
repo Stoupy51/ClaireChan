@@ -110,7 +110,7 @@ class RemoteSession(Session):
 		""" Renders the terminal's output, read continuously so the session never blocks on a full pipe, and posts what it shows
 		to the Qt thread, which owns the session. It closes the terminal's two sockets once Claude Code ended. """
 		output_stream = pyte.Stream(screen)
-		resume_answered, linked, call = False, False, None
+		resume_answered, linked, call, chosen = False, False, None, None
 		try:
 			while pty.isalive():
 				try:
@@ -124,6 +124,10 @@ class RemoteSession(Session):
 				if not resume_answered and terminal.asks_to_resume(shown):
 					resume_answered = True
 					pty.write("\r")
+				# One key per option: the dialog stays on screen over many reads
+				if (choice := terminal.account_choice(shown)) and choice != chosen:
+					chosen = choice
+					pty.write(terminal.ACCOUNT_KEYS[choice])
 				if not linked and (url := terminal.session_url(shown)):
 					linked = True
 					self.linked.emit(pty, url)

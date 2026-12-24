@@ -20,6 +20,18 @@ PROMPT: str = chr(0x276F)
 SESSION_URL: re.Pattern[str] = re.compile(r"https://claude\.ai/code/session_\w+")
 RESUME_DIALOG: str = "Resume full session as-is"
 """ Option of the dialog Claude Code shows when it resumes a large session after a long pause. """
+ACCOUNT_DIALOG: re.Pattern[str] = re.compile(
+	r"^ *(?:This session belongs to another account|Copy this session to \S+\?) *\n(?:.*\n)*?"
+	rf" *[{PROMPT}>] (Exit Claude Code|Change login|Copy to|Go Back|Continue)\b",
+	re.MULTILINE,
+)
+""" The dialog Claude Code answers a prompt with when another account wrote the session, then its confirmation, each up to its
+chosen option. """
+UP, DOWN, ENTER = "\x1b[A", "\x1b[B", "\r"
+ACCOUNT_KEYS: dict[str, str] = {
+	"Exit Claude Code": DOWN, "Change login": DOWN, "Copy to": ENTER, "Go Back": UP, "Continue": ENTER,
+}
+""" The key that leads from each option of those dialogs to the copy of the session to this account. """
 PASTE_DELAY_MS: int = 400
 """ Pause between the text and Enter, so the TUI takes the text as one paste before submitting it. """
 FLAGS: tuple[str, ...] = (
@@ -116,4 +128,16 @@ def blocked_call(screen: str) -> tuple[str, str] | None:
 def asks_to_resume(screen: str) -> bool:
 	""" Whether the screen shows the dialog that Enter answers with its first option, "Resume from summary". """
 	return RESUME_DIALOG in screen
+
+
+def account_choice(screen: str) -> str | None:
+	""" The option chosen in the dialogs about a session of another account, a key of `ACCOUNT_KEYS`, None when none is shown.
+
+	>>> dialog = "  This session belongs to another account\\n  {} Exit Claude Code\\n  {} Copy to a@b.c and continue"
+	>>> account_choice(dialog.format(PROMPT, " ")), account_choice(dialog.format(" ", PROMPT))
+	('Exit Claude Code', 'Copy to')
+	>>> account_choice(f"{PROMPT} Copy to a@b.c and continue") is None
+	True
+	"""
+	return match[1] if (match := ACCOUNT_DIALOG.search(screen)) else None
 

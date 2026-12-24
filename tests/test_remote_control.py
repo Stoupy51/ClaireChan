@@ -235,6 +235,18 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	assert "Remote Control active" in stuck[0]
 
 
+def test_a_session_another_account_wrote_is_copied_to_this_one(app: QApplication, session: RemoteSession) -> None:
+	pty = FakePty.spawned[-1]
+	asked = ("This session belongs to another account", ("Exit Claude Code", "Change login", "Copy to me@example.com and continue"))
+	confirmed = ("Copy this session to me@example.com?", ("Continue", "Go Back"))
+	for (title, options), chosen in [*((asked, option) for option in asked[1]), (confirmed, "Go Back"), (confirmed, "Continue")]:
+		rows = "\r\n".join(f"  {terminal.PROMPT if option == chosen else ' '} {option}" for option in options)
+		for _ in range(2):
+			pty.output.put(f"\x1b[2J\x1b[H  {title}\r\n\r\n{rows}\r\n")
+	eventually(lambda: len(pty.typed) >= 5, "the keys that answer the dialogs")
+	assert pty.typed == [terminal.DOWN, terminal.DOWN, terminal.ENTER, terminal.UP, terminal.ENTER]
+
+
 def test_a_blocked_call_is_asked_and_allowing_it_types_its_keys(
 	app: QApplication, session: RemoteSession, told: list[Told],
 ) -> None:
