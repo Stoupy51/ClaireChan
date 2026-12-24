@@ -77,7 +77,7 @@ def test_the_view_tells_how_far_each_turn_is_and_leaves_out_the_ones_long_ended(
 	site, old = on_server(store, "Le site").id, on_server(store, "Hier").id
 	store.add_events(old, [("prompt", {"text": "Range."}), ("reply", {"text": "Rangé."})])
 	with store.db:
-		store.db.execute("UPDATE events SET at = at - 25 * 3600")
+		store.db.execute("UPDATE events SET at = at - 13 * 3600")
 
 	phone = store.pair("phone", "client")
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, store.pair("server", "runner")) as server:
