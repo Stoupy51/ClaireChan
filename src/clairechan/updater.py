@@ -1,7 +1,7 @@
 """ Follows a git branch: fetches it and fast-forwards the repository when that is safe, for the app and for the hub.
 
 It changes the files only, so that what already runs applies them: the app reloads its changed code once its session is idle,
-and the hub restarts its service.
+and the hub, which updates only while its server's conversations are idle, restarts its service.
 """
 # Imports
 import logging

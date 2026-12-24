@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from hub_clients import decoded, receive_until, runner, send
 from stouputils.typing import JsonDict
@@ -17,6 +18,7 @@ import clairechan.engines.engine as engine_module
 import clairechan.engines.process as process_module
 from clairechan.claude_code.shell_tasks import LOST, RUNNING, Work
 from clairechan.conversations.accounts import Account, Pool
+from clairechan.hub.server import Hub as HubServer
 from clairechan.hub.store import Store
 from clairechan.hub_protocol import shell_tasks, to_hub, to_runner
 from clairechan.runner.client import Runner
@@ -140,6 +142,43 @@ def test_how_far_a_turn_is_reaches_the_phones_as_it_changes_and_as_they_connect_
 		with client.websocket_connect(f"/ws/client?token={phone}") as other:
 			assert receive_until(other, "hello")["live"] == {conversation.id: live}
 	assert store.events(conversation.id) == []
+
+
+def test_a_runner_works_while_it_runs_a_turn_or_a_command_left_in_the_background(store: Store, client: TestClient) -> None:
+	""" What the hub's updates wait for on the server, the turns of the PC going on through a restart of the hub. """
+	assert isinstance(client.app, FastAPI)
+	hub = client.app.state.hub
+	assert isinstance(hub, HubServer)
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+
+	def working() -> bool:
+		return asyncio.run_coroutine_threadsafe(hub.working("server"), hub.loop).result(timeout=20)
+
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Range le PC.", "runner": "pc"})
+		on_the_pc = receive_until(on_pc, "prompt")["conversation"]
+		send(on_pc, to_hub.Event(conversation=on_the_pc, event=to_hub.Live(tokens=0, tasks=1)))
+		receive_until(user, "event", "live")
+		assert not working()
+
+		with runner(client, server) as on_server:
+			user.send_json({"kind": "prompt", "conversation": "", "text": "Range le serveur.", "runner": "server"})
+			conversation = receive_until(on_server, "prompt")["conversation"]
+			assert working()
+			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Live(tokens=10, tasks=1)))
+			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Reply(text="Lancé.")))
+			receive_until(user, "event", "reply")
+			assert working()
+			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Live(tokens=0, tasks=0)))
+			receive_until(user, "event", "live")
+			assert not working()
+			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Live(tokens=0, tasks=1)))
+			receive_until(user, "event", "live")
+			assert working()
+
+		while "server" in receive_until(user, "runners")["runners"]:
+			pass
+		assert not working(), "a runner that went away left its commands with it"
 
 
 def test_a_turn_on_a_runner_goes_on_without_the_command_left_to_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

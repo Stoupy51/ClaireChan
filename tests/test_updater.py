@@ -198,6 +198,33 @@ def test_a_hub_whose_code_does_not_load_still_pulls_its_fix_and_restarts(
 	assert restarted == [cli.RUNNER_SERVICE, cli.SERVICE]
 
 
+def test_a_hub_neither_pulls_nor_restarts_while_a_conversation_works(
+	local: Path, author: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	""" A turn that starts during the pull holds the restart back too, which then comes without another commit. """
+	before = git(local, "rev-parse", "HEAD")
+	pulled: list[bool] = []
+	answers = iter([True, False, True, False, False])
+
+	def working() -> bool:
+		pulled.append(git(local, "rev-parse", "HEAD") != before)
+		return next(answers)
+
+	def systemctl(command: list[str], *, check: bool) -> None:
+		raise RestartedError
+
+	def check_at_once(seconds: float) -> None:
+		""" Stands for the wait between two checks of the branch. """
+
+	publish(author, "second")
+	monkeypatch.setattr(cli, "ROOT", local)
+	monkeypatch.setattr(cli, "subprocess", SimpleNamespace(run=systemctl))
+	monkeypatch.setattr(cli, "time", SimpleNamespace(sleep=check_at_once))
+	with pytest.raises(RestartedError):
+		cli.follow_branch("master", verify=False, working=working)
+	assert pulled == [False, False, True, True, True]
+
+
 def test_a_signed_merge_brings_the_unsigned_commits_of_its_branch(local: Path, author: Path, tmp_path: Path) -> None:
 	""" GitHub signs the merge commit of a pull request merged without squash, and not the commits of its branch. """
 	key = tmp_path / "key"

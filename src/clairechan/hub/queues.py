@@ -151,8 +151,11 @@ async def follow_turn(hub: Hub, conversation_id: str, kind: str, runner: str) ->
 
 
 async def forget_turns(hub: Hub, runner: str) -> None:
-	""" The turns a runner ran are lost with it. Their queues wait for it to come back, and go to whichever runner
-	takes the conversations now if it does not within `grace`. """
+	""" The turns a runner ran are lost with it, and its background commands. The queues of those turns wait for it to come back,
+	and go to whichever runner takes the conversations now if it does not within `grace`. """
+	for conversation_id in list(hub.live):
+		if (conversation := hub.store.conversation(conversation_id)) and conversation.runner == runner:
+			del hub.live[conversation_id]
 	for conversation_id in [conversation for conversation, by in hub.busy.items() if by == runner]:
 		del hub.busy[conversation_id]
 		hub.after_turn.discard(conversation_id)

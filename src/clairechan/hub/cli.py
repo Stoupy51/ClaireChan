@@ -1,6 +1,7 @@
 """ `clairechan-hub`: serves the hub, and pairs or revokes the devices that may reach it. """
 # Imports
 import argparse
+import asyncio
 import ctypes
 import logging
 import os
@@ -8,6 +9,7 @@ import socket
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
@@ -18,6 +20,7 @@ from clairechan.hub_protocol.settings import SETTINGS, HubSettings
 from clairechan.paths import APP_DATA, ROOT
 
 if TYPE_CHECKING:
+	from clairechan.hub.server import Hub
 	from clairechan.hub.voice import Speaker
 
 # Constants
@@ -26,6 +29,8 @@ SERVICE: str = "clairechan-hub"
 """ The systemd user unit of `deploy/`, which the hub restarts once its code is updated. """
 RUNNER_SERVICE: str = "clairechan-runner"
 """ The unit of the server's runner, which runs the same folder: restarted too when it runs, so that it runs the new code. """
+RUNNER: str = "server"
+""" The machine that runner connects to the hub as. """
 DAY_S: int = 86400
 HUB_SYNC: tuple[str, ...] = ("uv", "sync", "--no-default-groups", "--group", "hub")
 """ The dependencies a hub installs: those of the hub group only. """
@@ -122,12 +127,16 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 		if not settings.update_branch:
 			raise
 		logging.getLogger("clairechan.hub").exception("The hub does not start: following %s for a fix", settings.update_branch)
-		follow_branch(settings.update_branch, verify=settings.update_verify_signatures)
+		follow_branch(settings.update_branch, verify=settings.update_verify_signatures, working=lambda: False)
 
 	threading.Thread(target=ears.load, daemon=True).start()
 	if settings.update_branch:
-		verify = settings.update_verify_signatures
-		threading.Thread(target=lambda: follow_branch(settings.update_branch, verify=verify), daemon=True).start()
+		hub: Hub = app.state.hub
+		following = {
+			"verify": settings.update_verify_signatures,
+			"working": lambda: asyncio.run_coroutine_threadsafe(hub.working(RUNNER), hub.loop).result(),
+		}
+		threading.Thread(target=follow_branch, args=(settings.update_branch,), kwargs=following, daemon=True).start()
 	sockets = [listening for host in hosts if (listening := bound(host, port))]
 	if not sockets:
 		raise SystemExit(f"None of {', '.join(hosts)} exists on this machine")
@@ -146,12 +155,18 @@ def exit_after(pid: int) -> None:
 	os._exit(0)
 
 
-def follow_branch(branch: str, *, verify: bool, interval_s: int = updater.CHECK_S) -> NoReturn:
-	""" Pulls the branch every `interval_s` seconds, signed commits only with `verify`,
-	and restarts the hub's service when it brought new commits, which ends this process. """
+def follow_branch(branch: str, *, verify: bool, working: Callable[[], bool]) -> NoReturn:
+	""" Pulls the branch every `updater.CHECK_S` seconds, signed commits only with `verify`,
+	and restarts the hub's service when it brought new commits, which ends this process.
+	Both wait while `working` says that the restart would cut a conversation. """
+	updated = False
 	while True:
-		time.sleep(interval_s)
-		if updater.update(ROOT, branch, HUB_SYNC, verify=verify):
+		time.sleep(updater.CHECK_S)
+		if working():
+			continue
+		updated = updated or updater.update(ROOT, branch, HUB_SYNC, verify=verify)
+		if updated and not working():
+			updated = False
 			logging.getLogger("clairechan.hub").warning("Updated from %s, restarting %s", branch, SERVICE)
 			subprocess.run(["systemctl", "--user", "try-restart", RUNNER_SERVICE], check=False)
 			subprocess.run(["systemctl", "--user", "restart", SERVICE], check=False)

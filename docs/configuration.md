@@ -78,6 +78,7 @@ An unsigned commit, or one signed by an unknown key, stops the update with one l
 `update_verify_signatures = false` turns the check off, which only a repository you alone can push to should do, with branch protection and two-factor authentication on GitHub.
 
 The hub does the same from `hub.toml`: `update_branch = "main"` (or `clairechan-setup --mode hub --update-branch main`) pulls every minute, installs the hub group's dependencies, and restarts `clairechan-hub`, and `clairechan-runner` when it runs from the same folder.
+It pulls and restarts only while no conversation of the server runs a turn or has a command in the background, so one left running there holds the updates back: `systemctl --user restart clairechan-runner` ends it.
 For that, the hub's folder on the server (`~/clairechan` in `deploy/clairechan-hub.service`) must be a git clone, such as `git clone <url> ~/clairechan`, with `origin` reachable without a password, a deploy key for example.
 
 ## Her own code

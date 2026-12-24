@@ -71,6 +71,8 @@ class Hub:
 	""" Set when the hub can send Web Push notifications. """
 	speaker: Speaker | None = None
 	""" Set when the hub says replies in her voice. """
+	loop: asyncio.AbstractEventLoop
+	""" The loop that owns what the hub keeps, set as it starts to serve: another thread asks through it. """
 
 	def __init__(self, store: Store, machines: Path = MACHINES) -> None:
 		self.store = store
@@ -139,6 +141,13 @@ class Hub:
 
 	def notifier(self) -> CopyNotifier | None:
 		return self.notifications
+
+	async def working(self, runner: str) -> bool:
+		""" Whether this runner runs a turn, or a command a conversation left in the background, which a restart would cut. """
+		return runner in self.busy.values() or any(
+			live.tasks and (conversation := self.store.conversation(name)) and conversation.runner == runner
+			for name, live in self.live.items()
+		)
 
 	def limits_due(self) -> bool:
 		""" Whether the PC is to read the plan limits again for a client that connects, at most each `LIMITS_EVERY_S`. """
@@ -233,6 +242,7 @@ def create_app(
 
 	@contextlib.asynccontextmanager
 	async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+		hub.loop = asyncio.get_running_loop()
 		following = asyncio.create_task(resume.follow(hub))
 		yield
 		following.cancel()
