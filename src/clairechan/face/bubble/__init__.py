@@ -13,7 +13,7 @@ from PySide6.QtGui import (
 )
 
 from clairechan.face.actions.report import Report
-from clairechan.face.bubble import choices as buttons
+from clairechan.face.bubble import choices as buttons, pictures
 from clairechan.face.bubble.paper import (
 	BUTTON_RADIUS,
 	NAME,
@@ -87,7 +87,6 @@ class Bubble:
 		""" The text laid out, kept between frames while `typed` is unchanged. """
 		self.document.setDefaultFont(QFont("Segoe UI", 11))
 		self.document.setDocumentMargin(0)
-		self.document.setTextWidth(self.max_text_width)
 		self.text_width = self.max_text_width
 		self.fitted = ""
 		""" The text `text_width` was fitted to. """
@@ -152,6 +151,7 @@ class Bubble:
 			shown = str(text).strip()
 		elif text != previous:
 			self.typing = render(self.document, text)
+			pictures.fit(self.document)
 			self.typed = ("", -1.0)
 			self.fitted = ""
 			shown = shown_text(self.document)

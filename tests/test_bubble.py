@@ -1,11 +1,12 @@
 """ The speech bubble's text, scrolled when it is long. """
 # Imports
 from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, QUrl
 from PySide6.QtGui import QFont, QImage, QPainter, QTextCursor, QTextTable
 from PySide6.QtWidgets import QApplication
 
@@ -161,6 +162,19 @@ def test_a_link_in_the_text_is_found_under_the_point_it_was_drawn_at(app: QAppli
 	row = bubble.text_area.top() + 8
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 100, row)) == "https://claude.ai/code"
 	assert bubble.link_at(QPointF(bubble.text_area.left() + 2, row)) == ""
+
+
+def test_a_picture_larger_than_the_bubble_is_shown_whole_and_opened_by_a_click(app: QApplication, tmp_path: Path) -> None:
+	path = tmp_path / "map.png"
+	picture = QImage(1928, 600, QImage.Format.Format_RGB32)
+	picture.fill(0xFF000000)
+	picture.save(str(path))
+	bubble = Bubble()
+	bubble.say(f"![Map]({path.as_posix()})", now=0.0)
+	bubble.revealed = 1e9
+	assert (drawn(bubble) > 150).sum() == pytest.approx(bubble.max_text_width**2 * 600 / 1928, rel=0.05)
+	assert QUrl(bubble.link_at(bubble.text_area.center())).toLocalFile() == path.as_posix()
+
 
 @pytest.mark.parametrize(("reply", "shapes", "last_cell"), [
 	("Voici :\n\n| Chiffre | Lettre |\n|---|---|\n| 1 | A |\n| 2 | B |\n| 3 | C |\n\nFin.", [(4, 2)], "C"),
