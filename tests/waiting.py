@@ -8,6 +8,8 @@ from PySide6.QtCore import QCoreApplication
 
 # Constants
 TRY_EVERY_S: float = 0.005
+SPACED_S: float = 0.03
+""" How far apart the tries of a long wait get: each one asked of a page of Chrome takes it and the test some processor. """
 WAIT_S: float = 20.0
 """ Long enough for a fake agent process started on a loaded machine, and paid only by a test that fails. """
 
@@ -22,13 +24,14 @@ def eventually[T](check: Callable[[], T], what: str, timeout: float = WAIT_S) ->
 	Traceback (most recent call last):
 	AssertionError: waited 0.05 s for a list that stays empty, last saw []
 	"""
-	deadline = time.monotonic() + timeout
+	deadline, pause = time.monotonic() + timeout, TRY_EVERY_S
 	while not (value := check()):
 		if time.monotonic() > deadline:
 			raise AssertionError(f"waited {timeout} s for {what}, last saw {value!r}")
 		if app := QCoreApplication.instance():
 			app.processEvents()
-		time.sleep(TRY_EVERY_S)
+		time.sleep(pause)
+		pause = min(1.5 * pause, SPACED_S)
 	return value
 
 
