@@ -240,8 +240,8 @@ class RemoteSession(Session):
 
 	@override
 	def stop(self) -> None:
-		""" Presses Escape, which interrupts the running turn without its Stop hook. """
-		if not self.busy:
+		""" Presses Escape, which interrupts the running turn without its Stop hook, and drops a typed prompt that started none. """
+		if not self.occupied:
 			return
 		self.busy = self.taking = False
 		self.pty.write(ESCAPE)

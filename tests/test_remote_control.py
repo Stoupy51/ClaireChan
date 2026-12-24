@@ -234,6 +234,13 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	assert FakePty.spawned[-1].typed == ["hello", "\r"]
 	assert "Remote Control active" in stuck[0]
 
+	# The conversation would wait for that turn forever: a stop ends it
+	stopped: list[Session] = []
+	session.stopped.connect(stopped.append)
+	session.stop()
+	assert stopped == [session]
+	assert not session.occupied
+
 
 def test_a_session_another_account_wrote_is_copied_to_this_one_then_takes_the_prompt_that_waited(
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,
