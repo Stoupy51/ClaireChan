@@ -808,9 +808,9 @@ def test_the_pc_tells_the_hub_its_claude_accounts_as_it_connects_and_starts_new_
 def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_with_a_token_alone_tells_none(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	def usage(_command: str, *_options: str, env: dict[str, str], **_how: object) -> str:
-		used = 7 if env.get(CONFIG_VAR) == str(tmp_path / "second") else 40
-		return f"Current session: {used}% used\nCurrent week (all models): {used}% used"
+	def usage(_flags: int, *, env: dict[str, str]) -> panels.PlanUsage:
+		used = panels.Limit(7 if env.get(CONFIG_VAR) == str(tmp_path / "second") else 40)
+		return panels.PlanUsage(used, used)
 
 	told: list[tuple[str, float]] = []
 
@@ -818,7 +818,7 @@ def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_w
 		told.append((event.account, event.used["five_hour"]))
 
 	monkeypatch.delenv(CONFIG_VAR, raising=False)
-	monkeypatch.setattr(panels, "panel", usage)
+	monkeypatch.setattr(panels, "plan_usage", usage)
 	link = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path)
 	monkeypatch.setattr(link, "tell", tell)
 
@@ -833,25 +833,24 @@ def test_each_claude_account_tells_the_hub_the_limits_of_its_own_login_and_one_w
 def test_the_limits_asked_again_while_they_are_read_start_no_second_reading(
 	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	started: list[str] = []
+	started: list[int] = []
 	answered = threading.Event()
 
-	def usage(command: str, *_options: str, **_how: object) -> str:
-		started.append(command)
+	def usage(flags: int, **_: object) -> None:
+		started.append(flags)
 		answered.wait(WAIT_S)
-		return ""
 
-	monkeypatch.setattr(panels, "panel", usage)
+	monkeypatch.setattr(panels, "plan_usage", usage)
 	link, pool = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), Pool([Account("first")])
 	link.refresh_limits(pool)
 	link.refresh_limits(pool)
 	answered.set()
 	link.limits["first"].join(WAIT_S)
-	assert started == ["/usage"]
+	assert len(started) == 1
 
 	link.refresh_limits(pool)
 	link.limits["first"].join(WAIT_S)
-	assert started == ["/usage", "/usage"]
+	assert len(started) == 2
 
 
 def test_the_pc_tells_the_hub_what_its_agents_used_as_it_connects_and_whenever_one_stops(

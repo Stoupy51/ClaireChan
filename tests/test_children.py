@@ -1,6 +1,7 @@
 """ Starting a sister session, and what its end tells her and the user. """
 # Imports
 import json
+import os
 import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -8,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from pc_app import sent_by
-from stouputils.typing import JsonDict
 
 from clairechan.claude_code import Choice, background, transcripts
 from clairechan.face import notices
@@ -30,8 +30,8 @@ def started(*_: object, **__: object) -> subprocess.CompletedProcess[str]:
 	return subprocess.CompletedProcess([], 0, "backgrounded - ab12 - Reticle", "")
 
 
-def listed_done(*_: object, **__: object) -> dict[str, JsonDict]:
-	return {"ab12": {"state": "done", "sessionId": "ab12-0000"}}
+def listed_done(_config: Path | None = None) -> dict[str, background.Row]:
+	return {"ab12": background.Row("done", "ab12-0000")}
 
 
 def never_watched(*_: object) -> None:
@@ -51,7 +51,7 @@ def test_whether_a_sister_wakes_her_survives_her_face_starting_again(
 	children.Children().start("Reticle", "Fais le point.", str(tmp_path), wake=wake)
 
 	# Her face starts again and reads the file it left
-	monkeypatch.setattr(background, "sessions", listed_done)
+	monkeypatch.setattr(background, "live", listed_done)
 	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
 	restarted = children.Children()
 	done: list[ending.Ending] = []
@@ -76,7 +76,7 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 		launched_in.append(env["CLAUDE_CONFIG_DIR"])
 		return started()
 
-	def listed_there(*_: object, config: Path | None = None, **__: object) -> dict[str, JsonDict]:
+	def listed_there(config: Path | None) -> dict[str, background.Row]:
 		return listed_done() if config == folder else {}
 
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
@@ -88,7 +88,7 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 	children.Children().start("Reticle", "Fais le point.", str(tmp_path), account="max")
 
 	# Her face starts again: only the list of that folder has the child
-	monkeypatch.setattr(background, "sessions", listed_there)
+	monkeypatch.setattr(background, "live", listed_there)
 	monkeypatch.setattr(children.Children, "start_watching", children.Children.watch)
 	restarted = children.Children()
 	done: list[ending.Ending] = []
@@ -98,6 +98,30 @@ def test_a_sister_of_an_account_with_its_own_folder_is_started_followed_and_read
 	assert launched_in == [str(folder)]
 	assert [(told.name, told.status) for told in done] == [("Reticle", "Rangé.")]
 	assert json.loads((folder / ".claude.json").read_text(encoding="utf-8"))["hasCompletedOnboarding"]
+
+
+def test_a_sister_with_a_process_is_followed_from_its_files_without_starting_claude(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	asked: list[Path | None] = []
+
+	def asks_claude(config: Path | None) -> dict[str, background.Row]:
+		asked.append(config)
+		return {"gone": background.Row("failed", "gone-0")}
+
+	monkeypatch.setattr(background, "sessions", asks_claude)
+	(tmp_path / "sessions").mkdir()
+	# A process number Windows and Linux never give stands for a session that crashed
+	for child_id, status, pid in (("busy", "busy", os.getpid()), ("asks", "waiting", os.getpid()), ("gone", "busy", 2**31 - 1)):
+		(tmp_path / "jobs" / child_id).mkdir(parents=True)
+		(tmp_path / "jobs" / child_id / "state.json").write_text('{"state": "blocked"}', encoding="utf-8")
+		told = {"pid": pid, "sessionId": f"{child_id}-0", "name": child_id, "jobId": child_id, "status": status}
+		(tmp_path / "sessions" / f"{child_id}.json").write_text(json.dumps(told), encoding="utf-8")
+
+	assert background.row_of("busy", tmp_path) == background.Row("working", "busy-0", "busy", "busy")
+	assert background.row_of("asks", tmp_path) == background.Row("blocked", "asks-0", "asks", "waiting")
+	assert asked == []
+	assert (background.row_of("gone", tmp_path).state, asked) == ("failed", [tmp_path])
 
 
 def test_a_job_claude_code_is_rewriting_is_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

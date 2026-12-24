@@ -397,10 +397,8 @@ class Core(QObject):
 				self.drop(session)
 
 	def refresh(self) -> None:
-		""" Keeps the hub current while turns or sister sessions run, which tell context and plan limits only once they end. """
-		busy = [session for session in self.sessions.values() if session.busy]
-		for session in busy:
-			session.measure()
+		""" Keeps the hub current on the plan limits while turns or sister sessions run, which tell them only once they end. """
+		busy = any(session.busy for session in self.sessions.values())
 		if self.hub and (busy or any(child.state == "running" for child in self.hub.child_sessions.values())):
 			self.hub.link.refresh_limits(self.pool)
 

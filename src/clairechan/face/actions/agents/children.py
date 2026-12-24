@@ -13,7 +13,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal
 from winpty import PtyProcess
 
-from clairechan.claude_code import PROBE_FLAGS, background, environment, run, terminal, trust
+from clairechan.claude_code import background, environment, run, terminal, trust
 from clairechan.config import Config
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
@@ -175,9 +175,9 @@ class Children(QObject):
 			time.sleep(RESCAN_S)
 
 	def rescan(self) -> list[str]:
-		""" Follows every background session `claude agents` lists that works while nobody watches it, quietly,
-		and gives their ids: one she woke with a message after its turn had ended, or that worked across a restart. """
-		children = listed(PROBE_FLAGS)
+		""" Follows every background session that works while nobody watches it, quietly, and gives their ids:
+		one she woke with a message after its turn had ended, or that worked across a restart. """
+		children = listed()
 		with self.lock:
 			found = [child_id for child_id, child in children.items() if child_id not in self.waiting and child.awake]
 		for child_id in found:
@@ -237,13 +237,12 @@ class Children(QObject):
 			try:
 				with self.restarting:
 					# One cut by a reboot of the PC has no process: it is told failed, with its report
-					row = background.sessions(config=self.configs.get(child_id), ended=True).get(child_id, {})
-				state = row.get("state", "done")
-				worked = worked or state == "working"
+					row = background.row_of(child_id, self.configs.get(child_id))
+				worked = worked or row.state == "working"
 				# A child asking for a permission is blocked too, but its process says it waits
-				idle = state == "blocked" and row.get("status") != "waiting"
-				ended = state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
-				if told := news.of(row.get("sessionId", ""), ("failed" if state == "failed" else "done") if ended else "running"):
+				idle = row.state == "blocked" and row.status != "waiting"
+				ended = row.state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+				if told := news.of(row.session_id, ("failed" if row.state == "failed" else "done") if ended else "running"):
 					self.changed.emit(told)
 			except Exception:
 				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)

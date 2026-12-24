@@ -46,6 +46,8 @@ NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PROBE_FLAGS: int = NO_WINDOW | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0)
 """ How the probes and the child sessions start their program: low priority, so that checking an update or a long job
 never slows the app or the user's games, nor what the program starts. """
+AGENT_FLAGS: int = NO_WINDOW | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+""" How the agent of a conversation starts: the tests or the build it runs inherit a priority below the user's programs. """
 GIT_BIN: Path | None = next(
 	(root / "bin" for root in Path(shutil.which("git") or "").parents if (root / "bin" / "bash.exe").exists()), None,
 )
@@ -136,12 +138,12 @@ def instructions() -> str:
 
 
 def run(
-	*arguments: str, cwd: str | Path | None = None, timeout: int = 60, creationflags: int = NO_WINDOW,
+	*arguments: str, given: str = "", cwd: str | Path | None = None, timeout: int = 60, creationflags: int = NO_WINDOW,
 	env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-	""" Runs `claude` to its end with the arguments, never waiting for input. """
+	""" Runs `claude` to its end with the arguments and all it is `given` to read, never waiting for more. """
 	return subprocess.run(
-		["claude", *arguments], cwd=cwd, env=env or environment(folder=cwd), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+		["claude", *arguments], input=given, cwd=cwd, env=env or environment(folder=cwd), capture_output=True, text=True,
 		encoding="utf-8", timeout=timeout, creationflags=creationflags, check=False,
 	)
 

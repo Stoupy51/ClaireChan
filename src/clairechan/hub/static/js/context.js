@@ -2,7 +2,7 @@
 
 import { CONTEXT_KEY, save, state } from "./state.js";
 import { $, element } from "./dom.js";
-import { prompt } from "./conversations.js";
+import { isChild, prompt } from "./conversations.js";
 import { confirmAction } from "./dialog.js";
 import { LANG, LOCALE, TEXT, t } from "./i18n.js";
 import { send } from "./hub.js";
@@ -21,7 +21,7 @@ export function placeContext() {
 	$("toggle-context").setAttribute("aria-pressed", String(shown));
 }
 
-// The ring of the header's button fills as the open conversation's context did at its last measure
+// The ring of the header's button fills as the open conversation's context did at its last measure or at the end of its last turn
 export function renderGauge() {
 	const known = state.contexts[state.current];
 	const percent = known ? Math.round((100 * known.used) / Math.max(1, known.window)) : 0;
@@ -55,10 +55,24 @@ const categoryName = (row) => TEXT[LANG][`category_${row.id}`] ?? row.name;
 const percents = new Intl.NumberFormat(LOCALE, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const share = (tokens, total) => percents.format(tokens / Math.max(1, total));
 
+const askContext = () => send({ kind: "context", conversation: state.current });
+
 export function refreshContext() {
 	renderContext();
-	send({ kind: "context", conversation: state.current });
+	askContext();
 }
+
+const FOLLOW_MS = 60_000;
+let missed = false;
+
+// The open panel follows its conversation at the end of each turn and during a long one, a sister session's only as it opens.
+// Nothing is measured while nobody looks: each measure starts a process that reads the whole conversation on its machine.
+export function followContext() {
+	missed = document.hidden;
+	if (!missed && contextOpen() && !isChild(state.current)) askContext();
+}
+setInterval(() => { if (state.busy.has(state.current)) followContext(); }, FOLLOW_MS);
+document.addEventListener("visibilitychange", () => { if (missed) followContext(); });
 
 function contextRow(row, total) {
 	const line = element("div", "context-row");

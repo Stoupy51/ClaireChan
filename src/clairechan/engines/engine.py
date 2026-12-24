@@ -14,7 +14,7 @@ from pathlib import Path
 
 import stouputils as stp
 
-from clairechan.claude_code import HOME, NO_WINDOW, PROBE_FLAGS, Choice, stream
+from clairechan.claude_code import AGENT_FLAGS, HOME, PROBE_FLAGS, Choice, stream
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered, refusal
 from clairechan.conversations.registry import folder_of
@@ -165,7 +165,7 @@ class Engine[Message]:
 		self.process = process = await asyncio.create_subprocess_exec(
 			*argv, cwd=self.cwd, env=variables, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
 			stderr=subprocess.PIPE if errors else subprocess.DEVNULL,
-			limit=LINE_LIMIT, creationflags=PROBE_FLAGS if self.idle else NO_WINDOW, start_new_session=sys.platform != "win32",
+			limit=LINE_LIMIT, creationflags=PROBE_FLAGS if self.idle else AGENT_FLAGS, start_new_session=sys.platform != "win32",
 		)
 		readers = [asyncio.create_task(self.read(process))]
 		if errors:

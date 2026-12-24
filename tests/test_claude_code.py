@@ -34,10 +34,9 @@ from clairechan.claude_code import (
 from clairechan.hub.store import Store
 
 # Constants
-USAGE_PANEL: str = (
-	"Current session: 22% used · resets Oct 14, 1:30am (Europe/Paris)\n"
-	"Current week (all models): 27% used · resets Oct 19, 12am (Europe/Paris)\n"
-)
+LIMITS: str = json.dumps({"type": "control_response", "response": {"response": {"rate_limits": {
+	"five_hour": {"utilization": 22, "resets_at": "2026-10-14T01:30:00+00:00"}, "seven_day": {"utilization": 27, "resets_at": None},
+}}}})
 CONTEXT_PANEL: str = (
 	"**Model:** claude-sonnet-5-5  \n**Tokens:** 1k / 1m (0%)\n\n### Estimated usage by category\n\n| Messages | 1k | 0.1% |\n"
 )
@@ -118,12 +117,12 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 	version = ["2.1.322"]
 	def run(*arguments: str, **_options: object) -> subprocess.CompletedProcess[str]:
 		return subprocess.CompletedProcess(arguments, 0, stdout=version[0] if arguments == ("--version",) else HELP)
-	def panel(command: str, *options: str, **_options: object) -> str:
-		if command == "/usage":
-			return USAGE_PANEL
+	def answer(*arguments: str, given: str = "", **_options: object) -> subprocess.CompletedProcess[str]:
+		if given == panels.ASK_LIMITS:
+			return subprocess.CompletedProcess(arguments, 0, LIMITS)
 		# `claude` resumes only a session of the account it runs on
-		resumed = list((tmp_path / "projects").glob(f"*/{options[1]}.jsonl"))
-		return CONTEXT_PANEL if resumed else "No conversation found"
+		resumed = list((tmp_path / "projects").glob(f"*/{arguments[arguments.index('--resume') + 1]}.jsonl"))
+		return subprocess.CompletedProcess(arguments, 0, CONTEXT_PANEL if resumed else "No conversation found")
 	def rows(_creationflags: int) -> list[JsonDict]:
 		return [{"kind": "background", "state": "blocked", "id": "c63df584", "sessionId": "abc"}]
 
@@ -143,7 +142,7 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 		return json.dumps({"type": "control_response", "response": {"subtype": "success", "response": measured}}) if copied else ""
 	monkeypatch.setattr(probes, "run", run)
 	monkeypatch.setattr(probes, "measure_copy", measure_copy)
-	monkeypatch.setattr(panels, "panel", panel)
+	monkeypatch.setattr(panels, "run", answer)
 	monkeypatch.setattr(background, "rows", rows)
 	monkeypatch.setattr(probes, "PROJECTS", tmp_path / "projects")
 	monkeypatch.setattr(probes, "VERSION_FILE", tmp_path / "claude_version")
@@ -180,11 +179,11 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 ) -> None:
 	probes.after_update()
 	claude_code[0] = "2.1.400"
-	def usage_moved(*_arguments: str, **_options: int) -> str:
-		return "Usage moved to claude.ai/usage"
+	def requests_refused(*arguments: str, **_options: object) -> subprocess.CompletedProcess[str]:
+		return subprocess.CompletedProcess(arguments, 0, '{"type": "control_response", "response": {"subtype": "error"}}')
 	def rows_without_state(_creationflags: int) -> list[JsonDict]:
 		return [{"kind": "background", "status": "idle", "id": "c63df584", "sessionId": "abc"}]
-	monkeypatch.setattr(panels, "panel", usage_moved)
+	monkeypatch.setattr(panels, "run", requests_refused)
 	monkeypatch.setattr(background, "rows", rows_without_state)
 	(tmp_path / "projects" / "D--repo" / "abc.jsonl").write_text(
 		json.dumps({"type": "assistant", "message": {"id": "m1", "usage": {"input_tokens": 1}}}), encoding="utf-8",
@@ -200,7 +199,7 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 	assert update
 	assert update.version == "2.1.400"
 	assert update.broken == {
-		"usage": "the /usage panel does not show the two limits",
+		"usage": "get_usage does not tell the two limits",
 		"context": "the /context panel does not show the model, the size and the table",
 		"background": "a background row has no state",
 		"transcripts": "usage has no cache_read_input_tokens",

@@ -175,6 +175,11 @@ def test_what_fills_a_conversations_context_is_passed_on_and_asked_again_of_its_
 		assert receive_until(on_pc, "context") == {"kind": "context", "conversation": conversation.id}
 		on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "context", **measured, "used": 1500}})
 		assert receive_until(user, "context")["added"] == 300
+
+		# The end of a turn tells the size without a measure, which a client that opens the conversation later is given
+		on_pc.send_json({"kind": "event", "conversation": conversation.id, "event": {"kind": "usage", "context": 1900}})
+		user.send_json({"kind": "context", "conversation": conversation.id})
+		assert receive_until(user, "context")["used"] == 1900
 	assert store.events(conversation.id) == []
 
 

@@ -2,8 +2,10 @@
 what the app types into it, and what it recognises on the screen it draws back. """
 # Imports
 import re
+from contextlib import suppress
 from itertools import pairwise
 
+import psutil
 import pyte
 
 # Constants
@@ -48,6 +50,12 @@ def session_name(title: str) -> str:
 	"""
 	cleaned = re.sub(r"\s+", " ", re.sub(r"[^\w '.,-]", "", title)).strip()
 	return f"{NAME} - {cleaned}" if cleaned else NAME
+
+
+def lower_priority(pid: int) -> None:
+	""" Puts a terminal just started below the user's programs, as the tests and builds its `claude` runs inherit it. """
+	with suppress(psutil.Error):
+		psutil.Process(pid).nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
 
 
 def screen_text(screen: pyte.Screen) -> str:

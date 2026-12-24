@@ -95,6 +95,7 @@ class RemoteSession(Session):
 		name = terminal.session_name(self.conversation.title)
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
 		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
+		terminal.lower_priority(self.pty.pid)
 		self.screen = pyte.Screen(COLUMNS, ROWS)
 		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
 		threading.Thread(target=self.read_output, args=(self.pty, self.screen), daemon=True).start()
@@ -177,9 +178,8 @@ class RemoteSession(Session):
 		match event:
 			case hooks.UserPromptSubmit():
 				self.submitted += 1
-			# What a turn used and where it ended is for the hub only, and measuring the context starts a `claude`
+			# What a turn used and where it ended is for the hub only
 			case hooks.Stop(cwd=folder, transcript_path=transcript) if self.hub_listens:
-				self.measure()
 				read = partial(self.read_turn, Path(folder), Path(transcript), limits_of=turns.limits_due(self.account))
 				threading.Thread(target=read, daemon=True, name="turn").start()
 			case hooks.PermissionRequest(request=request, tool_name=tool, tool_input=tool_input):

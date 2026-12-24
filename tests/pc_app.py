@@ -3,6 +3,7 @@
 The helpers that drive her assistant are here too: its permission requests, the commands it sends and her voice. """
 # Imports
 import itertools
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,11 +42,11 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def no_plan_panels(monkeypatch: pytest.MonkeyPatch) -> None:
-	""" No test has a real `claude` print `/usage` or `/context`, which would read the user's accounts. """
-	def nothing(*_: object, **__: object) -> str:
-		return ""
+	""" No test has a real `claude` tell the plan's limits or print `/context`, which would read the user's accounts. """
+	def nothing(*arguments: str, **_: object) -> subprocess.CompletedProcess[str]:
+		return subprocess.CompletedProcess(arguments, 0, "")
 
-	monkeypatch.setattr(panels, "panel", nothing)
+	monkeypatch.setattr(panels, "run", nothing)
 
 
 @pytest.fixture(autouse=True)

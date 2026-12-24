@@ -59,7 +59,7 @@ def after_update() -> Update | None:
 
 
 def probe_usage() -> str | None:
-	return None if panels.plan_usage(PROBE_FLAGS) else "the /usage panel does not show the two limits"
+	return None if panels.plan_usage(PROBE_FLAGS) else "get_usage does not tell the two limits"
 
 
 def probe_context() -> str | None:
@@ -92,6 +92,8 @@ def probe_background() -> str | None:
 	if background.ALL_HELP not in run("agents", "--help", creationflags=PROBE_FLAGS).stdout:
 		return "claude agents --all is gone"
 
+	# Raises when the file of a running session changed
+	background.live()
 	listed = background.rows(PROBE_FLAGS)
 	child_id = next((row["id"] for row in listed if row["kind"] == "background"), "")
 	return background.broken_rows(listed) or (background.broken_job(child_id, environment()) if child_id else None)

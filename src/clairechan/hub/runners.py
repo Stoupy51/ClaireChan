@@ -134,6 +134,8 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 			return
 		case to_hub.Usage(context=context):
 			hub.store.add_usage(conversation.id, runner, event)
+			if known := hub.contexts.get(conversation.id):
+				hub.contexts[conversation.id] = known.grown(context)
 			await hub.broadcast(to_client.Usage(conversation=conversation.id, context=context, heavy=context > HEAVY_CONTEXT))
 			return
 		case to_hub.Context():
@@ -177,10 +179,11 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 
 async def on_context(hub: Hub, conversation_id: str, event: to_hub.Context) -> None:
 	""" Tells the clients what fills a conversation's context, with the tokens it gained since the measure before. """
+	known = hub.contexts.get(conversation_id)
 	context = to_client.Context(
 		conversation=conversation_id, model=event.model, used=event.used, window=event.window, categories=event.categories,
 		mcp_tools=event.mcp_tools, mcp_deferred=event.mcp_deferred, agents=event.agents,
-		added=added_since(hub.contexts.get(conversation_id), event.used), estimated=event.estimated,
+		added=known.grown(event.used).added if known else 0, estimated=event.estimated,
 	)
 	hub.contexts[conversation_id] = context
 	await hub.broadcast(context)
@@ -252,22 +255,6 @@ def keep_pictures(store: Store, pictures: list[to_runner.Picture]) -> list[str]:
 		except (OSError, ValueError):
 			LOG.warning("A picture could not be kept")
 	return names
-
-
-def added_since(before: to_client.Context | None, used: int) -> int:
-	""" The tokens the context gained since the measure before the last change, which a measure of the same size keeps.
-
-	>>> measured = to_client.Context(
-	... 	conversation="c1", model="m", used=900, window=1000, categories=[], mcp_tools=[], mcp_deferred=[], agents=[], added=0,
-	... )
-	>>> added_since(None, 900), added_since(measured, 1500)
-	(0, 600)
-	>>> added_since(msgspec.structs.replace(measured, used=1500, added=600), 1500)
-	600
-	"""
-	if before is None:
-		return 0
-	return used - before.used if used != before.used else before.added
 
 
 def add_runners(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:

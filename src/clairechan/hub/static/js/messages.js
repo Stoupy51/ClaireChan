@@ -6,7 +6,7 @@ import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, rememberLimits, renderUsage } from "./usage.js";
-import { contextOpen, refreshContext, renderContext, renderGauge } from "./context.js";
+import { contextOpen, followContext, refreshContext, renderContext, renderGauge } from "./context.js";
 import { $ } from "./dom.js";
 import { signInStatus, machineName, renderRunners, setRunners } from "./machines.js";
 import { confirmChildPrompt, isChild, loadHistory, open, renderAll, renderBar, renderChildren, renderList, settleDrafts } from "./conversations.js";
@@ -127,7 +127,10 @@ export function receive(message) {
 			// A turn's end tells the tokens its context holds, not the window a measure gave
 			const known = state.contexts[message.conversation];
 			if (known) state.contexts[message.conversation] = { ...known, used: message.context };
-			if (message.conversation === state.current) renderGauge();
+			if (message.conversation === state.current) {
+				renderGauge();
+				followContext();
+			}
 			break;
 		}
 		case "context": {

@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -92,13 +93,11 @@ def test_a_program_is_found_by_part_of_its_shortcut_name_closest_first(monkeypat
 
 def test_the_plan_usage_and_the_context_are_laid_out_for_a_human_in_french(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(i18n, "heard", "fr")
+	resets = datetime(2026, 10, 14, 1, 30).astimezone().isoformat()
+	limits = {"five_hour": {"utilization": 22.0, "resets_at": resets}, "seven_day": {"utilization": 27, "resets_at": None}}
 	outputs = {
-		"/usage": (
-			"You are currently using your subscription\n\n"
-			"Current session: 22% used · resets Oct 14, 1:30am (Europe/Paris)\n"
-			"Current week (all models): 27% used · resets Oct 19, 12am (Europe/Paris)\n"
-		),
-		"/context": (
+		panels.ASK_LIMITS: json.dumps({"type": "control_response", "response": {"response": {"rate_limits": limits}}}),
+		"": (
 			"## Context Usage\n\n**Model:** claude-sonnet-5-5  \n**Tokens:** 330.3k / 1m (33%)\n\n### Estimated usage by category\n\n"
 			"| Category | Tokens | Percentage |\n|----------|--------|------------|\n"
 			"| System prompt | 3.4k | 0.3% |\n| System tools | 20.6k | 2.1% |\n| MCP server instructions | 717 | 0.1% |\n"
@@ -107,9 +106,9 @@ def test_the_plan_usage_and_the_context_are_laid_out_for_a_human_in_french(monke
 			"| mcp__x | x | 162 |\n"
 		),
 	}
-	def panel(command: str, *_options: str, **_flags: int) -> str:
-		return outputs[command]
-	monkeypatch.setattr(panels, "panel", panel)
+	def run(*arguments: str, given: str = "", **_: object) -> subprocess.CompletedProcess[str]:
+		return subprocess.CompletedProcess(arguments, 0, outputs[given])
+	monkeypatch.setattr(panels, "run", run)
 	monkeypatch.setattr(claude, "SESSION_ID", tmp_path / "session_id")
 	assert str(claude.context()) == "Il n'y a pas encore de conversation."
 
@@ -129,8 +128,8 @@ def test_the_plan_usage_and_the_context_are_laid_out_for_a_human_in_french(monke
 		"Libre : 636,7k (63,7\u00a0%)"
 	)
 	assert str(claude.plan_usage()) == (
-		"Forfait Claude\nFenêtre de 5 h : renouvelée Oct 14, 1:30am (22\u00a0%)\n"
-		"Semaine : renouvelée Oct 19, 12am (27\u00a0%)"
+		"Forfait Claude\nFenêtre de 5 h : renouvelée le 14/10 à 01:30 (22\u00a0%)\n"
+		"Semaine :  (27\u00a0%)"
 	)
 
 
@@ -228,7 +227,10 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 			raise PermissionError(5, "Access is denied")
 
 	# A reboot of the PC leaves "ef56" without a process: attaching starts it again on the path of its transcript
-	active: list[JsonDict] = [{"id": "ab12", "name": "Rêve", "status": "idle"}, {"id": "cd34", "name": "Tri", "status": "waiting"}]
+	active: list[JsonDict] = [
+		{"id": "ab12", "name": "Rêve", "state": "done", "status": "idle"},
+		{"id": "cd34", "name": "Tri", "state": "blocked", "status": "waiting"},
+	]
 	processes = [Process("claude", "--resume", "D:/projects/x/ef56-0000.jsonl")]
 
 	def process_iter(_attributes: list[str]) -> list[Process]:
@@ -340,10 +342,10 @@ def test_a_child_session_is_reported_finished_once_idle_after_working_and_its_us
 	states = iter(["working", "working", "blocked"])
 	monkeypatch.setattr(children, "POLL_S", 0)
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	def poll(**_: object) -> dict[str, JsonDict]:
-		return {"ab12": {"state": next(states), "sessionId": "ab12-cd34"}}
+	def poll(_config: Path | None) -> dict[str, background.Row]:
+		return {"ab12": background.Row(next(states), "ab12-cd34")}
 
-	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(background, "live", poll)
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	usage = {"input_tokens": 10, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0, "output_tokens": 3000}
@@ -381,16 +383,16 @@ def test_a_child_session_tells_only_the_steps_its_transcript_gained_since_the_la
 	done = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Ils passent."}]}}
 	growth = iter([[brief, said], [tool], [], [result, done]])
 
-	def poll(**_: object) -> dict[str, JsonDict]:
+	def poll(_config: Path | None) -> dict[str, background.Row]:
 		rows = next(growth, None)
 		if rows is not None:
 			with transcript.open("a", encoding="utf-8") as file:
 				file.write("".join(json.dumps(row) + "\n" for row in rows))
-		return {"ab12": {"state": "working" if rows is not None else "done", "sessionId": "ab12-cd34"}}
+		return {"ab12": background.Row("working" if rows is not None else "done", "ab12-cd34")}
 
 	monkeypatch.setattr(children, "POLL_S", 0)
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(background, "live", poll)
 	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	transcript.parent.mkdir()
@@ -447,16 +449,16 @@ def test_a_transcript_moved_to_the_project_of_a_worktree_is_followed_past_what_w
 def test_a_child_session_whose_poll_fails_is_still_watched_until_it_ends(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	polls = iter([None, {"state": "working"}, {"state": "done"}])
+	polls = iter([None, background.Row("working"), background.Row("done")])
 
-	def poll(**_: object) -> dict[str, JsonDict]:
+	def poll(_config: Path | None) -> dict[str, background.Row]:
 		if (row := next(polls)) is None:
 			raise OSError("claude --bg list failed")
 		return {"ab12": row}
 
 	monkeypatch.setattr(children, "POLL_S", 0)
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(background, "live", poll)
 	monkeypatch.setattr(agents, "USAGE_LOG", tmp_path / "usage.jsonl")
 	sisters = children.Children()
 	done = finished_by(sisters)
@@ -470,21 +472,21 @@ def test_after_a_restart_every_background_session_still_working_is_followed_agai
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	listed: dict[str, JsonDict] = {
-		"915e": {"state": "working", "status": "busy", "name": "ComfyUI : skins"},
-		"a1b2": {"state": "blocked", "status": "waiting", "name": "Asks a permission"},
-		"c3d4": {"state": "blocked", "status": "idle", "name": "Ended its turn"},
-		"e5f6": {"state": "done", "name": "Done"},
+	listed = {
+		"915e": background.Row("working", status="busy", name="ComfyUI : skins"),
+		"a1b2": background.Row("blocked", status="waiting", name="Asks a permission"),
+		"c3d4": background.Row("blocked", status="idle", name="Ended its turn"),
+		"e5f6": background.Row("done", name="Done"),
 	}
 	watched: list[str] = []
 
-	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
+	def poll(_config: Path | None) -> dict[str, background.Row]:
 		return listed
 
 	def start_watching(_self: object, child_id: str, _name: str) -> None:
 		watched.append(child_id)
 
-	monkeypatch.setattr(background, "sessions", poll)
+	monkeypatch.setattr(background, "live", poll)
 	sisters = children.Children()
 	shown: list[to_core.Child] = []
 	monkeypatch.setattr(children.Children, "start_watching", start_watching)
@@ -507,14 +509,9 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	states = iter(["working", "blocked", "working", "working", "blocked"])
-	row: JsonDict = {"state": "blocked", "name": "ComfyUI"}
 
-	def poll(*_: int, **__: object) -> dict[str, JsonDict]:
-		return {"915e": row}
-
-	def next_state(*_: int, **__: object) -> dict[str, JsonDict]:
-		row["state"] = next(states)
-		return poll()
+	def next_state(_config: Path | None) -> dict[str, background.Row]:
+		return {"915e": background.Row(next(states), name="ComfyUI")}
 
 	monkeypatch.setattr(children, "POLL_S", 0)
 	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
@@ -524,7 +521,7 @@ def test_a_child_woken_by_a_message_after_its_turn_ended_is_followed_again_witho
 	done = finished_by(sisters)
 	shown: list[to_core.Child] = []
 	sisters.changed.connect(shown.append)
-	monkeypatch.setattr(background, "sessions", next_state)
+	monkeypatch.setattr(background, "live", next_state)
 	sisters.follow("915e", "ComfyUI")
 	assert done == [("ComfyUI", "915e")] and not sisters.waiting
 

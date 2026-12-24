@@ -1,6 +1,7 @@
 """ What Claude Code reports about the hidden session and the plan, laid out for the bubble. """
 # Imports
 import re
+from datetime import datetime
 
 from clairechan.claude_code import SESSION_ID, environment, panels
 from clairechan.conversations.accounts import Pool
@@ -35,8 +36,8 @@ def plan_usage(account: str | None = None) -> Report:
 	)
 	slices = tuple(
 		Slice(
-			key=key, label=label, amount=tr("resets ", "renouvelée ") + without_zone(limit.resets) if limit.resets else "",
-			share=tr(f"{limit.percent}%", french(f"{limit.percent}%")), fraction=limit.percent / 100,
+			key=key, label=label, amount=reset_date(limit.resets_at) if limit.resets_at else "",
+			share=tr(f"{limit.percent:.0f}%", french(f"{limit.percent:.0f}%")), fraction=limit.percent / 100,
 		)
 		for key, label, limit in limits
 	)
@@ -71,11 +72,12 @@ def french(text: str) -> str:
 	return re.sub(r"(\d)%", r"\1" + chr(0xA0) + "%", text.replace(".", ","))
 
 
-def without_zone(date: str) -> str:
-	""" A reset date without its time zone.
+def reset_date(at: datetime) -> str:
+	""" When a window resets, in the time zone of the PC.
 
-	>>> without_zone("Oct 19, 12am (Europe/Paris)")
-	'Oct 19, 12am'
+	>>> reset_date(datetime(2026, 10, 14, 1, 30).astimezone())
+	'resets Oct 14, 01:30'
 	"""
-	return re.sub(r" \([^)]*\)$", "", date)
+	local = at.astimezone()
+	return tr(f"resets {local:%b %d, %H:%M}", f"renouvelée le {local:%d/%m à %H:%M}")
 

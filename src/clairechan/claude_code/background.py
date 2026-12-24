@@ -3,15 +3,16 @@ and the command that opens one in a terminal. """
 # Imports
 import json
 import re
-import subprocess
 from collections.abc import Mapping
 from itertools import pairwise
 from pathlib import Path
 
+import msgspec
+import psutil
 import stouputils as stp
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code import MODELS, Choice, environment, run
+from clairechan.claude_code import MODELS, NO_WINDOW, Choice, environment, run
 
 # Constants
 STARTED: re.Pattern[str] = re.compile(r"backgrounded\W+(?P<id>[0-9a-f]+)")
@@ -33,6 +34,26 @@ ALL_HELP: str = "--all"
 """ The option of `claude agents` that also lists the background sessions with no process. """
 
 
+# Classes
+class Row(msgspec.Struct, frozen=True, rename="camel"):
+	""" What `claude agents` tells of a background session. """
+	state: str
+	session_id: str = ""
+	name: str = ""
+	status: str = ""
+	""" What its process does, "busy", "idle" or "waiting" for a permission, empty when it has none. """
+
+
+class Process(msgspec.Struct, frozen=True, rename="camel"):
+	""" The file a running session keeps in the `sessions` folder of its account. """
+	pid: int
+	session_id: str
+	status: str
+	name: str = ""
+	job_id: str = ""
+	""" The id of a background session, empty for another. """
+
+
 # Functions
 def started_id(output: str) -> str | None:
 	""" The id of the child `claude --bg` started, None when its output does not say it did.
@@ -45,40 +66,59 @@ def started_id(output: str) -> str | None:
 	return match["id"] if (match := STARTED.search(output)) else None
 
 
-def rows(creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None, ended: bool = False) -> list[JsonDict]:
+def rows(creationflags: int = NO_WINDOW, *, config: Path | None = None) -> list[JsonDict]:
 	""" Every session `claude agents` lists for the account of `config`, which has a daemon and a list of its own.
-
-	Args:
-		ended: Also the background sessions with no process, as after a reboot of the PC: `claude attach` starts one again
-			with the options it had, and one cut in the middle of a turn has "failed" as its `state`.
-	"""
+	A background session with no process, as after a reboot of the PC, is among them: `claude attach` starts it again
+	with the options it had, and one cut in the middle of a turn has "failed" as its `state`. """
 	env = environment(config) if config else None
-	every = ("--all",) if ended else ()
-	return json.loads(run("agents", "--json", *every, creationflags=creationflags, env=env).stdout)
+	return json.loads(run("agents", "--json", "--all", creationflags=creationflags, env=env).stdout)
 
 
-def sessions(
-	creationflags: int = subprocess.CREATE_NO_WINDOW, *, config: Path | None = None, ended: bool = False,
-) -> dict[str, JsonDict]:
-	""" What `claude agents` tells about each background session, its `state` and `sessionId` among it, by id. """
-	return {row["id"]: row for row in rows(creationflags, config=config, ended=ended) if row["kind"] == "background"}
+def sessions(config: Path | None = None) -> dict[str, Row]:
+	""" What `claude agents` tells about each background session, by id. """
+	return {row["id"]: msgspec.convert(row, Row) for row in rows(config=config) if row["kind"] == "background"}
 
 
-def awake(row: JsonDict) -> bool:
+def live(config: Path | None = None) -> dict[str, Row]:
+	""" The rows of `sessions` that have a process, read from the files `claude agents` makes them from:
+	each run of that command takes half a second of processor and 150 MB, too much to follow a session with. """
+	env = environment(config)
+	files = (account_folder(env) / "sessions").glob("*.json")
+	processes = [msgspec.json.decode(job_text(file), type=Process) for file in files]
+	return {
+		process.job_id: Row(
+			state="working" if process.status == "busy" else json.loads(job_text(job_file(process.job_id, env)))["state"],
+			session_id=process.session_id, name=process.name, status=process.status,
+		)
+		# A crash leaves the file behind
+		for process in processes if process.job_id and psutil.pid_exists(process.pid)
+	}
+
+
+def row_of(child_id: str, config: Path | None) -> Row:
+	""" The row of a background session, a "done" one when the account of `config` lists it no more. """
+	return live(config).get(child_id) or sessions(config).get(child_id) or Row(state="done")
+
+
+def awake(row: Row) -> bool:
 	""" Whether a background session works now, or waits for a permission in the middle of its turn.
 
-	>>> awake({"state": "working", "status": "busy"}), awake({"state": "blocked", "status": "waiting"})
+	>>> awake(Row(state="working", status="busy")), awake(Row(state="blocked", status="waiting"))
 	(True, True)
-	>>> awake({"state": "blocked", "status": "idle"}), awake({"state": "blocked"}), awake({"state": "done"})
+	>>> awake(Row(state="blocked", status="idle")), awake(Row(state="blocked")), awake(Row(state="done"))
 	(False, False, False)
 	"""
-	return row.get("state") == "working" or (row.get("state") == "blocked" and row.get("status") == "waiting")
+	return row.state == "working" or (row.state == "blocked" and row.status == "waiting")
+
+
+def account_folder(env: Mapping[str, str]) -> Path:
+	return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
 def job_file(child_id: str, env: Mapping[str, str]) -> Path:
 	""" Where the daemon of the account of `env` keeps a background session, `respawnFlags` among it:
 	the options `claude respawn` starts it with again. """
-	return Path(env.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "jobs" / child_id / "state.json"
+	return account_folder(env) / "jobs" / child_id / "state.json"
 
 
 @stp.retry(exceptions=PermissionError, max_attempts=5, delay=0.05)

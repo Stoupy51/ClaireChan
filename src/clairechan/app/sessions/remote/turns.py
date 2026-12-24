@@ -1,6 +1,6 @@
 """ What a remote control session tells of its turns: its hooks give the tool calls, texts and replies, and what a turn that ended
-left in its transcript, in git and in `/usage` is read on a thread of its own, as each may take seconds. That thread only reads:
-the Qt thread, which owns the session, applies what it posts. """
+left in its transcript, in git and in the plan's limits is read on a thread of its own, as each may take seconds.
+That thread only reads: the Qt thread, which owns the session, applies what it posts. """
 # Imports
 import logging
 import math
@@ -23,9 +23,9 @@ TRANSCRIPT_WAIT_S: float = 10.0
 """ How long the end of a remote control turn may take to reach its transcript after its Stop hook, before it is read as it is. """
 TRANSCRIPT_POLL_S: float = 0.5
 LIMITS_EVERY_S: float = 60.0
-""" How long the plan's limits read from `/usage` stay current, each read starting a `claude` for a few seconds. """
+""" How long the plan's limits stay current, each read starting a `claude` for a second or two. """
 LIMITS_READ: dict[str, float] = {}
-""" When each account's limits were last read from `/usage`, in `time.monotonic` seconds, by its name: its sessions share them. """
+""" When each account's limits were last read, in `time.monotonic` seconds, by its name: its sessions share them. """
 
 
 # Classes
@@ -40,7 +40,7 @@ class Read:
 	effort: str
 	""" What the turn ran with, empty when Claude Code did not write it. """
 	limits: panels.PlanUsage | None = None
-	""" The plan's limits when `/usage` was read. """
+	""" The plan's limits when they were due. """
 
 
 # Functions
@@ -71,7 +71,7 @@ def told_by(event: hooks.Event, saying: dict[str, str]) -> Told | None:
 
 
 def limits_due(account: Account) -> Account | None:
-	""" The account when a turn of it is to read its limits from `/usage`, which happens at most each `LIMITS_EVERY_S`. """
+	""" The account when a turn of it is to read its limits, which happens at most each `LIMITS_EVERY_S`. """
 	if time.monotonic() - LIMITS_READ.get(account.name, -math.inf) < LIMITS_EVERY_S:
 		return None
 	LIMITS_READ[account.name] = time.monotonic()
@@ -79,8 +79,8 @@ def limits_due(account: Account) -> Account | None:
 
 
 def plan_usage(account: Account) -> panels.PlanUsage | None:
-	""" The limits of a Claude account, which `/usage` reads with the login of its config folder.
-	None for an account signed in by a token file alone, whose `/usage` would be the default account's, and when it takes too long. """
+	""" The limits of a Claude account, read with the login of its config folder.
+	None for an account signed in by a token file alone, which would read the default account's, and when it takes too long. """
 	if account.token and not account.config:
 		return None
 	try:
@@ -106,8 +106,7 @@ def read(folder: Path, transcript: Path, *, limits_of: Account | None) -> Read:
 def plan_limits(plan: panels.PlanUsage, account: str) -> to_hub.Limits:
 	windows = {"five_hour": plan.window, "seven_day": plan.week}
 	used = {name: limit.percent / 100 for name, limit in windows.items()}
-	now = datetime.now()
-	resets = {name: at for name, limit in windows.items() if (at := limit.reset_at(now))}
+	resets = {name: int(limit.resets_at.timestamp()) for name, limit in windows.items() if limit.resets_at}
 	return to_hub.Limits(used=used, allowed=max(used.values()) < 1, account=account, resets=resets)
 
 

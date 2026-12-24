@@ -12,6 +12,9 @@
 	"test_a_sister_started_without_waking_her_ends_unannounced_even_after_her_face_started_again[True-told0]": [
 		"file children: {}"
 	],
+	"test_a_sister_with_a_process_is_followed_from_its_files_without_starting_claude": [
+		"file sessions/*: {jobId: str, name: str, pid: number, sessionId: str, status: str}"
+	],
 	"test_whether_a_sister_wakes_her_survives_her_face_starting_again[False]": [
 		"file children: {}"
 	],

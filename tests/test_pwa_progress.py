@@ -6,7 +6,7 @@ import re
 import pytest
 from pwa_pages import Devtools, loaded, serve
 from stouputils.typing import JsonDict
-from test_pwa_gestures import Gestures, opened
+from test_pwa_gestures import CONTEXT, Gestures, driven, opened, tell
 from test_pwa_page import MOCK
 from waiting import eventually
 
@@ -112,6 +112,22 @@ def test_compacting_a_sister_session_shows_at_once_until_it_is_done(chrome: Devt
 		page.run(TELL % ("child-1", "{ id: 4, kind: 'reply', text: 'Conversation compacted.', at: Date.now() / 1000 }"))
 		assert page.run(thread) == 1
 		assert not page.run("Boolean(document.querySelector('.typing'))")
+
+
+def test_a_turn_that_ends_fills_the_ring_and_has_the_context_measured_only_for_an_open_panel(chrome: Devtools) -> None:
+	ended: JsonDict = {"kind": "usage", "conversation": "c1", "context": 500_000, "heavy": True}
+	asked = "window.__sent.splice(0).filter(({ kind }) => kind === 'context').length"
+	with driven(chrome, HISTORY, ".msg", touch=False) as page:
+		tell(page, CONTEXT)
+		page.run(asked)
+		tell(page, ended)
+		assert "50" in str(page.run("document.getElementById('toggle-context').title"))
+		assert page.run(asked) == 0
+
+		page.press("document.querySelector('#toggle-context')")
+		assert page.run(asked) == 1
+		tell(page, ended)
+		assert page.run(asked) == 1
 
 
 def test_a_message_a_sister_session_refused_leaves_it_at_rest(chrome: Devtools) -> None:

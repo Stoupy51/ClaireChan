@@ -146,18 +146,6 @@ def told(session: RemoteSession) -> list[Told]:
 	return items
 
 
-@pytest.fixture
-def measured(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-	""" How many times a turn that ended had the session measure its context, which would start a `claude`. """
-	counted: list[int] = []
-
-	def measure(_session: RemoteSession) -> None:
-		counted.append(1)
-
-	monkeypatch.setattr(RemoteSession, "measure", measure)
-	return counted
-
-
 @pytest.mark.parametrize(("wait_s", "timeout"), [
 	(0.0, remote_module.ENDLESS_S + remote_module.MARGIN_S),
 	(30.0, 30.0 + remote_module.MARGIN_S),
@@ -483,7 +471,7 @@ def write_transcript(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_ended_which_a_thread_read(
-	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+	app: QApplication, session: RemoteSession, told: list[Told], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	site = tmp_path / "site"
 	site.mkdir()
@@ -499,7 +487,7 @@ def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_
 	join_turns()
 	# The thread only read: the Qt thread, which owns the session, has not applied it yet
 	steps = [to_hub.Tool, to_hub.Result, to_hub.Said, to_hub.Reply]
-	assert ([type(item) for item in told], measured, session.context) == (steps, [1], 0)
+	assert ([type(item) for item in told], session.context) == (steps, 0)
 
 	eventually(lambda: len(told) == 6, "the turn to be read")
 	used, place = told[4], told[5]
@@ -509,14 +497,14 @@ def test_a_turn_tells_the_hub_its_steps_in_order_then_what_it_used_and_where_it_
 	assert (session.model, session.context) == ("claude-haiku-5-5", 9503)
 
 
-def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_for_each_account_in_a_while(
-	app: QApplication, session: RemoteSession, told: list[Told], measured: list[int], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+def test_a_turn_is_read_only_while_the_hub_listens_and_the_limits_once_for_each_account_in_a_while(
+	app: QApplication, session: RemoteSession, told: list[Told], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	read: list[str] = []
 
 	def full_week(_flags: int, *, env: dict[str, str]) -> PlanUsage:
 		read.append(env[CONFIG_VAR])
-		return PlanUsage(Limit(40, ""), Limit(100, ""))
+		return PlanUsage(Limit(40), Limit(100))
 
 	monkeypatch.setattr(turns.panels, "plan_usage", full_week)
 	monkeypatch.setattr(turns, "LIMITS_READ", {})
@@ -528,7 +516,7 @@ def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_f
 		join_turns()
 
 	end_turn()
-	assert ([type(item) for item in told], measured, read) == ([to_hub.Reply], [], [])
+	assert ([type(item) for item in told], read) == ([to_hub.Reply], [])
 
 	session.hub_listens = True
 	end_turn()
@@ -536,7 +524,7 @@ def test_a_turn_is_read_and_measured_only_while_the_hub_listens_and_usage_once_f
 	eventually(lambda: sum(isinstance(item, to_hub.Place) for item in told) == 2, "the turns to be read")
 	limits = [item for item in told if isinstance(item, to_hub.Limits)]
 	assert limits == [to_hub.Limits(used={"five_hour": 0.4, "seven_day": 1.0}, allowed=False, account="second")]
-	assert (read, measured) == ([str(tmp_path / "second")], [1, 1])
+	assert read == [str(tmp_path / "second")]
 
 
 def test_a_turn_whose_plan_limits_take_too_long_to_read_still_tells_what_it_used(
