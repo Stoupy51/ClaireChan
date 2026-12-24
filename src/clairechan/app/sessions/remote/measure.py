@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from clairechan.app.sessions import session
-from clairechan.claude_code import PROBE_FLAGS, stream, usage
+from clairechan.claude_code import AGENT_FLAGS, stream, usage
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import context_of
 
@@ -22,12 +22,13 @@ def measure_copy(
 ) -> None:
 	""" Asks a copy of a session what fills its context, on a thread of its own, and tells each answer. Claude Code answers it
 	from the transcript without a model call, keeps the copy nowhere and leaves the session as it was. """
+	# Someone waits for the answer: at the lowest priority it comes too late while the conversations' builds keep every core busy
 	def read() -> None:
 		copy = ["--resume", session_id, "--fork-session", "--no-session-persistence", *options]
 		try:
 			done = subprocess.run(
 				[*session.COMMAND, *stream.OPTIONS, *copy], input=usage.measure(f"context-{time.monotonic_ns()}"), cwd=folder, env=env,
-				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=PROBE_FLAGS,
+				capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=CONTEXT_WAIT_S, creationflags=AGENT_FLAGS,
 				check=False,
 			)
 		except subprocess.TimeoutExpired:
