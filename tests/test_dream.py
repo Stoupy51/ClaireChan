@@ -7,12 +7,13 @@ import time
 from datetime import date
 from pathlib import Path
 
+import msgspec
 import pytest
 from stouputils.typing import JsonDict
 
 from clairechan.conversations import accounts
 from clairechan.face.actions import find, route
-from clairechan.face.actions.dream import memory as dream_memory, proposals, rollouts, service as dream, transcripts
+from clairechan.face.actions.dream import load, memory as dream_memory, proposals, rollouts, service as dream, transcripts
 from clairechan.face.actions.report import Answer
 
 # Constants
@@ -45,9 +46,9 @@ def memory(committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 	folders = {
 		"REPO": tmp_path / "claude", "HOME": tmp_path / "dream", "DIGESTS": tmp_path / "dream" / "digests",
 		"PROPOSALS": tmp_path / "dream_memory", "STATE": tmp_path / "dream.json", "PROJECTS": tmp_path / "projects",
-		"SESSIONS": tmp_path / "codex" / "sessions", "SESSION_ID": tmp_path / "session_id",
+		"SESSIONS": tmp_path / "codex" / "sessions", "SESSION_ID": tmp_path / "session_id", "JOURNAL": tmp_path / "load.jsonl",
 	}
-	for module in (dream_memory, dream, proposals, transcripts, rollouts):
+	for module in (dream_memory, dream, load, proposals, transcripts, rollouts):
 		for name, folder in folders.items():
 			if hasattr(module, name):
 				monkeypatch.setattr(module, name, folder)
@@ -253,6 +254,30 @@ def test_each_pass_measures_the_tasks_corrections_and_errors_of_each_engine_agai
 	assert "| Corrections per 100 tasks | 50 (1) | 0 (0), -100 % |" in answer
 	find("dream_done").run({})
 	assert len(json.loads(dream.STATE.read_text(encoding="utf-8"))["passes"]) == 2
+
+
+def test_the_dream_is_told_what_loaded_the_computer_with_the_session_behind_it_until_it_is_done(memory: Path) -> None:
+	at_rest = {
+		1: load.Process("claude.exe", 0, 10, 5.0, load.GB), 2: load.Process("java.exe", 1, 20, 0.0, 2 * load.GB),
+		3: load.Process("firefox.exe", 0, 5, 50.0, load.GB),
+	}
+	after = {**at_rest, 2: load.Process("java.exe", 1, 20, 120.0, 4 * load.GB), 4: load.Process("ffmpeg.exe", 2, 30, 30.0, 0)}
+	with pytest.MonkeyPatch.context() as patch:
+		patch.setattr(load, "session_of", {1: "MGS review"}.get)
+		shares = load.heaviest(at_rest, after, 60.0)
+	assert {(share.program, share.session): (share.cores, share.memory) for share in shares} == {
+		("java.exe", "MGS review"): (2.0, 4.0), ("ffmpeg.exe", "MGS review"): (0.5, 0.0),
+		("claude.exe", "MGS review"): (0.0, 1.0), ("firefox.exe", ""): (0.0, 1.0),
+	}
+
+	minutes = [load.Minute(at, busy, free, shares) for at, busy, free in ((0, 0.99, 3.0), (60, 0.7, 9.0))]
+	load.JOURNAL.write_bytes(b"\n".join(msgspec.json.encode(minute) for minute in minutes))
+	told = str(find("dream_digest").run({}))
+	assert "Load: 2 loaded minutes, 1 with the processor full and 1 with less than 4 GB of memory free." in told
+	assert "| java.exe | MGS review | 0.1 | 4.0 GB |" in told
+
+	find("dream_done").run({})
+	assert "Load: 0 loaded minutes" in str(find("dream_digest").run({}))
 
 
 def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one(memory: Path) -> None:

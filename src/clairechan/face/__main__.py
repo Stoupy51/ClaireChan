@@ -26,6 +26,7 @@ from clairechan.face import actions, notices, reconfigure
 from clairechan.face.actions.agents import restart
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
+from clairechan.face.actions.dream import load
 from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.face.actions.report import Answer
 from clairechan.face.actions.tools import content, listed, remote
@@ -96,6 +97,7 @@ def run(core: str) -> None:
 	CHILDREN.written.connect(partial(assistant.turn.queue, origin="child"))
 	CHILDREN.resume()
 	CHILDREN.keep_rescanning()
+	load.keep_journal()
 
 	watcher = QFileSystemWatcher([str(USER_CONFIG)])
 	saved = QTimer(singleShot=True, interval=SAVED_MS)

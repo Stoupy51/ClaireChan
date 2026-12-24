@@ -41,6 +41,9 @@
 	"test_the_codex_sessions_are_read_from_their_own_first_dream_on_without_the_reviews_of_an_action": [
 		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}], read: {*: number}}"
 	],
+	"test_the_dream_is_told_what_loaded_the_computer_with_the_session_behind_it_until_it_is_done": [
+		"file dream: {measures: {day: str, figures: [], kinds: []}, offsets: {}, passes: [{day: str, figures: [], kinds: []}], read: {}}"
+	],
 	"test_the_first_dream_reads_the_transcripts_written_in_its_last_days": [
 		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, read: {*: number}}"
 	]

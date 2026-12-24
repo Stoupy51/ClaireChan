@@ -18,6 +18,7 @@ from clairechan.claude_code import PROJECTS, SESSION_ID
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import ask_core
+from clairechan.face.actions.dream import load
 from clairechan.face.actions.dream.kinds import by_kind, by_kind_table
 from clairechan.face.actions.dream.measures import Pass, Session, compare, measure
 from clairechan.face.actions.dream.memory import HOME, REPO, STATE, git, read_state
@@ -48,7 +49,8 @@ Rules:
 
 Steps:
 1. Call dream_digest. It answers with the digest files, the size of MEMORY.md against what a session loads of it,
-	the proposals the user refused before, and the measures of this pass against the last one.
+	the proposals the user refused before, the measures of this pass against the last one,
+	and the load of the computer, with the programs that took the most of it.
 	The first dream has no digest: go on with the memory alone.
 2. Start one fresh Sonnet agent per digest file, all in the same message. Give each the path of its digest file,
 	the path of {REPO / "memory" / "MEMORY.md"} to read first, since an agent does not load the memory by itself,
@@ -76,7 +78,8 @@ Steps:
 5. Write rapport.md in the language the user writes in: the number of sessions read, the measures dream_digest gave,
 	copied as they are, a line on what moved most, then each proposal under the number
 	dream_propose gave it, with the sessions and a quote that support it, then what no proposal can carry
-	(a hook, settings.json, a script), as suggestions the user applies by hand.
+	(a hook, settings.json, a script, a program that costs the computer more than its work needs),
+	as suggestions the user applies by hand.
 	End by saying that "applique la proposition N" and "refuse la proposition N" decide each one.
 6. Call dream_done, last: the next dream then starts where this one stopped reading.
 	A dream that stops before this step leaves them to the next one.
@@ -177,6 +180,8 @@ def digest() -> str:
 		"",
 		compare(passes[-1] if passes else None, measured_pass),
 		*by_kind_table(measured_pass.kinds),
+		"",
+		*load.summary(),
 	])
 
 
@@ -213,5 +218,6 @@ def done() -> str:
 		state["passes"] = [*state.get("passes", []), state.pop("measures")]
 	with stp.super_open(STATE, "w") as file:
 		file.write(json.dumps(state))
+	load.JOURNAL.unlink(missing_ok=True)
 	return "Done: the next dream starts where this one stopped reading."
 
