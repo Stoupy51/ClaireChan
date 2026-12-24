@@ -1,6 +1,7 @@
 """ The test Minecraft clients: their bridge answers the tools, and each starts from the user's install with its project's pack. """
 # Imports
 import json
+import os
 import threading
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -77,8 +78,18 @@ def test_two_sessions_starting_a_minecraft_client_at_once_get_different_ones(
 	monkeypatch.setattr(hidden_desktop, "run", launch)
 	settings = replace(Config.load(user=False), minecraft_install=str(minecraft_install))
 
+	# Gradle wrote the command of the first client, that of the second before its mod changed, and none for the third
+	(tmp_path / "client" / "src").mkdir()
+	(tmp_path / "client" / "build" / "commands").mkdir(parents=True)
+	for at, name in enumerate((
+		"build.gradle", "gradle.properties", "build/commands/runClient2.json", "src/Bridge.java", "build/commands/runClient.json",
+	), 1):
+		(tmp_path / "client" / name).write_text('["java", "Main", "--username", "ClaireChan"]', encoding="utf-8")
+		os.utime(tmp_path / "client" / name, (at, at))
+
 	answers = [minecraft.start(str(tmp_path), "", settings) for _ in range(4)]
-	assert [command.split()[1] for command in commands] == ["runClient", "runClient2", "runClient3"]
+	assert commands[0] == "java Main --username ClaireChan"
+	assert [command.split()[3:5] for command in commands[1:]] == [["writeCommands", "runClient2"], ["writeCommands", "runClient3"]]
 	assert answers[3] == "All 3 test clients are in use."
 	run3 = tmp_path / "client" / "run3"
 	assert "overrideWidth:1280" in (run3 / "options.txt").read_text(encoding="utf-8").splitlines()

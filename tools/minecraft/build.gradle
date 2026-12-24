@@ -15,6 +15,8 @@ loom {
 			programArgs '--username', 'ClaireChan'
 			// Stack kept ready under every Java frame: shaderc recurses deeper than the JVM grows a stack from native code, which kills the client on Windows.
 			vmArg '-XX:StackShadowPages=38'
+			// Without a limit the JVM takes up to a quarter of the PC's memory, for a game that needs 2 GB, and never gives any back
+			vmArgs '-Xmx2G', '-XX:+UseCompactObjectHeaders', '-XX:G1PeriodicGCInterval=15000', '-XX:MinHeapFreeRatio=10', '-XX:MaxHeapFreeRatio=30'
 		}
 		// More clients, for several sessions testing at once or several players in one test, CLIENTS in services/minecraft.py.
 		(2..3).each { n ->
@@ -33,6 +35,19 @@ dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+}
+
+// The command of each client, which then starts from it alone: beside the game, Gradle keeps three JVMs and 600 MB.
+tasks.register('writeCommands') {
+	def runs = ['runClient', 'runClient2', 'runClient3'].collect { tasks.named(it).get() }
+	dependsOn runs.collect { it.taskDependencies }
+	doLast {
+		runs.each { run ->
+			def options = [*run.args, *run.argumentProviders.collectMany { it.asArguments() }]
+			def words = [run.javaLauncher.get().executablePath.toString(), *run.allJvmArgs, run.mainClass.get(), *options]
+			file("build/commands/${run.name}.json").tap { parentFile.mkdirs() }.text = groovy.json.JsonOutput.toJson(words)
+		}
+	}
 }
 
 tasks.withType(JavaCompile).configureEach {

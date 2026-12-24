@@ -5,6 +5,7 @@ On close, the JVM exits on a native crash (0xC0000005) after "Stopping!", which 
 # Imports
 import json
 import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -42,8 +43,11 @@ OVERRIDES: dict[str, str] = {
 	"soundCategory_master": "0.0",
 	"chatLinksPrompt": "false",
 	"realmsNotifications": "false",
+	"maxFps": "30",
+	"enableVsync": "false",
 }
-""" What a test client changes in the user's options: a 1280x720 window, no sound, no prompt about links or Realms. """
+""" What a test client changes in the user's options: a 1280x720 window, no sound, no prompt about links or Realms, and 30 frames
+a second, enough for a game nobody watches: a recording lifts that limit while it runs. """
 LEASES: Path = APP_DATA / "minecraft"
 """ One file per client being started, so that two sessions starting at once get different clients. """
 LOADING_S: int = 180
@@ -77,15 +81,24 @@ def start(folder: str, pack: str, settings: Config) -> str:
 	(LEASES / f"client{client}").touch()
 	game = CLIENT / ("run" if client == 1 else f"run{client}")
 	prepare(game, install, pack)
-	task = "runClient" if client == 1 else f"runClient{client}"
-	# A daemon started from the user's desktop would open the game there, outside the idle job.
-	hidden_desktop.run(f'"{CLIENT}\\gradlew.bat" {task} --no-daemon --console=plain', str(CLIENT))
+	hidden_desktop.run(command("runClient" if client == 1 else f"runClient{client}"), str(game))
 	return tr(
 		f"Test client {client} is starting: pass client {client} to the other minecraft tools. "
 		"Ready once its state says loading: false.",
 		f"Le client de test {client} démarre : passe client {client} aux autres outils minecraft. "
 		"Prêt quand son état dit loading: false.",
 	)
+
+
+def command(task: str) -> str:
+	""" What starts a client: the command Gradle wrote for its `task`, or Gradle itself, which writes it again,
+	when the mod or its build changed since. """
+	written = CLIENT / "build" / "commands" / f"{task}.json"
+	sources = [CLIENT / "build.gradle", CLIENT / "gradle.properties", *(CLIENT / "src").rglob("*")]
+	if written.exists() and written.stat().st_mtime > max(source.stat().st_mtime for source in sources):
+		return subprocess.list2cmdline(json.loads(written.read_text(encoding="utf-8")))
+	# A daemon started from the user's desktop would open the game there, outside the idle job.
+	return f'"{CLIENT}\\gradlew.bat" -p "{CLIENT}" writeCommands {task} --no-daemon --console=plain'
 
 
 def prepare(game: Path, install: Path, pack: str) -> None:
