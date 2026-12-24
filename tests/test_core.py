@@ -152,6 +152,29 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	assert face.applied == 1
 
 
+def test_a_stuck_session_shows_its_screen_on_her_face_or_in_the_thread_of_a_conversation_she_does_not_show(
+	core: tuple[app_module.Core, Peer],
+) -> None:
+	core_, peer = core
+	told: list[tuple[str, to_hub.Happened]] = []
+
+	def tell(conversation: str, happened: to_hub.Happened) -> None:
+		told.append((conversation, happened))
+
+	first = core_.focused()
+	spoken_conversations.answer(core_, "new", "la météo")
+	core_.hub = SimpleNamespace(link=SimpleNamespace(tell=tell))  # type: ignore[assignment]
+	core_.on_stuck(core_.focused(), "Copy this session?")
+	assert peer.sent[-1] == to_face.SessionStuck(screen="Copy this session?")
+	assert not told
+
+	# No screen shows the other conversation: its thread on the hub does, and its turn ends there
+	core_.on_stuck(first, "Copy this session?")
+	said = to_hub.Said(text="Claude Code did not take this message. Its screen shows:\n\n```\nCopy this session?\n```")
+	assert told == [(first.conversation.id, said)]
+	assert fake(first).stops == 1
+
+
 def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_module.Core, Peer]) -> None:
 	core_, _peer = core
 	first = core_.focused()

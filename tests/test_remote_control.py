@@ -241,6 +241,12 @@ def test_a_prompt_is_typed_then_entered_and_one_that_starts_no_turn_shows_the_sc
 	assert stopped == [session]
 	assert not session.occupied
 
+	# One stopped before that wait ended is not stuck
+	session.send("hello again")
+	session.stop()
+	session.check_submitted(session.submitted)
+	assert len(stuck) == 1
+
 
 def test_a_session_another_account_wrote_is_copied_to_this_one_then_takes_the_prompt_that_waited(
 	app: QApplication, session: RemoteSession, monkeypatch: pytest.MonkeyPatch,

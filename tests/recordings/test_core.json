@@ -39,6 +39,9 @@
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"file mcp_servers: {*: [str]}"
 	],
+	"test_a_stuck_session_shows_its_screen_on_her_face_or_in_the_thread_of_a_conversation_she_does_not_show": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

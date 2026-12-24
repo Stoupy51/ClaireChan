@@ -317,9 +317,7 @@ class Core(QObject):
 			PEER.send(to_face.Stopped())
 
 	def on_stuck(self, session: Session, screen: str) -> None:
-		""" Shows on her face what holds the hidden screen of the conversation her voice talks to. """
-		if session.conversation.id == self.registry.focused:
-			PEER.send(to_face.SessionStuck(screen=screen))
+		desktop.on_stuck(self, session, screen)
 
 	def lost(self, session: Session) -> None:
 		""" Tells the hub the turn of a session that stops is lost, so that its conversation does not wait for it forever. """

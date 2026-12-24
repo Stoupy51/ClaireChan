@@ -102,6 +102,17 @@ def on_rate_limit(core: Core, session: Session) -> None:
 	PEER.send(to_face.AccountSwitched(account=account.name))
 
 
+def on_stuck(core: Core, session: Session, screen: str) -> None:
+	""" Shows what holds the hidden screen of a session: on her face for the conversation her voice talks to,
+	else in its thread on the hub, where its turn ends. """
+	if session.conversation.id == core.registry.focused:
+		PEER.send(to_face.SessionStuck(screen=screen))
+	elif core.hub:
+		said = f"Claude Code did not take this message. Its screen shows:\n\n```\n{screen}\n```"
+		core.hub.link.tell(session.conversation.id, to_hub.Said(text=said))
+		session.stop()
+
+
 def account_for(core: Core, conversation: Conversation) -> Account:
 	""" A sister stays on Codex until a Claude model is picked for it. Ordinary conversations change accounts at their limits. """
 	if conversation.parent and not is_claude(conversation.model):

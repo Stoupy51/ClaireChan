@@ -235,7 +235,7 @@ class RemoteSession(Session):
 			self.happened.emit(self, told)
 
 	def check_submitted(self, submitted_before: int) -> None:
-		if self.submitted == submitted_before:
+		if self.submitted == submitted_before and self.taking:
 			self.stuck.emit(self, terminal.bottom(self.text()))
 
 	@override
