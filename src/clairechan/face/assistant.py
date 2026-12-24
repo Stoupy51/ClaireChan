@@ -182,8 +182,9 @@ class Assistant(QObject):
 		""" She asks a permission request, or the next of Claude's questions: the commands wait for the answer. """
 		self.presence.dismiss.stop()
 		self.appear("please", bubble)
-		self.avatar.bubble.offer(self.permissions.choices())
-		self.say_aloud(said)
+		self.avatar.bubble.offer(self.permissions.choices(), self.permissions.options())
+		if said:
+			self.say_aloud(said)
 
 	def on_closed(self, expression: str, bubble: str) -> None:
 		self.appear(expression, bubble)

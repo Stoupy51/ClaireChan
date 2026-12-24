@@ -4,20 +4,15 @@ import math
 
 import stouputils as stp
 from PySide6.QtCore import QPointF, QRectF, QSize, QSizeF
-from PySide6.QtGui import (
-	QFont,
-	QImage,
-	QPainter,
-	QPixmap,
-	QTextDocument,
-)
+from PySide6.QtGui import QFont, QImage, QPainter, QPixmap, QTextDocument
 
 from clairechan.face.actions.report import Report
-from clairechan.face.bubble import choices as buttons, pictures
+from clairechan.face.bubble import choices as buttons, options, pictures
 from clairechan.face.bubble.paper import (
 	BUTTON_RADIUS,
 	NAME,
 	PADDING,
+	on_whole_pixels,
 	outline,
 	paint_button,
 	paint_next_mark,
@@ -36,7 +31,7 @@ WIDTH: int = 400
 TEXT_HEIGHT: int = 210
 """ Tallest the text area gets, a longer text scrolling inside it, until the config's `bubble_height` replaces it. """
 REPORT_EXTRA: float = 80.0
-""" How much taller it gets for a report, which is read at a glance rather than line by line. """
+""" How much taller it gets for a report or a question, which is read at a glance rather than line by line. """
 TOP_MARGIN: float = 18.0
 """ Room kept above the bubble for its name tag: a bubble taller than the room above `bottom` stops there and grows down. """
 SUBPIXEL_SCALE: float = 1.0001
@@ -108,6 +103,8 @@ class Bubble:
 		self.choices: tuple[buttons.Choice, ...] = ()
 		""" The buttons under the text, which a new text takes away. """
 		self.choice_boxes: list[QRectF] = []
+		self.picks: tuple[buttons.Picked, ...] = ()
+		""" What a click on each boxed choice of the shown question gives, in their order. """
 
 	@property
 	def max_text_width(self) -> float:
@@ -165,20 +162,30 @@ class Bubble:
 			self.revealed = len(shown) + FADE_CHARS
 			self.started_at = now
 			self.dragged = self.read_since = None
-		elif not (self.text and isinstance(text, str) and isinstance(previous, str) and text.startswith(previous)):
+		elif not (self.text and isinstance(text, str) and isinstance(previous, str) and options.continues(text, previous)):
 			self.revealed = 0.0
 			self.started_at = now
 			self.dragged = self.read_since = None
 		self.text = shown
 
-	def offer(self, choices: tuple[buttons.Choice, ...]) -> None:
-		""" Puts buttons under the shown text, until another text is shown. """
+	def offer(self, choices: tuple[buttons.Choice, ...], picks: tuple[buttons.Picked, ...] = ()) -> None:
+		""" Puts buttons under the shown text, until another text is shown, whose boxed choices give `picks`. """
 		self.choices = choices
+		self.picks = picks
 		self.choice_boxes = []
 
 	def choice_at(self, point: QPointF) -> buttons.Picked | None:
-		""" What the button under `point` picks, in the coordinates the bubble is painted in. """
+		""" What the button or the boxed choice under `point` picks, in the coordinates the bubble is painted in. """
+		if self.text_area.contains(point):
+			in_text = point - self.text_area.topLeft() + QPointF(0, self.scrolled)
+			return options.under(self.document, self.revealed, in_text, self.picks)
 		return buttons.under(point, self.choices[:len(self.choice_boxes)], self.choice_boxes)
+
+	def hover(self, point: QPointF) -> bool:
+		""" Whether a click at `point` picks something. The text of a question then stops scrolling, for its choices to stay there. """
+		if self.picks and self.dragged is None and self.text_area.contains(point):
+			self.dragged = self.scrolled
+		return self.choice_at(point) is not None
 
 	def type(self, seconds: float) -> None:
 		speed = max(self.typing_speed, len(self.text) / TYPING_S)
@@ -187,9 +194,9 @@ class Bubble:
 	def paint(self, painter: QPainter, now: float, bottom: float) -> None:
 		""" The bubble with its bottom edge at `bottom`, growing upward, popping out once and then easing to each new text size. """
 		self.lay_out()
-		height = self.document.size().height()
+		height = options.height(self.document)
 		row = buttons.ROW if self.choices else 0.0
-		visible = min(height, (self.text_height + REPORT_EXTRA if self.report else self.text_height) - row)
+		visible = min(height, (self.text_height + REPORT_EXTRA if self.report or self.picks else self.text_height) - row)
 		self.max_scroll = height - visible
 		automatic = SCROLL_SPEED * max(0.0, now - self.started_at - SCROLL_DELAY_S)
 		scrolled = self.scrolled = min(self.max_scroll, automatic if self.dragged is None else self.dragged)
@@ -239,7 +246,7 @@ class Bubble:
 		painter.setClipRect(area)
 		if self.dragged is not None or not scrolled:
 			painter.translate(on_whole_pixels(painter, area.topLeft() - QPointF(0, scrolled)))
-			self.document.drawContents(painter)
+			options.draw(painter, self.document, self.revealed)
 			return
 
 		painter.scale(SUBPIXEL_SCALE, SUBPIXEL_SCALE)
@@ -250,13 +257,13 @@ class Bubble:
 		key = (self.typed, scale)
 		if self.pixmap_key != key:
 			self.pixmap_key = key
-			size = QSize(math.ceil(self.text_width * scale), math.ceil(self.document.size().height() * scale))
+			size = QSize(math.ceil(self.text_width * scale), math.ceil(options.height(self.document) * scale))
 			image = QImage(size, QImage.Format.Format_ARGB32_Premultiplied)
 			image.fill(0)
 			painter = QPainter(image)
 			painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 			painter.scale(scale, scale)
-			self.document.drawContents(painter)
+			options.draw(painter, self.document, self.revealed)
 			painter.end()
 			image.setDevicePixelRatio(scale)
 			self.pixmap = QPixmap.fromImage(image)
@@ -296,12 +303,4 @@ def tallest(text_height: float) -> float:
 	(322.0, 712.0)
 	"""
 	return text_height + REPORT_EXTRA + 2 * PADDING
-
-
-def on_whole_pixels(painter: QPainter, point: QPointF) -> QPointF:
-	""" The painter's `point`, moved to the nearest whole pixel of the screen, where Qt draws text sharp. """
-	to_screen = painter.deviceTransform()
-	on_screen = to_screen.map(point)
-	inverse, _ = to_screen.inverted()
-	return inverse.map(QPointF(round(on_screen.x()), round(on_screen.y())))
 

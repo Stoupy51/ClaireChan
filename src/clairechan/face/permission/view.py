@@ -2,10 +2,12 @@
 when it is too long for the bubble. """
 # Imports
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from pathlib import Path
 
 from clairechan.conversations.permission import Detail, Field, Question, detail_of
+from clairechan.face.bubble.options import PICKED, UNPICKED
+from clairechan.face.markdown import OPTION_LINK
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
 
@@ -42,34 +44,40 @@ def bubble_markdown(tool: str, tool_input: Mapping[str, object]) -> str:
 	return "\n\n".join(lines)
 
 
-def question_markdown(question: Question, place: int, count: int) -> str:
-	""" One of the `count` questions of a call, `place` from 1, for her bubble.
-	Its options come unnumbered in the phone's order, marked round for one answer or square for several, then what else to say.
+def question_markdown(question: Question, place: int, count: int, picks: Collection[str] = ()) -> str:
+	""" One of the `count` questions of a call, `place` from 1, for her bubble, the options labelled `picks` ticked.
+	Its options come unnumbered in the phone's order, marked round for one answer or square for several, then what else to say,
+	each a paragraph her bubble boxes for a click.
 
 	>>> asked: Question = {"header": "Color", "question": "Which one?", "multiSelect": False, "options": [
 	... 	{"label": "Red", "description": "Warm"}, {"label": "Blue", "description": ""}]}
-	>>> print(question_markdown(asked, 2, 2))
+	>>> print(question_markdown(asked, 2, 2).replace("\\n\\n", "\\n"))
 	**Color** (2/2): Which one?
-	<BLANKLINE>
-	○ **Red**: Warm
-	○ **Blue**
-	○ **Other**: say "other", then your answer
-	**Chat about this**: say "no"
-	>>> print(question_markdown(asked | {"multiSelect": True}, 1, 1).splitlines()[2])
-	☐ **Red**: Warm
+	[○ **Red**: Warm](clairechan:option)
+	[○ **Blue**](clairechan:option)
+	[○ **Other**: say "other", then your answer](clairechan:option)
+	[**Chat about this**: say "no"](clairechan:option)
+	>>> print(question_markdown(asked | {"multiSelect": True}, 1, 1, {"Red"}).splitlines()[4])
+	[☑ **Red**: Warm](clairechan:option)
 	"""
 	heading = f"**{escaped(question['header'] or 'Question')}**" + (f" ({place}/{count})" if count > 1 else "")
-	mark = "☐" if question["multiSelect"] else "○"
+	mark = UNPICKED if question["multiSelect"] else "○"
 	choices = [
-		*((f"{mark} **{escaped(option['label'])}**", escaped(option["description"])) for option in question["options"]),
-		(f"{mark} **{tr('Other', 'Autre')}**", tr('say "other", then your answer', 'dis "autre", puis ta réponse')),
-		(f"**{tr('Chat about this', 'En discuter')}**", tr('say "no"', 'dis "non"')),
+		*((PICKED if option["label"] in picks else mark, option["label"], option["description"]) for option in question["options"]),
+		(mark, tr("Other", "Autre"), tr('say "other", then your answer', 'dis "autre", puis ta réponse')),
+		("", tr("Chat about this", "En discuter"), tr('say "no"', 'dis "non"')),
 	]
-	listed = "\n".join(label + (f": {said}" if said else "") for label, said in choices)
-	lines = [f"{heading}: {escaped(question['question'])}", listed]
+	lines = [f"{heading}: {escaped(question['question'])}"]
 	if question["multiSelect"]:
-		several = tr("Several answers allowed: say them in one sentence.", "Plusieurs réponses possibles : dis-les en une phrase.")
+		several = tr(
+			"Several answers allowed: click them, or say them in one sentence.",
+			"Plusieurs réponses possibles : clique dessus, ou dis-les en une phrase.",
+		)
 		lines.append(f"*{several}*")
+	for sign, *texts in choices:
+		label, description = (" ".join(escaped(text).split()) for text in texts)
+		shown = f"{sign} **{label}**" + (f": {description}" if description else "")
+		lines.append(f"[{shown.strip()}]({OPTION_LINK})")
 	return "\n\n".join(lines)
 
 

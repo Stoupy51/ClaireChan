@@ -21,9 +21,16 @@ EDGE: QColor = QColor(217, 211, 202)
 # Classes
 @dataclass(frozen=True)
 class Permit:
-	""" The user's answer to the permission request her bubble asks. """
+	""" The user's answer to the permission request her bubble asks, or to a question the options they picked, once allowed. """
 	request: int
 	allowed: bool
+
+
+@dataclass(frozen=True)
+class Option:
+	""" A choice of the question of Claude's her bubble asks, by its place from 0: Other comes after the last option. """
+	request: int
+	place: int
 
 
 @dataclass(frozen=True)
@@ -33,13 +40,15 @@ class Keeping:
 	kept: bool
 
 
-type Picked = Permit | Keeping
+type Picked = Permit | Option | Keeping
 
 
 @dataclass(frozen=True)
 class Choice:
 	label: str
 	picked: Picked
+	filled: bool = False
+	""" Whether its button stands out in green, as the yes does. """
 
 
 # Functions
@@ -64,13 +73,12 @@ def boxes(choices: Sequence[Choice], left: float, top: float) -> list[QRectF]:
 
 
 def paint(painter: QPainter, choices: Sequence[Choice], places: Sequence[QRectF]) -> None:
-	""" Pills side by side, the first one, the yes, filled. """
 	painter.setFont(font())
-	for index, (choice, box) in enumerate(zip(choices, places, strict=True)):
-		painter.setPen(QPen(EDGE if index else YES, 1.6))
-		painter.setBrush(QColor(255, 255, 255) if index else YES)
+	for choice, box in zip(choices, places, strict=True):
+		painter.setPen(QPen(YES if choice.filled else EDGE, 1.6))
+		painter.setBrush(YES if choice.filled else QColor(255, 255, 255))
 		painter.drawRoundedRect(box, HEIGHT / 2, HEIGHT / 2)
-		painter.setPen(INK if index else QColor(255, 255, 255))
+		painter.setPen(QColor(255, 255, 255) if choice.filled else INK)
 		painter.drawText(box, Qt.AlignmentFlag.AlignCenter, choice.label)
 
 

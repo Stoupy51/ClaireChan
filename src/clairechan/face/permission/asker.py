@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from clairechan.config import Config
 from clairechan.conversations.permission import QUESTION_TOOL, questions_of
 from clairechan.face.actions.agents.service import describe_tool
-from clairechan.face.bubble.choices import Choice, Permit
+from clairechan.face.bubble.choices import Choice, Option, Permit, Picked
 from clairechan.face.permission.questions import Questionnaire
 from clairechan.face.permission.view import bubble_markdown, question_markdown
 from clairechan.i18n import tr
@@ -84,7 +84,7 @@ class Asker(QObject):
 		questions = questions_of(request.input) if request.tool == QUESTION_TOOL else []
 		self.questionnaire = Questionnaire(questions) if questions else None
 		if self.questionnaire:
-			self.ask_question(tr(f"In {request.title}:", f"Dans {request.title} :") if request.title else "")
+			self.ask_question(self.questionnaire)
 		else:
 			if request.title:
 				intro = tr(f"I need your OK, in {request.title}:", f"J'ai besoin de ton accord, dans {request.title} :")
@@ -96,17 +96,20 @@ class Asker(QObject):
 		self.wait_for_answer()
 		PEER.send(to_core.Asking(on=True, questions=bool(questions)))
 
-	def ask_question(self, intro: str) -> None:
-		""" Shows the question of `questionnaire` the user has not answered yet, under `intro`, and says that she asks one. """
-		assert self.questionnaire
-		place, count = len(self.questionnaire.answers) + 1, len(self.questionnaire.questions)
-		LOG.info("Question %s of %s asked", place, count)
-		shown = question_markdown(self.questionnaire.current, place, count)
-		if place == 1:
-			said = tr("I have a question: say an option, other, or no.", "J'ai une question : dis une option, autre, ou non.")
-		else:
+	def ask_question(self, asked: Questionnaire) -> None:
+		""" Shows the question the user has not answered yet, and says that she asks one. """
+		LOG.info("Question %s of %s asked", len(asked.answers) + 1, len(asked.questions))
+		if asked.answers:
 			said = tr("Next question.", "Question suivante.")
-		self.asked.emit(f"{intro}\n\n{shown}" if intro else shown, said)
+		else:
+			said = tr("I have a question: say an option, other, or no.", "J'ai une question : dis une option, autre, ou non.")
+		self.asked.emit(self.question_shown(asked), said)
+
+	def question_shown(self, asked: Questionnaire) -> str:
+		""" The question the user has not answered yet, the first one under the name of the conversation that asks it. """
+		shown = question_markdown(asked.current, len(asked.answers) + 1, len(asked.questions), asked.picks)
+		title = self.pending.title if self.pending and not asked.answers else ""
+		return tr(f"In {title}:\n\n{shown}", f"Dans {title} :\n\n{shown}") if title else shown
 
 	def wait_for_answer(self) -> None:
 		""" The answer counts from once her voice has said what she asks, or from its showing when her voice is off. """
@@ -145,20 +148,55 @@ class Asker(QObject):
 		self.settle()
 
 	def choices(self) -> tuple[Choice, ...]:
-		""" The buttons of the request she asks, none for Claude's questions, whose options are said. """
-		if not self.pending or self.questionnaire:
+		""" The buttons under what she asks: yes and no, or for a question the one that sends the options picked,
+		or that goes back to them from Other. A question that takes one option has none, the click on it being the answer. """
+		if not self.pending:
 			return ()
-		number = self.pending.request
-		return (
-			Choice(tr("Yes", "Oui"), Permit(request=number, allowed=True)),
-			Choice(tr("No", "Non"), Permit(request=number, allowed=False)),
-		)
+		number, asked = self.pending.request, self.questionnaire
+		if not asked:
+			return (
+				Choice(tr("Yes", "Oui"), Permit(request=number, allowed=True), filled=True),
+				Choice(tr("No", "Non"), Permit(request=number, allowed=False)),
+			)
+
+		if asked.dictating:
+			return (Choice(tr("Back", "Retour"), Option(request=number, place=len(asked.current["options"]))),)
+		if asked.current["multiSelect"]:
+			return (Choice(tr("Send", "Envoyer"), Permit(request=number, allowed=True), filled=bool(asked.picks)),)
+		return ()
+
+	def options(self) -> tuple[Picked, ...]:
+		""" What a click on each choice of the question she shows picks: its options, Other, then Chat about this, which refuses. """
+		if not (self.pending and self.questionnaire) or self.questionnaire.dictating:
+			return ()
+		number, count = self.pending.request, len(self.questionnaire.current["options"])
+		return (*(Option(request=number, place=place) for place in range(count + 1)), Permit(request=number, allowed=False))
 
 	def on_click(self, request: int, *, allowed: bool) -> None:
 		""" A button of her bubble answers the request it was drawn for, at once: a click is never heard by mistake. """
-		if self.pending and self.pending.request == request:
-			self.answer_from = 0.0
+		if not self.pending or self.pending.request != request:
+			return
+		self.answer_from = 0.0
+		asked = self.questionnaire
+		if not (asked and allowed):
 			self.on_verdict(verdict=allowed)
+		elif asked.picks:
+			asked.answer()
+			self.go_on(asked)
+
+	def on_option(self, request: int, place: int) -> None:
+		""" A click on a choice of the question she asks answers it, or ticks it when the question takes several. """
+		asked = self.questionnaire
+		if not (asked and self.pending and self.pending.request == request):
+			return
+		self.answer_from = 0.0
+		answered = len(asked.answers)
+		asked.click(place)
+		if asked.dictating or len(asked.answers) > answered:
+			self.go_on(asked)
+		else:
+			self.asked.emit(self.question_shown(asked), "")
+			self.start_window(0)
 
 	def on_reply(self, text: str) -> None:
 		""" A sentence said while she asks Claude's questions: the answer to the one shown, a refusal to talk them over, or
@@ -168,14 +206,19 @@ class Asker(QObject):
 			return
 		if asked.chats(text) or (not asked.dictating and self.config.deny.fullmatch(text)):
 			self.on_verdict(verdict=False)
-		elif not asked.hear(text):
+		elif asked.hear(text):
+			self.go_on(asked)
+		else:
 			LOG.info("Heard no answer to her question")
-		elif asked.dictating:
+
+	def go_on(self, asked: Questionnaire) -> None:
+		""" After an answer to a question: listens for the words of Other, asks the next question, or gives the answers. """
+		if asked.dictating:
 			shown = tr("I'm listening: say your answer.", "Je t'écoute : dis ta réponse.")
 			self.asked.emit(shown, tr("I'm listening.", "Je t'écoute."))
 			self.wait_for_answer()
 		elif not asked.done:
-			self.ask_question("")
+			self.ask_question(asked)
 			self.wait_for_answer()
 		else:
 			self.on_verdict(asked.answers)

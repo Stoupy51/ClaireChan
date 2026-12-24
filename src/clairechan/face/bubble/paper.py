@@ -158,3 +158,11 @@ def paint_next_mark(painter: QPainter, box: QRectF, now: float) -> None:
 	painter.setBrush(Qt.BrushStyle.NoBrush)
 	painter.drawPath(mark)
 
+
+def on_whole_pixels(painter: QPainter, point: QPointF) -> QPointF:
+	""" The painter's `point`, moved to the nearest whole pixel of the screen, where Qt draws text sharp. """
+	to_screen = painter.deviceTransform()
+	on_screen = to_screen.map(point)
+	inverse, _ = to_screen.inverted()
+	return inverse.map(QPointF(round(on_screen.x()), round(on_screen.y())))
+

@@ -149,15 +149,11 @@ class Avatar(QWidget):
 			animation.setEasingCurve(QEasingCurve.Type.OutCubic)
 			self.slide.addAnimation(animation)
 
-		self.long_press = QTimer(self)
-		self.long_press.setSingleShot(True)
-		self.long_press.setInterval(LONG_PRESS_MS)
+		self.long_press = QTimer(self, singleShot=True, interval=LONG_PRESS_MS)
 		self.long_press.timeout.connect(self.start_drag)
-		self.blink = QTimer(self)
-		self.blink.setSingleShot(True)
+		self.blink = QTimer(self, singleShot=True)
 		self.blink.timeout.connect(self.close_eyes)
-		self.ticker = QTimer(self)
-		self.ticker.setInterval(FRAME_MS)
+		self.ticker = QTimer(self, interval=FRAME_MS)
 		self.ticker.timeout.connect(self.tick)
 		self.schedule_blink()
 
@@ -459,6 +455,10 @@ class Avatar(QWidget):
 		self.long_press.start()
 
 	@override
+	def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+		""" Drops the second press of a double click, which would answer the question or the request the first one brought up. """
+
+	@override
 	def mouseMoveEvent(self, event: QMouseEvent) -> None:
 		cursor = event.globalPosition().toPoint()
 		if self.dragging and self.press_offset is not None:
@@ -466,7 +466,7 @@ class Avatar(QWidget):
 		elif self.long_press.isActive() and (cursor - self.press_origin).manhattanLength() > CLICK_SLOP:
 			self.long_press.stop()
 		elif not event.buttons():
-			over = self.bubble.choice_at(event.position() / self.text_zoom)
+			over = self.bubble.hover(event.position() / self.text_zoom)
 			self.setCursor(Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor)
 
 	@override

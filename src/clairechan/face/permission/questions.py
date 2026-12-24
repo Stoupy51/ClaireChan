@@ -36,8 +36,10 @@ class Questionnaire:
 	questions: list[Question]
 	answers: dict[str, str] = field(default_factory=dict[str, str])
 	""" The answer to each question answered, by its text, as Claude Code takes them. """
+	picks: set[str] = field(default_factory=set[str])
+	""" The labels picked so far for the current question, when it takes several. """
 	dictating: bool = False
-	""" Whether the user said "other", so that their next sentence is the answer to the current question. """
+	""" Whether the user chose Other, so that their next sentence is the answer to the current question. """
 
 	@property
 	def current(self) -> Question:
@@ -58,19 +60,43 @@ class Questionnaire:
 		question = self.current
 		if self.dictating:
 			self.dictating = False
-			self.answers[question["question"]] = text.strip()
+			self.answer(text.strip())
 			return True
 		if other := OTHER.fullmatch(text):
 			if said := other["text"].strip():
-				self.answers[question["question"]] = said
+				self.answer(said)
 			else:
 				self.dictating = True
 			return True
 		if labels := picked(text, question):
-			self.answers[question["question"]] = ", ".join(labels)
+			self.picks.update(labels)
+			self.answer()
 			return True
 		self.dictating = places(text) == {len(question["options"]) + 1}
 		return self.dictating
+
+	def click(self, place: int) -> None:
+		""" Takes a click on a choice of the current question, by its place from 0: Other, after the options, or an option,
+		which answers a question that takes one. A second click takes back Other, or an option of a question that takes several.
+
+		>>> asked = Questionnaire([{"header": "", "question": "Checks?", "multiSelect": True, "options": [
+		... 	{"label": "Tests", "description": ""}, {"label": "Lint", "description": ""}]}])
+		>>> asked.click(1), asked.click(0), asked.click(1), asked.click(2), asked.hear("Les types."), asked.answers
+		(None, None, None, None, True, {'Checks?': 'Tests, Les types.'})
+		"""
+		question = self.current
+		if place == len(question["options"]):
+			self.dictating = not self.dictating
+			return
+		self.picks ^= {question["options"][place]["label"]}
+		if not question["multiSelect"]:
+			self.answer()
+
+	def answer(self, *said: str) -> None:
+		""" Answers the current question with the labels picked, in the order of the options, then what the user `said`. """
+		labels = [option["label"] for option in self.current["options"] if option["label"] in self.picks]
+		self.answers[self.current["question"]] = ", ".join([*labels, *said])
+		self.picks.clear()
 
 	def chats(self, text: str) -> bool:
 		""" Whether a sentence asks to talk the questions over: in words, or by the number that follows Other.

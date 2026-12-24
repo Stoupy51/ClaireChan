@@ -108,7 +108,7 @@ class Dreams(QObject):
 		if count:
 			numbers = tuple(self.summaries)
 			avatar.bubble.offer((
-				Choice(tr("Keep", "Garder"), Keeping(numbers=numbers, kept=True)),
+				Choice(tr("Keep", "Garder"), Keeping(numbers=numbers, kept=True), filled=True),
 				Choice(tr("Drop", "Jeter"), Keeping(numbers=numbers, kept=False)),
 			))
 			self.assistant.presence.dismiss.stop()

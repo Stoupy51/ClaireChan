@@ -9,7 +9,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt
 from PySide6.QtGui import (
 	QBrush,
 	QColor,
@@ -24,6 +24,8 @@ from PySide6.QtGui import (
 	QTextTable,
 	QTextTableCellFormat,
 )
+
+from clairechan.face.links import links
 
 # Constants
 MARKDOWN: QTextDocument.MarkdownFeature = (
@@ -50,10 +52,11 @@ LIST_SPACING: float = 2.0
 """ Pixels above and below a list's item. """
 INDENT: float = 18.0
 """ Pixels a list's level, or a quote, is indented by. """
-URI: re.Pattern[str] = re.compile(
-	r"https?://[^\s<>\"')\]]*[^\s<>\"')\].,;:!?]|\b[A-Za-z]:[\\/][^\s<>\"'|*?]*[^\s<>\"'|*?)\].,;:!?]",
-)
-""" A web address or a Windows path, without the punctuation that ends the sentence around it. """
+OPTION_LINK: str = "clairechan:option"
+OPTION: int = QTextFormat.Property.UserProperty.value
+""" The link that makes a paragraph a choice of Claude's question, boxed by `bubble.options`, and the property its format gets. """
+OPTION_MARGIN: float = 15.0
+""" Pixels above and below such a paragraph, and half as many beside it, which its box takes a part of. """
 FENCE: re.Pattern[str] = re.compile(r"^\s*(```|~~~)")
 SEPARATORS: dict[int, str] = {0x2029: "\n", 0xFDD0: "\t", 0xFDD1: "\n", 0x2028: "\n"}
 """ The characters Qt stands between blocks, cells and frames, as the shown text writes them, one for one. """
@@ -224,6 +227,15 @@ def style_kind(block: QTextBlock, form: QTextBlockFormat, letters: QTextCharForm
 		form.setLeftMargin(INDENT * quoted)
 		form.setRightMargin(0.0)
 		return QUOTE_GROUND
+	elif not (first := block.begin()).atEnd() and first.fragment().charFormat().anchorHref() == OPTION_LINK:
+		letters.setAnchor(False)
+		letters.setAnchorHref("")
+		letters.setForeground(INK)
+		form.setTopMargin(OPTION_MARGIN)
+		form.setBottomMargin(OPTION_MARGIN)
+		form.setLeftMargin(OPTION_MARGIN / 2)
+		form.setRightMargin(OPTION_MARGIN / 2)
+		form.setProperty(OPTION, True)  # noqa: FBT003 # Qt takes the value by position
 	return None
 
 
@@ -295,24 +307,12 @@ def link_paths(cursor: QTextCursor, text: str) -> None:
 	for start, end, url in links(text):
 		cursor.setPosition(start)
 		cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
-		if cursor.charFormat().isAnchor() or is_code(cursor.block()):
+		if cursor.charFormat().isAnchor() or is_code(cursor.block()) or cursor.blockFormat().hasProperty(OPTION):
 			continue
 		letters = QTextCharFormat()
 		letters.setAnchor(True)
 		letters.setAnchorHref(url)
 		cursor.mergeCharFormat(letters)
-
-
-def links(text: str) -> list[tuple[int, int, str]]:
-	""" The web addresses and Windows paths of the text, each as its span and the URL to open.
-
-	>>> links("See https://claude.ai/code#top, or D:/x/a.py.")
-	[(4, 30, 'https://claude.ai/code#top'), (35, 44, 'file:///D:/x/a.py')]
-	"""
-	return [
-		(found.start(), found.end(), found[0] if found[0].startswith("http") else QUrl.fromLocalFile(found[0]).toString())
-		for found in URI.finditer(text)
-	]
 
 
 def spans_of(document: QTextDocument) -> list[Span]:

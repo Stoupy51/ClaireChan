@@ -14,7 +14,7 @@ from clairechan.face import actions, avatar as avatar_module, sounds, tray as tr
 from clairechan.face.actions.desktop.presence import full_screen
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar.pill import Pill
-from clairechan.face.bubble.choices import Keeping, Permit, Picked
+from clairechan.face.bubble.choices import Keeping, Option, Permit, Picked
 from clairechan.face.dreaming import Dreams
 from clairechan.i18n import tr
 from clairechan.link import PEER, to_core
@@ -112,6 +112,8 @@ class Windows:
 		match picked:
 			case Permit(request=request, allowed=allowed):
 				self.assistant.permissions.on_click(request, allowed=allowed)
+			case Option(request=request, place=place):
+				self.assistant.permissions.on_option(request, place)
 			case Keeping():
 				self.dreams.decide(picked)
 
