@@ -831,6 +831,7 @@ time.at {
 	background: var(--raised); color: var(--text); font-size: 0.85rem; text-align: left; overflow-wrap: anywhere; cursor: pointer;
 }
 .video:hover { background: var(--line); }
+.video[hidden] { display: none; }
 .player { width: min(960px, calc(100vw - 24px)); padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--text); }
 .player::backdrop { background: oklch(0 0 0 / 0.7); }
 .player video { display: block; width: 100%; min-height: 54px; max-height: 75vh; border-radius: 10px; background: #000; }

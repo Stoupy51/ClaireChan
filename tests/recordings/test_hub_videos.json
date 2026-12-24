@@ -3,6 +3,7 @@
 		"hub hub>runner conversations: {conversations: [{account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
 		"hub hub>runner copies: {held: {}, kind: str}",
 		"hub hub>runner video: {cwd: str, kind: str, length: number, near: [], path: str, request: str, start: number}",
+		"hub hub>runner video: {cwd: str, kind: str, length: number, near: [str], path: str, request: str, start: number}",
 		"hub runner>hub video_piece: {data: str, kind: str, more: bool, path: str, request: str, size: number}",
 		"sqlite index agents_by_time: CREATE INDEX agents_by_time ON agents (at)",
 		"sqlite index events_by_conversation: CREATE INDEX events_by_conversation ON events (conversation, id)",

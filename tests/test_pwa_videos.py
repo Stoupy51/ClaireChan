@@ -17,36 +17,46 @@ from waiting import eventually, eventually_async
 
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
-from clairechan.hub_protocol import connection, to_runner, videos
+from clairechan.hub_protocol import connection, to_hub, to_runner, videos
 
 # Constants
 pytestmark: pytest.MarkDecorator = pytest.mark.browser
 CLIP: Path = Path(__file__).with_name("clip.webm")
 """ 20 seconds of a test pattern, in 16 kB. """
 BUTTONS: str = "[...document.querySelectorAll('.msg.hers button.video')]"
+SHOWN: str = f"{BUTTONS}.filter((each) => each.offsetParent).map((each) => each.textContent)"
 PLAYER: str = "document.querySelector('dialog.player[open] video')"
 
 
 # Classes
 class Machine:
-	""" A runner that only sends the videos it is asked for. """
+	""" A runner that only sends the videos it is asked for, and what a test has it say. """
 	machine: str = "pc"
 	socket: connection.Socket | None = None
 	loop: asyncio.AbstractEventLoop | None = None
+	conversation: str = ""
 
 	async def handle(self, message: to_runner.Message) -> None:
 		pass
 
 	async def connected(self) -> None:
-		pass
+		self.loop = asyncio.get_running_loop()
+
+	def reply(self, text: str) -> None:
+		assert self.socket and self.loop
+		frame = to_hub.Event(conversation=self.conversation, event=to_hub.Reply(text=text))
+		asyncio.run_coroutine_threadsafe(self.socket.send(to_hub.ENCODER.encode(frame).decode()), self.loop).result(10)
 
 
 # Functions
 @contextmanager
-def reading(chrome: Devtools, folder: Path, events: list[tuple[str, dict[str, object]]]) -> Generator[Gestures]:
+def reading(
+	chrome: Devtools, folder: Path, events: list[tuple[str, dict[str, object]]], machine: Machine | None = None,
+) -> Generator[Gestures]:
 	""" A phone on a conversation of a machine that works in `folder`, whose history is `events`. """
-	store, machine = Store(folder / "hub.db"), Machine()
+	store, machine = Store(folder / "hub.db"), machine or Machine()
 	conversation = store.create("Le montage")
+	machine.conversation = conversation.id
 	conversation.runner, conversation.cwd = machine.machine, str(folder)
 	store.save(conversation)
 	store.add_events(conversation.id, events)
@@ -84,16 +94,33 @@ def reading(chrome: Devtools, folder: Path, events: list[tuple[str, dict[str, ob
 		store.db.close()
 
 
-def test_the_videos_a_reply_names_are_offered_once_each(chrome: Devtools, tmp_path: Path) -> None:
+def test_the_videos_a_reply_names_are_offered_once_each_when_the_machine_has_them(chrome: Devtools, tmp_path: Path) -> None:
+	for name in ("runs/démo 2.mp4", "out/long.webm", "Essai 100% réel.mp4"):
+		(tmp_path / name).parent.mkdir(exist_ok=True)
+		shutil.copy(CLIP, tmp_path / name)
 	text = (
-		"Filmé : `runs/démo 2.mp4`, [la longue](out/long.webm) et D:\\clips\\Ma video.mov."
-		" Encore long.webm, mais pas https://example.com/x.mp4 ni `*.mp4`."
+		"Filmé : `runs/démo 2.mp4`, [la longue](out/long.webm) et « Essai 100% réel.mp4 ». Encore long.webm."
+		" « 100% real.mp4 » ressort avec une seule image, D:\\clips\\Ma video.mov est effacée,"
+		" et ni https://example.com/x.mp4 ni `*.mp4` ne comptent."
 	)
-	with reading(chrome, tmp_path, [("reply", {"text": text})]) as page:
-		assert page.run(f"{BUTTONS}.map((each) => each.textContent)") == ["▶ démo 2.mp4", "▶ long.webm", "▶ Ma video.mov"]
+	earlier: list[tuple[str, dict[str, object]]] = [("reply", {"text": "word " * 80}) for _ in range(8)]
+	with reading(chrome, tmp_path, [*earlier, ("reply", {"text": text})]) as page:
+		offered = ["▶ démo 2.mp4", "▶ long.webm", "▶ Essai 100% réel.mp4"]
+		eventually(lambda: page.run(SHOWN) == offered, "a button per file of the machine, none for a name only cited")
+		at_end = "(({ scrollHeight, scrollTop, clientHeight }) => scrollHeight - scrollTop - clientHeight < 2)"
+		eventually(lambda: page.run(f"{at_end}(document.getElementById('thread'))"), "the thread to stay at its end")
 
+		(tmp_path / "out" / "long.webm").unlink()
 		page.press(f"{BUTTONS}[1]")
 		eventually(lambda: page.run(f"{BUTTONS}[1].textContent.startsWith('long.webm: ')"), "why the video does not come")
+
+
+def test_a_video_announced_before_it_is_written_is_offered_once_it_is(chrome: Devtools, tmp_path: Path) -> None:
+	machine = Machine()
+	with reading(chrome, tmp_path, [("reply", {"text": "Je lance le rendu vers `rendu.webm`."})], machine) as page:
+		shutil.copy(CLIP, tmp_path / "rendu.webm")
+		machine.reply("Fini : `rendu.webm`.")
+		eventually(lambda: page.run(SHOWN) == ["▶ rendu.webm"], "the button under the message that says it is done")
 
 
 def test_a_video_named_without_its_folder_plays_and_seeks(chrome: Devtools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,6 +134,7 @@ def test_a_video_named_without_its_folder_plays_and_seeks(chrome: Devtools, tmp_
 		("reply", {"text": "Voilà `clip été.webm`, et `broken.mp4`."}),
 	]
 	with reading(chrome, tmp_path, events) as page:
+		eventually(lambda: page.run(f"{SHOWN}.length") == 2, "the two buttons")
 		page.press(f"{BUTTONS}[0]")
 		eventually(lambda: page.run(f"{PLAYER}?.currentTime > 0"), "the video to play")
 		page.run(f"{PLAYER}.currentTime = 15")

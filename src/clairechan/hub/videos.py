@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
 from typing import TYPE_CHECKING
 
 from fastapi import FastAPI, Response
@@ -90,7 +91,12 @@ def add_videos(
 
 async def find(hub: Hub, conversation: Conversation, path: str) -> to_hub.VideoPiece | Response:
 	""" The size of a video and where its machine holds it, or the answer that tells why there is none. """
-	near = places(hub.store.texts(conversation.id))
+	near: list[str] = []
+	# A full path needs no search, which reads every text of the conversation
+	if not re.match(ABSOLUTE, path, re.IGNORECASE):
+		# A message naming a folder and its files gets buried under the paths of later calls: those naming the file go first
+		name = PureWindowsPath(path).name
+		near = places(sorted(hub.store.texts(conversation.id), key=lambda text: name not in text))
 	wanted = to_runner.Video(request=uuid.uuid4().hex, path=path, cwd=conversation.cwd, near=near, length=1)
 	try:
 		first = await ask(hub, conversation.runner, wanted)

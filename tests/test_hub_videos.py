@@ -12,6 +12,7 @@ from hub_clients import receive_until, runner, send
 from starlette.testclient import WebSocketTestSession
 
 from clairechan.hub.store import Store
+from clairechan.hub.videos import NEAR
 from clairechan.hub_protocol import to_hub, to_runner, videos
 
 # Constants
@@ -56,6 +57,14 @@ def test_a_phone_plays_a_video_of_the_machine_that_holds_the_conversation(
 
 		assert [film(path).status_code for path in ("secrets.toml", "gone.mp4")] == [404, 404]
 		assert film(str(tmp_path / "Ma demo.mp4")).status_code == 200
+
+		# A folder a reply named with its file, then more other paths than are searched
+		(tmp_path / "rendus").mkdir()
+		(tmp_path / "rendus" / "tour.mp4").write_bytes(FILM)
+		named = f"Dans `{tmp_path / 'rendus'}` : `tour.mp4`."
+		later: list[tuple[str, dict[str, object]]] = [("said", {"text": f"/tmp/{number}.log"}) for number in range(NEAR)]
+		store.add_events(conversation.id, [("reply", {"text": named}), *later])
+		assert film("tour.mp4").status_code == 200
 
 		url = film("Ma demo.mp4").json()["url"]
 		whole, first, seek = played(url, "", 3), played(url, "bytes=0-1", 1), played(url, "bytes=10000-", 1)
