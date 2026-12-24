@@ -59,11 +59,14 @@ export function foreign(text) {
 	return group;
 }
 
-// Markdown with its ``` code blocks, built as elements and text nodes only: nothing the model writes becomes markup
+// A code block, closed by as many marks as open it so that ```` holds ``` blocks, or open to the end while it is written
+export const CODE_BLOCK = /(`{3,})([\s\S]*?)(?:\1`*|$)/g;
+
+// Markdown with its code blocks, built as elements and text nodes only: nothing the model writes becomes markup
 export function rich(node, text) {
-	text.split("```").forEach((part, index) => {
-		if (index % 2) node.append(codeBlock(part.replace(/^[\w-]*\n/, "")));
-		else if (part.trim()) markdown(node, part);
+	text.split(CODE_BLOCK).forEach((part, index) => {
+		if (index % 3 === 2) node.append(codeBlock(part.replace(/^[\w-]*\n/, "")));
+		else if (index % 3 === 0 && part.trim()) markdown(node, part);
 	});
 	return node;
 }

@@ -475,6 +475,19 @@ def test_the_long_lines_of_code_wrap_at_a_tap_for_every_block_until_tapped_again
 		assert phone.run(overflows) == [True, False, True]
 
 
+def test_a_block_opened_with_four_marks_shows_the_code_block_inside_it(chrome: Devtools) -> None:
+	message = "Put this:\n```py\nx = 1\n```\nand build"
+	events: list[JsonDict] = [
+		{"id": 1, "kind": "reply", "text": f"To send:\n````text\n{message}\n````\nThen ```ls``` it.", "at": 1},
+		{"id": 2, "kind": "reply", "text": f"````text\n{message}", "at": 2},
+	]
+	with driven(chrome, events, "pre", touch=True) as phone:
+		blocks = phone.run("[...document.querySelectorAll('.msg pre')].map((pre) => pre.textContent)")
+		assert blocks == [f"{message}\n", "ls", message]
+		prose = phone.run("[...document.querySelectorAll('.msg p')].map((line) => line.textContent.trim())")
+		assert prose == ["To send:", "Then", "it."]
+
+
 SHOWN: str = """["drawer", "context", "more-menu", "settings", "maps", "map-area", "map-style", "map-versions"].filter((id) => {
 	const node = document.getElementById(id);
 	return id === "drawer" || id === "more-menu" ? node.classList.contains("open") : !node.closest("[hidden]");

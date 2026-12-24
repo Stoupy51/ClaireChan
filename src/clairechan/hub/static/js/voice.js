@@ -4,6 +4,7 @@ import { state } from "./state.js";
 import { $ } from "./dom.js";
 import { LOCALE } from "./i18n.js";
 import { api, send } from "./hub.js";
+import { CODE_BLOCK } from "./markdown.js";
 
 // Her voice: the hub's Japanese sound of a reply when it has a voice, else the phone's own voice reading the reply
 
@@ -69,7 +70,7 @@ export async function say(conversation, event) {
 
 function readAloud(text) {
 	if (!("speechSynthesis" in window)) return;
-	const utterance = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?```/g, "").slice(0, 600));
+	const utterance = new SpeechSynthesisUtterance(text.replace(CODE_BLOCK, "").slice(0, 600));
 	utterance.lang = LOCALE;
 	speechSynthesis.speak(utterance);
 }

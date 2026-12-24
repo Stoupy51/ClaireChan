@@ -12,14 +12,14 @@ IMAGES: int = 4
 IMAGE_CHARS: int = 8_000_000
 """ Maximum length in base64, about 6 MB per picture. """
 IMAGE_TYPES: dict[str, str] = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}
-MARKDOWN = re.compile(r"```[\s\S]*?(?:```|\Z)|`[^`\n]*`|!\[([^\]\n]*)\]\(([^)\n]+)\)")
+MARKDOWN = re.compile(r"(`{3,}+)[\s\S]*?(?:\1`*|\Z)|`[^`\n]*`|!\[(?P<alt>[^\]\n]*)\]\((?P<path>[^)\n]+)\)")
 
 
 # Functions
 def in_reply(text: str, folder: Path) -> dict[str, Picture]:
 	images: dict[str, Picture] = {}
 	for match in MARKDOWN.finditer(text):
-		dest = match[2]
+		dest = match["path"]
 		if not dest or dest in images:
 			continue
 		try:

@@ -42,7 +42,8 @@ KANA: re.Pattern[str] = re.compile(r"[぀-ヿ]")
 REASONING: re.Pattern[str] = re.compile(r"<reasoning>.*?</reasoning>", re.DOTALL)
 """ What Haiku thinks in English before some translations, which the engine would spell out letter by letter. """
 LATIN: re.Pattern[str] = re.compile(r"[A-Za-zÀ-ÿ]")
-CODE: re.Pattern[str] = re.compile(r"```.*?```", re.DOTALL)
+CODE: re.Pattern[str] = re.compile(r"(`{3,}+).*?\1`*", re.DOTALL)
+""" A code block, closed by as many marks as open it, so that one opened with four holds others. """
 QUOTES: re.Pattern[str] = re.compile("[「」『』]")
 
 
@@ -174,6 +175,8 @@ def to_translate(text: str) -> str:
 	""" What the translator is given of a line: without its code, cut to `LONGEST_LINE` letters.
 
 	>>> to_translate("Voici :```print(1)``` fait.")
+	'Voici : fait.'
+	>>> to_translate("Voici :````md\\n```x = 1``` puis\\n```` fait.")
 	'Voici : fait.'
 	"""
 	return CODE.sub("", text)[:LONGEST_LINE]
