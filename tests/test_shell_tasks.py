@@ -154,6 +154,8 @@ def test_a_turn_on_a_runner_goes_on_without_the_command_left_to_run(tmp_path: Pa
 		await wait_for(hub, "session")
 		await told.handle(decoded({"kind": "background", "conversation": "c1"}))
 		assert (await wait_for(hub, "reply"))["text"] == "Went on."
+		await wait_for(hub, "place")
+		await wait_for(hub, "context")
 		await told.close()
 
 	asyncio.run(scenario())
