@@ -45,6 +45,8 @@ LOAD: str = """JSON.stringify({
 	files: performance.getEntriesByType("resource").map((entry) => `${entry.responseStatus} ${entry.name}`),
 })"""
 """ What a page tells of its load: its address and state, its errors, and each file it fetched with its status, 0 when refused. """
+REFUSED: str = 'performance.getEntriesByType("resource").some((entry) => !entry.responseStatus)'
+""" Whether a file of the page never came, which Chrome does not always tell by an event. """
 QUESTIONS_MOCK: str = """
 window.__errors = [];
 window.addEventListener("error", (event) => window.__errors.push(String(event.message)));
@@ -253,7 +255,7 @@ def opened[D: Devtools](chrome: Devtools, server: PageServer, driver: Callable[[
 
 def loaded(page: Devtools, address: str) -> None:
 	""" Opens `address` in `page` and waits for its mock socket, which the page opens once its modules are loaded.
-	A page of which Chrome refused a file for want of network buffers, as on a busy CI runner, is loaded again, twice at most.
+	A page that lacks a file, for want of network buffers or a connection as on a busy CI runner, is loaded again, twice at most.
 	When it never does, tells how the page loaded, each file with its status, and why the loads that failed did. """
 	page.call("Network.enable")
 	for attempt in range(3):
@@ -263,10 +265,11 @@ def loaded(page: Devtools, address: str) -> None:
 		try:
 			eventually(lambda: page.run("Boolean(window.__socket)"), "the page to open its socket, its modules loaded")
 		except AssertionError as error:
-			if attempt == 2 or "net::ERR_NO_BUFFER_SPACE" not in page.failed:
+			if attempt == 2 or not page.run(REFUSED):
 				raise AssertionError(f"{error}: {page.run(LOAD)}, failed loads: {page.failed}") from None
-		if "net::ERR_NO_BUFFER_SPACE" not in page.failed:
-			return
+		else:
+			if "net::ERR_NO_BUFFER_SPACE" not in page.failed:
+				return
 		page.run('localStorage.removeItem("loads")')  # The mock counts its loads, which start over with this one
 
 
