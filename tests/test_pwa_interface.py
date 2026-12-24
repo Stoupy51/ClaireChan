@@ -311,6 +311,41 @@ def row(number: int) -> str:
 	return f"[...document.querySelectorAll('#list .item')].find((item) => item.textContent.includes('Plan {number}'))"
 
 
+LONG_TITLE: str = "Refaire le site de l'association avant la réunion de rentrée du mois prochain"
+
+
+def test_a_row_of_the_menu_holds_on_one_line_the_title_giving_way(chrome: Devtools) -> None:
+	found: list[JsonDict] = [{"conversation": "c2", "id": 1, "excerpt": "La maquette du site est prête."}]
+	with hub_page(chrome, {"/api/search": found}) as phone:
+		tell(phone, {
+			"kind": "conversation", "id": "c2", "title": LONG_TITLE, "runner": "pc", "account": "",
+			"updated": int(time.time()), "cwd": "", "session": "s2", "child": "",
+		})
+		# The most a row may hold: the assistant's conversation, unread and working
+		tell(phone, {"kind": "voice", "conversation": "c2"})
+		for number, kind in ((1, "reply"), (2, "prompt")):
+			tell(phone, {"kind": "event", "conversation": "c2", "event": {"id": number, "kind": kind, "text": "Go", "at": number}})
+		phone.press("document.getElementById('menu')")
+		eventually(lambda: box(phone, "document.getElementById('drawer')")["x"] == 0, "the menu to open")
+
+		item = "document.querySelector('#list .item:not(.current)')"
+		row_box, label, meta = (box(phone, item + part) for part in ("", ".querySelector('.label')", ".querySelector('.meta')"))
+		assert meta["top"] < label["bottom"] and meta["bottom"] > label["top"], "one line"
+		assert label["right"] <= meta["left"] and meta["right"] <= row_box["right"]
+		assert label["width"] >= 80, "enough of the title to know the conversation"
+		assert phone.run(f"(({{ scrollWidth, clientWidth }}) => scrollWidth > clientWidth)({item}.querySelector('.label'))")
+		for mark in (".env", ".busy"):
+			assert 0 < box(phone, f"{item}.querySelector('{mark}')")["width"] <= 8, f"{mark} is its colour alone"
+		assert phone.run(f"{item}.title") == "PC", "the machine, named under the pointer"
+
+		phone.run("""const search = document.getElementById('search');
+			search.value = 'maquette';
+			search.dispatchEvent(new Event('input'));""")
+		excerpt = "document.querySelector('#matches .excerpt')"
+		eventually(lambda: phone.run(f"!!{excerpt}"), "the messages found")
+		assert box(phone, excerpt)["top"] >= box(phone, f"{excerpt}.parentElement.querySelector('.label')")["bottom"]
+
+
 def test_the_conversations_of_the_menu_sit_under_the_day_they_last_moved(chrome: Devtools) -> None:
 	with drawer_of_days(chrome) as phone:
 		assert phone.run("""[...document.getElementById('list').children]

@@ -270,6 +270,7 @@ function conversationItem(conversation) {
 		item.title = `${status} · ${machineName(conversation.runner || "pc")}`;
 	} else {
 		if (conversation.runner) meta.append(machineBadge(conversation.runner));
+		if (conversation.runner) item.title = machineName(conversation.runner);
 		if (conversation.id === state.voice) meta.append(voiceBadge());
 		if (state.busy.has(conversation.id)) meta.append(element("span", "busy", t("working")));
 	}
