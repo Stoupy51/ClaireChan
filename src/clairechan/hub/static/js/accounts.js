@@ -7,10 +7,13 @@ import { t } from "./i18n.js";
 import { send } from "./hub.js";
 import { notice } from "./thread.js";
 import { renderBar } from "./conversations.js";
-import { menuItem, placeMenu } from "./machines.js";
+import { menuItem, placeMenu, svgIcon } from "./machines.js";
 import { accountLabel, usedOf } from "./usage.js";
 
-// The account a conversation runs on: a button that picks another where its machine has several, its name alone elsewhere
+const PIN = "M9 3h6v6l3 4v2H6v-2l3-4zM12 15v6";
+
+// The account a conversation runs on: a button that picks another, or holds it there, where its machine has several,
+// with a pin while the user's pick holds, and its name alone elsewhere
 export function accountPicker(conversation) {
 	const names = state.accounts.by_runner?.[conversation.runner] || [];
 	const label = accountLabel(conversation.account, names);
@@ -31,7 +34,8 @@ export function accountPicker(conversation) {
 
 	const button = element("button", "info account-button", label);
 	button.type = "button";
-	button.ariaLabel = button.title = `${t("account")}: ${label}`;
+	button.ariaLabel = button.title = t(conversation.account_picked ? "accountHeld" : "accountOf", label);
+	if (conversation.account_picked) button.prepend(svgIcon(PIN, "pin"));
 	button.popoverTargetElement = menu;
 	menu.ontoggle = (event) => {
 		if (event.newState !== "open") return renderBar();
@@ -45,7 +49,7 @@ export function accountPicker(conversation) {
 }
 
 async function switchAccount(conversation, account, label) {
-	if (account === conversation.account) return;
+	if (account === conversation.account && conversation.account_picked) return;
 	const codex = state.accounts.models?.[conversation.runner] || {};
 	const chatgpt = Object.hasOwn(codex, account);
 	if (chatgpt !== Object.hasOwn(codex, conversation.account)) {

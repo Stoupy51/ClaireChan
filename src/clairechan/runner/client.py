@@ -134,7 +134,9 @@ class Runner:
 			case to_runner.Model(conversation=conversation, account=account) if account:
 				self.pool.pick(account, conversation)
 				self.picked[conversation] = account
-				self.told.discard(conversation)
+				# Held on the account it runs on, its session already knows what was said
+				if not (live := self.processes.get(conversation)) or live.account.name != account:
+					self.told.discard(conversation)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Promote() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
@@ -221,26 +223,22 @@ class Runner:
 				self.processes.pop(engine.conversation, None)
 			case to_hub.Session() if engine.account.engine == "codex":
 				await self.send(account_list(self.pool))
-			case to_hub.Limits(used=used, allowed=allowed):
-				self.pool.update(engine.account.name, used, allowed=allowed)
+			case to_hub.Limits(used=used, allowed=allowed, resets=resets):
+				self.pool.update(engine.account.name, used, resets, allowed=allowed)
 			case _:
 				pass
 		await self.deliver(to_hub.ENCODER.encode(to_hub.Event(conversation=engine.conversation, event=told)).decode())
 		telling = asyncio.ensure_future(shell_tasks.tell_live(self, engine.conversation))
 		self.telling.add(telling)
 		telling.add_done_callback(self.telling.discard)
-		match told:
-			case to_hub.Failed() if engine.limited and engine.account.engine == "claude":
-				self.copy_soon(engine.conversation)
-				await self.switch_account(engine)
-			case to_hub.Reply() | to_hub.Failed():
-				self.copy_soon(engine.conversation)
-			case _:
-				pass
+		if isinstance(told, to_hub.Reply | to_hub.Failed):
+			self.copy_soon(engine.conversation)
+		if isinstance(told, to_hub.Failed) and engine.limited and engine.account.engine == "claude":
+			await self.switch_account(engine, told.retry_at)
 
-	async def switch_account(self, process: Agent) -> None:
+	async def switch_account(self, process: Agent, reset: int) -> None:
 		conversation, name = process.conversation, process.account.name
-		self.pool.exhaust(name, conversation=conversation)
+		self.pool.exhaust(name, conversation, reset)
 		self.picked = {key: account for key, account in self.picked.items() if (key, account) != (conversation, name)}
 		if self.pool.for_model(name, "", self.picked.get(conversation, "")) == process.account:
 			return

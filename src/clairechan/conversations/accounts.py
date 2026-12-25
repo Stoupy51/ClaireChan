@@ -56,7 +56,6 @@ class AccountsFile(msgspec.Struct, frozen=True):
 	account: list[Entry] = []
 
 
-
 @dataclass(frozen=True)
 class Account:
 	name: str
@@ -146,10 +145,10 @@ class Pool:
 	accounts: list[Account]
 	preferred: str = ""
 	""" The account the hub picked for new conversations, which still leave it once it nears its limits. Empty for the first. """
-	used: dict[str, float] = field(default_factory=dict[str, float])
-	""" The fullest window of each account's limits, from 0 to 1, by its name. """
+	used: dict[str, list[tuple[float, float]]] = field(default_factory=dict[str, list[tuple[float, float]]])
+	""" How full each window of each account's limits is, from 0 to 1, and when it resets, in Unix seconds, by the account's name. """
 	resting: dict[str, float] = field(default_factory=dict[str, float])
-	""" Until when, in `time.monotonic` seconds, each account that hit its limits is left aside. """
+	""" Until when, in Unix seconds, each account that hit its limits is left aside. """
 	refused: dict[str, str] = field(default_factory=dict[str, str])
 	""" The last account that refused a turn of each conversation, by its id, until the user picks one again. """
 
@@ -168,13 +167,12 @@ class Pool:
 			if not entry.name:
 				LOG.warning("An account of %s has no name, left out: %s", file, entry)
 
-		named = [entry for entry in entries if entry.name]
 		accounts = [
 			Account(
 				entry.name, path_of(entry.config), path_of(entry.token_file), entry.engine, entry.reviewer,
 				entry.effort if entry.effort in EFFORTS else "",
 			)
-			for entry in named
+			for entry in entries if entry.name
 		]
 		return cls(accounts or [Account(DEFAULT)])
 
@@ -252,36 +250,38 @@ class Pool:
 			raise ValueError(f"No {engine} account is available")
 		return self.choose(current, engines=(engine,))
 
-	def update(self, name: str, used: dict[str, float], *, allowed: bool, now: float | None = None) -> None:
-		""" Records what a session of the account told of its limits. """
-		self.used[name] = max(used.values(), default=0.0)
+	def update(self, name: str, used: dict[str, float], resets: dict[str, int], *, allowed: bool) -> None:
+		""" Records what a session of the account told of its limits, by window. """
+		self.used[name] = [(share, resets.get(window, float("inf"))) for window, share in used.items()]
 		if not allowed:
-			self.exhaust(name, now)
+			self.exhaust(name)
 
-	def exhaust(self, name: str, now: float | None = None, conversation: str = "") -> None:
-		""" Leaves the account aside for `REST_S`: it is at its limits, or refused a turn of the `conversation` when one is given. """
-		self.resting[name] = (time.monotonic() if now is None else now) + REST_S
+	def exhaust(self, name: str, conversation: str = "", reset: int = 0) -> None:
+		""" Leaves the account aside until its limits reset, for `REST_S` at most: it is at them, or refused a turn of the
+		`conversation` when one is given. `reset` is what the refusal told of it, 0 to go by the windows nearly full. """
+		now = time.time()
+		ends = [reset] if reset else [end for share, end in self.used.get(name, []) if share > SWITCH_AT]
+		self.resting[name] = min([now + REST_S, *(end for end in ends if end > now)])
 		if conversation:
 			self.refused[conversation] = name
 
-	def room(self, name: str, now: float | None = None) -> float:
-		""" What is left of the account's fullest window, 0 while it rests. """
-		if self.resting.get(name, 0.0) > (time.monotonic() if now is None else now):
-			return 0.0
-		return 1.0 - self.used.get(name, 0.0)
+	def room(self, name: str) -> float:
+		""" What is left of the account's fullest window, 0 while it rests. A window counts until it resets. """
+		windows = [(1.0, self.resting.get(name, 0.0)), *self.used.get(name, [])]
+		return 1.0 - max((share for share, end in windows if end > time.time()), default=0.0)
 
-	def choose(self, current: str, now: float | None = None, engines: tuple[str, ...] = ENGINES) -> Account:
+	def choose(self, current: str, engines: tuple[str, ...] = ENGINES) -> Account:
 		""" Where the next turn on `current` goes, of `engines`: there with room left, else its engine's roomiest, else the roomiest.
 
 		>>> pool = Pool([Account("perso"), Account("codex", engine="codex"), Account("pro")])
-		>>> pool.update("perso", {"five_hour": 0.5, "seven_day": 0.2}, allowed=True)
+		>>> pool.update("perso", {"five_hour": 0.95, "seven_day": 0.2}, {"five_hour": 1_000_000_000}, allowed=True)
 		>>> pool.choose("perso").name
 		'perso'
-		>>> pool.update("perso", {"five_hour": 0.95}, allowed=True)
+		>>> pool.update("perso", {"five_hour": 0.95}, {}, allowed=True)
 		>>> pool.choose("perso").name, pool.choose("perso", engines=("codex",)).name
 		('pro', 'codex')
-		>>> pool.exhaust("pro", now=0.0)
-		>>> pool.choose("perso", now=10.0).name, pool.choose("perso", now=10.0, engines=("claude",)).name
+		>>> pool.exhaust("pro")
+		>>> pool.choose("perso").name, pool.choose("perso", engines=("claude",)).name
 		('codex', 'perso')
 		>>> Pool([Account("codex", engine="codex")]).choose("codex", engines=("claude",)).name
 		'default'
@@ -289,12 +289,12 @@ class Pool:
 		# Without an account of these engines, Claude Code's own login, never another engine's folder
 		candidates = [account for account in self.accounts if account.engine in engines] or [Account(DEFAULT)]
 		own = next((account for account in candidates if account.name == current), None)
-		if own and self.room(own.name, now) > 1.0 - SWITCH_AT:
+		if own and self.room(own.name) > 1.0 - SWITCH_AT:
 			return own
 		engine = own.engine if own else self.find(current).engine
-		roomy = [account for account in candidates if self.room(account.name, now) > 1.0 - SWITCH_AT]
+		roomy = [account for account in candidates if self.room(account.name) > 1.0 - SWITCH_AT]
 		if same := [account for account in roomy if account.engine == engine]:
-			return max(same, key=lambda account: self.room(account.name, now))
-		best = max(candidates, key=lambda account: self.room(account.name, now))
-		return best if not own or self.room(best.name, now) > self.room(own.name, now) else own
+			return max(same, key=lambda account: self.room(account.name))
+		best = max(candidates, key=lambda account: self.room(account.name))
+		return best if not own or self.room(best.name) > self.room(own.name) else own
 

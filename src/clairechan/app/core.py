@@ -292,8 +292,8 @@ class Core(QObject):
 				self.on_session_died(session)
 			case to_hub.Expired(request=request):
 				self.permissions.expire(session, request)
-			case to_hub.Limits(used=used, allowed=allowed):
-				self.pool.update(session.account.name, used, allowed=allowed)
+			case to_hub.Limits(used=used, allowed=allowed, resets=resets):
+				self.pool.update(session.account.name, used, resets, allowed=allowed)
 			case (
 				stream.Started() | to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting()
 				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Answered() | to_hub.Place()
@@ -306,7 +306,7 @@ class Core(QObject):
 		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
 			self.hub.link.tell(session.conversation.id, told)
 		if isinstance(told, to_hub.Failed) and told.text != STOPPED and (told.retry_at or self.pool.room(session.account.name) <= 0):
-			QTimer.singleShot(0, partial(desktop.on_rate_limit, self, session))
+			QTimer.singleShot(0, partial(desktop.on_rate_limit, self, session, told.retry_at))
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """

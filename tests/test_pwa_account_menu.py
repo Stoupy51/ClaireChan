@@ -3,10 +3,10 @@
 import json
 
 import pytest
-from pwa_pages import EVENTS, Devtools
+from pwa_pages import EVENTS, QUESTIONS_MOCK, Devtools
 from stouputils.typing import JsonDict
 from test_pwa_gestures import Gestures, driven, tell
-from test_pwa_interface import C1, box
+from test_pwa_interface import C1, box, hub_page
 from waiting import eventually
 
 # Constants
@@ -82,12 +82,6 @@ def test_picking_chatgpt_on_a_pc_asks_first_and_shows_no_model_of_claude(chrome:
 		button, menu = box(page, BUTTON), box(page, MENU)
 		assert (menu["left"], menu["top"]) == (button["left"], button["bottom"] + 6)
 
-		# The account it has already changes nothing
-		page.press(ROW.format("Claude Pro"))
-		eventually(lambda: page.run(f"{MENU} === null"), "the menu to close")
-		assert picks(page) == []
-
-		page.press(BUTTON)
 		page.press(ROW.format("ChatGPT"))
 		asked = "document.querySelector('dialog[open] p')?.textContent"
 		question = "Send the full history to ChatGPT and continue with ChatGPT Plus on the next message?"
@@ -98,6 +92,45 @@ def test_picking_chatgpt_on_a_pc_asks_first_and_shows_no_model_of_claude(chrome:
 
 		tell(page, CONVERSATION | {"account": "chatgpt", "model": ""})
 		assert page.run(f"{MODEL}.textContent") == "Default model · High"
+		assert page.run("window.__errors") == []
+
+
+@pytest.mark.parametrize(("language", "title"), [
+	("en", "Account: Claude Pro, held until it refuses a message"),
+	("fr", "Compte\xa0: Claude Pro, tenu jusqu'à ce qu'il refuse un message"),
+])
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (820, 1180), (1180, 820)])
+def test_a_tap_on_the_account_ticked_holds_it_and_a_pin_shows_it(
+	chrome: Devtools, language: str, title: str, width: int, height: int,
+) -> None:
+	mock = QUESTIONS_MOCK + f'localStorage.setItem("claire.lang", "{language}");'
+	with hub_page(chrome, {}, mock=mock) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 2, "mobile": True})
+		started(page)
+		pin = f"{BUTTON}.querySelector('svg.pin')"
+		assert page.run(f"{pin} === null")
+
+		page.press(BUTTON)
+		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open")
+		page.press(ROW.format("Claude Pro"))
+		eventually(lambda: [each["account"] for each in picks(page)] == ["default"], "the pick to be sent")
+
+		tell(page, CONVERSATION | {"account_picked": True})
+		button, drawn, bar = box(page, BUTTON), box(page, pin), box(page, "document.getElementById('where')")
+		assert min(drawn["width"], drawn["height"]) >= 12
+		# The end of a phone's bar fades out over 20 pixels
+		assert bar["left"] <= button["left"] < drawn["left"] and drawn["right"] < button["right"] <= bar["right"] - 20
+		assert page.run(f"[{BUTTON}.title, {BUTTON}.ariaLabel]") == [title, title]
+
+		# Held already, it has nothing more to ask of the hub
+		page.press(BUTTON)
+		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open again")
+		page.press(ROW.format("Claude Pro"))
+		eventually(lambda: page.run(f"{MENU} === null"), "the sheet to close")
+		assert len(picks(page)) == 1
+
+		tell(page, CONVERSATION | {"account": "Fabien", "account_picked": False})
+		assert page.run(f"{pin} === null")
 		assert page.run("window.__errors") == []
 
 

@@ -100,9 +100,9 @@ def test_codex_bounds_tool_history_unless_the_account_sets_its_own_budget(tmp_pa
 def test_quota_never_overrides_the_current_or_explicit_provider() -> None:
 	pool = Pool([Account("claude"), Account("plus", engine="codex")])
 	for current, other, model in (("plus", "claude", "gpt-6.3-astra"), ("claude", "plus", "opus")):
-		pool.update(current, {"week": 1.0}, allowed=True)
+		pool.update(current, {"week": 1.0}, {}, allowed=True)
 		assert pool.for_model(current, "").name == pool.for_model(other, model).name == current
-		pool.update(current, {}, allowed=True)
+		pool.update(current, {}, {}, allowed=True)
 
 
 def test_plan_labels_follow_the_local_login_without_renaming_accounts(tmp_path: Path) -> None:

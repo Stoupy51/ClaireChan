@@ -35,10 +35,10 @@ def listed(hub: Hub) -> to_client.Accounts:
 
 
 def switch(hub: Hub, conversation: Conversation, message: from_client.Model) -> tuple[str, str]:
-	""" Puts a conversation on the account picked, for its caller to save.
-	Returns that account, empty when nothing changes, and the model picked, empty when the account does not run it. """
+	""" Puts a conversation on the account picked, or holds it on the one it has, for its caller to save.
+	Returns that account, empty when its machine does not have it, and the model picked, empty when the account does not run it. """
 	offered, account = hub.accounts.get(conversation.runner), message.account
-	if not offered or account not in offered.names or account == conversation.account:
+	if not offered or account not in offered.names:
 		return "", message.model
 
 	codex = account in offered.models

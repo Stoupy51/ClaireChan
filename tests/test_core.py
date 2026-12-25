@@ -423,7 +423,7 @@ def test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_
 	assert core_.hub
 	conversation = core_.registry.adopt("phone-1", "Site", "s1")
 	conversation.account = "pro"
-	core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+	core_.pool.update("max", {"five_hour": 1.0}, {}, allowed=False)
 	first = fake(core_.session_of(conversation))
 	first.busy = True
 
@@ -474,7 +474,7 @@ def test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until
 		core_.sessions.clear()
 		core_.registry = Registry(tmp_path / "conversations.json", tmp_path / "session_id")
 		core_.pool = Pool(core_.pool.accounts)
-		core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+		core_.pool.update("max", {"five_hour": 1.0}, {}, allowed=False)
 
 	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "max"}))
 	# Neither the restart nor the hub coming back undoes a pick that no prompt followed yet
@@ -512,7 +512,7 @@ def test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only
 ) -> None:
 	core_, _told = paired
 	assert core_.hub
-	core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+	core_.pool.update("max", {"five_hour": 1.0}, {}, allowed=False)
 	known = {"session": "s1", "account": "max", "account_picked": picked}
 	core_.hub.on_message(decoded({"kind": "conversations", "conversations": [{"id": "phone-1", "runner": "server"} | known]}))
 	core_.hub.on_message(decoded({"kind": "focus", "conversation": "phone-1"}))
@@ -520,6 +520,30 @@ def test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only
 
 	core_.hub.on_message(decoded({"kind": "prompt", "conversation": "phone-2", "text": "Encore."} | known))
 	assert core_.sessions["phone-2"].account.name == account
+
+
+@pytest.mark.parametrize(("clock", "account"), [(1_999, "pro"), (2_000, "max")])
+@pytest.mark.parametrize(("used", "failed"), [
+	({"five_hour": 0.95, "seven_day": 0.2}, None),
+	({"five_hour": 1.0, "seven_day": 0.2}, to_hub.Failed(text="rate_limit")),
+	({}, to_hub.Failed(text="rate_limit", retry_at=2_000)),
+], ids=["near", "refused", "refused without figures"])
+def test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], monkeypatch: pytest.MonkeyPatch,
+	used: dict[str, float], failed: to_hub.Failed | None, clock: int, account: str,
+) -> None:
+	core_, _told = paired
+	now = SimpleNamespace(time=lambda: 1_000)
+	monkeypatch.setattr("clairechan.conversations.accounts.time", now)
+	other = core_.session_of(core_.registry.adopt("phone-1", "Site", "s1", account="max"))
+	resets = {"five_hour": 2_000, "seven_day": 9_000}
+	core_.on_happened(other, to_hub.Limits(used=used, allowed=not failed, account="max", resets=resets))
+	if failed:
+		core_.on_happened(other, failed)
+		QApplication.processEvents()
+
+	now.time = lambda: clock
+	assert core_.session_of(core_.registry.adopt("phone-2", "Menu", "s2", account="max")).account.name == account
 
 
 def test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said_each_time(

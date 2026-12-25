@@ -11,6 +11,24 @@
 	"test_a_clear_closes_the_session_and_the_next_one_starts_from_the_new_id": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[near-1999-pro]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[near-2000-max]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[refused without figures-1999-pro]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[refused without figures-2000-max]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[refused-1999-pro]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_closed_conversation_stays_on_its_account_once_the_limits_told_of_it_reset[refused-2000-max]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

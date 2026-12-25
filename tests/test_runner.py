@@ -142,7 +142,7 @@ def test_a_runner_tells_the_hub_what_its_conversation_does_and_relays_the_users_
 		assert hub.types()[:5] == ["session", "limits", "said", "place", "reply"]
 		session = {"kind": "session", "session": "fake", "account": "perso"}
 		assert hub.sent[0] == {"kind": "event", "conversation": "c1", "event": session}
-		assert runner.pool.used["perso"] == 0.25
+		assert runner.pool.room("perso") == 0.75
 
 		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "text": "write notes.txt"}))
 		assert (await wait_for(hub, "asked"))["input"] == {"file_path": "notes.txt"}
