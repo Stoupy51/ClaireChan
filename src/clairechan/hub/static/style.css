@@ -945,6 +945,22 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 .task-output code { color: var(--muted); font-size: 0.72rem; }
 .task-output pre { margin: 4px 0 12px; padding: 10px 12px; max-height: 45dvh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--code); font-family: var(--mono); font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* A tablet, a wide screen under a finger: its menu is short, and its home bar needs less room than the inset it tells */
+@media (min-width: 761px) and (min-height: 461px) and (hover: none) {
+	.drawer { --gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom) - 8px); }
+	.side { padding-bottom: max(12px, env(safe-area-inset-bottom) - 8px); }
+	.composer { margin-bottom: max(14px, env(safe-area-inset-bottom) - 6px); }
+	.drawer-head .face { width: 34px; height: 34px; }
+	/* One line per account until a tap: its name, then each window's share over its bar */
+	.usage:not(.open) .account { grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: 5.5em; column-gap: 10px; align-items: center; min-height: 24px; }
+	.usage:not(.open) .account-name { grid-column: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	.usage:not(.open) .meter { grid-column: auto; grid-template-columns: auto auto; justify-content: space-between; line-height: 1.3; }
+	.usage:not(.open) .meter > span:last-child { grid-column: 2; }
+	.usage:not(.open) .meter .track { grid-area: 2 / 1 / 3 / -1; height: 3px; }
+	.usage:not(.open) .meter:has(.pace) .track::after { top: -2px; height: 7px; }
+	.usage:not(.open) time { display: none; }
+}
+
 /* A phone, upright or on its side: narrow or short */
 @media (max-width: 760px), (max-height: 460px) {
 	#menu { display: grid; }

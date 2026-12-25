@@ -291,7 +291,10 @@ export function renderUsage() {
 	const accounts = [...grouped.values()];
 	// A click beside an account's name, which picks that account, has the PC read the limits again
 	box.onclick = (event) => {
-		if (!(/** @type {Element} */ (event.target)).closest("button")) send({ kind: "limits" }) || notice(t("noConnection"));
+		if ((/** @type {Element} */ (event.target)).closest("button")) return;
+		// A tablet's lines of accounts unfold, and fold back
+		box.classList.toggle("open");
+		send({ kind: "limits" }) || notice(t("noConnection"));
 	};
 	box.replaceChildren(...accounts.map((name) => {
 		const block = element("div", name === preferred ? "account preferred" : "account");
