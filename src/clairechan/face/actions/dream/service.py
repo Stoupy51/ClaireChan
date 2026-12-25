@@ -18,7 +18,7 @@ from clairechan.claude_code import PROJECTS, SESSION_ID
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.base import ask_core
-from clairechan.face.actions.dream import load
+from clairechan.face.actions.dream import load, repair
 from clairechan.face.actions.dream.kinds import by_kind, by_kind_table
 from clairechan.face.actions.dream.measures import Pass, Session, compare, measure
 from clairechan.face.actions.dream.memory import HOME, REPO, STATE, git, read_state
@@ -27,6 +27,7 @@ from clairechan.face.actions.dream.rollouts import SESSIONS, measure_rollout, re
 from clairechan.face.actions.dream.transcripts import Digest, batches, first_dream_start, measure_transcript, read_transcript
 from clairechan.i18n import tr
 from clairechan.link import to_core
+from clairechan.paths import ROOT
 
 # Constants
 DIGESTS: Path = HOME / "digests"
@@ -77,12 +78,17 @@ Steps:
 	Follow the memory format of your own instructions. Write a memory as what is true now, not as the story of a session.
 	Never propose again what a refusal turned down, unless its reason asks for it.
 5. Write rapport.md in the language the user writes in: the number of sessions read, the measures dream_digest gave,
-	copied as they are, a line on what moved most, then each proposal under the number
+	copied as they are, a line on what moved most, then a section "Problems", then each proposal under the number
 	dream_propose gave it, with the sessions and a quote that support it, then what no proposal can carry
 	(a hook, settings.json, a script, a program that costs the computer more than its work needs),
 	as suggestions the user applies by hand.
 	End by saying that "applique la proposition N" and "refuse la proposition N" decide each one.
-6. Call dream_done, last: the next dream then starts where this one stopped reading.
+	"Problems" ranks what is still open by what it cost the user: what happened, how often, the sessions, a quote, the cause
+	when a digest or the code proves it, or that it is unknown. A problem a commit fixed since, dated by {ROOT / ".git/logs/HEAD"},
+	goes in one line at its end. It holds facts and no design of a fix, which whoever repairs it works out from the code.
+6. Call dream_done, last, with how many open problems a change to the code of ClaireChan or to a hook could settle:
+	above 0, a repair session starts on this report and fixes those it can prove, uncommitted. Tell the user so in the report.
+	The next dream then starts where this one stopped reading.
 	A dream that stops before this step leaves them to the next one.
 
 Reading a digest:
@@ -101,7 +107,9 @@ Findings:
 - One per line: its kind, the session id, its engine, and a quote of 200 characters at most taken from the digest.
 - The kinds: missing knowledge (the session had to find out, or was told, what a memory could have said),
 	memory ignored (a memory, rule or skill covered it and the session did otherwise), memory stale (what happened contradicts one),
-	tool misconfigured (the same tool call fails again and again), repeated correction (the user corrects the same thing twice).
+	tool misconfigured (the same tool call fails again and again), repeated correction (the user corrects the same thing twice),
+	problem (something broke or was lost for the user, with its time: a bug of ClaireChan, its hub or a hook, a message
+	left unread, a session cut or never resumed, a test or CI that failed, a limit reached, work done twice).
 - A session that went well gives no finding. Do not report what MEMORY.md already covers and the session followed.
 """.strip()
 """ What the dream session is asked every time, before the model of its readers. """
@@ -211,8 +219,9 @@ def starting_points(folders: list[list[Path]], offsets: dict[str, int]) -> dict[
 	return starts
 
 
-def done() -> str:
-	""" Ends the dream: the transcripts its digest read are not read again by the next one. """
+def done(problems: int) -> str:
+	""" Ends the dream: the transcripts its digest read are not read again by the next one.
+	A repair follows when its report leaves `problems` open that a change of code could settle. """
 	state = read_state()
 	if "read" not in state:
 		return "Refused: no dream is under way, call dream_digest first."
@@ -223,5 +232,6 @@ def done() -> str:
 	with stp.super_open(STATE, "w") as file:
 		file.write(json.dumps(state))
 	load.JOURNAL.unlink(missing_ok=True)
-	return "Done: the next dream starts where this one stopped reading."
+	told = "Done: the next dream starts where this one stopped reading."
+	return f"{told} {repair.launch()}" if problems else told
 

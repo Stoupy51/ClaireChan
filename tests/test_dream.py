@@ -17,7 +17,7 @@ from stouputils.typing import JsonDict
 from clairechan.conversations import accounts, registry
 from clairechan.face.actions import find, route
 from clairechan.face.actions.agents import children
-from clairechan.face.actions.dream import load, memory as dream_memory, proposals, rollouts, service as dream, transcripts
+from clairechan.face.actions.dream import load, memory as dream_memory, proposals, repair, rollouts, service as dream, transcripts
 from clairechan.face.actions.report import Answer
 
 # Constants
@@ -92,7 +92,7 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 	os.utime(session, (long_ago, long_ago))
 
 	assert str(find("dream_digest").run({})).startswith("No digest file: 0.0 MB of transcripts read")
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 
 	rows: list[JsonDict] = [
 		{"type": "user", "message": {"content": "Lance les tests"}, **said},
@@ -112,7 +112,7 @@ def test_a_digest_holds_what_was_said_since_the_last_dream_and_nothing_claude_co
 	own.write_text(json.dumps(asked) + "\n", encoding="utf-8", newline="\n")
 
 	assert f"Digest file: {dream.DIGESTS / '1.md'}" in str(find("dream_digest").run({}))
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 	assert (dream.DIGESTS / "1.md").read_text(encoding="utf-8") == (
 		"## Session abc: Tests\nEngine: Claude Code\nProject: D:/repo\nFrom 2026-11-12T10:00:00Z to 2026-11-12T10:00:00Z\n"
 		"USER: Lance les tests\nERROR: Exit code 1\n"
@@ -136,7 +136,7 @@ def test_a_digest_reads_every_claude_account_and_a_conversation_that_changed_acc
 	before.parent.mkdir(parents=True)
 	before.write_text(said("Hier"), encoding="utf-8", newline="\n")
 	find("dream_digest").run({})
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 
 	max_project = tmp_path / "max" / "projects" / "project"
 	max_project.mkdir(parents=True)
@@ -165,7 +165,7 @@ def test_the_codex_sessions_are_read_from_their_own_first_dream_on_without_the_r
 	claude.parent.mkdir(parents=True)
 	claude.write_text(json.dumps({"type": "user", "message": {"content": "Hier"}, "cwd": "D:/repo", "timestamp": "T"}) + "\n")
 	find("dream_digest").run({})
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 
 	day = rollouts.SESSIONS / "2026" / "11" / "12"
 	day.mkdir(parents=True)
@@ -248,7 +248,7 @@ def test_each_pass_measures_the_tasks_corrections_and_errors_of_each_engine_agai
 		"tasks": 2, "done": 1, "corrections": 1, "replies": 2, "tool_calls": 1, "errors": 1, "shell_edits": 0,
 		"read": 700, "input": 200, "write": 0, "output": 30,
 	}
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 
 	with session.open("a", encoding="utf-8", newline="\n") as file:
 		file.write(json.dumps({"type": "user", "message": {"content": "Merci, et le README ?"}, **said}) + "\n")
@@ -256,7 +256,7 @@ def test_each_pass_measures_the_tasks_corrections_and_errors_of_each_engine_agai
 	assert f"Measures of this pass, against {date.today().isoformat()}." in answer
 	assert "| Tasks done | 1 of 2 | 1 of 1 |" in answer
 	assert "| Corrections per 100 tasks | 50 (1) | 0 (0), -100 % |" in answer
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 	assert len(json.loads(dream.STATE.read_text(encoding="utf-8"))["passes"]) == 2
 
 
@@ -280,7 +280,7 @@ def test_the_dream_is_told_what_loaded_the_computer_with_the_session_behind_it_u
 	assert "Load: 2 loaded minutes, 1 with the processor full and 1 with less than 4 GB of memory free." in told
 	assert "| java.exe | MGS review | 0.1 | 4.0 GB |" in told
 
-	find("dream_done").run({})
+	find("dream_done").run({"problems": "0"})
 	assert "Load: 0 loaded minutes" in str(find("dream_digest").run({}))
 
 
@@ -321,10 +321,10 @@ def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_nex
 
 	find("dream_digest").run({})
 	assert "Digest file" in str(find("dream_digest").run({}))
-	assert str(find("dream_done").run({})).startswith("Done")
+	assert str(find("dream_done").run({"problems": "0"})).startswith("Done")
 	assert "No digest file" in str(find("dream_digest").run({}))
-	assert str(find("dream_done").run({})).startswith("Done")
-	assert str(find("dream_done").run({})).startswith("Refused")
+	assert str(find("dream_done").run({"problems": "0"})).startswith("Done")
+	assert str(find("dream_done").run({"problems": "0"})).startswith("Refused")
 
 
 def test_a_proposal_is_a_commit_naming_its_sessions_and_never_leaves_the_memory_folder(memory: Path) -> None:
@@ -452,14 +452,13 @@ def test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dr
 	assert not proposals.proposals()
 
 
-@pytest.mark.parametrize(("asked", "readers"), [({}, "sonnet"), ({"readers": "opus"}, "opus")])
-def test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model(
-	memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: dict[str, str], readers: str,
-) -> None:
-	briefs: list[str] = []
+@pytest.fixture
+def launched(memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
+	""" The commands that start the sister sessions of the dream, none of which runs. """
+	commands: list[tuple[str, ...]] = []
 
 	def run(*command: str, **_: object) -> subprocess.CompletedProcess[str]:
-		briefs.append(command[-1])
+		commands.append(command)
 		return subprocess.CompletedProcess(command, 0, "backgrounded - ab12 - Dream", "")
 
 	def ignored(*_: object) -> None:
@@ -469,10 +468,32 @@ def test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model(
 	monkeypatch.setattr(children, "run", run)
 	monkeypatch.setattr(children, "lower_priority", ignored)
 	monkeypatch.setattr(children.Children, "start_watching", ignored)
-	monkeypatch.setattr(dream, "CHILDREN", children.Children())
-	find("dream").run({"account": "default", **asked})
+	def account(_: object) -> str:
+		return "default"
 
-	assert [brief.splitlines()[-1] for brief in briefs] == [f"Readers: {readers}"]
+	for module in (dream, repair):
+		monkeypatch.setattr(module, "CHILDREN", children.Children())
+		monkeypatch.setattr(module, "ask_core", account)
+	return commands
+
+
+@pytest.mark.parametrize(("asked", "readers"), [({}, "sonnet"), ({"readers": "opus"}, "opus")])
+def test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model(
+	launched: list[tuple[str, ...]], asked: dict[str, str], readers: str,
+) -> None:
+	find("dream").run(asked)
+	assert [command[-1].splitlines()[-1] for command in launched] == [f"Readers: {readers}"]
+
+
+def test_a_dream_that_leaves_problems_open_starts_a_repair_once(launched: list[tuple[str, ...]]) -> None:
+	find("dream_digest").run({})
+	assert "(ab12)" in str(find("dream_done").run({"problems": "2"}))
+	assert [command[1:3] for command in launched] == [("-n", "Repair")]
+
+	assert str(find("dream_done").run({"problems": "2"})).startswith("Refused")
+	find("dream_digest").run({})
+	find("dream_done").run({"problems": "0"})
+	assert len(launched) == 1
 
 
 def test_a_dream_without_an_index_still_digests_and_proposes_one_and_without_a_memory_repository_says_so(

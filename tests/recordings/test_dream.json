@@ -5,6 +5,10 @@
 	"test_a_digest_reads_every_claude_account_and_a_conversation_that_changed_account_once": [
 		"file dream: {measures: {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}, offsets: {*: number}, passes: [{day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}], read: {*: number}}"
 	],
+	"test_a_dream_that_leaves_problems_open_starts_a_repair_once": [
+		"file children: {*: {config: str, dream: bool, name: str, quiet: bool, wake: bool}}",
+		"file dream: {offsets: {}, passes: [{day: str, figures: [], kinds: []}]}"
+	],
 	"test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one": [
 		"file dream: {offsets: {*: number}, passes: [{day: str, figures: [], kinds: []}, {day: str, figures: [{corrections: number, done: number, engine: str, errors: number, input: number, kind: str, output: number, read: number, replies: number, scope: str, shell_edits: number, tasks: number, tool_calls: number, write: number}], kinds: []}]}"
 	],

@@ -33,8 +33,12 @@ ACTIONS: list[Action] = [
 	),
 	Action(
 		name="dream_done",
-		description="For the dream session only, called last: the next dream starts where this one stopped reading the transcripts.",
-		run=lambda _: dream.done(),
+		description="For the dream session only, called last: the next dream starts where this one stopped reading the transcripts, "
+		"and a repair session starts when problems are left open.",
+		run=lambda arguments: dream.done(int(arguments["problems"] or 0)),
+		parameters={
+			"problems": Parameter("How many open problems of the report a change of code can settle.", kind="integer", required=True),
+		},
 		threaded=True,
 		child=True,
 	),
