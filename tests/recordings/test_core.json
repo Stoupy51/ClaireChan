@@ -1,7 +1,4 @@
 {
-	"test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
-	],
 	"test_a_claude_model_picked_on_the_hub_moves_a_chatgpt_conversation_to_claude_told_what_was_said[ordinary]": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
@@ -30,6 +27,12 @@
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_conversation_leaves_a_full_account_once_the_user_lets_go_of_it[out of reach]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_conversation_leaves_a_full_account_once_the_user_lets_go_of_it[told]": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_conversation_left_aside_closes_after_a_while_without_a_turn": [

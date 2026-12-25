@@ -161,6 +161,8 @@ class Runner:
 		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 		if message.account_picked and self.pool.refused.get(conversation) != message.account:
 			self.picked[conversation] = message.account
+		elif self.picked.get(conversation) == message.account:
+			del self.picked[conversation]  # The user let go of it
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		live = self.processes.get(conversation)
 		if live and (live.choice != choice or self.picked.get(conversation, live.account.name) != live.account.name):

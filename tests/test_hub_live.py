@@ -141,6 +141,8 @@ def test_the_timeline_tells_what_a_session_wrote_to_another_once_it_wrote_it(cli
 	sender, receiver = on_server(store, "Le site").id, store.create("Tests").id
 	with runner(client, store.pair("server", "runner")) as server:
 		tell(server, sender, to_hub.Prompt(text="Refais le menu."))
+		# Answered once the hub wrote the prompt: `view` writes to the same database from this thread
+		called(server, "map_list", {})
 		# The view reads the messages through the whole history, which it does again only for a step that holds one
 		assert [moment["kind"] for moment in view(client, store)["moments"]] == ["started"]
 		tell(server, sender, to_hub.Tool(tool="SendMessage", input={"to": "Tests", "message": "Les tests passent ?"}, use="t1"))

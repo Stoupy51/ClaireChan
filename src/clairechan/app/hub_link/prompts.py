@@ -17,7 +17,7 @@ def on_choice(bridge: HubBridge, conversation: Conversation, message: to_runner.
 	if message.account:
 		bridge.core.pool.pick(message.account, conversation.id)
 		bridge.told.discard(conversation.id)
-	choose(bridge.core, conversation, message, picked=message.account)
+	choose(bridge.core, conversation, message, picked="" if message.release else message.account or None)
 
 
 def follow(core: Core, conversation: Conversation, message: to_runner.Prompt | to_runner.Listed) -> None:
@@ -28,7 +28,8 @@ def follow(core: Core, conversation: Conversation, message: to_runner.Prompt | t
 		choose(core, conversation, message, picked=account)
 		return
 
-	choose(core, conversation, message)
+	# The user let go of the account while this machine was out of reach
+	choose(core, conversation, message, picked="" if conversation.picked == account else None)
 	live = core.sessions.get(conversation.id)
 	if not message.session or account in (conversation.account, conversation.picked) or (live and live.occupied):
 		return
@@ -37,12 +38,14 @@ def follow(core: Core, conversation: Conversation, message: to_runner.Prompt | t
 
 
 def choose(
-	core: Core, conversation: Conversation, message: to_runner.Prompt | to_runner.Model | to_runner.Listed, picked: str = "",
+	core: Core, conversation: Conversation, message: to_runner.Prompt | to_runner.Model | to_runner.Listed, picked: str | None = None,
 ) -> None:
-	""" Keeps the model, effort and account picked, which a session started with others takes once it runs nothing. """
+	""" Keeps the model, effort and account picked, which a session started with others takes once it runs nothing.
+	`picked` is empty to let go of the account held, None to leave it as it is. """
 	choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
-	if choice != conversation.choice or picked not in ("", conversation.picked):
-		conversation.choice, conversation.picked = choice, picked or conversation.picked
+	held = conversation.picked if picked is None else picked
+	if (choice, held) != (conversation.choice, conversation.picked):
+		conversation.choice, conversation.picked = choice, held
 		core.registry.save()
 
 

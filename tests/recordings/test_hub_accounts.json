@@ -11,6 +11,14 @@
 		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
 	],
+	"test_a_conversation_of_the_server_leaves_a_full_account_once_the_user_lets_go_of_it": [
+		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
+		"hub runner>hub event/limits: {conversation: str, event: {account: str, allowed: bool, kind: str, used: {five_hour: number}}, kind: str}",
+		"hub runner>hub event/place: {conversation: str, event: {branch: str, cwd: str, effort: str, kind: str, model: str}, kind: str}",
+		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",
+		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}"
+	],
 	"test_a_conversation_of_the_server_leaves_an_account_picked_by_hand_only_once_it_refuses_a_turn": [
 		"hub runner>hub event/context: {conversation: str, event: {agents: [], categories: [{id: str, kind: str, name: str, tokens: number}], kind: str, mcp_deferred: [str], mcp_tools: [], model: str, used: number, window: number}, kind: str}",
 		"hub runner>hub event/failed: {conversation: str, event: {kind: str, text: str}, kind: str}",
@@ -37,7 +45,7 @@
 		"hub hub>runner conversation: {account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}",
 		"hub hub>runner conversations: {conversations: [{account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
 		"hub hub>runner copies: {held: {}, kind: str}",
-		"hub hub>runner model: {account: str, autocompact: number, conversation: str, effort: str, kind: str, model: str, reviewer: str}",
+		"hub hub>runner model: {account: str, autocompact: number, conversation: str, effort: str, kind: str, model: str, release: bool, reviewer: str}",
 		"hub hub>runner prompt: {account: str, account_picked: bool, autocompact: number, conversation: str, cwd: str, effort: str, history: str, images: [], kind: str, model: str, moved: bool, reviewer: str, session: str, text: str, title: str}",
 		"hub runner>hub accounts: {kind: str, names: [str]}",
 		"hub runner>hub event/reply: {conversation: str, event: {kind: str, text: str}, kind: str}",
@@ -73,6 +81,7 @@
 	],
 	"test_an_account_picked_for_a_conversation_reaches_its_machine_and_its_prompts_with_the_model_kept_on_the_same_provider": [
 		"hub client>hub model: {account: str, conversation: str, kind: str, model: str, reviewer: str}",
+		"hub client>hub model: {conversation: str, kind: str, model: str, release: bool, reviewer: str}",
 		"hub client>hub prompt: {conversation: str, kind: str, text: str}",
 		"hub hub>client accounts: {by_runner: {pc: [str]}, kind: str, models: {pc: {plus: [str]}}, names: [str], preferred: str}",
 		"hub hub>client conversation: {account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}",
@@ -83,7 +92,7 @@
 		"hub hub>runner conversation: {account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}",
 		"hub hub>runner conversations: {conversations: [{account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, model: str, resume_at: number, reviewer: str, runner: str, session: str, title: str, updated: number}], kind: str}",
 		"hub hub>runner copies: {held: {}, kind: str}",
-		"hub hub>runner model: {account: str, autocompact: number, conversation: str, effort: str, kind: str, model: str, reviewer: str}",
+		"hub hub>runner model: {account: str, autocompact: number, conversation: str, effort: str, kind: str, model: str, release: bool, reviewer: str}",
 		"hub hub>runner prompt: {account: str, account_picked: bool, autocompact: number, conversation: str, cwd: str, effort: str, history: str, images: [], kind: str, model: str, moved: bool, reviewer: str, session: str, text: str, title: str}",
 		"hub hub>runner prompt: {account: str, account_picked: bool, autocompact: number, conversation: str, cwd: str, effort: str, history: str, images: [{data: str, type: str}], kind: str, model: str, moved: bool, reviewer: str, session: str, text: str, title: str}",
 		"hub runner>hub accounts: {kind: str, models: {plus: [str]}, names: [str]}",

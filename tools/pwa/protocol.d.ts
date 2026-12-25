@@ -398,6 +398,7 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			account?: string;
+			release?: boolean;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {

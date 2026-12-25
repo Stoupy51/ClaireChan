@@ -129,6 +129,8 @@ class Model(About, tag="model"):
 	reviewer: str = ""
 	autocompact: int = 0
 	account: str = ""
+	release: bool = False
+	""" The account they had picked is held no more. """
 
 
 class Resume(About, tag="resume"):

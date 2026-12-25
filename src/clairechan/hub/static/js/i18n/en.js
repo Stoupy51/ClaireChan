@@ -225,6 +225,7 @@ export const en = {
 	accountOf: "Account: {0}",
 	accountHeld: "Account: {0}, held until it refuses a message",
 	accountHint: "The account this conversation goes on with from the next message, with its whole history. The one you pick, even the ticked one, is held until it refuses a message.",
+	accountHeldHint: "This conversation stays on {0}, even nearly full, until it refuses a message. Tap it again to take the pin off: the app then changes accounts by itself once it is nearly full.",
 	preferAccount: "Send new conversations to this account",
 	preferredAccount: "New conversations go to this account",
 	fiveHours: "5h",

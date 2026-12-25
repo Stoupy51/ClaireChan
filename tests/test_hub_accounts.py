@@ -56,6 +56,17 @@ def test_an_account_picked_for_a_conversation_reaches_its_machine_and_its_prompt
 		assert (told["account"], shown["account"], shown["account_picked"], shown["model"]) == ("pro", "pro", True, "opus")
 		assert prompt()["account_picked"]
 
+		# Let go of during a turn, it is told at once
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Range."})
+		receive_until(on_pc, "prompt")
+		receive_until(user, "conversation")
+		user.send_json({"kind": "model", "conversation": "c1", "model": "opus", "reviewer": "user", "release": True})
+		told, shown = receive_until(on_pc, "model"), receive_until(user, "conversation")
+		assert (told["release"], told["model"], shown["account"], shown["account_picked"]) == (True, "opus", "pro", False)
+		on_pc.send_json({"kind": "event", "conversation": "c1", "event": {"kind": "reply", "text": "OK"}})
+		receive_until(user, "event", "reply")
+		assert not prompt()["account_picked"]
+
 		told, shown = pick("max")
 		assert (told["account"], shown["account"], shown["model"]) == ("max", "max", "opus")
 		sent = prompt()
@@ -147,6 +158,26 @@ def test_a_conversation_of_the_server_leaves_an_account_picked_by_hand_only_once
 	asyncio.run(scenario())
 
 
+def test_a_conversation_of_the_server_leaves_a_full_account_once_the_user_lets_go_of_it(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "claude.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	async def scenario() -> None:
+		hub = Hub()
+		runner = Runner("server", "", Pool([Account("pro", tmp_path / "pro"), Account("max", tmp_path / "max")]))
+		runner.socket = hub
+		await runner.handle(decoded({"kind": "model", "conversation": "c1", "account": "max"}))
+		runner.pool.update("max", {"five_hour": 1.0}, {}, allowed=False)
+		await runner.handle(decoded({"kind": "prompt", "conversation": "c1", "account": "max", "text": "Encore."}))
+		assert runner.processes["c1"].account.name == "pro"
+		await wait_for(hub, "context")
+		await runner.close()
+
+	asyncio.run(scenario())
+
+
 def test_the_server_holds_the_account_a_conversation_runs_on_and_forgets_what_was_told_of_one_whose_limits_reset(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -200,7 +231,7 @@ def test_a_conversation_of_the_server_goes_on_with_the_account_picked_resumed_on
 
 		async def replied(account: str) -> str:
 			hub.sent.clear()
-			await runner.handle(decoded(prompt | {"account": account}))
+			await runner.handle(decoded(prompt | {"account": account, "account_picked": account != "pro"}))
 			await wait_for(hub, "reply")
 			assert runner.processes["c1"].account.name == account
 			if account != "plus":

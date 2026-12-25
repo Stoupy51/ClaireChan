@@ -197,6 +197,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"release": {
+						"default": false,
+						"type": "boolean"
+					},
 					"reviewer": {
 						"default": "",
 						"type": "string"
@@ -4551,7 +4555,7 @@
 				"type": "object"
 			},
 			"Model": {
-				"description": "The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. ",
+				"description": "The user picked what the next turn runs with, `account` empty when left as it is, `release` once they hold it no more. ",
 				"properties": {
 					"account": {
 						"default": "",
@@ -4576,6 +4580,10 @@
 					"model": {
 						"default": "",
 						"type": "string"
+					},
+					"release": {
+						"default": false,
+						"type": "boolean"
 					},
 					"reviewer": {
 						"default": "",
@@ -4886,7 +4894,7 @@
 				"type": "object"
 			},
 			"Unqueue": {
-				"description": "The user cancelled a prompt the runner holds until its session takes it. ",
+				"description": "The user cancelled a prompt the runner holds until its session takes it, which that runner numbered `key`. ",
 				"properties": {
 					"conversation": {
 						"type": "string"

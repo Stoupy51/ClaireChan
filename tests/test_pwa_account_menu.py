@@ -100,7 +100,7 @@ def test_picking_chatgpt_on_a_pc_asks_first_and_shows_no_model_of_claude(chrome:
 	("fr", "Compte\xa0: Claude Pro, tenu jusqu'à ce qu'il refuse un message"),
 ])
 @pytest.mark.parametrize(("width", "height"), [(390, 844), (820, 1180), (1180, 820)])
-def test_a_tap_on_the_account_ticked_holds_it_and_a_pin_shows_it(
+def test_a_tap_on_the_account_ticked_holds_it_with_a_pin_and_another_lets_go_of_it(
 	chrome: Devtools, language: str, title: str, width: int, height: int,
 ) -> None:
 	mock = QUESTIONS_MOCK + f'localStorage.setItem("claire.lang", "{language}");'
@@ -122,14 +122,16 @@ def test_a_tap_on_the_account_ticked_holds_it_and_a_pin_shows_it(
 		assert bar["left"] <= button["left"] < drawn["left"] and drawn["right"] < button["right"] <= bar["right"] - 20
 		assert page.run(f"[{BUTTON}.title, {BUTTON}.ariaLabel]") == [title, title]
 
-		# Held already, it has nothing more to ask of the hub
 		page.press(BUTTON)
 		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open again")
+		menu = box(page, MENU)
+		assert menu["left"] >= 0 and menu["right"] <= width and menu["bottom"] <= height
 		page.press(ROW.format("Claude Pro"))
-		eventually(lambda: page.run(f"{MENU} === null"), "the sheet to close")
-		assert len(picks(page)) == 1
+		eventually(lambda: len(picks(page)) == 2, "the release to be sent")
+		released = picks(page)[1]
+		assert (released["release"], released["model"], "account" in released) == (True, "opus", False)
 
-		tell(page, CONVERSATION | {"account": "Fabien", "account_picked": False})
+		tell(page, CONVERSATION | {"account_picked": False})
 		assert page.run(f"{pin} === null")
 		assert page.run("window.__errors") == []
 

@@ -144,12 +144,13 @@ class Tasks(About, tag="tasks"):
 
 
 class Model(About, tag="model"):
-	""" The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. """
+	""" The user picked what the next turn runs with, `account` empty when left as it is, `release` once they hold it no more. """
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
 	account: str = ""
+	release: bool = False
 
 
 class Rename(About, tag="rename"):
@@ -165,9 +166,8 @@ class Forget(About, tag="forget"):
 
 
 class Unqueue(About, tag="unqueue"):
-	""" The user cancelled a prompt the runner holds until its session takes it. """
+	""" The user cancelled a prompt the runner holds until its session takes it, which that runner numbered `key`. """
 	key: int
-	""" The number the runner gave that prompt. """
 
 
 class MatrixSet(ToRunner, tag="matrix_set"):

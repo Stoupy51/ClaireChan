@@ -225,6 +225,7 @@ export const fr = {
 	accountOf: "Compte : {0}",
 	accountHeld: "Compte : {0}, tenu jusqu'à ce qu'il refuse un message",
 	accountHint: "Le compte sur lequel cette conversation continue dès le prochain message, avec tout son historique. Celui que tu choisis, même déjà coché, est tenu jusqu'à ce qu'il refuse un message.",
+	accountHeldHint: "Cette conversation reste sur {0}, même presque plein, jusqu'à ce qu'il refuse un message. Touche-le à nouveau pour enlever l'épingle : l'app changera alors de compte toute seule quand il sera presque plein.",
 	preferAccount: "Envoyer les nouvelles conversations sur ce compte",
 	preferredAccount: "Les nouvelles conversations vont sur ce compte",
 	fiveHours: "5h",

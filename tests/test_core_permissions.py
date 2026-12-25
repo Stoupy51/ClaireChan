@@ -1,5 +1,6 @@
 """ The permission requests of her sessions, as her core asks them of her face and the hub and gives their answer back. """
 # Imports
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,14 +13,16 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 import clairechan.app.core as app_module
+import clairechan.engines.codex_process as codex_module
 from clairechan.app import spoken_conversations
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session
-from clairechan.claude_code import stream
+from clairechan.claude_code import hooks, stream
+from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.events import asked_of
-from clairechan.link import to_face
+from clairechan.link import to_core, to_face
 from clairechan.voice.meeting import MEETING
 
 
@@ -249,4 +252,33 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 	core_.on_session_died(living)
 	assert to_face.PermissionExpired(request=2) in peer.sent
 	assert not core_.permissions.open
+
+
+def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
+	core: tuple[app_module.Core, Peer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None,
+) -> None:
+	core_, peer = core
+	core_.engine = app_module.StreamSession
+	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
+	core_.listener.corrector = SimpleNamespace(remember=lambda *_args: None)  # type: ignore[attr-defined]
+	fake_codex = Path(__file__).with_name("fake_codex.py")
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(fake_codex), str(tmp_path / "log")))
+	conversation = core_.registry.current()
+	conversation.cwd, conversation.session = str(tmp_path), "claude-thread"
+	core_.type("/model gpt-6.3-astra")
+	assert not conversation.model and to_face.ConfirmModel in peer.kinds()
+	core_.on_message(to_core.ConfirmModel(conversation=conversation.id, model="gpt-6.3-astra"))
+	agent = core_.focused()
+	try:
+		eventually(agent.started.is_set, "Codex to open its thread before the first prompt")
+		assert conversation.session == "th1" and conversation.account == "plus"
+		agent.send("push")
+		eventually(lambda: core_.permissions.open, "the permission request to reach the PC")
+		assert agent.busy
+		core_.permissions.answer(next(iter(core_.permissions.open)), allowed=False)
+		eventually(lambda: not agent.occupied, "Codex's turn to end")
+		assert to_face.Permission in peer.kinds()
+		assert any(isinstance(frame, to_face.Hook) and isinstance(frame.event, hooks.Stop) for frame in peer.sent)
+	finally:
+		core_.drop(agent)
 

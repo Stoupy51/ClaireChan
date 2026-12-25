@@ -1,6 +1,5 @@
 """ Her core, which routes the events of her conversations and switches their account, on sessions that play their part. """
 # Imports
-import sys
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -11,10 +10,8 @@ from claude_hooks import event
 from hub_clients import decoded
 from pc_core import FakeSession, Peer, Stub, fake, started_core
 from PySide6.QtWidgets import QApplication
-from waiting import eventually
 
 import clairechan.app.core as app_module
-import clairechan.engines.codex_process as codex_module
 from clairechan import matrix
 from clairechan.app import spoken_conversations
 from clairechan.app.hub_link.bridge import HubBridge
@@ -433,8 +430,8 @@ def test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_
 	core_.on_hook("phone-1", event("Stop", last_assistant_message="Fait."))
 
 	core_.hub.on_message(decoded({
-		"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "history": "User: Site\n",
-		"text": "Et le pied ?",
+		"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "account_picked": True,
+		"history": "User: Site\n", "text": "Et le pied ?",
 	}))
 	second = fake(core_.sessions["phone-1"])
 	assert (first.closed, second.account.name, second.sent) == (True, "max", ["Et le pied ?"])
@@ -506,6 +503,26 @@ def test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until
 	assert core_.focused().account.name == "pro"
 
 
+@pytest.mark.parametrize("told", [True, False], ids=["told", "out of reach"])
+def test_a_conversation_leaves_a_full_account_once_the_user_lets_go_of_it(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], *, told: bool,
+) -> None:
+	core_, _told = paired
+	assert core_.hub
+	core_.registry.focus(core_.registry.adopt("phone-1", "Site", "s1", account="max"))
+	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "max"}))
+	core_.pool.update("max", {"five_hour": 1.0}, {}, allowed=False)
+
+	if told:
+		core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "release": True}))
+		core_.type("Encore.")
+	else:
+		core_.hub.on_message(decoded({
+			"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "text": "Encore.",
+		}))
+	assert core_.focused().account.name == "pro"
+
+
 @pytest.mark.parametrize(("picked", "account"), [(True, "max"), (False, "pro")])
 def test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only_when_picked_by_hand(
 	paired: tuple[app_module.Core, list[to_hub.Frame]], *, picked: bool, account: str,
@@ -567,33 +584,4 @@ def test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said
 	core_.hub.on_message(decoded(prompt | {"session": "th1", "account": "max"}))
 	claude = fake(core_.sessions["phone-1"])
 	assert (claude.account.name, claude.sent) == ("max", ["User: Site\nEncore."])
-
-
-def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(
-	core: tuple[app_module.Core, Peer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, session_files: None,
-) -> None:
-	core_, peer = core
-	core_.engine = app_module.StreamSession
-	core_.pool.accounts.append(Account("plus", tmp_path, engine="codex"))
-	core_.listener.corrector = SimpleNamespace(remember=lambda *_args: None)  # type: ignore[attr-defined]
-	fake_codex = Path(__file__).with_name("fake_codex.py")
-	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(fake_codex), str(tmp_path / "log")))
-	conversation = core_.registry.current()
-	conversation.cwd, conversation.session = str(tmp_path), "claude-thread"
-	core_.type("/model gpt-6.3-astra")
-	assert not conversation.model and to_face.ConfirmModel in peer.kinds()
-	core_.on_message(to_core.ConfirmModel(conversation=conversation.id, model="gpt-6.3-astra"))
-	agent = core_.focused()
-	try:
-		eventually(agent.started.is_set, "Codex to open its thread before the first prompt")
-		assert conversation.session == "th1" and conversation.account == "plus"
-		agent.send("push")
-		eventually(lambda: core_.permissions.open, "the permission request to reach the PC")
-		assert agent.busy
-		core_.permissions.answer(next(iter(core_.permissions.open)), allowed=False)
-		eventually(lambda: not agent.occupied, "Codex's turn to end")
-		assert to_face.Permission in peer.kinds()
-		assert any(isinstance(frame, to_face.Hook) and isinstance(frame.event, hooks.Stop) for frame in peer.sent)
-	finally:
-		core_.drop(agent)
 
