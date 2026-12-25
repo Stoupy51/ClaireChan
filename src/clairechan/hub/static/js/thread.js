@@ -15,8 +15,9 @@ import { machineCards, machineName } from "./machines.js";
 import { markWaiting } from "./waiting.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
 
-// What the turn never tells while a permission request waits. A tool call proves nothing: Claude runs some side by side
-const SETTLES = new Set(["said", "reply", "failed", "died", "prompt", "cleared", "moved"]);
+// What the turn never tells while a permission request waits. A tool call proves nothing: Claude runs some side by side.
+// A text proves something only after a tool's result: the one written just before a request can be told after it
+const SETTLES = new Set(["reply", "failed", "died", "prompt", "cleared", "moved"]);
 
 // A following event can change the last message (reply or child brief), extend the last group of tools or settle a request.
 let tail;
@@ -53,7 +54,8 @@ export function renderThread(append = false) {
 	const results = new Map(events.filter((event) => event.kind === "result").map((event) => [event.use, event]));
 	const expired = new Set(events.filter((event) => event.kind === "expired").map((event) => event.request));
 	const brief = isChild(state.current) && !state.earlier.has(state.current) && history.find((event) => event.kind === "prompt");
-	const settled = events.findLastIndex((event) => SETTLES.has(event.kind));
+	const said = events.findLastIndex((event) => event.kind === "said");
+	const settled = events.findLastIndex((event, index) => SETTLES.has(event.kind) || (event.kind === "result" && index < said));
 	const closed = new Set(events.filter((event) => ["answered", "expired"].includes(event.kind)).map((event) => event.request));
 	const waiting = events.filter((event, index) => event.kind === "asked" && index > settled && !closed.has(event.request));
 	let tools = [];
