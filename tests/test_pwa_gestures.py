@@ -97,8 +97,8 @@ class Gestures(Devtools):
 				self.call("Input.dispatchKeyEvent", {"type": "keyDown", "key": letter, "text": letter, "unmodifiedText": letter})
 			self.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": letter})
 
-	def enter(self) -> None:
-		keys: JsonDict = {"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13}
+	def enter(self, *, code: str = "Enter", shift: bool = False) -> None:
+		keys: JsonDict = {"key": "Enter", "code": code, "windowsVirtualKeyCode": 13, "modifiers": 8 if shift else 0}
 		self.call("Input.dispatchKeyEvent", {"type": "keyDown", "text": "\r"} | keys)
 		self.call("Input.dispatchKeyEvent", {"type": "keyUp"} | keys)
 		self.frames()

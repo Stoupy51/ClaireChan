@@ -3,7 +3,7 @@
 // Claire's PWA: her conversations on the hub, a thread per conversation, dictation transcribed by the hub
 
 import { CURRENT_KEY, MEASURE_KEY, PLACES_KEY, SECONDS_KEY, SPEAK_KEY, TOKEN_KEY, load, save, state } from "./state.js";
-import { $, PHONE, closeDrawer, grow, onSwipe } from "./dom.js";
+import { $, PHONE, closeDrawer, grow, onSwipe, sendOnEnter } from "./dom.js";
 import { resetClocks, t, translatePage } from "./i18n.js";
 import { connect, reloadIfIdle, send, signOut } from "./hub.js";
 import { notice, renderThread, showJump, toBottom } from "./thread.js";
@@ -168,12 +168,7 @@ function wire() {
 	/** @type {HTMLFormElement} */
 	const composer = $("composer");
 	text.oninput = grow;
-	text.onkeydown = (event) => {
-		if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-			event.preventDefault();
-			composer.requestSubmit();
-		}
-	};
+	sendOnEnter(text);
 	composer.onsubmit = (event) => {
 		event.preventDefault();
 		if (prompt(text.value)) {

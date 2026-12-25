@@ -1,7 +1,7 @@
 // @ts-check
 
 import { state } from "../state.js";
-import { $, element } from "../dom.js";
+import { $, element, sendOnEnter } from "../dom.js";
 import { t, when } from "../i18n.js";
 import { send } from "../hub.js";
 import { rich } from "../markdown.js";
@@ -95,18 +95,13 @@ function build(panel, id, name, close) {
 	const text = element("textarea");
 	text.rows = 1;
 	text.placeholder = text.ariaLabel = t("liveWriteTo", name);
-	text.enterKeyHint = "send";
 	const sending = element("button", "icon send");
 	sending.type = "submit";
 	sending.innerHTML = SEND;
 	sending.ariaLabel = t("send");
 	const told = element("p", "live-told");
 	told.setAttribute("role", "status");
-	text.onkeydown = (event) => {
-		if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-		event.preventDefault();
-		form.requestSubmit();
-	};
+	sendOnEnter(text);
 	form.onsubmit = (event) => {
 		event.preventDefault();
 		if (!text.value.trim()) return;

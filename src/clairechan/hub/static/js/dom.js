@@ -124,6 +124,40 @@ export function onSwipe(surface, actions) {
 	};
 }
 
+// The height of the page at each of its widths, as no keyboard covers it
+const TALLEST = {};
+// More than the bar of shortcuts an iPad shows with a physical keyboard, less than any screen keyboard
+const KEYBOARD_PX = 120;
+
+function measurePage() {
+	const { clientWidth, clientHeight } = document.documentElement;
+	TALLEST[clientWidth] = Math.max(TALLEST[clientWidth] || 0, clientHeight);
+}
+measurePage();
+addEventListener("resize", measurePage);
+
+/**
+ * Whether a key comes from a keyboard on the screen, which no browser says: Android leaves its `code` empty, iOS covers the page
+ * @param {KeyboardEvent} event
+ */
+function onScreenKeyboard(event) {
+	if (!matchMedia("(hover: none)").matches) return false;
+	const { height, scale } = window.visualViewport;
+	return !event.code || TALLEST[document.documentElement.clientWidth] - height * scale > KEYBOARD_PX;
+}
+
+/**
+ * Enter sends the form of a message. With Shift it makes a new line, as it does alone on a screen keyboard, whose Shift no key tells
+ * @param {HTMLTextAreaElement} text
+ */
+export function sendOnEnter(text) {
+	text.onkeydown = (event) => {
+		if (event.key !== "Enter" || event.shiftKey || event.isComposing || onScreenKeyboard(event)) return;
+		event.preventDefault();
+		text.form.requestSubmit();
+	};
+}
+
 // Drawer, composer, microphone
 
 export function closeDrawer() {
