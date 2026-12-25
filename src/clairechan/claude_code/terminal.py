@@ -53,6 +53,30 @@ NAME: str = "ClaireChan"
 """ Her sessions' name in the Code list of Claude's apps, followed by the conversation's title when it has one. """
 
 
+# Classes
+class Screen(pyte.Screen):
+	""" What a hidden terminal shows, rebuilt from its output, as Claude Code only draws again the characters that change.
+
+	>>> screen = Screen(4, 1)
+	>>> pyte.Stream(screen).feed("中\\x1b[1;1Ha")
+	>>> screen.text().rstrip()
+	'a'
+	"""
+	def __init__(self, columns: int, lines: int) -> None:
+		super().__init__(columns, lines)
+		self.shown = [""] * lines
+		""" The text of each line, as last read. """
+
+	def text(self) -> str:
+		""" Its lines, of which only those drawn since the last call are read again, from their cells:
+		`display` raises on what is left of a wide character written over. """
+		# A combining accent drawn at the start of a line changes the end of the line above, which pyte does not mark
+		for y in self.dirty | {y - 1 for y in self.dirty if y}:
+			self.shown[y] = "".join(self.buffer[y][x].data for x in range(self.columns))
+		self.dirty.clear()
+		return "\n".join(self.shown)
+
+
 # Functions
 def session_name(title: str) -> str:
 	""" The session's name in Claude's apps: `NAME`, then the title, without the characters cmd.exe would read as its own syntax.
@@ -68,17 +92,6 @@ def lower_priority(pid: int) -> None:
 	""" Puts a terminal just started below the user's programs, as the tests and builds its `claude` runs inherit it. """
 	with suppress(psutil.Error):
 		psutil.Process(pid).nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
-
-
-def screen_text(screen: pyte.Screen) -> str:
-	""" The lines of the screen, read from its cells: `screen.display` raises on what is left of a wide character written over.
-
-	>>> screen = pyte.Screen(4, 1)
-	>>> pyte.Stream(screen).feed("中\\x1b[1;1Ha")
-	>>> screen_text(screen).rstrip()
-	'a'
-	"""
-	return "\n".join("".join(screen.buffer[y][x].data for x in range(screen.columns)) for y in range(screen.lines))
 
 
 def session_url(screen: str) -> str | None:

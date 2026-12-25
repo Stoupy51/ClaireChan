@@ -1,14 +1,14 @@
 """ What Claude Code reports of a turn's cost and context: the tokens it used, what they would cost, and what fills its window. """
 # Imports
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.claude_code.transcripts import context_size, is_prompt, replies
+from clairechan.claude_code.transcripts import context_size, replies
 
 # Constants
 USAGE_KINDS: tuple[str, ...] = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -120,24 +120,24 @@ def spent(row: JsonDict) -> Spent:
 	)
 
 
-def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str, str]:
-	""" What the last turn of a transcript used, as the `result` line of a headless session tells it, with the context it ended on,
-	the full id of its model and the effort it ran with, empty when unwritten.
+def spent_in_transcript(last_turn: Iterable[JsonDict]) -> tuple[Spent, int, str, str]:
+	""" What a turn used, its entries given by `transcripts.last_turn`, as the `result` line of a headless session tells it,
+	with the context it ended on, the full id of its model and the effort it ran with, empty when unwritten.
 	A transcript keeps no price, so the cost is what its tokens would cost through the API.
 
 	>>> usage = {"input_tokens": 3, "cache_read_input_tokens": 9000, "cache_creation_input_tokens": 500, "output_tokens": 40}
 	>>> reply = {"type": "assistant", "effort": "medium", "message": {"id": "m1", "model": "claude-opus-5-5", "usage": usage}}
 	>>> again = reply | {"message": reply["message"] | {"id": "m2"}}
 	>>> ended = {"type": "system", "subtype": "turn_duration", "durationMs": 1500}
-	>>> before, prompt = ({"type": "user", "message": {"content": text}} for text in ("Avant", "Et là ?"))
-	>>> spent, context, model, effort = spent_in_transcript([before, reply, prompt, again, again, ended])
+	>>> prompt = {"type": "user", "message": {"content": "Et là ?"}}
+	>>> spent, context, model, effort = spent_in_transcript([ended, again, again, prompt])
 	>>> spent
 	Spent(input=3, output=40, cache_read=9000, cache_write=500, cost=0.006612, duration_ms=1500, steps=1)
 	>>> context, model, effort
 	(9503, 'claude-opus-5-5', 'medium')
 	"""
-	start = max((index for index, row in enumerate(rows) if is_prompt(row)), default=0)
-	turn = [row for row in rows[start:] if not row.get("isSidechain")]
+	# What the tools returned tells nothing of it, and holds hundreds of megabytes of screenshots
+	turn = [row for row in last_turn if row["type"] != "user" and not row.get("isSidechain")][::-1]
 	# An interrupted turn ends on a reply Claude Code writes itself, which no model gave
 	messages = [message for message in replies(turn) if message.get("model") != "<synthetic>"]
 	usages: list[JsonDict] = [message["usage"] for message in messages]
@@ -153,16 +153,16 @@ def spent_in_transcript(rows: Sequence[JsonDict]) -> tuple[Spent, int, str, str]
 	return spent, context_size(usages[-1]) if usages else 0, model, effort
 
 
-def stop_hooks_ended(turn: Sequence[Mapping[str, object]]) -> bool:
+def stop_hooks_ended(last_turn: Iterable[Mapping[str, object]]) -> bool:
 	""" Whether the Stop hooks of a turn, its entries given by `transcripts.last_turn`, ran to their end.
 	Claude Code then writes their summary or the turn's duration after the last reply, a headless session the first only.
 
 	>>> reply, ended = {"type": "assistant"}, {"type": "system", "subtype": "stop_hook_summary"}
-	>>> stop_hooks_ended([reply, ended]), stop_hooks_ended([ended, reply]), stop_hooks_ended([])
+	>>> stop_hooks_ended([ended, reply]), stop_hooks_ended([reply, ended]), stop_hooks_ended([])
 	(True, False, False)
 	"""
 	ends = ("stop_hook_summary", "turn_duration")
-	marks = (row for row in reversed(turn) if row.get("subtype") in ends or row["type"] == "assistant")
+	marks = (row for row in last_turn if row.get("subtype") in ends or row["type"] == "assistant")
 	return next((row.get("subtype") in ends for row in marks), False)
 
 

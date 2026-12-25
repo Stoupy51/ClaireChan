@@ -4,7 +4,9 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -12,7 +14,7 @@ import msgspec
 import pytest
 from stouputils.typing import JsonDict
 
-from clairechan.conversations import accounts
+from clairechan.conversations import accounts, registry
 from clairechan.face.actions import find, route
 from clairechan.face.actions.agents import children
 from clairechan.face.actions.dream import load, memory as dream_memory, proposals, rollouts, service as dream, transcripts
@@ -280,6 +282,35 @@ def test_the_dream_is_told_what_loaded_the_computer_with_the_session_behind_it_u
 
 	find("dream_done").run({})
 	assert "Load: 0 loaded minutes" in str(find("dream_digest").run({}))
+
+
+@pytest.mark.parametrize(("given", "told"), [
+	({"CLAUDE_CODE_SESSION_ID": "s1-0000-0000"}, "ClaireChan - Refonte"), ({"CLAUDE_CODE_SESSION_ID": "s2-0000-0000"}, "MGS review"),
+	({"CODEX_THREAD_ID": "th1-0000-0000"}, "ClaireChan - Astra"), ({"CLAUDE_CODE_SESSION_ID": "s9-0000-0000"}, "s9-0000-"), ({}, ""),
+])
+def test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, given: dict[str, str], told: str,
+) -> None:
+	account = tmp_path / "account"
+	(account / "jobs" / "ab12").mkdir(parents=True)
+	job = {"state": "done", "sessionId": "s2-0000-0000", "updatedAt": "2026-12-24T10:00:00Z", "name": "MGS review"}
+	(account / "jobs" / "ab12" / "state.json").write_text(json.dumps(job), encoding="utf-8")
+	(tmp_path / "accounts.toml").write_text(f"[[account]]\nname = 'pro'\nconfig = '{account.as_posix()}'\n", encoding="utf-8")
+	conversations = [
+		{"id": "c1", "title": "Refonte", "session": "s1-0000-0000"}, {"id": "c2", "title": "Astra", "session": "th1-0000-0000"},
+	]
+	(tmp_path / "conversations.json").write_text(json.dumps({"focused": "c1", "conversations": conversations}), encoding="utf-8")
+	monkeypatch.setattr(accounts, "FILE", tmp_path / "accounts.toml")
+	monkeypatch.setattr(registry, "FILE", tmp_path / "conversations.json")
+
+	plain = {name: value for name, value in os.environ.items() if name not in load.STARTERS}
+	with subprocess.Popen([sys.executable, "-c", "input()"], stdin=subprocess.PIPE, env=plain | given) as server:
+		# As once the shell that started it has ended
+		orphan = replace(load.processes()[server.pid], parent=0)
+		child = replace(orphan, parent=server.pid, born=orphan.born + 1, name="java.exe", memory=load.GB)
+		shares = load.heaviest({}, {server.pid: orphan, -1: child}, 60.0)
+		server.communicate(b"\n")
+	assert {share.session for share in shares} == {told}
 
 
 def test_a_dream_that_stops_before_it_is_done_leaves_its_transcripts_for_the_next_one(memory: Path) -> None:

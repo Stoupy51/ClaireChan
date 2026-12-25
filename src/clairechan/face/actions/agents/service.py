@@ -45,7 +45,7 @@ def progress(session: str | None = None, sisters: str = "") -> str:
 def describe_agent(transcript: Path, now: float) -> str:
 	""" One line about an agent: its task, running or finished, its age, its tool calls and what it did last. """
 	meta = transcripts.read_meta(transcript)
-	rows = transcripts.read_rows(transcript)
+	rows = list(transcripts.read_rows(transcript))
 	answers = [row["message"] for row in rows if row["type"] == "assistant"]
 	if not answers:
 		return tr(f"{meta['description']}: starting.", f"{meta['description']} : démarrage.")

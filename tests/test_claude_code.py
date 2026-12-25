@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import subprocess
+import tracemalloc
 import urllib.request
 from pathlib import Path
 
@@ -77,6 +78,61 @@ def test_context_size_is_read_from_the_last_reply_until_a_compaction(tmp_path: P
 	boundary = {"type": "system", "subtype": "compact_boundary"}
 	transcript.write_text("\n".join(json.dumps(entry) for entry in [reply, boundary, {"type": "user"}]), encoding="utf-8")
 	assert transcripts.context_tokens(transcript) == 0
+
+
+def test_a_transcript_reads_the_same_from_its_end_whatever_the_pieces_cut_and_stops_at_the_last_prompt(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	rows: list[JsonDict] = [
+		{"type": "user", "message": {"content": "Avant"}},
+		{"type": "user", "message": {"content": "Et la météo ?"}},
+		{"type": "user", "message": {"content": [{"type": "tool_result", "content": "é" * 40}]}},
+		{"type": "assistant", "message": {"content": [{"type": "text", "text": "Il pleut à Orléans."}]}},
+	]
+	written = "\n".join(json.dumps(row, ensure_ascii=False) for row in rows).encode()
+	transcript = tmp_path / "session.jsonl"
+	# The last line is still being written, and stops within a character
+	transcript.write_bytes(written + b'\n\n{"type":"assistant","message":"\xc3')
+
+	assert list(transcripts.read_rows(transcript)) == rows
+	for piece in range(1, 60):
+		monkeypatch.setattr(transcripts, "TAIL_BYTES", piece)
+		assert list(transcripts.rows_from_end(transcript)) == rows[::-1]
+		assert list(transcripts.last_turn(transcript)) == rows[:0:-1]
+
+
+def test_a_transcript_that_moves_to_another_project_is_followed_from_the_line_it_was_read_to(tmp_path: Path) -> None:
+	first, moved = tmp_path / "site" / "s1.jsonl", tmp_path / "site-worktree" / "s1.jsonl"
+	for folder in (first.parent, moved.parent):
+		folder.mkdir()
+	first.write_bytes(b'{"text":"un"}\n{"text":"deux"}\n')
+	tail = transcripts.Tail(first, "s1")
+	assert tail.read() == [{"text": "un"}, {"text": "deux"}]
+
+	first.unlink()
+	# The entries kept at its start may be written again, longer
+	moved.write_bytes('{"text":"un","cwd":"é"}\n{"text":"deux"}\n{"text":"trois"}\n'.encode())
+	assert tail.read() == [{"text": "trois"}]
+	assert tail.read() == []
+
+
+def test_the_last_turn_of_a_long_transcript_is_read_without_what_comes_before_it(tmp_path: Path) -> None:
+	usage = {"input_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+	picture = json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "A" * 1_000_000}]}}) + "\n"
+	turn = [{"type": "user", "message": {"content": "Salut"}}, {"type": "assistant", "message": {"id": "m1", "usage": usage}}]
+	transcript = tmp_path / "session.jsonl"
+	with transcript.open("w", encoding="utf-8", newline="\n") as file:
+		file.writelines(picture for _ in range(30))
+		file.writelines(json.dumps(row) + "\n" for row in turn)
+
+	tracemalloc.start()
+	try:
+		assert list(transcripts.last_turn(transcript)) == turn[::-1]
+		assert transcripts.context_tokens(transcript) == 1
+		assert len(transcripts.exchanges(transcripts.read_rows(transcript))) == 1
+		assert tracemalloc.get_traced_memory()[1] < 10_000_000
+	finally:
+		tracemalloc.stop()
 
 
 def test_the_notes_the_app_adds_to_a_prompt_for_the_model_stay_out_of_its_text() -> None:

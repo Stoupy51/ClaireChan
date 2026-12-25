@@ -26,6 +26,21 @@
 	"test_a_refused_proposal_leaves_the_review_and_its_reason_reaches_the_next_dream": [
 		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],
+	"test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session[given0-ClaireChan - Refonte]": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}"
+	],
+	"test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session[given1-MGS review]": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}"
+	],
+	"test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session[given2-ClaireChan - Astra]": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}"
+	],
+	"test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session[given3-s9-0000-]": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}"
+	],
+	"test_a_server_that_outlives_the_shell_and_the_session_that_started_it_is_noted_under_that_session[given4-]": [
+		"file conversations: {conversations: [{id: str, session: str, title: str}], focused: str}"
+	],
 	"test_an_accepted_proposal_joins_what_sessions_wrote_meanwhile_and_one_the_memory_outgrew_is_set_aside": [
 		"file dream: {measures: {day: str, figures: [], kinds: []}, read: {}, rejected: [{commit: str, reason: str, summary: str}]}"
 	],

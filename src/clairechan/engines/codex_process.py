@@ -61,7 +61,8 @@ class CodexProcess(Engine[protocol.Message]):
 		await self.open_thread()
 
 	async def initialize(self) -> None:
-		variables = environment(folder=self.cwd)
+		# Each Python a thread runs reserves some 30 MB per core for numpy otherwise
+		variables = environment(folder=self.cwd) | {"OPENBLAS_NUM_THREADS": "1"}
 		if self.account.config:
 			variables[HOME_VAR] = str(self.account.config)
 		# On Windows npm installs codex.cmd, which a bare name does not reach

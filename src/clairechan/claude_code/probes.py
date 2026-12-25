@@ -102,7 +102,7 @@ def probe_background() -> str | None:
 
 def probe_transcripts() -> str | None:
 	newest = newest_transcript()
-	return transcripts.broken_rows(transcripts.read_rows(newest)) if newest else None
+	return transcripts.broken_rows(list(transcripts.read_rows(newest))) if newest else None
 
 
 def probe_resume_elsewhere() -> str | None:

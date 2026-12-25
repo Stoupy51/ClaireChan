@@ -97,8 +97,7 @@ class RemoteSession(Session):
 		argv = [*terminal.UTF8, *session.COMMAND, "--remote-control", name, *options]
 		self.pty = PtyProcess.spawn(argv, cwd=str(folder), env=variables, dimensions=(ROWS, COLUMNS))
 		terminal.lower_priority(self.pty.pid)
-		self.screen = pyte.Screen(COLUMNS, ROWS)
-		""" What the terminal shows, rebuilt from its output: Claude Code only redraws the characters that change. """
+		self.screen = terminal.Screen(COLUMNS, ROWS)
 		work(self, partial(self.read_output, self.pty, self.screen), "terminal")
 		QTimer.singleShot(START_WAIT_MS, partial(self.check_started, self.pty))
 
@@ -176,7 +175,7 @@ class RemoteSession(Session):
 
 	def text(self) -> str:
 		with self.screen_lock:
-			return terminal.screen_text(self.screen)
+			return self.screen.text()
 
 	@override
 	def on_hook(self, event: hooks.Event) -> None:

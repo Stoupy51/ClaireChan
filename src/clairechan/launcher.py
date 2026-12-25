@@ -41,7 +41,8 @@ def main() -> None:
 	logging.basicConfig(filename=LAUNCHER_LOG, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 	files: list[str] = []
 	since = ""
-	env = dict(os.environ)
+	# Each process that loads numpy reserves some 30 MB per core otherwise, for large matrix products the app never makes
+	env = os.environ | {"OPENBLAS_NUM_THREADS": "1"}
 	relay = True
 	crashes = 0
 	while True:

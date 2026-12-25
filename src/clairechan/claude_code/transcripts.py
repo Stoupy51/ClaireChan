@@ -1,10 +1,12 @@
 """ The transcripts Claude Code keeps of every session and of each agent it runs, as JSON lines under `PROJECTS`. """
 # Imports
 import json
+import os
 import re
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from contextlib import suppress
+from itertools import islice
 from pathlib import Path
 
 from stouputils.typing import JsonDict
@@ -15,7 +17,7 @@ from clairechan.claude_code import NOTES_OPEN, PROJECTS, peers, unwrap_pastes
 CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """ The usage fields adding up to what the model read on a turn. """
 TAIL_BYTES: int = 1_000_000
-""" How much of the end of a transcript is read first to find its last turn, four times more until it holds the turn's prompt. """
+""" How much of a transcript is read at once from its end. """
 READ_BYTES: int = 32_000_000
 """ How much of a transcript a `Tail` reads at once, that of a session with many screenshots holding hundreds of megabytes. """
 PROJECT_CHARS: int = 200
@@ -27,38 +29,45 @@ MCP_SERVER: re.Pattern[bytes] = re.compile(rb'"name":\s*"mcp__([A-Za-z0-9_-]+?)_
 
 
 # Functions
-def read_rows(transcript: Path) -> list[JsonDict]:
-	""" The entries of a transcript, leaving out a line still being written. """
-	rows: list[JsonDict] = []
-	for line in transcript.read_text(encoding="utf-8").splitlines():
-		with suppress(json.JSONDecodeError):
-			rows.append(json.loads(line))
-	return rows
+def read_rows(transcript: Path) -> Iterator[JsonDict]:
+	""" The entries of a transcript, one at a time as a long conversation's holds hundreds of megabytes. """
+	with transcript.open("rb") as file:
+		yield from rows_in(file)
+
+
+def rows_from_end(transcript: Path) -> Iterator[JsonDict]:
+	""" The entries of a transcript from the last one to the first, reading no more of it than is asked for. """
+	with transcript.open("rb") as file:
+		start, cut = file.seek(0, os.SEEK_END), b""
+		while start:
+			end, start = start, max(start - TAIL_BYTES, 0)
+			file.seek(start)
+			# The first line of a piece may start in the piece before
+			cut, *lines = (file.read(end - start) + cut).split(b"\n")
+			yield from rows_in(reversed(lines))
+		yield from rows_in([cut])
+
+
+def rows_in(lines: Iterable[bytes]) -> Iterator[JsonDict]:
+	""" The entries of a transcript's lines, leaving out one still being written, which may stop within a character. """
+	for line in lines:
+		with suppress(json.JSONDecodeError, UnicodeDecodeError):
+			yield json.loads(line)
+
+
+def last_turn(transcript: Path) -> Iterator[JsonDict]:
+	""" The entries of a transcript from the last one back to the last prompt the user typed. """
+	for row in rows_from_end(transcript):
+		yield row
+		if is_prompt(row):
+			return
 
 
 def replies(rows: Iterable[JsonDict]) -> list[JsonDict]:
-	""" The model's replies that report their usage, as the `message` of their last entry:
+	""" The model's replies that report their usage, as the `message` of their last entry without its content:
 	a reply has one entry per block it holds, each repeating its usage. """
 	messages = (row["message"] for row in rows if row["type"] == "assistant")
-	return list({message["id"]: message for message in messages if "usage" in message}.values())
-
-
-def last_turn(transcript: Path) -> list[JsonDict]:
-	""" The entries of a transcript from the last prompt the user typed on.
-	It is read from its end, as a long conversation's transcript holds hundreds of megabytes. """
-	size, tail = transcript.stat().st_size, TAIL_BYTES
-	while True:
-		with transcript.open("rb") as file:
-			file.seek(max(size - tail, 0))
-			lines = file.read().decode("utf-8", errors="replace").splitlines()
-		rows: list[JsonDict] = []
-		# The first line read from within the file may start in the middle of an entry, and the last one be still written
-		for line in lines[1 if tail < size else 0:]:
-			with suppress(json.JSONDecodeError):
-				rows.append(json.loads(line))
-		if (prompts := [index for index, row in enumerate(rows) if is_prompt(row)]) or tail >= size:
-			return rows[prompts[-1] if prompts else 0:]
-		tail *= 4
+	return list({message["id"]: message | {"content": []} for message in messages if "usage" in message}.values())
 
 
 def context_size(usage: JsonDict) -> int:
@@ -68,8 +77,7 @@ def context_size(usage: JsonDict) -> int:
 
 def context_tokens(transcript: Path) -> int:
 	""" Size of a conversation at its last reply, 0 when it was compacted since. """
-	for line in reversed(transcript.read_text(encoding="utf-8").splitlines()):
-		entry = json.loads(line)
+	for entry in rows_from_end(transcript):
 		if entry.get("subtype") == "compact_boundary":
 			return 0
 		if usage := entry.get("message", {}).get("usage"):
@@ -153,10 +161,8 @@ class Tail:
 		if self.transcript.exists() or not self.session or not (paths := sessions(self.session, self.transcript.parent.parent)):
 			return
 		self.transcript = paths[0]
-		data = self.transcript.read_bytes()
-		self.offset = 0
-		for _ in range(self.lines):
-			self.offset = data.find(b"\n", self.offset) + 1 or len(data)
+		with self.transcript.open("rb") as file:
+			self.offset = sum(map(len, islice(file, self.lines)))
 
 	def read(self) -> list[JsonDict]:
 		""" The entries written since the last read, about `READ_BYTES` of them at most, leaving a line still being written

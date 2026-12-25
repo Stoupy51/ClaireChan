@@ -58,7 +58,7 @@ def leave_running(children: Children, child_id: str) -> None:
 @contextmanager
 def attached(child_id: str, config: Path | None) -> Generator[PtyProcess | None]:
 	""" The child's terminal once it takes input, None when it does not in time. """
-	screen = pyte.Screen(200, 50)
+	screen = terminal.Screen(200, 50)
 	output = pyte.Stream(screen)
 	ready = threading.Event()
 	argv = [*terminal.UTF8, *background.ATTACH, child_id]
@@ -69,7 +69,7 @@ def attached(child_id: str, config: Path | None) -> Generator[PtyProcess | None]
 		with suppress(EOFError, OSError):
 			while True:
 				output.feed(pty.read(4096))
-				if terminal.takes_input(terminal.screen_text(screen)):
+				if terminal.takes_input(screen.text()):
 					ready.set()
 
 	threading.Thread(target=read, daemon=True).start()

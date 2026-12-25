@@ -75,22 +75,25 @@ class Ending:
 def read(name: str, child_id: str, session: str, *, failed: bool, quiet: bool, wake: bool, dream: bool = False) -> Ending:
 	""" Reads the child's transcript and the report its brief names, if it wrote one. """
 	paths = accounts.Pool.load(accounts.FILE).transcripts(session) if session else []
-	rows = [row for path in paths for row in transcripts.read_rows(path)]
-	turns = transcripts.exchanges(rows)
+	turns = transcripts.exchanges(row for path in paths for row in transcripts.read_rows(path))
 	prompts = [text for kind, text in turns if kind == "prompt"]
 	reply = next((text for kind, text in reversed(turns) if kind == "reply"), "")
 
 	# The dream writes the same file every time, so one older than the session tells of an earlier one
-	started = min((datetime.fromisoformat(row["timestamp"]).timestamp() for row in rows if "timestamp" in row), default=0)
 	named = [Path(path) for path in REPORT_PATH.findall(prompts[0])] if prompts else []
-	report = next((path for path in named if path.is_file() and path.stat().st_mtime >= started), None)
+	report = next((path for path in named if path.is_file() and began_before(paths, path.stat().st_mtime)), None)
 	status, to_do, decisions = summary(report.read_text(encoding="utf-8")) if report else (reply.partition("\n")[0], (), ())
-
 
 	return Ending(
 		name=name, id=child_id, asked=(prompts[-1] if prompts else "")[:ASKED_CHARS], status=status or tr("Ended.", "Terminé."),
 		to_do=to_do, decisions=decisions, failed=failed, quiet=quiet, wake=wake, dream=dream,
 	)
+
+
+def began_before(paths: list[Path], moment: float) -> bool:
+	""" Whether a session, read from its transcripts, had an entry by then, in Unix seconds: its first ones settle it. """
+	stamps = (row["timestamp"] for path in paths for row in transcripts.read_rows(path) if "timestamp" in row)
+	return any(datetime.fromisoformat(stamp).timestamp() <= moment for stamp in stamps)
 
 
 def summary(report: str) -> tuple[str, tuple[str, ...], tuple[str, ...]]:

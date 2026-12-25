@@ -38,7 +38,7 @@ def entries(projects: Path, runner: str, *, resumable: bool) -> list[JsonDict]:
 	""" The sessions of a `projects` folder as the hub imports them: held by `runner`, resumed by their id when `resumable`. """
 	found: list[JsonDict] = []
 	for transcript in sorted(projects.glob("*/*.jsonl")):
-		rows = transcripts.read_rows(transcript)
+		rows = list(transcripts.read_rows(transcript))
 		turns = transcripts.exchanges(rows)
 		cwd = transcripts.folder_of_session(rows)
 		prompts = [text for kind, text in turns if kind == "prompt"]

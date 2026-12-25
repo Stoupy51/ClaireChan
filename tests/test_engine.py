@@ -149,3 +149,18 @@ def test_a_codex_accounts_plan_limits_are_read_without_any_conversation(tmp_path
 
 	assert limits == to_hub.Limits(used={"five_hour": 0.37}, allowed=True, account="plus", resets={"five_hour": 1800000000})
 
+
+def test_what_a_codex_session_runs_loads_numpy_with_one_thread(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	program = (
+		"import os, runpy, sys; open(sys.argv[2], 'w').write(os.environ.get('OPENBLAS_NUM_THREADS', '')); "
+		"runpy.run_path(sys.argv[3], run_name='__main__')"
+	)
+	told = tmp_path / "threads"
+	monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, "-c", program, str(tmp_path / "seen"), str(told), str(FAKE_CODEX)))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+
+	asyncio.run(codex_module.plan_limits(Account("plus", tmp_path / "codex", engine="codex")))
+
+	assert told.read_text(encoding="utf-8") == "1"
+
