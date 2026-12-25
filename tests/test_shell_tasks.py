@@ -91,6 +91,29 @@ def test_the_tokens_of_a_turn_count_each_message_once_and_start_over_with_the_ne
 	assert shell_tasks.live(transcript, 0) == shell_tasks.Live(tokens=0, tasks=1)
 
 
+def queued(operation: str, text: str, second: int) -> JsonDict:
+	return {"type": "queue-operation", "operation": operation, "timestamp": LATER.format(second), "content": text}
+
+
+def test_a_prompt_sent_during_a_turn_waits_until_claude_code_reads_it_in_the_turn_or_starts_one_with_it(tmp_path: Path) -> None:
+	def waiting(*rows: JsonDict, since: float = 0) -> list[str]:
+		return shell_tasks.live(write(tmp_path / "s1.jsonl", *rows), since).waiting
+
+	peer: JsonDict = {"type": "user", "message": {"content": "From another session"}, "origin": {"kind": "peer"}}
+	summary: JsonDict = {"type": "user", "message": {"content": "This session is being continued"}, "isCompactSummary": True}
+	sent = [queued("enqueue", text, second) for second, text in enumerate(("One", "/compact", "Two"), 1)]
+	assert waiting(prompted(), *sent) == ["One", "Two"]
+	assert waiting(queued("remove", "One", 4)) == ["Two"]
+	assert waiting(peer, summary, ended("b1", "completed", "Done")) == ["Two"]
+	assert waiting(since=math.inf) == []
+
+	dequeued: JsonDict = {"type": "queue-operation", "operation": "dequeue"}
+	pasted = '\n\n<pasted_content id="7f">\nTwo\n</pasted_content id="7f">\n'
+	assert waiting(dequeued, {"type": "user", "message": {"content": [{"type": "text", "text": pasted}]}}) == []
+	# The Claude Code that kept it stopped before reading it
+	assert waiting(queued("enqueue", "Lost", 5), prompted()) == []
+
+
 def test_a_turn_tells_the_list_its_session_keeps_in_the_order_it_made_it(tmp_path: Path) -> None:
 	tasks = tmp_path / "tasks" / "s1"
 	tasks.mkdir(parents=True)

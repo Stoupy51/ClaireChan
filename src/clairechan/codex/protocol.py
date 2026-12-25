@@ -161,7 +161,7 @@ def notified(method: str, params: JsonDict) -> list[Message]:
 	what fills the context, or the end of a turn.
 
 	>>> notified("turn/plan/updated", {"plan": [{"step": "Write the tests", "status": "inProgress"}]})
-	[Live(tokens=0, tasks=0, plan=[Planned(subject='Write the tests', status='in_progress', doing='')])]
+	[Live(tokens=0, tasks=0, plan=[Planned(subject='Write the tests', status='in_progress', doing='')], waiting=[])]
 	>>> primary = {"usedPercent": 2, "windowDurationMins": 300, "resetsAt": 1800000000}
 	>>> notified("account/rateLimits/updated", {"rateLimits": {"primary": primary}})
 	[Limits(used={'five_hour': 0.02}, allowed=True, resets={'five_hour': 1800000000})]

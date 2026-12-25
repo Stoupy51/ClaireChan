@@ -203,12 +203,13 @@ declare namespace Protocol {
 			resume_at?: number;
 			account_picked?: boolean;
 		}
-		/** How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run, and the list its session keeps of what it set out to do. */
+		/** How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run, the list its session keeps of what it set out to do, and the start of each prompt `waiting` for Claude Code to read it. */
 		interface Live {
 			kind: "live";
 			tokens: number;
 			tasks: number;
 			plan?: Planned[];
+			waiting?: string[];
 		}
 		/** The paths of the items a client dropped into its page, or of the file it asked to see, which only the PC can tell. */
 		interface Located {

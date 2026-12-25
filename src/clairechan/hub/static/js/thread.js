@@ -12,6 +12,7 @@ import { backgroundButton, progress } from "./progress.js";
 import { renderAsk } from "./asks.js";
 import { picture, videoButtons } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
+import { markWaiting } from "./waiting.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
 
 // What the turn never tells while a permission request waits. A tool call proves nothing: Claude runs some side by side
@@ -100,6 +101,7 @@ export function renderThread(append = false) {
 		while (thread.childElementCount > kept) thread.lastElementChild.remove();
 		thread.append(...nodes);
 	} else thread.replaceChildren(...nodes);
+	markWaiting();
 	if (focused) keepTyping(thread, focused);
 	if (stick) toBottom();
 }

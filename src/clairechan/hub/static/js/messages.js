@@ -4,6 +4,7 @@ import { CONTEXT_KEY, CURRENT_KEY, PLACES_KEY, PROTOCOL, save, state } from "./s
 import { applyAppearance, hubText, t } from "./i18n.js";
 import { reloadIfIdle, renew } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
+import { markWaiting } from "./waiting.js";
 import { onLocated } from "./attachments.js";
 import { onUsage, rememberLimits, renderUsage } from "./usage.js";
 import { contextOpen, followContext, refreshContext, renderContext, renderGauge } from "./context.js";
@@ -213,9 +214,10 @@ function onEvent({ conversation: id, event }) {
 		renderUsage();
 		return;
 	}
-	// Shown as the line of progress ticks
+	// Shown as the line of progress ticks, but for the prompts it says were not read
 	if (event.kind === "live") {
 		state.live[id] = event;
+		if (id === state.current) markWaiting();
 		return;
 	}
 	if (event.kind === "prompt" && state.live[id]) state.live[id] = { ...state.live[id], tokens: 0 };

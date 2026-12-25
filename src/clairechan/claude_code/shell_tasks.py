@@ -1,5 +1,5 @@
 """ What a transcript tells of a session at work: the shell commands it runs in the background, each with the files its output
-goes to, and the tokens the model wrote since the last prompt. """
+goes to, the tokens the model wrote since the last prompt, and the prompts it has not read yet. """
 # Imports
 import functools
 import os
@@ -14,6 +14,8 @@ from itertools import pairwise
 from pathlib import Path
 
 import msgspec
+
+from clairechan.claude_code import NOTES_OPEN, unwrap_pastes
 
 # Constants
 SHELLS: tuple[str, ...] = ("Bash", "PowerShell")
@@ -39,6 +41,7 @@ class Block(msgspec.Struct, frozen=True):
 	name: str = ""
 	input: dict[str, object] = {}
 	tool_use_id: str = ""
+	text: str = ""
 
 
 class Usage(msgspec.Struct, frozen=True):
@@ -55,23 +58,33 @@ class Attachment(msgspec.Struct, frozen=True):
 	type: str = ""
 
 
+class Origin(msgspec.Struct, frozen=True):
+	""" Who wrote a prompt: `human`, `peer` for another session, or Claude Code itself. """
+	kind: str = "human"
+
+
 class Launch(msgspec.Struct, frozen=True, rename={"task": "backgroundTaskId", "output": "backgroundOutputPath"}):
 	""" What a tool returned, with the background command it left running, if any. """
 	task: str = ""
 	output: str = ""
 
 
-class Row(msgspec.Struct, frozen=True, rename={"sidechain": "isSidechain", "meta": "isMeta", "result": "toolUseResult"}):
+class Row(msgspec.Struct, frozen=True, rename={
+	"sidechain": "isSidechain", "meta": "isMeta", "summary": "isCompactSummary", "result": "toolUseResult",
+}):
 	""" A line of a transcript. """
 	type: str = ""
 	timestamp: datetime | None = None
 	cwd: str = ""
+	operation: str = ""
 	content: object = None
 	message: Message | None = None
 	attachment: Attachment | None = None
 	result: Launch | list[object] | str | None = None
+	origin: Origin | None = None
 	sidechain: bool = False
 	meta: bool = False
+	summary: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,6 +123,8 @@ class Work:
 		self.written: dict[str, int] = {}
 		""" The tokens of each message of the model since the last prompt: every line of a message repeats its usage. """
 		self.tasks: dict[str, ShellTask] = {}
+		self.waiting: list[tuple[str, float]] = []
+		""" The prompts Claude Code keeps until the turn's next step or its end, with when each came. """
 
 	def read(self, since: float) -> tuple[int, list[ShellTask]]:
 		""" The tokens the model wrote since the last prompt, and the background commands of the whole session.
@@ -146,12 +161,27 @@ class Work:
 				if task and (call := self.calls.get(use)):
 					command, description = (str(call.input.get(key) or "") for key in ("command", "description"))
 					self.tasks[task] = ShellTask(task, call.name, command, description, Path(row.cwd), output, at)
+			case Row(type="queue-operation", operation="enqueue", content=str(text)):
+				self.end(text, at)
+				self.waiting += [(prompt, at)] if (prompt := typed(text)) else []
 			case Row(type="queue-operation", content=str(text)):
 				self.end(text, at)
-			case Row(type="user", result=None) | Row(attachment=Attachment(type="queued_command")):
+				self.taken(typed(text))
+			case Row(type="user", result=None):
+				self.calls, self.written = {}, {}
+				self.taken(prompt_of(row))
+			case Row(attachment=Attachment(type="queued_command")):
 				self.calls, self.written = {}, {}
 			case _:
 				pass
+
+	def taken(self, prompt: str) -> None:
+		""" Drops the prompts read with this one, none when it is empty.
+		Those before it were read too, or lost with the Claude Code that kept them. """
+		if not prompt:
+			return
+		last = max((index for index, (text, _) in enumerate(self.waiting) if text in prompt), default=len(self.waiting))
+		self.waiting = self.waiting[last + 1:]
 
 	def end(self, notices: str, at: float) -> None:
 		for notice in NOTICE.finditer(notices):
@@ -169,6 +199,24 @@ DECODER: msgspec.json.Decoder[Row] = msgspec.json.Decoder(Row)
 def work_in(transcript: Path) -> Work:
 	""" The work told by a transcript, one for all its readers so that each reads only what was written since. """
 	return Work(transcript)
+
+
+def prompt_of(row: Row) -> str:
+	""" The prompt of the user a `user` entry holds, empty for a compaction's summary and for another session's message. """
+	if not row.message or row.summary or (row.origin and row.origin.kind != "human"):
+		return ""
+	content = row.message.content
+	return typed(content if isinstance(content, str) else " ".join(block.text for block in content))
+
+
+def typed(text: str) -> str:
+	""" A prompt as the user wrote it, empty for a slash command and for what Claude Code or another session wrote.
+
+	>>> typed("<task-notification>Done</task-notification>"), typed("/compact"), typed(f"Go on{NOTES_OPEN}Tests ended)")
+	('', '', 'Go on')
+	"""
+	text = unwrap_pastes(text).split(NOTES_OPEN)[0].strip()
+	return "" if text.startswith(("<", "/")) else text
 
 
 def redirected(command: str, folder: Path, tool: str) -> list[Path]:

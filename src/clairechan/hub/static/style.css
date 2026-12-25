@@ -1046,6 +1046,7 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	border: 1px dashed oklch(from var(--accent) l c h / 0.5);
 }
 .msg.queued .waiting { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+[data-waiting]::after { content: attr(data-waiting); display: block; margin-top: 4px; font-size: 0.75rem; font-style: italic; opacity: 0.75; }
 .msg.queued .actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .msg.queued .actions button, .to-background {
 	border: 0; border-radius: 8px; padding: 3px 10px;

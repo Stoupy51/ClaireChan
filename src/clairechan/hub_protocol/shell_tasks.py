@@ -18,6 +18,8 @@ OUTPUT_BYTES: int = 200_000
 """ The most of a file of output sent at once, its end. """
 SETTLE_S: float = 1.0
 """ How long after a step its transcript is read: Claude Code writes a step there after its hook, and steps come in groups. """
+WAITING_CHARS: int = 300
+""" The most of a prompt told as waiting, which the hub only compares with those it shows. """
 
 
 # Classes
@@ -32,10 +34,11 @@ class Planned(msgspec.Struct, frozen=True, omit_defaults=True):
 
 class Live(msgspec.Struct, frozen=True, tag_field="kind", tag="live", omit_defaults=True):
 	""" How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,
-	and the list its session keeps of what it set out to do. """
+	the list its session keeps of what it set out to do, and the start of each prompt `waiting` for Claude Code to read it. """
 	tokens: int
 	tasks: int
 	plan: list[Planned] = []
+	waiting: list[str] = []
 
 
 class Task(msgspec.Struct, frozen=True):
@@ -88,8 +91,10 @@ def live(transcript: Path, since: float) -> Live:
 	plan = [Planned(subject=task.subject, status=task.status, doing=task.active_form) for task in task_list.read(transcript)]
 	if not transcript.exists():
 		return Live(tokens=0, tasks=0, plan=plan)
-	tokens, tasks = work_in(transcript).read(since)
-	return Live(tokens=tokens, tasks=sum(task.status == RUNNING for task in tasks), plan=plan)
+	work = work_in(transcript)
+	tokens, tasks = work.read(since)
+	waiting = [text[:WAITING_CHARS] for text, at in work.waiting if at >= since]
+	return Live(tokens=tokens, tasks=sum(task.status == RUNNING for task in tasks), plan=plan, waiting=waiting)
 
 
 def answer(asked: to_runner.Tasks, transcript: Path | None, since: float) -> Tasks:

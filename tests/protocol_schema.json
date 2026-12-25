@@ -1650,7 +1650,7 @@
 				"type": "object"
 			},
 			"Live": {
-				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nand the list its session keeps of what it set out to do. ",
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nthe list its session keeps of what it set out to do, and the start of each prompt `waiting` for Claude Code to read it. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -1669,6 +1669,13 @@
 					},
 					"tokens": {
 						"type": "integer"
+					},
+					"waiting": {
+						"default": [],
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					}
 				},
 				"required": [
@@ -3071,7 +3078,7 @@
 				"type": "object"
 			},
 			"Live": {
-				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nand the list its session keeps of what it set out to do. ",
+				"description": "How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run,\nthe list its session keeps of what it set out to do, and the start of each prompt `waiting` for Claude Code to read it. ",
 				"properties": {
 					"kind": {
 						"enum": [
@@ -3090,6 +3097,13 @@
 					},
 					"tokens": {
 						"type": "integer"
+					},
+					"waiting": {
+						"default": [],
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					}
 				},
 				"required": [

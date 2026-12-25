@@ -187,6 +187,7 @@ export const fr = {
 	died: "Claude Code s'est arrêté : la prochaine demande le relance.",
 	queuedHeld: "Dit au PC : partira à la prochaine étape",
 	queuedWaiting: "En attente : partira à la prochaine étape",
+	notRead: "Pas encore lu",
 	queuedAway: "En attente du retour de {0}",
 	awayNote: "{0} est hors ligne : ce que tu envoies attendra son retour, rien ne part ailleurs.",
 	lateTitle: "{0} est toujours hors ligne : tes messages l'attendent, rien n'est parti ailleurs.",

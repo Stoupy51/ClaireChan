@@ -187,6 +187,7 @@ export const en = {
 	died: "Claude Code stopped: the next request starts it again.",
 	queuedHeld: "Told to the PC: goes out at the next step",
 	queuedWaiting: "Waiting: goes out at the next step",
+	notRead: "Not read yet",
 	queuedAway: "Waiting for {0} to come back",
 	awayNote: "{0} is offline: what you send waits for it to come back, nothing goes elsewhere.",
 	lateTitle: "{0} is still offline: your messages wait for it, nothing was sent elsewhere.",
