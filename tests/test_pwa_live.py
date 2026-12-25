@@ -21,6 +21,7 @@ CONVERSATIONS: list[JsonDict] = [{"account": "", "updated": 2, "session": "", "c
 	{"id": "orders", "title": "Import des commandes", "runner": "server", "cwd": "/srv/boutique"},
 	{"id": "guide", "title": "Traduction du guide", "runner": "server", "cwd": "/srv/guide"},
 	{"id": "night", "title": "Rêve", "runner": "pc", "cwd": "", "child": "running"},
+	{"id": "old", "title": "Sauvegarde", "runner": "pc", "cwd": ""},
 )]
 """ What the hub lists of the sessions the tab shows: two projects on the PC, two on the server, and the dream. """
 PLAN: list[JsonDict] = [
@@ -116,6 +117,7 @@ def view() -> JsonDict:
 		],
 		"moments": [
 			{"id": 1, "at": now - 4000, "kind": "started", "conversation": "guide", "text": "Traduis le guide."},
+			{"id": 2, "at": now - 3000, "kind": "ended", "conversation": "old", "text": "La sauvegarde est faite."},
 			{"id": 25, "at": now - 1800, "kind": "ended", "conversation": "guide", "text": "Le guide est traduit."},
 			{"id": 20, "at": now - 60, "kind": "asked", "conversation": "orders", "text": "Run a command: Vider la table"},
 			{
@@ -197,6 +199,51 @@ def test_the_sessions_spread_as_a_map_that_zooms_as_a_mind_map_and_one_opens_its
 		tell(page, {"kind": "event", "conversation": "cart", "event": called(40, 0, "Bash", {"command": "pytest -x"})})
 		told = "document.querySelector('#live-nodes [data-session=cart] .live-now').textContent.includes('-x')"
 		eventually(lambda: page.run(told), "the card to tell the step")
+		assert page.run("window.__errors") == []
+
+
+@pytest.mark.parametrize(("width", "height"), [(1133, 744), (390, 844), (844, 390), (1440, 900)])
+def test_the_activity_button_lists_what_happened_newest_first_and_leads_to_each_session(
+	chrome: Devtools, width: int, height: int,
+) -> None:
+	touch = width != 1440
+	lines = "[...document.querySelectorAll('#live-journal .live-event')]"
+	rect = "getBoundingClientRect()"
+	with live_tab(chrome, touch=touch) as page:
+		page.call("Emulation.setDeviceMetricsOverride", {"width": width, "height": height, "deviceScaleFactor": 2, "mobile": touch})
+		page.frames()
+		# The sessions go down to the bottom of the page
+		assert page.run(f"document.querySelector('.live-area').{rect}.bottom === document.getElementById('live').{rect}.bottom")
+
+		page.press("document.getElementById('live-activity')")
+		assert page.run(f"{lines}.map((line) => line.querySelector('strong').textContent)") == [
+			"Tests du panier writes to Site vitrine", "Import des commandes asks", "Traduction du guide is done",
+			"Sauvegarde is done", "Traduction du guide starts",
+		]
+		assert page.run(f"{lines}.every((line) => line.{rect}.height < 45 && line.scrollHeight <= line.clientHeight)"), "one line each"
+		# A panel slides in: a press waits for it to rest, or lands beside what it aims at
+		rest = "!document.getElementById('{}').getAnimations().length"
+		eventually(lambda: page.run(rest.format("live-journal")), "the journal to rest")
+		# At the right, which an upright phone has as a sheet at the bottom
+		edges = f"""((panel, area) => [
+			panel.left > area.left, Math.abs(panel.right - area.right) <= 1, Math.abs(panel.bottom - area.bottom) <= 1,
+		])(document.getElementById('live-journal').{rect}, document.querySelector('.live-area').{rect})"""
+		assert page.run(edges) == [width > 760, True, True]
+
+		page.press(f"{lines}[0]")
+		assert page.run("document.querySelector('#live-panel h2').textContent") == "Tests du panier"
+		assert page.run("document.getElementById('live-journal').hidden")
+		eventually(lambda: page.run(rest.format("live-panel")), "the panel of the session to rest")
+		page.press("document.querySelector('#live-panel .icon')")
+		assert page.run("!document.getElementById('live-journal').hidden"), "the journal back once the session is closed"
+
+		page.press("document.getElementById('live-activity')")
+		assert page.run("document.getElementById('live-journal').hidden")
+		# A session the view does not hold opens its conversation
+		page.press("document.getElementById('live-activity')")
+		eventually(lambda: page.run(rest.format("live-journal")), "the journal to rest again")
+		page.press(f"{lines}[3]")
+		eventually(lambda: page.run("document.getElementById('live').hidden"), "the conversation")
 		assert page.run("window.__errors") == []
 
 

@@ -73,7 +73,7 @@ export function onSwipe(surface, actions) {
 		drop();
 		if (event.touches.length !== 1 || window.visualViewport?.scale > 1 || !window.getSelection().isCollapsed) return;
 		const target = /** @type {Element} */ (event.target);
-		if (target.closest("input, textarea, select, [contenteditable], [popover], #mic, #dictation, #child-grip, .board, .map-tools, .map-style, .map-outline, .map-slides, .live-timeline")) return;
+		if (target.closest("input, textarea, select, [contenteditable], [popover], #mic, #dictation, #child-grip, .board, .map-tools, .map-style, .map-outline, .map-slides")) return;
 		const row = target.closest("pre, .table, .table-wrap, .where, .attachments");
 		if (row && row.scrollWidth > row.clientWidth) return;
 		const { clientX, clientY } = event.touches[0];

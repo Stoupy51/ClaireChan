@@ -1,5 +1,5 @@
 /* The live view: the sessions as a mind map or a column, each a card in the color of its project, the panel of the one picked,
-   what happened lately along the bottom, and the dream as a night of its own */
+   the journal of what happened lately, and the dream as a night of its own */
 
 .live [hidden] { display: none !important; }
 .live-area { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--map-board); }
@@ -142,23 +142,27 @@
 .live-told:empty { display: none; }
 @keyframes live-panel { from { opacity: 0; transform: translateX(24px); } }
 
-/* What happened lately, the last on the right */
-.live-timeline { flex: none; display: flex; align-items: center; gap: 6px; height: calc(48px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); overflow: auto hidden; border-top: 1px solid var(--line); background: var(--bg); scrollbar-width: none; }
-.live-moment {
-	flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 340px; height: 32px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 999px;
-	background: var(--panel); color: var(--text); font-size: 0.8rem; white-space: nowrap; cursor: pointer;
+/* What happened lately, a line each in a panel of its own: the times, the dots and the words each in a column */
+.live-activity { flex: none; margin-right: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font-size: 0.82rem; cursor: pointer; }
+.live-activity:hover { border-color: var(--muted); }
+.live-activity[aria-expanded="true"] { background: var(--raised); }
+.live-events { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-content: start; gap: 2px 9px; padding: 0 8px calc(8px + env(safe-area-inset-bottom)); }
+.live-events > .live-note { grid-column: 1 / -1; padding: 0 10px; }
+.live-event {
+	grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; min-height: 38px; padding: 0 10px; border: 0; border-radius: 10px;
+	background: none; color: var(--text); font-size: 0.84rem; text-align: left; white-space: nowrap; cursor: pointer;
 }
-.live-moment:hover:not(:disabled) { border-color: var(--c); }
-.live-moment:disabled { cursor: default; }
-.live-moment time { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.live-moment-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
-.live-moment[data-kind="asked"] .live-moment-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.live-moment[data-kind="failed"] .live-moment-dot { background: var(--danger); }
-.live-moment[data-kind="message"] .live-moment-dot { width: 10px; border-radius: 2px; }
-.live-moment-text { font-weight: 600; }
-.live-moment-more { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.live-moment.fresh { animation: live-arrive 0.5s var(--ease); }
-@keyframes live-arrive { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+.live-event:hover:not(:disabled) { background: var(--raised); }
+.live-event:disabled { cursor: default; }
+.live-event time { font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.live-event-dot { justify-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.live-event[data-kind="asked"] .live-event-dot { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.live-event[data-kind="failed"] .live-event-dot { background: var(--danger); }
+.live-event[data-kind="message"] .live-event-dot { width: 10px; border-radius: 2px; }
+.live-event-text { overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.live-event-text strong { font-weight: 600; color: var(--text); }
+.live-event.fresh { animation: live-arrive 0.5s var(--ease); }
+@keyframes live-arrive { from { opacity: 0; transform: translateY(-8px); } }
 
 /* The dream, always a night whatever the phone or the PC prefers: the moon fills as its steps pass */
 .live-dream {
@@ -265,7 +269,6 @@
 	/* The panel comes up from the bottom, over the sessions */
 	.live-panel { position: absolute; inset: auto 0 0; z-index: 6; width: auto; max-height: 80%; border-left: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: var(--shadow); animation-name: live-sheet; }
 	.live-column { padding: 62px 12px 24px; }
-	.live-timeline { height: calc(44px + env(safe-area-inset-bottom)); }
 	.dream-content { padding: 58px 16px 24px; }
 	.dream-constellation { height: 96px; }
 	.dream-scene { grid-template-columns: 1fr; gap: 30px; align-items: start; }
@@ -275,7 +278,6 @@
 /* A phone on its side keeps the panel beside the sessions, which a sheet would cover whole */
 @media (max-height: 460px) {
 	.live-panel { width: min(390px, 42%); }
-	.live-timeline { height: calc(40px + env(safe-area-inset-bottom)); }
 }
 
 /* The page's rule stills every element and its ::before */

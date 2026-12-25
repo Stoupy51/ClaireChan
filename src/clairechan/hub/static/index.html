@@ -348,6 +348,7 @@
 				</button>
 				<div class="title"><div id="live-title" data-i18n="live">Live</div></div>
 				<span class="live-count" id="live-count" role="status"></span>
+				<button class="live-activity" id="live-activity" type="button" aria-expanded="false" aria-controls="live-journal" data-i18n="liveActivity">Activity</button>
 			</header>
 			<div class="live-area">
 				<div class="live-stage">
@@ -378,8 +379,16 @@
 					</div>
 				</div>
 				<aside class="live-panel" id="live-panel" aria-labelledby="live-panel-title" hidden></aside>
+				<aside class="live-panel" id="live-journal" aria-labelledby="live-journal-title" hidden>
+					<header class="live-panel-head">
+						<h2 class="live-panel-titles" id="live-journal-title" data-i18n="liveActivity">Activity</h2>
+						<button class="icon small" id="close-journal" type="button" aria-label="Close" title="Close" data-i18n-aria-label="close" data-i18n-title="close">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+						</button>
+					</header>
+					<nav class="live-panel-body live-events" id="live-events" aria-labelledby="live-journal-title"></nav>
+				</aside>
 			</div>
-			<nav class="live-timeline" id="live-timeline" aria-label="Timeline" data-i18n-aria-label="liveTimeline" hidden></nav>
 		</main>
 		<aside class="side" id="context" aria-labelledby="context-title" hidden>
 			<header class="bar side-head">

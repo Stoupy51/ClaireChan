@@ -194,7 +194,7 @@ The page's pulse button shows every session that works, or ended a turn in the l
 - **A session**: its card tells since when it works, what it does now, how far the steps it listed for itself are (Claude Code's task list, Codex's plan), its model and its machine. One that waits for your answer is ringed, one that ended tells when.
 - **Its panel**: a press on a card opens what it said last, its steps, its last tool calls, what it wrote to the other sessions, and a box to write to it.
 - **Its idea**: a session says which idea of a mind map it works on with the MCP tool `map_work`. Its panel names the idea and shows it in its map, and the map shows the session on that idea while it works. **Change**, then a press on an idea, corrects it. A session that keeps no list takes the tasks under its idea as its steps.
-- **Timeline**: along the bottom, the sessions that started, asked something or ended a turn in the last 12 hours, and what they wrote to one another, which flies from one card to the other as the hub learns it.
+- **Activity**: the button at the top lists, the last first, the sessions that started, asked something or ended a turn in the last 12 hours, and what they wrote to one another, which flies from one card to the other as the hub learns it. A line opens its session.
 - **Dream**: while the PC dreams, and for 3 hours after, **Dream** shows it as a night: its steps, its readers, and a star for each change it proposes.
 - **Sessions**: `live_sessions`, served beside the tools of the mind maps, tells a session what the others do.
 

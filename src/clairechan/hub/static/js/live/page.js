@@ -9,13 +9,13 @@ import { drawBoard, fly, sessionAt, wireBoard } from "./board.js";
 import { groups } from "./cards.js";
 import { drawColumn, flash } from "./column.js";
 import { drawDream } from "./dream.js";
+import { drawJournal } from "./journal.js";
 import { follow, redraw, refresh, view } from "./model.js";
 import { drawPanel } from "./panel.js";
-import { drawTimeline } from "./timeline.js";
 import { tellWorks, works } from "./works.js";
 
-// The live page: the sessions that work or just did, spread as a mind map or in a column, the panel of the one picked,
-// what happened lately along the bottom, and the dream of the night as a scene of its own
+// The live page: the sessions that work or just did, spread as a mind map or in a column, the panel of the one picked
+// or else of what happened lately, and the dream of the night as a scene of its own
 
 const SHAPE_KEY = "claire.liveShape";
 // How often the times the page shows are told again
@@ -26,6 +26,8 @@ const NARROW = 760;
 const shown = {
 	// The session whose panel is open
 	selected: "",
+	// Whether what happened lately shows, which the panel of a session covers
+	journal: false,
 	/** @type {"sessions" | "dream"} */
 	scene: "sessions",
 	// The shape the user picked, none until then: a narrow page then shows the column
@@ -42,6 +44,15 @@ export function wireLive() {
 		if (event.key === "Enter" || event.key === " ") press(event.target);
 	};
 	$("close-live").onclick = () => showPage("");
+	$("live-activity").onclick = () => {
+		shown.journal = $("live-journal").hidden;
+		shown.selected = "";
+		draw();
+	};
+	$("close-journal").onclick = () => {
+		shown.journal = false;
+		draw();
+	};
 	$("live-shape").onclick = (event) => {
 		const { shape } = /** @type {HTMLElement} */ (event.target).dataset;
 		if (shape !== "spread" && shape !== "column") return;
@@ -56,7 +67,9 @@ export function wireLive() {
 		draw();
 	};
 	document.addEventListener("keydown", (event) => {
-		if (event.key === "Escape" && state.page === "live" && shown.selected) select("");
+		if (event.key !== "Escape" || state.page !== "live") return;
+		if (!shown.selected) shown.journal = false;
+		select("");
 	});
 	setInterval(() => { if (state.page === "live" && !document.hidden) redraw(); }, TICK_MS);
 }
@@ -83,7 +96,7 @@ function press(target) {
 /** @param {string} session */
 function select(session) {
 	shown.selected = session;
-	if (view.sessions.get(session)?.dream) shown.scene = "dream";
+	if (session) shown.scene = view.sessions.get(session)?.dream ? "dream" : "sessions";
 	draw();
 }
 
@@ -142,5 +155,8 @@ function draw(fresh = []) {
 		else flash(moment.conversation, moment.to);
 	}
 	drawPanel(dreaming ? "" : shown.selected, now, () => select(""));
-	drawTimeline(hues, select);
+	const journal = shown.journal && (dreaming || !shown.selected);
+	$("live-journal").hidden = !journal;
+	$("live-activity").setAttribute("aria-expanded", String(journal));
+	if (journal) drawJournal(hues, select);
 }
