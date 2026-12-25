@@ -98,6 +98,7 @@ export const fr = {
 	failedCount: "{0} en échec",
 	toolFailed: "Échec",
 	toolImage: "Image d'un outil",
+	openPage: "Ouvrir {0}",
 	videoLoading: "Récupération de {0}",
 	videoFailed: "{0} : {1}",
 	videoLost: "La vidéo n'arrive plus : sa machine est-elle encore allumée ? Ferme-la et réessaie.",

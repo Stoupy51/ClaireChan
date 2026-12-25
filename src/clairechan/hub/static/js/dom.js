@@ -172,3 +172,15 @@ export function grow() {
 	text.style.height = "auto";
 	text.style.height = `${Math.min(text.scrollHeight, 160)}px`;
 }
+
+/**
+ * Puts a text in the message box, below what is already being written, which stays
+ * @param {string} added
+ */
+export function addText(added) {
+	/** @type {HTMLTextAreaElement} */
+	const text = $("text");
+	text.value = [text.value, added].filter(Boolean).join("\n");
+	grow();
+	text.focus();
+}

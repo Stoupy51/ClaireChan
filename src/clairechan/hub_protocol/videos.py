@@ -1,4 +1,4 @@
-""" The videos a conversation names, which the machine that holds it sends the hub piece by piece. """
+""" The videos and the pages a conversation names, which the machine that holds it sends the hub piece by piece. """
 # Imports
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ if TYPE_CHECKING:
 	from clairechan.hub_protocol.connection import Socket
 
 # Constants
-SUFFIXES: tuple[str, ...] = (".mp4", ".webm", ".mov", ".m4v")
-""" What is sent, which a browser plays. """
+SUFFIXES: tuple[str, ...] = (".mp4", ".webm", ".mov", ".m4v", ".html")
+""" What is sent, which a browser plays, and the pages it shows. """
 PIECE_BYTES: int = 1024 * 1024
 """ Small enough for a video to start and seek within a second on a home upload. """
 SENDING: set[asyncio.Task[None]] = set()

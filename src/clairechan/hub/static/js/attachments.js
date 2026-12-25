@@ -6,6 +6,7 @@ import { t } from "./i18n.js";
 import { api, reason, send } from "./hub.js";
 import { notice, toBottom } from "./thread.js";
 import { preferred } from "./machines.js";
+import { read } from "./reader.js";
 
 // Pictures: shrunk in the page before they leave it, kept by the hub, shown in the thread through its API
 
@@ -190,16 +191,16 @@ export function play(url, name) {
 	dialog.showModal();
 }
 
-// A video a reply names: in code, as the target of a link, between quotes, or as a bare path, a Windows one holding spaces
-const VIDEO_PATH = /`([^`\n"<>|*?]+\.(?:mp4|webm|mov|m4v))`|\]\(<?([^)>\n]+\.(?:mp4|webm|mov|m4v))>?\)|(?:«\s*|")([^«»"`\n<>|*?]+\.(?:mp4|webm|mov|m4v))(?:\s*»|")|((?:(?<![\p{L}\p{N}_])[a-z]:[\\/][^\n"'`<>|*?]*?|(?:~?\/)?[\p{L}\p{N}_.\\/-]*[\p{L}\p{N}_-])\.(?:mp4|webm|mov|m4v))\b/giu;
+// A video or page a reply names: in code, as the target of a link, between quotes, or as a bare path, a Windows one holding spaces
+const FILE_PATH = /`([^`\n"<>|*?]+\.(?:mp4|webm|mov|m4v|html))`|\]\(<?([^)>\n]+\.(?:mp4|webm|mov|m4v|html))>?\)|(?:«\s*|")([^«»"`\n<>|*?]+\.(?:mp4|webm|mov|m4v|html))(?:\s*»|")|((?:(?<![\p{L}\p{N}_])[a-z]:[\\/][^\n"'`<>|*?]*?|(?:~?\/)?[\p{L}\p{N}_.\\/-]*[\p{L}\p{N}_-])\.(?:mp4|webm|mov|m4v|html))\b/giu;
 
-// Whether the machine has a video a message names, asked once: any trouble but its absence keeps the button, whose touch tells it
+// Whether the machine has a file a message names, asked once: any trouble but its absence keeps the button, whose touch tells it
 const held = new Map();
 
-// A button per video the text names, shown once the conversation's machine has the file, which it is asked for on a touch
-export function videoButtons(conversation, text) {
+// A button per video or page the text names, shown once the conversation's machine has the file, which it is asked for on a touch
+export function fileButtons(conversation, text) {
 	const paths = new Map();
-	for (const match of text.replace(/https?:\/\/\S+/g, "").matchAll(VIDEO_PATH)) {
+	for (const match of text.replace(/https?:\/\/\S+/g, "").matchAll(FILE_PATH)) {
 		const path = match[1] || match[2] || match[3] || match[4];
 		const name = path.split(/[\\/]/).at(-1);
 		// A file named alone and by its path is one, asked by its path
@@ -207,7 +208,9 @@ export function videoButtons(conversation, text) {
 	}
 	return [...paths].map(([name, path]) => {
 		const url = `/api/conversations/${encodeURIComponent(conversation)}/video?path=${encodeURIComponent(path)}`;
-		const button = element("button", "video", `▶ ${name}`);
+		const isPage = /\.html$/i.test(name);
+		const label = isPage ? t("openPage", name) : `▶ ${name}`;
+		const button = element("button", "video", label);
 		button.type = "button";
 		button.hidden = true;
 		// Keyed by the message too, as a later one may name a file written meanwhile
@@ -215,14 +218,18 @@ export function videoButtons(conversation, text) {
 		if (!held.has(key)) held.set(key, api(url).then(() => true, (error) => error.status !== 404));
 		held.get(key).then((has) => {
 			button.hidden = !has;
+			// An absence is asked again by a later render, as the file may be written meanwhile
+			if (!has) window.setTimeout(() => held.delete(key), 10_000);
 			if (state.stick) toBottom();
 		});
 		button.onclick = async () => {
 			button.disabled = true;
 			button.textContent = t("videoLoading", name);
 			try {
-				play((await (await api(url)).json()).url, name);
-				button.textContent = `▶ ${name}`;
+				const address = (await (await api(url)).json()).url;
+				if (isPage) read(address, name, path);
+				else play(address, name);
+				button.textContent = label;
 			} catch (error) {
 				button.textContent = t("videoFailed", name, reason(error));
 			}

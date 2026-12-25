@@ -1,4 +1,4 @@
-""" The videos of a conversation, asked of the machine that holds it part by part, as the player of a client reads them. """
+""" The videos and pages of a conversation, asked of the machine that holds it part by part, as the player of a client reads them. """
 # Imports
 import asyncio
 import base64
@@ -39,6 +39,12 @@ NAMED: re.Pattern[str] = re.compile(
 	re.IGNORECASE,
 )
 """ An absolute path: a whole text, in quotes, as the target of a link, or bare and then without spaces. """
+PAGE_POLICY: str = (
+	"sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; default-src 'none'; "
+	"script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; "
+	"frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+)
+""" A page a session wrote runs what it holds, with no access to the hub it is served from nor to the network. """
 
 
 # Classes
@@ -121,7 +127,9 @@ def answer(hub: Hub, film: Film, asked: str) -> Response:
 	if asked:
 		headers["Content-Range"] = f"bytes {start}-{end - 1}/{film.size}"
 	# A .mov goes under the type of an .mp4, as some browsers refuse its own without trying
-	media = "video/webm" if film.path.lower().endswith(".webm") else "video/mp4"
+	media = {".webm": "video/webm", ".html": "text/html"}.get(PureWindowsPath(film.path).suffix.lower(), "video/mp4")
+	if media == "text/html":
+		headers["Content-Security-Policy"] = PAGE_POLICY
 	return StreamingResponse(read(hub, film, start, end), status_code=206 if asked else 200, media_type=media, headers=headers)
 
 

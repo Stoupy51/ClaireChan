@@ -10,7 +10,7 @@ import { FOREIGN, copyButton, foreign, rich } from "./markdown.js";
 import { steps } from "./steps.js";
 import { backgroundButton, progress } from "./progress.js";
 import { renderAsk } from "./asks.js";
-import { picture, videoButtons } from "./attachments.js";
+import { fileButtons, picture } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
 import { markWaiting } from "./waiting.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
@@ -142,13 +142,13 @@ function renderEvent(event, next, last, brief) {
 			// The last text of a turn comes again as its reply, whole, where its lines may reach the PC's hooks out of order
 			if (next?.kind === "reply" && next.text?.includes(event.text.split("\n", 1)[0])) return null;
 			const node = rich(element("div", "msg interim"), event.text);
-			node.append(...videoButtons(state.current, event.text));
+			node.append(...fileButtons(state.current, event.text));
 			return node;
 		}
 		case "reply": {
 			const text = hubText(event.text);
 			const node = rich(element("div", "msg hers"), text);
-			node.append(...videoButtons(state.current, text), copyButton(() => text));
+			node.append(...fileButtons(state.current, text), copyButton(() => text));
 			return node;
 		}
 		case "failed": {

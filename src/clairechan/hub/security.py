@@ -106,10 +106,12 @@ def add_tokens(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, 
 
 
 def add_headers(app: FastAPI) -> None:
-	""" Gives every answer the headers that let the PWA's page run only its own files and talk only to the hub. """
+	""" Gives every answer the headers that let the PWA's page run only its own files and talk only to the hub,
+	but those the answer sets itself. """
 	@app.middleware("http")
 	async def secure(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
 		response = await call_next(request)
-		response.headers.update(SECURITY_HEADERS)
+		for name, value in SECURITY_HEADERS.items():
+			response.headers.setdefault(name, value)
 		return response
 

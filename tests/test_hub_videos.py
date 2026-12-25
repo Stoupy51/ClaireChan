@@ -73,6 +73,11 @@ def test_a_phone_plays_a_video_of_the_machine_that_holds_the_conversation(
 		assert (seek.status_code, seek.content, seek.headers["content-range"]) == (206, FILM[10000:], "bytes 10000-10239/10240")
 		assert played(url, "bytes=10240-", 0).status_code == 416
 
+		(tmp_path / "choix.html").write_bytes(b"<h1>Choix</h1>")
+		page = played(film("choix.html").json()["url"], "", 1)
+		assert (page.content, page.headers["content-type"]) == (b"<h1>Choix</h1>", "text/html; charset=utf-8")
+		assert page.headers["content-security-policy"].startswith("sandbox allow-scripts "), "opened alone, it is still not the hub's"
+
 		asking = pool.submit(client.get, address, params={"path": "Ma demo.mp4"}, headers=headers)
 		request = receive_until(on_pc, "video")["request"]
 		send(on_pc, to_hub.VideoPiece(request=request, data="AAAA", more=False))

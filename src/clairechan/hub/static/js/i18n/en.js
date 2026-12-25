@@ -98,6 +98,7 @@ export const en = {
 	failedCount: "{0} failed",
 	toolFailed: "Failed",
 	toolImage: "Picture from a tool",
+	openPage: "Open {0}",
 	videoLoading: "Fetching {0}",
 	videoFailed: "{0}: {1}",
 	videoLost: "The video stopped coming: is its machine still on? Close it and try again.",

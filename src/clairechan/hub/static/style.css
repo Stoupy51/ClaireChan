@@ -831,7 +831,7 @@ time.at {
 .wrap-code .wrap { color: var(--accent-strong); border-color: currentColor; }
 .wrap { border: 1px solid var(--line); border-radius: 8px; padding: 1px 8px; background: var(--bg); color: var(--muted); font-size: 0.72rem; cursor: pointer; }
 .msg.hers:hover > .copy, .code:hover .copy, .copy:focus-visible { opacity: 1; }
-/* A video a reply names, and the player it opens in */
+/* A video or page a reply names, and what it opens in */
 .video {
 	display: block; max-width: 100%; margin: 6px 0 0; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px;
 	background: var(--raised); color: var(--text); font-size: 0.85rem; text-align: left; overflow-wrap: anywhere; cursor: pointer;
@@ -844,6 +844,11 @@ time.at {
 .player form { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .player span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player button { flex: none; width: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); }
+.reader { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border: 0; border-radius: 0; }
+.reader[open] { display: flex; flex-direction: column; }
+.reader form { margin: 0; padding: calc(6px + env(safe-area-inset-top)) 12px 6px; border-bottom: 1px solid var(--line); }
+.reader button { min-height: 44px; }
+.reader iframe { flex: 1; width: 100%; border: 0; }
 /* The choices for a message held under a finger, which no longer selects its text */
 dialog.sheet { width: 100%; max-width: 100%; margin: auto 0 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; background: var(--raised); }
 dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color: var(--text); font-weight: normal; }

@@ -1,6 +1,6 @@
 // @ts-check
 
-import { $, element, grow } from "./dom.js";
+import { addText, element } from "./dom.js";
 import { t } from "./i18n.js";
 import { api } from "./hub.js";
 import { attach, shrink } from "./attachments.js";
@@ -17,12 +17,8 @@ async function sendAgain(text, names) {
 	prompt(text, pictures.map(({ type, data }) => ({ type, data })));
 }
 
-// Added below what is already being written, which stays
 async function takeBack(text, names) {
-	const field = /** @type {HTMLTextAreaElement} */ ($("text"));
-	field.value = [field.value, text].filter(Boolean).join("\n");
-	grow();
-	field.focus();
+	addText(text);
 	attach(await picturesOf(names));
 }
 
