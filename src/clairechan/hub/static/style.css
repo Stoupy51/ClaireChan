@@ -945,16 +945,31 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 .task-output code { color: var(--muted); font-size: 0.72rem; }
 .task-output pre { margin: 4px 0 12px; padding: 10px 12px; max-height: 45dvh; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--code); font-family: var(--mono); font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* A phone or a tablet: the new conversation on a line of its own, the search and the pages of the drawer sharing the one below */
+@media (max-width: 760px), (max-height: 460px), (hover: none) {
+	.drawer-actions .new { flex-basis: 100%; min-height: 40px; font-size: 0.95rem; }
+	.drawer-actions .icon.small.gear { order: 1; width: 40px; height: 40px; }
+	#search { flex-basis: 0; }
+}
+
 /* A tablet, a wide screen under a finger: its menu is short, and its home bar needs less room than the inset it tells */
 @media (min-width: 761px) and (min-height: 461px) and (hover: none) {
-	.drawer { --gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom) - 8px); }
+	.drawer { --gap: 8px; width: 240px; padding: calc(8px + env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom) - 8px); }
 	.side { padding-bottom: max(12px, env(safe-area-inset-bottom) - 8px); }
 	.composer { margin-bottom: max(14px, env(safe-area-inset-bottom) - 6px); }
 	.drawer-head .face { width: 34px; height: 34px; }
-	/* One line per account until a tap: its name, then each window's share over its bar */
-	.usage:not(.open) .account { grid-template-columns: minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: 5.5em; column-gap: 10px; align-items: center; min-height: 24px; }
-	.usage:not(.open) .account-name { grid-column: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+	/* A narrow row: its title keeps what its margins and the badge give up */
+	.item { gap: 6px; padding-inline: 10px 6px; }
+	.item .label { font-size: 0.9rem; }
+	.item .meta { gap: 4px; }
+	.voice { padding: 0 6px; font-size: 0.68rem; }
+	.voice::before { display: none; }
+	/* One line per account until a tap: the names in a column, then each window's share over its bar, up to the edge */
+	.usage:not(.open) { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); column-gap: 10px; }
+	.usage:not(.open) .account { align-items: center; min-height: 24px; }
+	.usage:not(.open) .account-name { grid-column: auto; font-size: 0.75rem; white-space: nowrap; }
 	.usage:not(.open) .meter { grid-column: auto; grid-template-columns: auto auto; justify-content: space-between; line-height: 1.3; }
+	.usage:not(.open) .meter > span:first-child { color: var(--muted); }
 	.usage:not(.open) .meter > span:last-child { grid-column: 2; }
 	.usage:not(.open) .meter .track { grid-area: 2 / 1 / 3 / -1; height: 3px; }
 	.usage:not(.open) .meter:has(.pace) .track::after { top: -2px; height: 7px; }
@@ -1001,10 +1016,6 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.day { padding-top: 0; }
 	.day .icon.small { height: 32px; }
 	.usage { row-gap: 2px; padding-top: 4px; line-height: 1.3; }
-	/* The new conversation on a line of its own, the search and the three pages of the drawer sharing the one below */
-	.drawer-actions .new { flex-basis: 100%; min-height: 40px; font-size: 0.95rem; }
-	.drawer-actions .icon.small.gear { order: 1; width: 40px; height: 40px; }
-	#search { flex-basis: 0; }
 	.scrim { position: fixed; inset: 0; z-index: 2; background: oklch(0.1 0.01 45 / 0.45); opacity: 0; pointer-events: none; transition: opacity 0.3s var(--ease), display 0.3s allow-discrete; }
 	.scrim.open { display: block; opacity: 1; pointer-events: auto; }
 	@starting-style { .scrim.open { opacity: 0; } }
