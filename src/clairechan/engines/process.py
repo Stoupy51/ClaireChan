@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from clairechan.claude_code import effort, panels, peers, resume, stream, usage
+from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import Account
 from clairechan.engines.engine import Engine, Listener
 from clairechan.hub_protocol import to_hub
@@ -78,6 +79,8 @@ class Process(Engine[stream.Event]):
 				await self.report(to_hub.Prompt(text=text))
 			case stream.Said(text):
 				await self.report(to_hub.Said(text=text))
+			case Thought(text):
+				await self.report(to_hub.Thought(text=text))
 			case stream.Used(tool, tool_input, use):
 				await self.report(tool_of(tool, tool_input, use))
 			case stream.Result() as result:

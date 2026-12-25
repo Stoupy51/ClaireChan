@@ -14,6 +14,7 @@ import stouputils as stp
 from PySide6.QtCore import QObject, Signal, SignalInstance
 from stouputils.typing import JsonDict
 
+from clairechan.app.sessions.notes import Notes, Turn
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import hooks
 
@@ -26,7 +27,12 @@ LOG: logging.Logger = logging.getLogger("clairechan")
 class HookServer(QObject):
 	""" Local endpoint for the sessions' `type: "http"` hooks, relaying each payload to the Qt thread with the conversation's id,
 	the last part of the address its session posts to. """
+	received = Signal(str, object)
+	""" Each hook as it comes, after the `Turn` its prompt starts. """
 	posted = Signal(str, object)
+	""" The hooks and, among them, the notes to the user that Claude Code posts none for. """
+	thought = Signal(str, object)
+	""" Each `Thought` of a turn, in order with its hooks. """
 	assistant: str = ""
 	""" The voice can move to another conversation while a tool is running. """
 
@@ -38,6 +44,9 @@ class HookServer(QObject):
 			engine: The sessions' engine, which answers the hooks that wait for the user.
 		"""
 		super().__init__()
+		self.notes = Notes(self.received)
+		self.notes.posted.connect(self.posted)
+		self.notes.thought.connect(self.thought)
 		hooks_server = self
 
 		class Handler(BaseHTTPRequestHandler):
@@ -47,7 +56,7 @@ class HookServer(QObject):
 					return
 				payload = self.rfile.read(int(self.headers["Content-Length"]))
 				conversation = urllib.parse.urlsplit(self.path).path.strip("/")
-				body = reply(hooks_server.posted, conversation, payload, ask_first, engine)
+				body = reply(hooks_server.received, conversation, payload, ask_first, engine)
 				self.send_response(200)
 				self.send_header("Content-Length", str(len(body)))
 				self.end_headers()
@@ -79,6 +88,8 @@ def reply(
 
 	if (waited := engine.wait(relay, conversation_id, event)) is not None:
 		return waited
+	if isinstance(event, hooks.UserPromptSubmit):
+		relay.emit(conversation_id, Turn(event))
 	relay.emit(conversation_id, event)
 	match event:
 		case hooks.PreToolUse(tool_name=tool, tool_input=tool_input) if reason := ask_first(tool, tool_input):

@@ -191,6 +191,8 @@ def test_a_conversation_back_on_its_first_account_resumes_what_it_wrote_on_the_s
 		transcript.write("on B\n")
 	age(second / "D--home" / "abc.jsonl", 60)
 
+	# Its session entered a worktree there, whose project folder Claude Code moved the transcript to
+	(second / "D--home").rename(second / "D--home-worktree")
 	transcripts.carry("abc", second, first)
-	assert (first / "D--home" / "abc.jsonl").read_text(encoding="utf-8") == "on A\non B\n"
+	assert [path.read_text(encoding="utf-8") for path in transcripts.sessions("abc", first)] == ["on A\non B\n"]
 

@@ -97,6 +97,8 @@ class Hub:
 		""" The runner that runs each conversation's turn, between a prompt and its reply, even once it went elsewhere. """
 		self.after_turn: set[str] = set()
 		""" Conversations whose queued prompts go once the turn ended: they need other settings, or interrupt it. """
+		self.switched: set[str] = set()
+		""" Conversations put on an account of the other provider, whose next prompt goes with the pictures of their history. """
 		self.grace = GRACE
 		self.waits: dict[str, asyncio.Task[None]] = {}
 		""" The queues waiting for their runner to come back, by conversation. """
@@ -147,9 +149,10 @@ class Hub:
 		return self.notifications
 
 	async def working(self, runner: str) -> bool:
-		""" Whether this runner runs a turn, or a command a conversation left in the background, which a restart would cut. """
+		""" Whether this runner runs a turn, or a command a conversation left in the background, which a restart would cut.
+		A sister session, which may work for days, holds no restart back. """
 		return runner in self.busy.values() or any(
-			live.tasks and (conversation := self.store.conversation(name)) and conversation.runner == runner
+			live.tasks and (conversation := self.store.conversation(name)) and conversation.runner == runner and not conversation.child
 			for name, live in self.live.items()
 		)
 

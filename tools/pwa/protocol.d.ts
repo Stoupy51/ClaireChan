@@ -387,7 +387,7 @@ declare namespace Protocol {
 			on: boolean;
 			revision?: number;
 		}
-		/** The user picked the model, effort and compaction window of the conversation's next turn. */
+		/** The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. */
 		interface Model {
 			kind: "model";
 			conversation: string;
@@ -395,6 +395,7 @@ declare namespace Protocol {
 			effort?: string;
 			reviewer?: string;
 			autocompact?: number;
+			account?: string;
 		}
 		/** The user handed the conversation to another machine. */
 		interface Move {

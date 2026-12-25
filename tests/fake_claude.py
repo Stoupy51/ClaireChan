@@ -1,7 +1,7 @@
 """ Plays Claude Code in stream-json for the tests: "write <file>" asks permission to write it, "ask" asks a question,
 "limit" hits the account's limits, "work" runs until it is interrupted or left in the background,
 "junk" writes lines that are not events before its answer, "tools" runs a command and an agent that runs a tool of its own,
-"/compact" compacts, other prompts are answered.
+"note" runs a command after some reasoning and a note to the user, "/compact" compacts, other prompts are answered.
 
 Each line it reads is echoed to the file given as its first argument, so that a test sees what the session sent,
 and the options of each start to the same file with the suffix `.argv`.
@@ -10,6 +10,7 @@ Started with a file as `--settings`, it is a session of the PC. It posts the HTT
 and keeps its transcript in the projects folder of its account.
 """
 # Imports
+import base64
 import json
 import os
 import sys
@@ -119,6 +120,25 @@ def delegate() -> None:
 	finish("The tests pass.", **usage)
 
 
+def note() -> None:
+	""" Runs a command after some reasoning and a note to the user, which its transcript and its line hold and no hook tells. """
+	content = [
+		{"type": "thinking", "thinking": "I should run it.", "signature": base64.b64encode(b"\x12\x10B\x08thinking").decode()},
+		{"type": "thinking", "thinking": "One command left.\n\n", "signature": base64.b64encode(b"\x12\x11B\tnarration").decode()},
+		{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "pytest"}},
+	]
+	call = {"tool_name": "Bash", "tool_input": {"command": "pytest"}, "tool_use_id": "t1"}
+	hook("PreToolUse", **call)
+	if TRANSCRIPT:
+		rows = [
+			{"type": "assistant", "uuid": f"u{number}", "message": {"content": [block]}, "thinkingDisplay": "summarized"}
+			for number, block in enumerate(content)
+		]
+		TRANSCRIPT.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+	write({"type": "assistant", "parent_tool_use_id": None, "message": {"content": content}, "narration_block_indexes": [1]})
+	hook("PostToolUse", **call, tool_response="ok")
+
+
 def turn(text: str) -> None:
 	write({"type": "system", "subtype": "init", "session_id": "fake"})
 	if TRANSCRIPT:
@@ -140,6 +160,8 @@ def turn(text: str) -> None:
 	if text == "tools":
 		delegate()
 		return
+	if text == "note":
+		note()
 	if text == "junk":
 		print("[1, 2]", flush=True)
 		print("not json", flush=True)

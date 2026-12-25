@@ -1,0 +1,128 @@
+""" The account the user picks for a conversation on the hub: what its machine is told, and how `clairechan-runner` goes on there. """
+# Imports
+import asyncio
+import base64
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from hub_clients import decoded, receive_until, runner
+from stouputils.typing import JsonDict
+from test_runner import FAKE_CLAUDE, FAKE_CODEX, Hub, replies, wait_for
+
+import clairechan.engines.codex_process as codex_module
+import clairechan.engines.engine as engine_module
+import clairechan.engines.process as process_module
+from clairechan.conversations.accounts import Account, Pool
+from clairechan.hub.store import Conversation, Store
+from clairechan.runner.client import Runner
+
+
+# Functions
+def test_an_account_picked_for_a_conversation_reaches_its_machine_and_its_prompts_with_the_model_kept_on_the_same_provider(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	store.save(Conversation(id="c1", title="Menu", runner="pc", session="s1", account="pro", model="opus", reviewer="user"))
+	picture = store.keep_image("image/png", base64.b64encode(b"\x89PNG").decode())
+	store.add_event("c1", "prompt", {"text": "Le menu.", "images": [picture]})
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({"kind": "accounts", "names": ["pro", "max", "plus"], "models": {"plus": ["gpt-6.3-astra"]}})
+		while not receive_until(user, "accounts")["names"]:
+			pass
+
+		def pick(account: str) -> tuple[JsonDict, JsonDict]:
+			""" What the machine is told of a pick, and what the phone is shown of it. """
+			user.send_json({"kind": "model", "conversation": "c1", "model": "opus", "reviewer": "user", "account": account})
+			return receive_until(on_pc, "model"), receive_until(user, "conversation")
+
+		def prompt() -> JsonDict:
+			""" What the machine is sent of a prompt, whose turn ends at once. """
+			user.send_json({"kind": "prompt", "conversation": "c1", "text": "Encore."})
+			sent = receive_until(on_pc, "prompt")
+			receive_until(user, "conversation")
+			on_pc.send_json({"kind": "event", "conversation": "c1", "event": {"kind": "reply", "text": "OK"}})
+			receive_until(user, "event", "reply")
+			return sent
+
+		told, shown = pick("max")
+		assert (told["account"], shown["account"], shown["model"]) == ("max", "max", "opus")
+		sent = prompt()
+		assert (sent["account"], sent["session"], sent["model"], sent["images"]) == ("max", "s1", "opus", [])
+
+		# ChatGPT runs none of Claude's models, and is given the pictures its new session lacks, once
+		told, shown = pick("plus")
+		assert (told["account"], told["model"], shown["account"], shown["model"]) == ("plus", "", "plus", "")
+		sent = prompt()
+		assert (sent["account"], sent["model"], len(sent["images"])) == ("plus", "", 1)
+		assert prompt()["images"] == []
+
+		# An account this machine does not have changes nothing
+		told, shown = pick("elsewhere")
+		assert (told["account"], shown["account"]) == ("", "plus")
+
+
+def test_a_prompt_sent_after_an_account_was_picked_during_a_turn_waits_for_its_end(store: Store, client: TestClient) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	store.save(Conversation(id="c1", title="Menu", runner="pc", session="s1", account="pro"))
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		on_pc.send_json({"kind": "accounts", "names": ["pro", "max"]})
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Range."})
+		receive_until(on_pc, "prompt")
+		user.send_json({"kind": "model", "conversation": "c1", "account": "max"})
+		assert receive_until(on_pc, "model")["account"] == "max"
+		user.send_json({"kind": "prompt", "conversation": "c1", "text": "Encore."})
+		receive_until(user, "queue")
+		# The session that runs the turn names its own account, which does not undo the pick
+		started = {"kind": "session", "session": "s1", "account": "pro"}
+		for event in (started, {"kind": "said", "text": "Je range."}, {"kind": "reply", "text": "Rangé."}):
+			on_pc.send_json({"kind": "event", "conversation": "c1", "event": event})
+		assert receive_until(user, "event", "reply")["text"] == "Rangé."
+		sent = receive_until(on_pc, "prompt")
+		assert (sent["text"], sent["account"]) == ("Encore.", "max")
+
+
+def test_a_conversation_of_the_server_goes_on_with_the_account_picked_resumed_on_claude_and_told_its_history_on_chatgpt(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	seen = tmp_path / "claude.jsonl"
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(seen)))
+	monkeypatch.setattr(codex_module, "COMMAND", (sys.executable, str(FAKE_CODEX), str(tmp_path / "codex.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+	transcript = tmp_path / "pro" / "projects" / "site" / "fake.jsonl"
+	transcript.parent.mkdir(parents=True)
+	transcript.write_text("said on Pro", encoding="utf-8")
+
+	async def scenario() -> None:
+		hub = Hub()
+		accounts = [Account("pro", tmp_path / "pro"), Account("max", tmp_path / "max"), Account("plus", tmp_path, engine="codex")]
+		runner = Runner("server", "", Pool(accounts))
+		runner.socket = hub
+		prompt = {"kind": "prompt", "conversation": "c1", "session": "fake", "history": "User: Menu\n", "text": "Encore."}
+
+		async def replied(account: str) -> str:
+			hub.sent.clear()
+			await runner.handle(decoded(prompt | {"account": account}))
+			await wait_for(hub, "reply")
+			assert runner.processes["c1"].account.name == account
+			if account != "plus":
+				await wait_for(hub, "context")
+			return replies(hub)[-1]
+
+		assert await replied("pro") == "Done: Encore."
+		# The pick tries Max all the same, as what was told of its limits may be from before they reset
+		runner.pool.update("max", {"five_hour": 1.0}, allowed=False)
+		await runner.handle(decoded({"kind": "model", "conversation": "c1", "account": "max"}))
+		assert await replied("max") == "Done: Encore."
+		assert (tmp_path / "max" / "projects" / "site" / "fake.jsonl").read_text(encoding="utf-8") == "said on Pro"
+
+		await runner.handle(decoded({"kind": "model", "conversation": "c1", "account": "plus"}))
+		assert await replied("plus") == "Codex: User: Menu\nEncore."
+		await runner.close()
+
+	asyncio.run(scenario())
+	starts = [json.loads(line) for line in seen.with_suffix(".argv").read_text(encoding="utf-8").splitlines()]
+	assert [argv[argv.index("--resume") + 1] for argv in starts] == ["fake", "fake"]
+

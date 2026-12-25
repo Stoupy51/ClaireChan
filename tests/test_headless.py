@@ -120,6 +120,7 @@ def headless(
 	core.close()
 	# The server outlives the test: a hook Claude Code posts late reaches no core of an ended test
 	hooks.posted.disconnect(core.on_hook)
+	hooks.thought.disconnect()
 	for thread in threading.enumerate():
 		if thread.name == "turn":
 			thread.join(timeout=10)
@@ -174,6 +175,18 @@ def test_her_face_follows_each_hook_of_the_turn_her_voice_started(headless: Head
 		hooks.PreToolUse, hooks.PostToolUse, hooks.SubagentStop, hooks.PostToolUse, hooks.Stop,
 	]
 	assert set(kinds(headless)) == {to_face.Hook}
+
+
+def shown(headless: Headless) -> list[str]:
+	""" The texts of the running turn her face was given for her bubble. """
+	return [message.event.delta for message in hook_messages(headless) if isinstance(message.event, hooks.MessageDisplay)]
+
+
+def test_a_note_written_before_a_tool_call_reaches_the_hub_and_her_face_once_and_reasoning_the_hub_alone(headless: Headless) -> None:
+	settle(headless, "note")
+	texts = [line for line in headless.told() if line.startswith(("said", "thought"))]
+	assert texts == ["thought I should run it.", "said One command left.", "said Done: note"]
+	assert shown(headless) == ["One command left."]
 
 
 def test_a_turn_the_phone_sent_is_told_to_the_hub_without_its_prompt_and_not_to_her_face(headless: Headless) -> None:
@@ -370,6 +383,13 @@ def test_codex_usage_stays_with_the_caller_after_a_focus_change(codex: Headless)
 	codex.core.registry.add("Other")
 	assert "15985 / 258400" in session_call(session, "context")
 	assert "five_hour: 37%" in session_call(session, "plan_usage")
+
+
+def test_her_face_shows_what_codex_says_during_a_turn(codex: Headless) -> None:
+	codex.core.type("Hello")
+	eventually(lambda: "reply Codex: Hello" in codex.told(), "the reply")
+	assert shown(codex) == ["Je regarde."]
+	assert codex.told().count("said Je regarde.") == 1
 
 
 def test_a_background_model_change_and_stop_only_affect_the_caller(codex: Headless) -> None:

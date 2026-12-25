@@ -51,6 +51,7 @@ const HUB_TEXTS = {
 	"The machine did not answer.": "machineSilent",
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
+	"This sister session is only followed from here.": "onlyFollowed",
 	"The PC is off: its tools can change only while it is connected.": "pcOff",
 };
 export const hubText = (text) => (HUB_TEXTS[text] ? t(HUB_TEXTS[text]) : text);

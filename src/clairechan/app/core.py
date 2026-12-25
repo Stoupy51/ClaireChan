@@ -68,8 +68,7 @@ class Core(QObject):
 		engine: type[Session] = StreamSession,
 	) -> None:
 		super().__init__()
-		self.face, self.hooks, self.tools, self.listener, self.voice = face, hooks, tools, listener, voice
-		self.engine = engine
+		self.face, self.hooks, self.tools, self.listener, self.voice, self.engine = face, hooks, tools, listener, voice, engine
 		self.registry = Registry()
 		self.pool = Pool.load().share_config()
 		self.turns: dict[str, list[tuple[str, str]]] = {}
@@ -86,6 +85,7 @@ class Core(QObject):
 		self.permissions = Permissions(self.registry, self.hub)
 		PEER.received.connect(self.on_message)
 		hooks.posted.connect(self.on_hook)
+		hooks.thought.connect(partial(desktop.on_thought, self))
 		loop.RELAY.told.connect(self.on_told)
 		self.tidy = QTimer(self, interval=TIDY_MS)
 		self.tidy.timeout.connect(self.close_idle)
@@ -297,7 +297,7 @@ class Core(QObject):
 			case (
 				stream.Started() | to_hub.Prompt() | to_hub.Session() | to_hub.Usage() | to_hub.Context() | to_hub.Waiting()
 				| to_hub.Said() | to_hub.Tool() | to_hub.Result() | to_hub.Asked() | to_hub.Answered() | to_hub.Place()
-				| to_hub.Reply() | to_hub.Failed() | to_hub.Live()
+				| to_hub.Thought() | to_hub.Reply() | to_hub.Failed() | to_hub.Live()
 			):
 				pass
 			case _:

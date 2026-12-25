@@ -23,7 +23,7 @@ const STEPS = 6;
 // How long the steps that come are gathered before the hub is asked again
 const REFRESH_MS = 1200;
 // The events that only change what a session shown already tells: the hub is not asked again for them
-const QUIET = new Set(["tool", "said", "result", "live", "place", "limits"]);
+const QUIET = new Set(["tool", "said", "thought", "result", "live", "place", "limits"]);
 
 export const view = {
 	/** @type {Map<string, Session>} */

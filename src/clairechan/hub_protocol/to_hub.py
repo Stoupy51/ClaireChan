@@ -152,11 +152,7 @@ class Prompt(Happened, tag="prompt"):
 
 	@classmethod
 	def of(cls, text: str, origin: str, heard: str) -> Prompt:
-		""" The prompt, with who wrote it and what Whisper heard of it only when there is one.
-
-		>>> Prompt.of("Salut", "", "").origin
-		UNSET
-		"""
+		""" The prompt, with who wrote it and what Whisper heard of it only when there is one. """
 		return cls(text=text, origin=origin or msgspec.UNSET, heard=heard or msgspec.UNSET)
 
 
@@ -219,6 +215,11 @@ class Waiting(Happened, tag="waiting"):
 
 class Said(Happened, tag="said"):
 	""" A text written between two tool calls. """
+	text: str
+
+
+class Thought(Happened, tag="thought"):
+	""" A summary of the model's reasoning, which the hub shows folded, told only by a machine that has it shown. """
 	text: str
 
 
@@ -289,12 +290,11 @@ Message = SignInStatus | Adopt | Copy | Uncopy | Mirror | Child | Located | Mcp 
 """ Every message of a runner but its events and the rest of `Frame`. The `copy` is the one the hub passes on to the PC as it is. """
 Events = (
 	Prompt | Session | Usage | Context | Limits | Waiting | Said | Tool | Result | Asked | Answered | Expired | Place
-	| Reply | Failed | Died
+	| Thought | Reply | Failed | Died
 )
 """ Every event an agent tells, which its runner passes on. """
 Frame = Message | McpAnswer | Tasks | VideoPiece | Transcribed | Event
 """ Everything a runner sends, the `mcp_answer` being the PC's to a call of another machine. """
 DECODER: msgspec.json.Decoder[Frame] = msgspec.json.Decoder(Frame)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
-""" Writes a frame of a runner, which goes out as a text frame. """
 

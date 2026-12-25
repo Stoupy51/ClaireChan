@@ -4,6 +4,7 @@ and the command that opens one in a terminal. """
 import json
 import re
 from collections.abc import Mapping
+from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
 
@@ -20,6 +21,8 @@ STARTED: re.Pattern[str] = re.compile(r"backgrounded\W+(?P<id>[0-9a-f]+)")
 ROW_KEYS: tuple[str, ...] = ("kind",)
 BACKGROUND_KEYS: tuple[str, ...] = ("id", "sessionId", "state")
 """ What a row of a background session has on top of `ROW_KEYS`. """
+JOB_KEYS: tuple[str, ...] = ("respawnFlags", "state", "sessionId", "updatedAt")
+""" What is read of the `job_file` of a background session. """
 ENDED: tuple[str, ...] = ("done", "failed", "stopped")
 """ The `state` of a background session that will not work again, the others being "working" and "blocked". """
 FLAGS: tuple[str, ...] = ("--bg", "--name", "--model", "--effort", "--settings")
@@ -53,6 +56,14 @@ class Process(msgspec.Struct, frozen=True, rename="camel"):
 	name: str = ""
 	job_id: str = ""
 	""" The id of a background session, empty for another. """
+
+
+class Job(msgspec.Struct, frozen=True, rename="camel"):
+	""" What the `job_file` of a background session tells of it, its process ended or not. """
+	state: str
+	session_id: str
+	updated_at: datetime
+	name: str = ""
 
 
 # Functions
@@ -94,6 +105,12 @@ def live(config: Path | None = None) -> dict[str, Row]:
 		# A crash leaves the file behind
 		for process in processes if process.job_id and psutil.pid_exists(process.pid)
 	}
+
+
+def jobs(config: Path | None = None) -> dict[str, Job]:
+	""" Every background session the account of `config` keeps, by id. """
+	files = (account_folder(environment(config)) / "jobs").glob("*/state.json")
+	return {file.parent.name: msgspec.json.decode(job_text(file), type=Job) for file in files}
 
 
 def row_of(child_id: str, config: Path | None) -> Row:
@@ -177,7 +194,9 @@ def change_flags(child_id: str, env: Mapping[str, str], choice: Choice) -> None:
 def broken_job(child_id: str, env: Mapping[str, str]) -> str | None:
 	""" What the app reads of a background session's job that it does not have, None when it has it all. """
 	file = job_file(child_id, env)
-	return None if file.exists() and "respawnFlags" in json.loads(job_text(file)) else f"no respawnFlags in {file}"
+	kept: dict[str, object] = json.loads(job_text(file)) if file.exists() else {}
+	missing = [key for key in JOB_KEYS if key not in kept]
+	return f"no {missing[0]} in {file}" if missing else None
 
 
 def broken_rows(listed: list[JsonDict]) -> str | None:

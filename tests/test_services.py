@@ -424,10 +424,9 @@ def test_a_growing_transcript_is_read_from_where_the_last_read_stopped(tmp_path:
 	assert tail.read() == []
 
 
-def test_a_transcript_moved_to_the_project_of_a_worktree_is_followed_past_what_was_read(
-	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+def test_a_transcript_moved_to_the_project_of_a_worktree_is_followed_past_what_was_read_whichever_account_holds_it(
+	tmp_path: Path,
 ) -> None:
-	monkeypatch.setattr(transcripts, "PROJECTS", tmp_path)
 	first, second = {"type": "user", "message": {"content": "Un."}}, {"type": "user", "message": {"content": "Deux."}}
 	moved = {"type": "relocated", "sessionId": "ab12-cd34"}
 	transcript = tmp_path / "D--dev-site" / "ab12-cd34.jsonl"

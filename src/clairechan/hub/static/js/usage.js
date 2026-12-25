@@ -187,6 +187,19 @@ function quotaKey(name, plan = state.accounts.labels?.[name]) {
 	return plan ? JSON.stringify([plan, name.toLowerCase()]) : name;
 }
 
+// An account by its plan, with its own name where another of `names` has the same plan
+export function accountLabel(name, names, labels = state.accounts.labels || {}) {
+	const plan = Object.hasOwn(labels, name) && labels[name];
+	const shared = plan && names.some((other) => other !== name && labels[other] === plan);
+	return shared ? `${plan} (${name})` : plan || name;
+}
+
+// What an account used of each of its limits, in one line, empty while nothing was told
+export function usedOf(name) {
+	const used = Object.entries(state.limits[quotaKey(name)]?.used || {});
+	return used.map(([period, share]) => `${windowName(period)} ${Math.round(share * 100)} %`).join(" · ");
+}
+
 export function rememberLimits(name, limit) {
 	const key = quotaKey(name);
 	const entry = state.limits[key];
@@ -284,8 +297,7 @@ export function renderUsage() {
 		const block = element("div", name === preferred ? "account preferred" : "account");
 		// With several accounts, a click on one sends the next new conversations there
 		const plan = Object.hasOwn(labels, name) && labels[name];
-		const shared = plan && accounts.some((other) => other !== name && labels[other] === plan);
-		const label = shared ? `${plan} (${name})` : plan || name || t("account");
+		const label = accountLabel(name, accounts, labels) || t("account");
 		const selectable = online > 1 && names.includes(name);
 		const title = element(selectable ? "button" : "div", "account-name", label);
 		if (selectable) {

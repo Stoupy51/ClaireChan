@@ -4,6 +4,7 @@ import base64
 import re
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, fields
 
 import msgspec
@@ -17,7 +18,7 @@ from clairechan.hub_protocol.pictures import IMAGE_TYPES
 # Constants
 PAGE_TURNS: int = 15
 CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
-""" What a child session of the PC is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
+""" What a child session is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
 
 
 # Classes
@@ -61,6 +62,18 @@ SAVE: str = (
 	f"ON CONFLICT (id) DO UPDATE SET {', '.join(f'{name} = excluded.{name}' for name in FIELDS)}"
 )
 """ Keeps a conversation under its id, from `asdict` of it. """
+ADD_EVENT: str = "INSERT INTO events (conversation, kind, data, at) VALUES (?, ?, ?, ?)"
+
+
+# Functions
+def event_row(conversation_id: str, kind: str, data: Mapping[str, object]) -> tuple[object, ...]:
+	""" What `ADD_EVENT` takes.
+
+	>>> event_row("c1", "said", {"text": "Oui", "at": 5.0})
+	('c1', 'said', '{"text":"Oui"}', 5.0)
+	"""
+	fields = {key: value for key, value in data.items() if key != "at"}
+	return conversation_id, kind, msgspec.json.encode(fields).decode(), data.get("at") or time.time()
 
 
 # Classes
@@ -97,20 +110,15 @@ class Conversations(Files):
 		return [msgspec.convert(dict(row), Conversation, strict=False) for row in rows]
 
 	def add_event(self, conversation_id: str, kind: str, data: JsonDict) -> int:
-		""" Keeps what happened in a conversation, and returns its number. """
+		""" Keeps what happened in a conversation, now unless its fields tell when (`at`), and returns its number. """
 		with self.db:
-			cursor = self.db.execute(
-				"INSERT INTO events (conversation, kind, data, at) VALUES (?, ?, ?, ?)",
-				(conversation_id, kind, msgspec.json.encode(data).decode(), time.time()),
-			)
+			cursor = self.db.execute(ADD_EVENT, event_row(conversation_id, kind, data))
 		return cursor.lastrowid or 0
 
 	def add_events(self, conversation_id: str, events: list[tuple[str, JsonDict]]) -> None:
-		""" Keeps many events of a conversation at once, by their kind and fields, in one transaction. """
-		now = time.time()
-		rows = [(conversation_id, kind, msgspec.json.encode(data).decode(), now) for kind, data in events]
+		""" Keeps many events of a conversation at once, by their kind and fields as `add_event` takes them, in one transaction. """
 		with self.db:
-			self.db.executemany("INSERT INTO events (conversation, kind, data, at) VALUES (?, ?, ?, ?)", rows)
+			self.db.executemany(ADD_EVENT, [event_row(conversation_id, kind, data) for kind, data in events])
 
 	def delete_event(self, event_id: int) -> None:
 		with self.db:
@@ -187,6 +195,8 @@ class Conversations(Files):
 		).fetchone()[0]
 		for event in self.events(conversation_id, after=last_clear):
 			kind = str(event["kind"])
+			if kind == "thought":
+				continue
 			body = event["text"] if kind in roles else msgspec.json.encode(event).decode()
 			turns.append((roles.get(kind, kind), body))
 			if not pictures:

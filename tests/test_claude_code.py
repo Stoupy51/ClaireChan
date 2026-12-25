@@ -1,5 +1,6 @@
 """ The formats of Claude Code the app reads, and the probes that name the ones a new version changed. """
 # Imports
+import base64
 import json
 import logging
 import subprocess
@@ -32,6 +33,7 @@ from clairechan.claude_code import (
 	updates,
 )
 from clairechan.claude_code.progress import Progress, Prompt, Reply
+from clairechan.claude_code.thinking import Thought
 from clairechan.hub.store import Store
 
 # Constants
@@ -104,6 +106,32 @@ def test_a_compaction_asked_for_is_a_turn_of_its_own_and_its_summary_is_no_promp
 	assert progress.steps([user(f"{name}\n<command-args>keep the plan</command-args>")]) == [Prompt("/compact keep the plan")]
 
 
+@pytest.mark.parametrize("display", ["updates", "summarized"])
+def test_a_note_to_the_user_is_a_text_of_a_sister_session_and_its_reasoning_is_told_apart_when_it_is_shown(display: str) -> None:
+	def entry(kind: str, text: str) -> JsonDict:
+		signature = base64.b64encode(b"\x12\x11\x08$8\x01B" + bytes([len(kind)]) + kind.encode() + b"\x12\x0c").decode()
+		block = {"type": "thinking", "thinking": text, "signature": signature}
+		return {"type": "assistant", "thinkingDisplay": display, "message": {"content": [block]}}
+
+	shown = display == "summarized"
+	rows = [entry("narration", "Je lance les tests.\n\n"), entry("thinking", "I should run them." if shown else "")]
+	progress = Progress()
+	assert progress.steps(rows) == [stream.Said("Je lance les tests."), *([Thought("I should run them.")] if shown else [])]
+	assert progress.end() == [Reply("Je lance les tests.")]
+
+
+def test_a_note_to_the_user_is_a_text_of_a_headless_session_and_its_reasoning_is_told_apart_when_it_is_shown() -> None:
+	content: list[JsonDict] = [
+		{"type": "thinking", "thinking": ""}, {"type": "thinking", "thinking": "Je lance les tests."},
+		{"type": "thinking", "thinking": "I should run them."},
+		{"type": "tool_use", "name": "Bash", "input": {}},
+	]
+	line = {"type": "assistant", "message": {"content": content}, "narration_block_indexes": [1]}
+	assert stream.read(json.dumps(line)) == [
+		stream.Said("Je lance les tests."), Thought("I should run them."), stream.Used("Bash", {}),
+	]
+
+
 def test_the_selection_the_editor_adds_before_a_prompt_is_left_out_of_it() -> None:
 	row = {"type": "user", "message": {"content": [
 		{"type": "text", "text": "<ide_selection>The user selected the lines 76 to 76 from cables.py.</ide_selection>"},
@@ -129,7 +157,7 @@ def claude_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
 
 	job = tmp_path / "jobs" / "c63df584" / "state.json"
 	job.parent.mkdir(parents=True)
-	job.write_text(json.dumps({"respawnFlags": []}), encoding="utf-8")
+	job.write_text(json.dumps(dict.fromkeys(background.JOB_KEYS, "")), encoding="utf-8")
 	monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
 
 	reply = {"type": "assistant", "message": {"id": "m1", "usage": dict.fromkeys(transcripts.CONTEXT_KINDS, 1)}}
@@ -212,6 +240,14 @@ def test_a_version_that_changes_a_format_is_announced_with_the_surface_it_broke(
 		"task_list": "a task has no subject",
 	}
 	assert sorted(path.name for path in (tmp_path / "projects").iterdir()) == ["D--repo"]
+
+
+def test_a_transcript_that_no_longer_marks_the_notes_to_the_user_is_announced() -> None:
+	usage = dict.fromkeys(transcripts.CONTEXT_KINDS, 1)
+	content = [{"type": "thinking", "thinking": "Je lance les tests."}]
+	row: JsonDict = {"type": "assistant", "message": {"id": "m1", "content": content, "usage": usage}}
+	assert transcripts.broken_rows([row | {"thinkingDisplay": "updates"}]) is None
+	assert transcripts.broken_rows([row]) == "a thinking block does not say how it is displayed"
 
 
 def test_a_sessions_copy_is_put_where_resume_finds_it_once_over_any_other_of_its_transcripts(tmp_path: Path) -> None:

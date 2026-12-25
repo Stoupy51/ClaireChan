@@ -17,6 +17,9 @@
 	"test_a_conversation_left_aside_closes_after_a_while_without_a_turn": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said_each_time": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_a_conversation_whose_account_hits_its_limits_goes_on_with_another": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
@@ -27,6 +30,9 @@
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither_her_face_nor_the_hub": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_prompt_naming_an_account_the_app_forgot_the_pick_of_still_resumes_the_transcript_another_wrote": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running": [
@@ -45,6 +51,9 @@
 	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_transcript_even_after_it_hit_its_limits": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
 	"test_handing_off_long_work_follows_the_assistant_badge_without_interrupting_a_turn": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
@@ -58,6 +67,9 @@
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_the_reasoning_read_in_the_transcript_of_a_remote_control_session_reaches_the_hub": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_remote_control_mode_moves_to_another_claude_account_at_its_limits_never_to_codex": [

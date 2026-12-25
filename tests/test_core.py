@@ -21,6 +21,7 @@ from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.sessions import session
 from clairechan.claude_code import hooks, mcp_servers, stream
+from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation
 from clairechan.face import actions
@@ -240,6 +241,15 @@ def test_a_session_is_told_whether_the_hub_listens_as_it_starts(core: tuple[app_
 	assert core_.focused().hub_listens
 
 
+def test_the_reasoning_read_in_the_transcript_of_a_remote_control_session_reaches_the_hub(core: tuple[app_module.Core, Peer]) -> None:
+	core_, _peer = core
+	told: list[tuple[str, to_hub.Events]] = []
+	core_.focused()
+	core_.hub = SimpleNamespace(link=SimpleNamespace(tell=lambda *event: told.append(event)))  # type: ignore[assignment]
+	core_.hooks.thought.emit(core_.registry.focused, Thought("I should run the tests."))
+	assert told == [(core_.registry.focused, to_hub.Thought(text="I should run the tests."))]
+
+
 def test_her_face_is_told_the_hubs_tools_its_sister_sessions_take(core: tuple[app_module.Core, Peer]) -> None:
 	core_, peer = core
 	servers = {"maps": {"type": "http", "url": "http://127.0.0.1:3/maps"}}
@@ -384,6 +394,94 @@ def test_a_claude_model_picked_on_the_hub_moves_a_chatgpt_conversation_to_claude
 	moved = fake(core_.sessions[conversation.id])
 	assert moved.account.engine == "claude" and moved.sent == [history + "continue"]
 	assert conversation.account == moved.account.name and not conversation.session
+
+
+@pytest.fixture
+def paired(
+	core: tuple[app_module.Core, Peer], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> tuple[app_module.Core, list[to_hub.Frame]]:
+	""" Her core on two Claude accounts and a ChatGPT one, and what it tells the hub. """
+	core_, _peer = core
+	core_.pool = Pool([Account("pro", tmp_path / "pro"), Account("max", tmp_path / "max"), Account("plus", tmp_path, engine="codex")])
+	link, told = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), list[to_hub.Frame]()
+	monkeypatch.setattr(link, "send", told.append)
+	core_.hub = HubBridge(link, core_)
+	return core_, told
+
+
+def written(projects: Path, session_id: str, text: str) -> Path:
+	transcript = projects / "D--site" / f"{session_id}.jsonl"
+	transcript.parent.mkdir(parents=True, exist_ok=True)
+	transcript.write_text(text, encoding="utf-8")
+	return transcript
+
+
+def test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_transcript_even_after_it_hit_its_limits(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], tmp_path: Path,
+) -> None:
+	core_, told = paired
+	assert core_.hub
+	conversation = core_.registry.adopt("phone-1", "Site", "s1")
+	conversation.account = "pro"
+	core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+	first = fake(core_.session_of(conversation))
+	first.busy = True
+
+	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "max"}))
+	assert core_.session_of(conversation) is first and not first.closed
+	written(tmp_path / "pro" / "projects", "s1", "the whole turn")
+	core_.on_hook("phone-1", event("Stop", last_assistant_message="Fait."))
+
+	core_.hub.on_message(decoded({
+		"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "history": "User: Site\n",
+		"text": "Et le pied ?",
+	}))
+	second = fake(core_.sessions["phone-1"])
+	assert (first.closed, second.account.name, second.sent) == (True, "max", ["Et le pied ?"])
+	assert (tmp_path / "max" / "projects" / "D--site" / "s1.jsonl").read_text(encoding="utf-8") == "the whole turn"
+	session = to_hub.Event(conversation="phone-1", event=to_hub.Session(session="s1", account="max"))
+	assert session in told
+
+	# Refused by its plan, the turn goes on elsewhere as any other
+	core_.on_happened(second, to_hub.Failed(text="rate_limit", retry_at=2_000_000_000))  # type: ignore[arg-type]
+	QApplication.processEvents()
+	assert (conversation.account, fake(core_.sessions["phone-1"]).sent) == ("pro", ["Continue."])
+
+
+def test_a_prompt_naming_an_account_the_app_forgot_the_pick_of_still_resumes_the_transcript_another_wrote(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], tmp_path: Path,
+) -> None:
+	core_, _told = paired
+	assert core_.hub
+	conversation = core_.registry.adopt("phone-1", "Site", "s1")
+	conversation.account = "pro"
+	written(tmp_path / "pro" / "projects", "s1", "said on Pro")
+	core_.hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "text": "Encore."}))
+	assert core_.sessions["phone-1"].account.name == "max"
+	assert (tmp_path / "max" / "projects" / "D--site" / "s1.jsonl").read_text(encoding="utf-8") == "said on Pro"
+
+
+def test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said_each_time(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], tmp_path: Path,
+) -> None:
+	core_, _told = paired
+	assert core_.hub
+	conversation = core_.registry.adopt("phone-1", "Site", "phone-1")
+	conversation.account, conversation.model = "pro", "opus"
+	written(tmp_path / "pro" / "projects", "phone-1", "what Claude knew")
+	prompt = {"kind": "prompt", "conversation": "phone-1", "history": "User: Site\n", "text": "Encore."}
+
+	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "plus"}))
+	core_.hub.on_message(decoded(prompt | {"session": "phone-1", "account": "plus"}))
+	codex = fake(core_.sessions["phone-1"])
+	assert (codex.account.name, codex.sent, conversation.session) == ("plus", ["User: Site\nEncore."], "")
+
+	conversation.session = "th1"
+	core_.on_hook("phone-1", event("Stop", session_id="th1", last_assistant_message="Fait."))
+	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "max"}))
+	core_.hub.on_message(decoded(prompt | {"session": "th1", "account": "max"}))
+	claude = fake(core_.sessions["phone-1"])
+	assert (claude.account.name, claude.sent) == ("max", ["User: Site\nEncore."])
 
 
 def test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions(

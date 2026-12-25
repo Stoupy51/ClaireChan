@@ -187,6 +187,11 @@ def test_a_runner_works_while_it_runs_a_turn_or_a_command_left_in_the_background
 			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Live(tokens=0, tasks=0)))
 			receive_until(user, "event", "live")
 			assert not working()
+			# A sister session, which may work for days, holds no update back
+			send(on_server, to_hub.Child(conversation="child-ab12", title="Inventaire", state="running", session="s1"))
+			send(on_server, to_hub.Event(conversation="child-ab12", event=to_hub.Live(tokens=0, tasks=1)))
+			receive_until(user, "event", "live")
+			assert not working()
 			send(on_server, to_hub.Event(conversation=conversation, event=to_hub.Live(tokens=0, tasks=1)))
 			receive_until(user, "event", "live")
 			assert working()

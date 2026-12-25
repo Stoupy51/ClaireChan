@@ -1,4 +1,4 @@
-""" The sister sessions of the PC as the hub shows them: their steps, their pictures and the messages typed into them. """
+""" The sister sessions of the PC and of the server as the hub shows them: their steps, their pictures and what a client asks. """
 # Imports
 import base64
 
@@ -30,8 +30,13 @@ def test_a_sister_session_s_prompt_shows_the_pictures_sent_with_it_even_told_aga
 
 		# The PC tells all its steps again each time it reconnects
 		on_pc.send_json({**child, "state": "done", "start": 0, "events": [brief, dict(typed)]})
-		assert receive_until(user, "conversation")["rewritten"] is False
-	assert [event.get("images") for event in store.events("child-ab12")] == [None, [name]]
+		assert [receive_until(user, "conversation")["rewritten"] for _ in range(2)] == [False, False]
+
+		# A version of the PC that reads more of the transcript tells a step the hub lacks before the prompt
+		told: list[JsonDict] = [brief, {"kind": "said", "text": "Je les lance."}, dict(typed)]
+		on_pc.send_json({**child, "state": "done", "start": 0, "events": told})
+		assert receive_until(user, "conversation")["rewritten"] is True
+	assert [event.get("images") for event in store.events("child-ab12")] == [None, None, [name]]
 
 
 def test_a_sister_session_s_tool_pictures_are_kept_and_its_context_is_asked_again_once_its_turn_ends(
@@ -87,6 +92,22 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 		on_pc.send_json({"kind": "adopt", "conversation": "voice-1", "title": "Le projet"})
 		assert receive_until(user, "conversation")["id"] == "voice-1"
 	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
+
+
+def test_a_sister_session_of_the_server_says_it_is_only_followed_and_keeps_the_model_it_runs_with(
+	store: Store, client: TestClient,
+) -> None:
+	phone, server = store.pair("phone", "client"), store.pair("server", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Inventaire", "session": "s1", "model": "opus"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+		on_server.send_json({**child, "state": "done", "events": [{"kind": "prompt", "text": "Range.", "at": 5.0}]})
+		assert receive_until(user, "conversation")["updated"] == 5.0
+		for asked in ({"kind": "prompt", "text": "Et ensuite ?"}, {"kind": "model", "model": "sonnet"}, {"kind": "promote"}):
+			user.send_json({**asked, "conversation": "child-ab12"})
+			assert receive_until(user, "error")["text"] == "This sister session is only followed from here."
+	conversation = store.conversation("child-ab12")
+	assert conversation and (conversation.child, conversation.model) == ("done", "opus")
+	assert [(event["kind"], event["at"]) for event in store.events("child-ab12")] == [("prompt", 5.0)]
 
 
 def test_a_sister_session_at_rest_becomes_a_conversation_the_pc_resumes(store: Store, client: TestClient) -> None:

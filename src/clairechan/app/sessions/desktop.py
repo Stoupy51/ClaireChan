@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import Choice, hooks as claude_hooks, is_claude, stream, transcripts
+from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.codex_process import CodexProcess
@@ -99,7 +100,14 @@ def on_rate_limit(core: Core, session: Session) -> None:
 	fresh = core.session_of(conversation)
 	history = handoff(core.turns.get(conversation.id, [])) if not conversation.session else ""
 	fresh.send(history + to_runner.CONTINUE)
-	PEER.send(to_face.AccountSwitched(account=account.name))
+	PEER.send(to_face.AccountSwitched(account=fresh.account.name))
+
+
+def on_thought(core: Core, conversation_id: str, thought: Thought) -> None:
+	""" Tells the hub the reasoning read in the transcript of a session, but for a headless one, whose engine tells it. """
+	session = core.sessions.get(conversation_id)
+	if session and not isinstance(session, StreamSession):
+		session.happened.emit(session, to_hub.Thought(text=thought.text))
 
 
 def on_stuck(core: Core, session: Session, screen: str) -> None:
@@ -120,7 +128,7 @@ def account_for(core: Core, conversation: Conversation) -> Account:
 			raise ValueError("This sister needs a ChatGPT account")
 		return core.pool.choose(conversation.account, engines=("codex",))
 	preferred = conversation.account if conversation.session else core.pool.preferred or conversation.account
-	return core.pool.for_model(preferred, conversation.model)
+	return core.pool.for_model(preferred, conversation.model, conversation.id)
 
 
 def start_sessions(core: Core) -> None:
@@ -164,9 +172,8 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 	hand_off = conversation.id == core.hooks.assistant
 	# Model and assistant changes must leave a running turn intact.
 	if live:
-		if live.occupied or (
-			live.choice == conversation.choice and live.account.name == conversation.account and live.hand_off == hand_off
-		):
+		wanted = core.pool.picked.get(conversation.id, conversation.account)
+		if live.occupied or (live.choice == conversation.choice and live.account.name == wanted and live.hand_off == hand_off):
 			return live
 		core.drop(live)
 
@@ -236,6 +243,8 @@ def desktop_event(engine: CodexProcess, told: Told, *, compacting: bool) -> clau
 			return claude_hooks.UserPromptSubmit(prompt=text, **fields)
 		case to_hub.Tool(tool=tool, input=data):
 			return claude_hooks.PreToolUse(tool_name=tool, tool_input=dict(data), **fields)
+		case to_hub.Said(text=text):
+			return claude_hooks.MessageDisplay(message_id=str(uuid.uuid4()), delta=text, final=True, **fields)
 		case to_hub.Reply(text=text):
 			reply, marker, speech = text.rstrip().rpartition("<spoken-ja>")
 			if marker and reply.strip() and speech.endswith("</spoken-ja>"):

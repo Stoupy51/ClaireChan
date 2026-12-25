@@ -9,6 +9,7 @@ import { api, reason, send } from "./hub.js";
 import { notice, renderThread, toBottom } from "./thread.js";
 import { clearAttachments, renderAttachments } from "./attachments.js";
 import { renderUsage } from "./usage.js";
+import { accountPicker } from "./accounts.js";
 import { contextOpen, placeContext, refreshContext, renderGauge } from "./context.js";
 import { machineBadge, machineMover, machineName, machinePicker, modelPickers, renderRunners } from "./machines.js";
 import { showSettings } from "./settings.js";
@@ -356,7 +357,7 @@ export function renderBar() {
 	}
 	if (!conversation) $("where").append(machinePicker());
 	else $("where").append(machineMover(conversation));
-	if (runner && conversation.account) $("where").append(element("span", "info account", conversation.account));
+	if (runner && conversation.account) $("where").append(...accountPicker(conversation));
 	$("where").append(...modelPickers(conversation || state.draft));
 	if (conversation && state.busy.has(conversation.id)) $("where").append(element("span", "busy", t("working")));
 	renderPlace(conversation);

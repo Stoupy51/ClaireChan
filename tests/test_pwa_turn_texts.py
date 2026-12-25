@@ -1,0 +1,42 @@
+""" What the model writes during a turn as the thread shows it, its texts and its reasoning, in a headless Chrome. """
+# Imports
+import json
+
+import pytest
+from pwa_pages import Devtools
+from stouputils.typing import JsonDict
+from test_pwa_gestures import driven, tell
+from test_pwa_interface import command
+from waiting import eventually
+
+# Constants
+pytestmark: pytest.MarkDecorator = pytest.mark.browser
+
+
+# Functions
+def test_a_note_right_before_the_reply_shows_and_the_reply_told_in_pieces_shows_once(chrome: Devtools) -> None:
+	note: JsonDict = {"id": 14, "kind": "said", "text": "One file left to check.", "at": 14}
+	pieces: JsonDict = {"id": 17, "kind": "said", "text": "All pass.\nThe tests ran.", "at": 17}
+	replies = [{"id": number, "kind": "reply", "text": "The tests ran.\nAll pass.", "at": number} for number in (15, 18)]
+	with driven(chrome, [command(13), note, replies[0], command(16), pieces, replies[1]], ".hers", touch=True) as phone:
+		texts = "[...document.querySelectorAll('.interim')].map((node) => node.querySelector('p').textContent)"
+		assert phone.run(texts) == ["One file left to check."]
+
+
+def test_the_reasoning_of_a_turn_is_folded_with_its_tool_calls_and_a_tap_shows_it(chrome: Devtools) -> None:
+	thought: JsonDict = {"id": 13, "kind": "thought", "text": "The user wants **both** suites of `tests` run.", "at": 13}
+	reply: JsonDict = {"id": 15, "kind": "reply", "text": "All pass.", "at": 15}
+	with driven(chrome, [thought, command(14), reply], ".hers", touch=True) as phone:
+		assert phone.run("document.querySelectorAll('.steps').length") == 1
+		assert phone.run("document.querySelector('.steps summary .step-text').textContent") == "Thought, ran a command"
+		assert "both" not in str(phone.run("document.getElementById('thread').innerText"))
+
+		phone.run("document.querySelector('.steps summary').click()")
+		eventually(lambda: phone.run("!!document.querySelector('.steps .thought')"), "the reasoning")
+		assert phone.run("document.querySelector('.steps .thought').innerText") == "The user wants both suites of tests run."
+
+		tell(phone, {"kind": "event", "conversation": "c1", "event": {"id": 16, "kind": "thought", "text": "What is left?", "at": 16}})
+		eventually(lambda: phone.run("!!document.querySelector('.steps.live')"), "the reasoning of the turn that runs")
+		assert phone.run("document.querySelector('.steps.live .step-text').textContent") == "Thinking"
+		assert json.loads(str(phone.run("JSON.stringify(window.__errors)"))) == []
+

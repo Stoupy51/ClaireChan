@@ -141,11 +141,12 @@ class Tasks(About, tag="tasks"):
 
 
 class Model(About, tag="model"):
-	""" The user picked the model, effort and compaction window the conversation's next turn runs with. """
+	""" The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. """
 	model: str = ""
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	account: str = ""
 
 
 class Rename(About, tag="rename"):

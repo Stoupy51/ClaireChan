@@ -5,36 +5,22 @@ from collections.abc import Callable, Iterable
 from functools import partial
 from typing import TYPE_CHECKING, assert_never
 
-import msgspec
-
 from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.remote.measure import measure_copy
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import background
-from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import folder_of
-from clairechan.hub_protocol import steps, to_hub, to_runner
+from clairechan.hub_protocol import sisters, to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
+from clairechan.hub_protocol.sisters import CHILD_PREFIX
 from clairechan.link import PEER, to_face
 
 if TYPE_CHECKING:
 	from clairechan.app.hub_link.bridge import HubBridge
 
-# Constants
-CHILD_PREFIX: str = "child-"
-""" Put before the id `claude --bg` gives a child session to make its conversation's id on the hub. """
-STEPS_BYTES: int = 4_000_000
-""" The most a message's steps take, unless one alone is larger. The hub hangs up on a message over its `MESSAGE_BYTES`. """
-
-
 # Classes
-class Teller:
-	""" Tells the hub what the sister sessions run with, and the steps of theirs that it does not keep yet. """
-
-	def __init__(self, send: Callable[[to_hub.Child], None], pool: Pool) -> None:
-		self.send, self.pool = send, pool
-		self.kept: dict[str, list[str]] = {}
-		""" The digests of the steps the hub keeps of each conversation, as it told them, then as they are sent. """
+class Teller(sisters.Teller):
+	""" The PC's, which keeps the sister sessions with all of their steps, and measures their context. """
 
 	def on_held(self, kept: dict[str, list[str]], children: Iterable[to_hub.Child]) -> None:
 		""" Takes what the hub keeps, told each time the connection opens, and sends it what it missed. """
@@ -52,32 +38,6 @@ class Teller:
 			settings = background.settings_of(conversation_id.removeprefix(CHILD_PREFIX), env)
 			copy = partial(measure_copy, child.session, folder_of(child.cwd), env, tell, ["--settings", settings] if settings else [])
 			threading.Thread(target=copy, daemon=True, name="context").start()
-
-	def tell(self, child: to_hub.Child) -> None:
-		""" Sends the state of a session, given with all of its steps, and those the hub lacks.
-		Their screenshots may fill several messages, each following the one before. """
-		child = self.with_choice(child)
-		told = steps.digests(child.events)
-		first = steps.shared(told, self.kept.get(child.conversation, []))
-		if first < len(told):
-			self.kept[child.conversation] = told
-
-		size = 0
-		for number in range(first, len(told)):
-			length = len(to_hub.ENCODER.encode(child.events[number]))
-			if number > first and size + length > STEPS_BYTES:
-				self.send(msgspec.structs.replace(child, start=first, events=child.events[first:number]))
-				first, size = number, 0
-			size += length
-		self.send(msgspec.structs.replace(child, start=first, events=child.events[first:]))
-
-	def with_choice(self, child: to_hub.Child) -> to_hub.Child:
-		""" With what its session runs with, as the job kept by the Claude account that holds it tells, empty when none does. """
-		child_id = child.conversation.removeprefix(CHILD_PREFIX)
-		configs = dict.fromkeys([None, *(account.config for account in self.pool.accounts if account.engine == "claude")])
-		found = (background.flags_of(child_id, {"CLAUDE_CONFIG_DIR": str(config)} if config else {}) for config in configs)
-		choice = background.choice_of(next((flags for flags in found if flags), list[str]()))
-		return msgspec.structs.replace(child, model=choice.model, effort=choice.effort)
 
 
 # Functions

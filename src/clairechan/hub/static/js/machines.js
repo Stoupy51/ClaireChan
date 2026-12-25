@@ -121,7 +121,10 @@ export function chosen(conversation) {
 	// A sister session on Claude Code takes none of ChatGPT's models
 	const offered = conversation.child ? MODELS : [...new Set([...(claude ? MODELS : []), ...Object.values(catalogs).flat()])];
 	// "claude-opus-5-5" names the model "opus", shown as "Opus 5.5"
-	const placed = place.model || state.contexts[conversation.id]?.model || "";
+	const told = place.model || state.contexts[conversation.id]?.model || "";
+	// Moved to an account of the other provider, a conversation no longer runs the model of its last turn
+	const left = names.includes(conversation.account) && !conversation.child && told.startsWith("claude-") === chatgpt;
+	const placed = left ? "" : told;
 	const [, family, version] = /^claude-([a-z]+)-(\d{1,2}(?:-\d{1,2})*)(?!\d)/.exec(placed) || [];
 	const versions = state.accounts.versions?.[runner] || {};
 	const named = (model) => MODELS.includes(model)
@@ -242,13 +245,6 @@ export function modelPickers(conversation) {
 	button.title = placed || button.ariaLabel;
 	button.popoverTargetElement = menu;
 	button.disabled = Boolean(conversation.child) && codex;
-	// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
-	const placeMenu = () => {
-		if (PHONE.matches) return;
-		const box = button.getBoundingClientRect();
-		menu.style.top = `${box.bottom + 6}px`;
-		menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
-	};
 	// Before the click that closes it acts, unlike `toggle`: a prompt that click sends goes with what was picked
 	menu.onbeforetoggle = (event) => {
 		if (event.newState !== "open" && pending) choose(pending)();
@@ -259,7 +255,7 @@ export function modelPickers(conversation) {
 		menu.dataset.step = "";
 		show(model);
 		// Placed once its panels are there, whose widths keep it in the window
-		placeMenu();
+		placeMenu(menu, button);
 	};
 	if (!codex) return [button, menu];
 	const reviewer = element("select", "info");
@@ -272,7 +268,15 @@ export function modelPickers(conversation) {
 	return [button, menu, reviewer];
 }
 
-function menuItem(label, checked, onClick) {
+// The popover sits in the top layer, out of the header that scrolls sideways on a phone: placed under its button by hand
+export function placeMenu(menu, button) {
+	if (PHONE.matches) return;
+	const box = button.getBoundingClientRect();
+	menu.style.top = `${box.bottom + 6}px`;
+	menu.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - menu.offsetWidth - 8))}px`;
+}
+
+export function menuItem(label, checked, onClick) {
 	const item = element("button", "menu-item", label);
 	item.type = "button";
 	item.setAttribute("role", "menuitemradio");

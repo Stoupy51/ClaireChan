@@ -57,7 +57,7 @@ export function renderThread(append = false) {
 	const waiting = events.filter((event, index) => event.kind === "asked" && index > settled && !closed.has(event.request));
 	let tools = [];
 	events.forEach((event, index) => {
-		if (event.kind === "tool") {
+		if (["tool", "thought"].includes(event.kind)) {
 			tools.push(event);
 			return;
 		}
@@ -135,8 +135,8 @@ function renderEvent(event, next, last, brief) {
 			return node;
 		}
 		case "said": {
-			// The last text of a turn comes again as its reply, whole, where its pieces may reach the PC's hooks out of order
-			if (next?.kind === "reply" && next.text) return null;
+			// The last text of a turn comes again as its reply, whole, where its lines may reach the PC's hooks out of order
+			if (next?.kind === "reply" && next.text?.includes(event.text.split("\n", 1)[0])) return null;
 			const node = rich(element("div", "msg interim"), event.text);
 			node.append(...videoButtons(state.current, event.text));
 			return node;

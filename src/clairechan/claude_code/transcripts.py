@@ -16,6 +16,8 @@ CONTEXT_KINDS: tuple[str, ...] = ("input_tokens", "cache_read_input_tokens", "ca
 """ The usage fields adding up to what the model read on a turn. """
 TAIL_BYTES: int = 1_000_000
 """ How much of the end of a transcript is read first to find its last turn, four times more until it holds the turn's prompt. """
+READ_BYTES: int = 32_000_000
+""" How much of a transcript a `Tail` reads at once, that of a session with many screenshots holding hundreds of megabytes. """
 PROJECT_CHARS: int = 200
 """ The longest name Claude Code gives a project folder whole: it cuts a longer one and adds a hash to it. """
 FOLDER: re.Pattern[bytes] = re.compile(rb'"cwd":\s*"((?:[^"\\]|\\.)*)"')
@@ -148,7 +150,7 @@ class Tail:
 
 	def follow(self) -> None:
 		""" Finds the transcript again once it has moved, past the lines already read. """
-		if self.transcript.exists() or not self.session or not (paths := sessions(self.session)):
+		if self.transcript.exists() or not self.session or not (paths := sessions(self.session, self.transcript.parent.parent)):
 			return
 		self.transcript = paths[0]
 		data = self.transcript.read_bytes()
@@ -157,25 +159,23 @@ class Tail:
 			self.offset = data.find(b"\n", self.offset) + 1 or len(data)
 
 	def read(self) -> list[JsonDict]:
-		""" The entries written since the last read, leaving a line still being written for the next one. """
+		""" The entries written since the last read, about `READ_BYTES` of them at most, leaving a line still being written
+		for the next one. """
 		self.follow()
+		rows: list[JsonDict] = []
 		with self.transcript.open("rb") as file:
 			file.seek(self.offset)
-			data = file.read()
-		rows: list[JsonDict] = []
-		start = 0
-		while start < len(data):
-			end = data.find(b"\n", start)
-			line = data[start:] if end < 0 else data[start:end]
-			try:
-				rows += [json.loads(line)] if line.strip() else []
-			except json.JSONDecodeError:
-				# A last line without its end is still being written, a broken one in the middle is skipped
-				if end < 0:
-					break
-			start = len(data) if end < 0 else end + 1
-		self.offset += start
-		self.lines += data.count(b"\n", 0, start)
+			end = self.offset + READ_BYTES
+			while self.offset < end and (line := file.readline()):
+				whole = line.endswith(b"\n")
+				try:
+					rows += [json.loads(line)] if line.strip() else []
+				except json.JSONDecodeError:
+					# A last line without its end is still being written, a broken one in the middle is skipped
+					if not whole:
+						break
+				self.offset += len(line)
+				self.lines += whole
 		return rows
 
 
@@ -187,16 +187,19 @@ def folder_of_session(rows: Iterable[JsonDict]) -> str:
 def carry(session_id: str, source: Path, target: Path) -> None:
 	""" Copies a session's transcript, and its agents', from the `projects` folder of one account to another's,
 	so that `--resume` finds it there, unless the target holds one written since: a conversation that comes back to an account
-	it left takes there what it wrote on the other one. """
-	for transcript in source.glob(f"*/{session_id}.jsonl"):
-		folder = target / transcript.parent.name
-		copy = folder / transcript.name
-		if copy.exists() and copy.stat().st_mtime >= transcript.stat().st_mtime:
-			continue
-		folder.mkdir(parents=True, exist_ok=True)
-		shutil.copy2(transcript, copy)
-		if (agents := transcript.with_suffix("")).is_dir():
-			shutil.copytree(agents, folder / agents.name, dirs_exist_ok=True)
+	it left takes there what it wrote on the other one, in the project folder that holds it, as two make `--resume` find none. """
+	def written(transcript: Path) -> float:
+		return transcript.stat().st_mtime
+
+	held, found = sessions(session_id, target), sessions(session_id, source)
+	if not found or max(map(written, held), default=0.0) >= max(map(written, found)):
+		return
+	transcript = max(found, key=written)
+	folder = held[0].parent if held else target / transcript.parent.name
+	folder.mkdir(parents=True, exist_ok=True)
+	shutil.copy2(transcript, folder / transcript.name)
+	if (agents := transcript.with_suffix("")).is_dir():
+		shutil.copytree(agents, folder / agents.name, dirs_exist_ok=True)
 
 
 def project_name(folder: str) -> str:
@@ -283,6 +286,8 @@ def broken_rows(rows: list[JsonDict]) -> str | None:
 		return None
 	if any("message" not in row for row in assistant):
 		return "an assistant entry has no message"
+	if any(block.get("thinking") and "thinkingDisplay" not in row for row in assistant for block in row["message"].get("content", ())):
+		return "a thinking block does not say how it is displayed"
 	if not (answers := replies(assistant)):
 		return "no reply reports its usage"
 	return next((f"usage has no {kind}" for answer in answers for kind in CONTEXT_KINDS if kind not in answer["usage"]), None)

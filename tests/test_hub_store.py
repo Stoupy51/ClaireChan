@@ -8,7 +8,7 @@ from pathlib import Path
 import msgspec
 import pytest
 from fastapi.testclient import TestClient
-from hub_clients import ears
+from hub_clients import ears, receive_until, runner
 from stouputils.typing import JsonDict
 
 from clairechan.hub import clients, security
@@ -210,6 +210,20 @@ def test_provider_transfer_keeps_early_messages_tool_results_and_pictures(store:
 	history, images = store.handoff(conversation.id, pictures=True)
 	assert history.index("a" * 2000) < history.index("result 0") < history.index("result 24")
 	assert [image.data for image in images] == ["YWJj"]
+
+
+def test_reasoning_reaches_the_phone_and_stays_in_the_thread_but_not_in_the_history_handed_over(
+	store: Store, client: TestClient,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Lance les tests."})
+		conversation = receive_until(on_pc, "prompt")["conversation"]
+		on_pc.send_json({"kind": "event", "conversation": conversation, "event": {"kind": "thought", "text": "I should run them."}})
+		assert receive_until(user, "event", "thought")["text"] == "I should run them."
+
+	assert [event["kind"] for event in store.events(conversation)] == ["prompt", "thought"]
+	assert "I should run them." not in store.handoff(conversation, pictures=False)[0]
 
 
 def test_a_clear_cuts_the_history_handed_over_to_what_came_after_it(store: Store) -> None:

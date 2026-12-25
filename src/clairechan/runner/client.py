@@ -10,22 +10,21 @@ from typing import Any, assert_never
 from websockets.exceptions import WebSocketException
 
 from clairechan.claude_code import Choice, environment, instructions, stream, transcripts
-from clairechan.conversations.accounts import Pool
+from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.copies import Copies, Rules
 from clairechan.conversations.disk import lower_priority
 from clairechan.conversations.permission import ACTING_TOOLS
-from clairechan.conversations.registry import folder_of
 from clairechan.engines.codex_process import CodexProcess, account_list
 from clairechan.engines.engine import PROMPT, Engine, Told
 from clairechan.engines.process import Process
 from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import Socket, images_of
-from clairechan.hub_protocol.copier import Copier, Sent
+from clairechan.hub_protocol.copier import Copier
 from clairechan.hub_protocol.mcp_relay import Relay
 from clairechan.hub_protocol.shell_tasks import Pulse
 from clairechan.paths import APP_DATA
-from clairechan.runner import shell_tasks
+from clairechan.runner import carried, shell_tasks, sisters
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
@@ -61,7 +60,7 @@ class Runner:
 		self.relay = Relay(self, kept="runner")
 		self.pulse = Pulse()
 		self.telling: set[asyncio.Future[None]] = set()
-		""" What tells the hub how far the turns are, kept until done. """
+		""" What tells the hub how far the turns are and the sister sessions, kept until done. """
 
 	async def connected(self) -> None:
 		""" Sends the hub what it missed while it was out of reach. """
@@ -93,6 +92,7 @@ class Runner:
 			case to_runner.Held():
 				self.copier.on_held(message)
 				self.copy_all()
+				sisters.start(self, message.steps)
 			case to_runner.Copied():
 				self.copier.on_copied(message)
 			case to_runner.Prompt(conversation=conversation, text=to_runner.CLEAR):
@@ -113,12 +113,14 @@ class Runner:
 				self.known = {entry.id: entry for entry in entries}
 			case to_runner.Conversation():
 				self.known[message.id] = message
+			case to_runner.Deleted(conversation=conversation):
+				self.known.pop(conversation, None)
 			case to_runner.CopyWanted(conversation=conversation):
 				self.copy_soon(conversation)
 			case to_runner.Carry():
 				await asyncio.to_thread(self.carried.write, self.machine, message)
 			case to_runner.Carried():
-				await self.take_carried(message)
+				await carried.take(self, message)
 			case to_runner.SignIn():
 				await self.sign_ins.handle(message, self.pool, self.send)
 			case to_runner.Prefer(account=account):
@@ -127,11 +129,13 @@ class Runner:
 				self.relay.answered(message)
 			case to_runner.Tasks():
 				await shell_tasks.answer(self, message)
+			case to_runner.Model(conversation=conversation, account=account) if account:
+				self.pool.pick(conversation, account)
+				self.told.discard(conversation)
 			case (
-				to_runner.Rename() | to_runner.Focus() | to_runner.Deleted() | to_runner.Stop() | to_runner.Unqueue()
+				to_runner.Rename() | to_runner.Focus() | to_runner.Promote() | to_runner.Stop() | to_runner.Unqueue()
 				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
 				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Promote()
 				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe() | to_runner.Background()
 			):
 				# Asked of a conversation this runner has no agent for, or of the PC's app only
@@ -150,7 +154,8 @@ class Runner:
 		conversation, text = message.conversation, message.text
 		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
-		if (live := self.processes.get(conversation)) and live.choice != choice:
+		live = self.processes.get(conversation)
+		if live and (live.choice != choice or self.pool.picked.get(conversation, live.account.name) != live.account.name):
 			await live.close()
 			del self.processes[conversation]
 		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
@@ -170,17 +175,12 @@ class Runner:
 		await process.send(text, images_of(message.images))
 
 	def process_of(self, conversation: str, session: str, account: str, choice: Choice, cwd: str = "") -> Agent:
-		""" The conversation's agent, on the account the pool chooses, started on its first prompt. A session of another engine
-		cannot be resumed, nor one of another Codex home: the new session is then told the history. """
+		""" The conversation's agent, on the account the pool chooses, started on its first prompt. """
 		if live := self.processes.get(conversation):
 			return live
 		wanted = account or self.pool.preferred or self.pool.accounts[0].name
-		chosen = self.pool.for_model(wanted, choice.model)
-		previous = self.pool.find(account) if account else chosen
-		if chosen.engine != previous.engine or (chosen.engine == "codex" and chosen != previous):
-			session = ""
-		elif chosen != previous and session and chosen.engine == "claude":
-			transcripts.carry(session, previous.projects, chosen.projects)
+		chosen = self.pool.for_model(wanted, choice.model, conversation)
+		session = self.resumable(session, self.pool.find(account) if account else chosen, chosen)
 
 		if chosen.engine == "codex":
 			process: Agent = CodexProcess(conversation, session, chosen, self.machine, self.tell, cwd, self.relay.servers)
@@ -192,6 +192,16 @@ class Runner:
 			process = Process(conversation, session, chosen, self.tell, options, environment(chosen.config, chosen.token, cwd), cwd)
 		process.choice, process.permission_wait_s = choice, self.permission_wait_s
 		return self.processes.setdefault(conversation, process)
+
+	def resumable(self, session: str, named: Account, chosen: Account) -> str:
+		""" The session as the `chosen` account resumes it, empty for one of another engine or of another Codex home, whose new session
+		is told the history. The hub may name the account just picked, so a Claude transcript is looked for on all of them. """
+		if chosen.engine != named.engine or (chosen.engine == "codex" and (chosen != named or self.pool.transcripts(session))):
+			return ""
+		for account in self.pool.accounts:
+			if chosen.engine == account.engine == "claude":
+				transcripts.carry(session, account.projects, chosen.projects)
+		return session
 
 	async def tell(self, engine: Agent, told: Told) -> None:
 		""" Passes an agent's event to the hub, and moves its conversation to another account when its own hit its limits. """
@@ -260,7 +270,7 @@ class Runner:
 				self.copier.lost()
 				return
 
-	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy) -> bool:
+	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy | to_hub.Child) -> bool:
 		""" Sends the hub a message from a thread, and says whether it went. """
 		socket, loop = self.socket, self.loop
 		if socket is None or loop is None:
@@ -270,22 +280,6 @@ class Runner:
 		except (OSError, WebSocketException, TimeoutError, concurrent.futures.CancelledError):
 			return False
 		return True
-
-	async def take_carried(self, message: to_runner.Carried) -> None:
-		""" Puts the copy of a conversation that moved to this machine where its next session resumes it, on its account. """
-		conversation, session = message.conversation, message.session
-		folder = await asyncio.to_thread(self.carried.files, conversation)
-		if folder is None or not session:
-			return
-		await self.forget(conversation)
-		claude = [account for account in self.pool.accounts if account.engine == "claude"]
-		if not claude:
-			return
-		named = self.pool.find(message.account or claude[0].name)
-		account = named if named.engine == "claude" else claude[0]
-		await asyncio.to_thread(transcripts.place, session, folder, account.projects, folder_of(message.cwd))
-		self.copier.sent[conversation] = Sent(sizes=await asyncio.to_thread(self.carried.sizes, conversation))
-		await asyncio.to_thread(self.carried.delete, conversation)
 
 	async def close(self) -> None:
 		for process in list(self.processes.values()):

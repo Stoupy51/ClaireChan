@@ -24,11 +24,9 @@ class Listed:
 def listed(*, ended: bool = False) -> dict[str, Listed]:
 	""" Every background session of the default login and of each Claude account's folder, by id: those that have a process,
 	and the others too when `ended`. """
-	pool = accounts.Pool.load(accounts.FILE)
-	configs = dict.fromkeys([None, *(account.config for account in pool.accounts if account.engine == "claude")])
 	rows_of = background.sessions if ended else background.live
 	return {
 		child_id: Listed(config, row.name or child_id, row.status == "waiting", background.awake(row), row.status == "shell")
-		for config in configs for child_id, row in rows_of(config).items()
+		for config in accounts.Pool.load(accounts.FILE).configs for child_id, row in rows_of(config).items()
 	}
 

@@ -3,7 +3,9 @@
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from clairechan.hub import to_client
+from clairechan.claude_code import is_claude
+from clairechan.hub import from_client, to_client
+from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_hub, to_runner
 
 if TYPE_CHECKING:
@@ -30,6 +32,34 @@ def listed(hub: Hub) -> to_client.Accounts:
 		versions={runner: data.versions for runner, data in hub.accounts.items() if data.versions},
 		labels={name: data.labels[name] for data in hub.accounts.values() for name in data.names if name in data.labels},
 	)
+
+
+def switch(hub: Hub, conversation: Conversation, message: from_client.Model) -> tuple[str, str]:
+	""" Puts a conversation on the account picked, for its caller to save.
+	Returns that account, empty when nothing changes, and the model picked, empty when the account does not run it. """
+	offered, account = hub.accounts.get(conversation.runner), message.account
+	if not offered or account not in offered.names or account == conversation.account:
+		return "", message.model
+
+	codex = account in offered.models
+	if codex != (conversation.account in offered.models):
+		hub.switched ^= {conversation.id}
+	conversation.account = account
+	return account, "" if codex == is_claude(message.model) else message.model
+
+
+def kept(hub: Hub, conversation: Conversation, told: str) -> str:
+	""" The account of a conversation whose session told it runs on `told`: one picked during a turn stands until the turn ends. """
+	return (conversation.account if conversation.id in hub.after_turn else "") or told
+
+
+def changes_provider(hub: Hub, conversation: Conversation, runner: str) -> bool:
+	""" Whether the prompt about to be sent goes to another provider than the last one: its account or its model was picked. """
+	offered = hub.accounts.get(runner)
+	if conversation.id in hub.switched:
+		hub.switched.remove(conversation.id)
+		return True
+	return bool(offered and conversation.model and (conversation.account in offered.models) == is_claude(conversation.model))
 
 
 async def on_accounts(hub: Hub, runner: str, message: to_hub.Accounts) -> None:

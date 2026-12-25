@@ -162,6 +162,27 @@ def test_a_turn_that_ends_fills_the_ring_and_has_the_context_measured_only_for_a
 		assert page.run(asked) == 1
 
 
+def test_a_sister_session_of_the_server_is_listed_with_its_machine_and_says_it_takes_no_message(chrome: Devtools) -> None:
+	mock = MOCK.replace('machines: { pc: "PC" }', 'machines: { pc: "PC", server: "LinuxSrv" }')
+	mock += 'localStorage.setItem("claire.lang", "fr");'
+	server = serve({"/api/conversations/child-1/events": HISTORY}, mock)
+	with opened(chrome, server) as page:
+		start(page, server.server_port, "child-1")
+		tell(page, {
+			"kind": "conversation", "id": "child-1", "title": "Inventaire", "runner": "server", "child": "running", "updated": 3,
+			"cwd": "", "session": "s2", "account": "",
+		})
+		listed = str(page.run("document.querySelector('#children').textContent"))
+		assert "Inventaire" in listed and "en cours" in listed
+		assert "LinuxSrv" in str(page.run("document.querySelector('#where').textContent"))
+
+		page.run("import('/static/js/conversations.js').then(({ prompt }) => prompt('Encore', []))")
+		assert "Encore" in str(page.run("document.querySelector('#thread').textContent"))
+		tell(page, {"kind": "error", "conversation": "child-1", "text": "This sister session is only followed from here."})
+		thread = str(page.run("document.querySelector('#thread').textContent"))
+		assert "Encore" not in thread and "on la suit d'ici, on lui écrit sur sa machine" in thread
+
+
 def test_a_message_a_sister_session_refused_leaves_it_at_rest(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/child-1/events": HISTORY}, MOCK)
 	with opened(chrome, server) as page:

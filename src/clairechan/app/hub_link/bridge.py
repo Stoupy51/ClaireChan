@@ -11,11 +11,11 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.prompts import echoes, resumes, took_sent
+from clairechan.app.hub_link.prompts import choose, echoes, on_choice, resumes, took_sent
 from clairechan.app.hub_link.sisters import CHILD_PREFIX
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import NOTES_OPEN, PROJECTS, Choice, hooks, transcripts
+from clairechan.claude_code import NOTES_OPEN, PROJECTS, hooks, transcripts
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Pool
 from clairechan.conversations.registry import Conversation, Registry, folder_of
@@ -96,11 +96,12 @@ class HubBridge(QObject):
 				self.told.discard(conversation_id)
 				self.core.clear(conversation_id, message.session)
 			case to_runner.Prompt(conversation=conversation_id):
-				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd)
-				text = message.text
-				self.choose(conversation, message, message.account if message.session else "")
+				account = message.account if message.session else ""
+				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd, account)
+				text, before = message.text, self.core.pool.find(conversation.account)
+				choose(self.core, conversation, message, account)
 				session = self.core.session_of(conversation)
-				switched = message.account and self.core.pool.find(message.account).engine != session.account.engine
+				switched = before.engine != session.account.engine
 				if message.history and (message.moved or switched or (not resumes(session) and conversation_id not in self.told)):
 					text = message.history + text
 				elif resumes(session) and (notice := message.notice):
@@ -109,7 +110,7 @@ class HubBridge(QObject):
 				self.from_hub.setdefault(conversation_id, []).append(text)
 				session.send(text, images_of(message.images))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
-				self.choose(conversation, message)
+				on_choice(self, conversation, message)
 			case to_runner.ChildPrompt() | to_runner.Model() | to_runner.Promote():
 				sisters.on_message(message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
@@ -191,14 +192,6 @@ class HubBridge(QObject):
 		if found := shell_tasks.transcript_of(self, conversation_id):
 			self.link.copy_later(conversation_id, *found)
 
-	def choose(self, conversation: Conversation, message: to_runner.Picked, account: str = "") -> None:
-		""" Keeps the model and effort picked on the hub, which a session started with others takes once it runs nothing. """
-		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
-		if choice != conversation.choice or (account and account != conversation.account):
-			conversation.account = account or conversation.account
-			conversation.choice = choice
-			self.core.registry.save()
-
 	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
 		""" Answers a permission request from another device, and has her face stop asking it. """
 		if (number := self.core.permissions.answer_by_id(conversation_id, request, allowed=allowed, answers=answers)) is not None:
@@ -217,8 +210,8 @@ class HubBridge(QObject):
 
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
-		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd)
-		self.choose(conversation, entry, entry.account)
+		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd, entry.account)
+		choose(self.core, conversation, entry)
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:

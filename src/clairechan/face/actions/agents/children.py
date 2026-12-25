@@ -16,9 +16,11 @@ from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
 from clairechan.face.actions.agents.attached import type_into
 from clairechan.face.actions.agents.listing import listed
-from clairechan.face.actions.agents.news import News
 from clairechan.face.actions.agents.restart import lower_priority
+from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.sisters import News
 from clairechan.i18n import tr
+from clairechan.link import to_core
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -50,7 +52,7 @@ class Children(QObject):
 	finished = Signal(object)
 	""" A child's turn ended: its `Ending`. """
 	changed = Signal(object)
-	""" What a child did since it was last told, as `News` tells it in a `to_core.Child`: the hub shows it among the conversations. """
+	""" What a child did since it was last told, as a `to_core.Child`: the hub shows it among the conversations. """
 	refused = Signal(str, str)
 	""" A message did not reach a child, with the child's id and why. """
 	dreaming = Signal()
@@ -201,8 +203,8 @@ class Children(QObject):
 			self.configs.setdefault(child_id, config)
 			self.save()
 		if not watched:
-			if told := News(child_id, name).of("", "running"):
-				self.changed.emit(told)
+			for told in News(child_id, name, accounts.Pool.load(accounts.FILE)).of("", "running"):
+				self.changed.emit(from_face(child_id, told))
 			self.start_watching(child_id, name)
 			if dream:
 				self.dreaming.emit()
@@ -227,7 +229,7 @@ class Children(QObject):
 		telling the hub the steps its transcript gained since the last poll. """
 		began = time.time()
 		worked = False
-		news = News(child_id, name)
+		news = News(child_id, name, accounts.Pool.load(accounts.FILE))
 		ended = False
 		while not ended:
 			time.sleep(POLL_S)
@@ -239,8 +241,8 @@ class Children(QObject):
 				# A child asking for a permission is blocked too, but its process says it waits
 				idle = row.state == "blocked" and row.status != "waiting"
 				ended = row.state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
-				if told := news.of(row.session_id, ("failed" if row.state == "failed" else "done") if ended else "running"):
-					self.changed.emit(told)
+				for told in news.of(row.session_id, ("failed" if row.state == "failed" else "done") if ended else "running"):
+					self.changed.emit(from_face(child_id, told))
 			except Exception:
 				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
@@ -258,6 +260,14 @@ class Children(QObject):
 			self.save()
 		agents.log_child_usage(session, name)
 		self.finished.emit(ending.read(name, child_id, session, failed=failed, quiet=quiet, wake=wake, dream=dream))
+
+
+# Functions
+def from_face(child_id: str, told: to_hub.Child) -> to_core.Child:
+	""" What the hub is to be told of a child, as her face hands it to the core. """
+	return to_core.Child(
+		id=child_id, name=told.title, state=told.state, session=told.session, cwd=told.cwd, start=told.start, events=told.events,
+	)
 
 
 # Constants

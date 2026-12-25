@@ -9,7 +9,7 @@ import msgspec
 import stouputils as stp
 from stouputils.typing import JsonDict, is_generic_instance
 
-from clairechan.claude_code import mcp_servers, peers
+from clairechan.claude_code import mcp_servers, peers, thinking
 from clairechan.claude_code.transcripts import context_size
 from clairechan.claude_code.usage import Measured, Spent, breakdown, spent
 from clairechan.paths import APP_DATA
@@ -107,7 +107,7 @@ class Finished:
 	text: str
 
 
-type Event = Started | Asked | Limits | Said | Used | Result | Context | Spent | Finished | Measured | peers.Written
+type Event = Started | Asked | Limits | Said | thinking.Thought | Used | Result | Context | Spent | Finished | Measured | peers.Written
 type Image = tuple[str, str]
 """ A picture sent with a prompt: its media type, such as image/jpeg, and its bytes in base64. """
 
@@ -204,9 +204,9 @@ def read(line: str) -> list[Event]:
 			return [Limits(used, info.get("status") != "rejected", resets)]
 		case "assistant" if row.get("parent_tool_use_id") is None:
 			usage: JsonDict | None = row["message"].get("usage")
-			return blocks(row["message"].get("content", [])) + ([Context(context_size(usage))] if usage else [])
+			return blocks(row) + ([Context(context_size(usage))] if usage else [])
 		case "assistant":
-			return [found for found in blocks(row["message"].get("content", [])) if isinstance(found, Used)]
+			return [found for found in blocks(row) if isinstance(found, Used)]
 		case "user" if isinstance(row["message"].get("content"), list):
 			return [found for block in row["message"]["content"] if (found := result(block))]
 		case "user" if told := peers.written_by_peer(row.get("origin"), str(row["message"].get("content"))):
@@ -221,14 +221,15 @@ def read(line: str) -> list[Event]:
 			return []
 
 
-def blocks(content: list[JsonDict]) -> list[Event]:
-	""" The texts and tool calls of a message of the model, leaving out its thinking. """
+def blocks(row: JsonDict) -> list[Event]:
+	""" The texts, reasoning and tool calls of a line of the model, whose notes to the user are thinking blocks the line numbers. """
 	found: list[Event] = []
-	for block in content:
-		if block.get("type") == "text" and block.get("text", "").strip():
-			found.append(Said(block["text"]))
-		elif block.get("type") == "tool_use":
+	for index, block in enumerate(row["message"].get("content", [])):
+		if block.get("type") == "tool_use":
 			found.append(Used(block["name"], block.get("input", {}), str(block.get("id") or "")))
+		elif text := (block.get("text") or block.get("thinking") or "").strip():
+			is_said = block["type"] == "text" or index in row.get("narration_block_indexes", ())
+			found.append(Said(text) if is_said else thinking.Thought(text))
 	return found
 
 
@@ -245,9 +246,8 @@ def result(block: JsonDict) -> Result | None:
 	parts = msgspec.convert(content, list[object]) if isinstance(content, list) else [content]
 	text = "\n".join(str(part.get("text", "")) if is_generic_instance(part, dict[str, object]) else str(part or "") for part in parts)
 	error = peers.refusal(text) or (text.strip() if failed else "")
-	if not failed and not error and not images:
-		return None
-	return Result(str(block.get("tool_use_id") or ""), failed or bool(error), error[:ERROR_CHARS], images)
+	found = Result(str(block.get("tool_use_id") or ""), failed or bool(error), error[:ERROR_CHARS], images)
+	return found if found.failed or images else None
 
 
 def pictures(value: object) -> list[Image]:

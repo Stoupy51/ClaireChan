@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING
 
 import msgspec
 
-from clairechan.claude_code import Choice, is_claude
+from clairechan.claude_code import Choice
 from clairechan.conversations.registry import title_of
-from clairechan.hub import children, from_client, queues, to_client
+from clairechan.hub import accounts, children, from_client, queues, to_client
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_runner
 from clairechan.hub_protocol.handoff import moved_notice
@@ -71,9 +71,7 @@ async def prompt(
 		await queues.wait_for_runner(hub, conversation, text, images)
 		return
 
-	accounts = hub.accounts.get(runner)
-	switching = bool(accounts and conversation.model and (conversation.account in accounts.models) == is_claude(conversation.model))
-	history, previous = hub.store.handoff(conversation.id, pictures=switching)
+	history, previous = hub.store.handoff(conversation.id, pictures=accounts.changes_provider(hub, conversation, runner))
 	moved = await hand_over(hub, conversation, runner)
 	notice = hub.notices.pop(conversation.id, None)
 	conversation.runner = runner
@@ -194,17 +192,22 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 
 
 async def choose_model(hub: Hub, conversation: Conversation, message: from_client.Model) -> None:
-	""" Each prompt carries the saved choice. Only an idle runner can apply it immediately. """
-	choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
+	""" Each prompt carries the saved choice. Only an idle runner can apply it immediately, but an account picked during a turn
+	is told at once: the turn goes on there if it hits the limits of its own. """
+	if await children.only_followed(hub, conversation):
+		return
+	account, model = accounts.switch(hub, conversation, message)
+	choice = Choice.offered(model, message.effort, message.reviewer, message.autocompact)
 	conversation.model, conversation.effort = choice.model, choice.effort
 	conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
 	hub.store.save(conversation)
-	if conversation.id in hub.busy:
+
+	if busy := conversation.id in hub.busy:
 		hub.after_turn.add(conversation.id)
-	else:
+	if account or not busy:
 		await hub.tell_runner(conversation, to_runner.Model(
 			conversation=conversation.id, model=choice.model, effort=choice.effort, reviewer=choice.reviewer,
-			autocompact=choice.autocompact,
+			autocompact=choice.autocompact, account=account,
 		))
 	await hub.broadcast(to_client.changed(conversation))
 

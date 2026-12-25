@@ -171,8 +171,12 @@
 				"type": "object"
 			},
 			"Model": {
-				"description": "The user picked the model, effort and compaction window of the conversation's next turn. ",
+				"description": "The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. ",
 				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -2829,6 +2833,9 @@
 								"$ref": "#/$defs/Place"
 							},
 							{
+								"$ref": "#/$defs/Thought"
+							},
+							{
 								"$ref": "#/$defs/Reply"
 							},
 							{
@@ -2857,6 +2864,7 @@
 								"result": "#/$defs/Result",
 								"said": "#/$defs/Said",
 								"session": "#/$defs/Session",
+								"thought": "#/$defs/Thought",
 								"tool": "#/$defs/Tool",
 								"usage": "#/$defs/Usage",
 								"waiting": "#/$defs/Waiting"
@@ -3599,6 +3607,25 @@
 					"items"
 				],
 				"title": "Theme",
+				"type": "object"
+			},
+			"Thought": {
+				"description": "A summary of the model's reasoning, which the hub shows folded, told only by a machine that has it shown. ",
+				"properties": {
+					"kind": {
+						"enum": [
+							"thought"
+						]
+					},
+					"text": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"kind",
+					"text"
+				],
+				"title": "Thought",
 				"type": "object"
 			},
 			"Tool": {
@@ -4508,8 +4535,12 @@
 				"type": "object"
 			},
 			"Model": {
-				"description": "The user picked the model, effort and compaction window the conversation's next turn runs with. ",
+				"description": "The user picked what the conversation's next turn runs with, its `account` empty when they left it as it is. ",
 				"properties": {
+					"account": {
+						"default": "",
+						"type": "string"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"

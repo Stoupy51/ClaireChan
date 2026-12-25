@@ -137,8 +137,8 @@ button:not(:disabled):active { transform: scale(0.97); }
 .where .info { font-size: 0.72rem; line-height: 20px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; }
 .where select { appearance: none; field-sizing: content; background: var(--panel); text-align: center; cursor: pointer; }
 .where select:disabled { cursor: default; opacity: 0.6; }
-.model-button { background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
-.model-button:hover { border-color: var(--muted); color: var(--text); }
+.model-button, .account-button { background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+.model-button:hover, .account-button:hover { border-color: var(--muted); color: var(--text); }
 .model-menu { position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); overflow: visible; }
 .model-menu:popover-open { max-height: 75dvh; overflow-y: auto; display: flex; align-items: flex-start; gap: 6px; }
 .menu-panel { flex-shrink: 0; display: flex; flex-direction: column; min-width: 13rem; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 10px 30px oklch(0 0 0 / 0.35); }
@@ -152,6 +152,9 @@ button:not(:disabled):active { transform: scale(0.97); }
 .menu-item:not([aria-checked="true"]) svg.check { display: none; }
 .menu-item svg.chevron { margin-left: 0; color: var(--muted); }
 .menu-item:not([aria-checked="true"]) svg.chevron { margin-left: auto; }
+.menu-note { margin-left: auto; color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+.menu-note + svg { margin-left: 0; }
+.account-menu .menu-panel { max-width: 22rem; }
 .menu-hint { margin: 4px 10px 6px; color: var(--muted); font-size: 0.78rem; line-height: 1.4; }
 .menu-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 6px 4px; }
 .menu-chip { padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 0.8rem; cursor: pointer; }
@@ -679,7 +682,11 @@ time.at {
 .steps .thumbs .more { font-size: 0.72rem; }
 .steps ol { margin: 6px 0 0 4px; padding: 2px 0 2px 22px; border-left: 2px solid var(--line); }
 .steps li { margin: 8px 0; }
-.steps li code { display: block; margin-top: 2px; font-family: var(--mono); font-size: 0.72rem; opacity: 0.75; overflow-wrap: anywhere; }
+.steps li > code { display: block; margin-top: 2px; font-family: var(--mono); font-size: 0.72rem; opacity: 0.75; overflow-wrap: anywhere; }
+.steps .thought { margin-top: 2px; font-style: italic; line-height: 1.45; overflow-wrap: anywhere; }
+.steps .thought p { margin: 0 0 0.6em; white-space: pre-wrap; }
+.steps .thought p:last-child { margin-bottom: 0; }
+.steps .thought code { font-family: var(--mono); font-size: 0.86em; }
 .steps li .step-source { white-space: pre-wrap; max-height: 16em; overflow-y: auto; opacity: 1; }
 .steps .step-error { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: oklch(from var(--danger) l c h / 0.08); color: var(--danger); font-family: var(--mono); font-size: 0.72rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow-y: auto; }
 .alert { align-self: center; max-width: 100%; padding: 6px 14px; border-radius: 12px; background: oklch(from var(--danger) l c h / 0.1); font-size: 0.85rem; color: var(--danger); text-align: center; text-wrap: balance; }

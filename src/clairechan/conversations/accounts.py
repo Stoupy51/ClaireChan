@@ -150,6 +150,8 @@ class Pool:
 	""" The fullest window of each account's limits, from 0 to 1, by its name. """
 	resting: dict[str, float] = field(default_factory=dict[str, float])
 	""" Until when, in `time.monotonic` seconds, each account that hit its limits is left aside. """
+	picked: dict[str, str] = field(default_factory=dict[str, str])
+	""" The account the user picked for each conversation, by the conversation's id, until a session starts there. """
 
 	@classmethod
 	def load(cls, file: Path = FILE) -> Pool:
@@ -209,6 +211,11 @@ class Pool:
 		return self.choose(self.preferred if self.preferred in claude else caller, engines=("claude",))
 
 	@property
+	def configs(self) -> list[Path | None]:
+		""" The folder of each Claude account, the default login's always among them as None. """
+		return list(dict.fromkeys([None, *(account.config for account in self.accounts if account.engine == "claude")]))
+
+	@property
 	def own_projects(self) -> list[Path]:
 		""" The transcript folders of the Claude accounts that have their own, the default login's left out. """
 		return list(dict.fromkeys(account.projects for account in self.accounts if account.engine == "claude" and account.config))
@@ -227,11 +234,18 @@ class Pool:
 		""" The transcripts of a session on whichever Claude account ran it, the default login among them. """
 		return [path for folder in (None, *self.own_projects) for path in transcripts.sessions(session, folder)]
 
-	def for_model(self, current: str, model: str) -> Account:
-		""" An explicit model selects its engine, keeping the preferred compatible account. """
-		account = self.find(current)
+	def pick(self, conversation: str, name: str) -> None:
+		""" Has the conversation go on with the account the user picked, whose limits may have reset since they were last told. """
+		self.picked[conversation] = name
+		self.used.pop(name, None)
+		self.resting.pop(name, None)
+
+	def for_model(self, current: str, model: str, conversation: str = "") -> Account:
+		""" An explicit model selects its engine, keeping the account just picked for the conversation, else the preferred one. """
+		picked = self.picked.pop(conversation, "")
+		account = self.find(picked or current)
 		engine = ("claude" if is_claude(model) else "codex") if model else account.engine
-		if engine == "codex" and account.engine == engine:
+		if account.engine == engine and (picked or engine == "codex"):
 			return account
 		if not any(entry.engine == engine for entry in self.accounts):
 			raise ValueError(f"No {engine} account is available")
@@ -246,6 +260,7 @@ class Pool:
 	def exhaust(self, name: str, now: float | None = None) -> None:
 		""" Leaves the account aside for `REST_S`: a turn of it failed on its limits. """
 		self.resting[name] = (time.monotonic() if now is None else now) + REST_S
+		self.picked = {conversation: account for conversation, account in self.picked.items() if account != name}
 
 	def room(self, name: str, now: float | None = None) -> float:
 		""" What is left of the account's fullest window, 0 while it rests. """

@@ -84,6 +84,7 @@ class FakeSession(QObject):
 class Stub(QObject):
 	""" Stands in for her face, the hook and tool servers, her ears and her voice, which these tests do not use. """
 	posted = Signal(str, object)
+	thought = Signal(str, object)
 	urls: ClassVar[dict[str, str]] = {"main": "http://127.0.0.1:2/main", "child": "http://127.0.0.1:2/child"}
 	url: str = "http://127.0.0.1:1"
 

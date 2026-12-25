@@ -4,6 +4,7 @@ import { state, unfolded } from "./state.js";
 import { element } from "./dom.js";
 import { LANG, stamp, t } from "./i18n.js";
 import { picture } from "./attachments.js";
+import { rich } from "./markdown.js";
 
 // What a tool works on, in a few words
 export function summary(input) {
@@ -96,9 +97,10 @@ const RECAP = {
 	used: (count, names) => (count > 1 ? t("usedTimes", [...names][0], count) : t("used", [...names][0])),
 };
 
-// A run of tool calls in one line, by kind in the order they came: "Ran 4 commands, read server.py, used clairechan 2 times"
-function recap(tools) {
+// A run of steps in one line, by kind in the order its calls came: "Thought, ran 4 commands, read server.py, used clairechan 2 times"
+function recap(steps) {
 	const kinds = new Map();
+	const tools = steps.filter((step) => step.kind !== "thought");
 	const actions = tools.filter((tool) => tool.tool !== "exec");
 	for (const tool of actions.length ? actions : tools) {
 		const [kind, name] = kindOf(tool.tool, tool.input);
@@ -108,12 +110,13 @@ function recap(tools) {
 		entry.names.add(name);
 		kinds.set(key, entry);
 	}
-	const line = [...kinds.values()].map(({ kind, count, names }) => RECAP[kind](count, names)).join(", ");
+	const parts = [...kinds.values()].map(({ kind, count, names }) => RECAP[kind](count, names));
+	const line = (tools.length < steps.length ? [t("thought"), ...parts] : parts).join(", ");
 	return LANG === "en" ? `${line.charAt(0).toUpperCase()}${line.slice(1)}` : line;
 }
 
-// A run of tool calls, in one line of what it did with the pictures they returned, unfolded on a tap into each call.
-// The run of a turn still going shows the call it is on
+// A run of tool calls and of the reasoning between them, in one line of what it did with the pictures they returned,
+// unfolded on a tap into each one. The run of a turn still going shows the one it is on
 export function steps(tools, results, live) {
 	const group = element("details", live ? "steps live" : "steps");
 	const key = `${state.current}:${tools[0].id}`;
@@ -122,7 +125,7 @@ export function steps(tools, results, live) {
 	const failed = outcomes.filter((result) => result?.failed).length;
 	const last = tools.at(-1);
 	const head = element("summary");
-	head.append(element("span", "step-text", live ? describe(last.tool, last.input) : recap(tools)));
+	head.append(element("span", "step-text", live ? doing(last) : recap(tools)));
 	if (failed) head.append(element("span", "step-failed", t("failedCount", failed)));
 	head.append(lines(tools), thumbnails(outcomes.flatMap((result) => result?.images || [])), stamp(last.at));
 	group.append(head);
@@ -141,9 +144,16 @@ export function steps(tools, results, live) {
 	return group;
 }
 
+const doing = (step) => (step.kind === "thought" ? t("progressThinking") : describe(step.tool, step.input));
+
 function step(tool, result) {
 	const item = element("li");
 	const line = element("div", "step-line");
+	if (tool.kind === "thought") {
+		line.append(element("span", "step-text", t("thought")), stamp(tool.at));
+		item.append(line, rich(element("div", "thought"), tool.text));
+		return item;
+	}
 	line.append(element("span", "step-text", describe(tool.tool, tool.input)));
 	if (result?.failed) line.append(element("span", "step-failed", t("toolFailed")));
 	line.append(lines([tool]), thumbnails(result?.images || []), stamp(tool.at));

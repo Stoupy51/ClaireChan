@@ -8,6 +8,7 @@ import msgspec
 
 from clairechan.claude_code import COMPACTED
 from clairechan.claude_code.stream import Said, Used
+from clairechan.claude_code.thinking import Thought, is_note
 from clairechan.claude_code.transcripts import prompt_in, texts_of
 
 # Constants
@@ -17,16 +18,33 @@ COMPACT: re.Pattern[str] = re.compile(r"<command-name>/compact</command-name>(?:
 
 # Classes
 class Block(msgspec.Struct, frozen=True):
-	""" A block of a message of the model: a text, a tool call, or its thinking, which is left out. """
+	""" A block of a message of the model: a text, a tool call, or its thinking, which holds its notes to the user too. """
 	type: str
 	text: str = ""
 	name: str = ""
 	input: dict[str, object] = {}
 	id: str = ""
+	thinking: str = ""
+	signature: str = ""
 
 
 class Message(msgspec.Struct, frozen=True):
 	content: list[Block]
+
+
+class Entry(msgspec.Struct, frozen=True):
+	""" An entry of the transcript that holds a message of the model. """
+	message: Message
+	display: str = msgspec.field(default="", name="thinkingDisplay")
+	uuid: str = ""
+
+	def written(self, block: Block) -> Said | Thought | None:
+		""" What a block tells in words: a text or a note to the user, or a summary of the model's reasoning, None for neither. """
+		if text := block.text.strip():
+			return Said(text)
+		if text := block.thinking.strip():
+			return Said(text) if is_note(self.display, block.signature) else Thought(text)
+		return None
 
 
 @dataclass(frozen=True)
@@ -41,12 +59,12 @@ class Reply:
 	text: str
 
 
-type Step = Prompt | Said | Used | Reply
+type Step = Prompt | Said | Thought | Used | Reply
 
 
 class Progress:
 	""" A session's work as it goes, turned from its transcript's entries into steps: the prompts of the user and of other sessions,
-	every text of the model, every tool it called, and once a turn is over its last text.
+	every text of the model, its reasoning when it is shown, every tool it called, and once a turn is over its last text.
 	Tool results, agents and slash commands but `/compact` are left out.
 
 	>>> progress = Progress()
@@ -74,20 +92,28 @@ class Progress:
 			elif row.get("type") == "user" and (compact := COMPACT.match(" ".join(texts_of(row)))):
 				found += [*self.end(), Prompt(f"/compact {compact[1] or ''}".strip())]
 				self.last = COMPACTED
-			elif row.get("type") == "assistant" and not (row.get("isSidechain") or row.get("isMeta")):
-				found += [step for block in msgspec.convert(row["message"], Message).content if (step := self.step(block))]
+			elif entry := entry_of(row):
+				found += [step for block in entry.message.content if (step := self.step(entry, block))]
 		return found
 
-	def step(self, block: Block) -> Step | None:
+	def step(self, entry: Entry, block: Block) -> Step | None:
 		if block.type == "tool_use":
 			return Used(block.name, block.input, block.id)
-		if block.type == "text" and (text := block.text.strip()):
-			self.last = text
-			return Said(text)
-		return None
+		written = entry.written(block)
+		if isinstance(written, Said):
+			self.last = written.text
+		return written
 
 	def end(self) -> list[Step]:
 		""" The reply of the turn running, once it is over, nothing when it said nothing. """
 		reply, self.last = self.last, ""
 		return [Reply(reply)] if reply else []
+
+
+# Functions
+def entry_of(row: dict[str, object]) -> Entry | None:
+	""" The message of the session's own model that an entry holds, None for any other entry, one of its agents' included. """
+	if row.get("type") != "assistant" or row.get("isSidechain") or row.get("isMeta"):
+		return None
+	return msgspec.convert(row, Entry)
 

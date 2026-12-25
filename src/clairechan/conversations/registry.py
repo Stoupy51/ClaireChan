@@ -131,11 +131,11 @@ class Registry:
 		current = self.current()
 		return current if current.blank else self.add()
 
-	def adopt(self, conversation_id: str, title: str = "", session: str = "", cwd: str = "") -> Conversation:
+	def adopt(self, conversation_id: str, title: str = "", session: str = "", cwd: str = "", account: str = "") -> Conversation:
 		""" A conversation the hub sent from another device, kept under its id, without taking her voice from the current one. """
 		if conversation := self.get(conversation_id):
 			return conversation
-		conversation = Conversation(conversation_id, title=title.strip(), session=session, updated=time.time(), cwd=cwd)
+		conversation = Conversation(conversation_id, title.strip(), session, account or DEFAULT, updated=time.time(), cwd=cwd)
 		self.conversations.insert(0, conversation)
 		self.save()
 		return conversation

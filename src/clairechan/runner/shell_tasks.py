@@ -25,8 +25,11 @@ def transcript_of(runner: Runner, conversation: str) -> tuple[Path, str] | None:
 
 
 def running_since(runner: Runner, conversation: str) -> float:
-	""" Since when the Claude Code of a conversation runs, as `Work.read` takes it. """
-	return process.started_at if (process := runner.processes.get(conversation)) else math.inf
+	""" Since when the Claude Code of a conversation runs, as `Work.read` takes it: a sister session at work keeps its commands. """
+	if process := runner.processes.get(conversation):
+		return process.started_at
+	entry = runner.known.get(conversation)
+	return 0.0 if entry and entry.child == "running" else math.inf
 
 
 async def answer(runner: Runner, asked: to_runner.Tasks) -> None:
