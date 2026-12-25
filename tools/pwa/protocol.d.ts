@@ -424,7 +424,7 @@ declare namespace Protocol {
 			kind: "prefer";
 			account: string;
 		}
-		/** The user made a sister session a conversation like the others. */
+		/** The user makes a sister session a conversation like the others, or a conversation a sister session. */
 		interface Promote {
 			kind: "promote";
 			conversation: string;

@@ -63,10 +63,13 @@ pc = [
 	"uiautomation>=2.0.29; sys_platform == 'win32'",
 ]
 # The hub on the server, which installs it alone: uv sync --no-default-groups --group hub
+# Its runner reads the terminal of a sister session with pyte
 hub = [
 	"fastapi",
 	"numpy",
+	"pyte>=0.8.2",
 	"pywebpush>=2.5.0",
+	"pywinpty>=2.0; sys_platform == 'win32'",
 	"qrcode",
 	"sherpa-onnx>=1.13",
 	"uvicorn",

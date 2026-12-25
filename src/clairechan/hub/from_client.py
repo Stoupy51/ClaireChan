@@ -147,7 +147,7 @@ class Background(About, tag="background"):
 
 
 class Promote(About, tag="promote"):
-	""" The user made a sister session a conversation like the others. """
+	""" The user makes a sister session a conversation like the others, or a conversation a sister session. """
 
 
 class Work(About, tag="work"):

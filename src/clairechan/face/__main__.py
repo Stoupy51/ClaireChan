@@ -20,10 +20,9 @@ from PySide6.QtNetwork import QLocalSocket
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from clairechan import garbage, i18n, matrix, modules, parts
-from clairechan.claude_code import Choice
 from clairechan.config import USER_CONFIG, Config
 from clairechan.face import actions, notices, reconfigure
-from clairechan.face.actions.agents import attached, restart
+from clairechan.face.actions.agents import asked
 from clairechan.face.actions.agents.children import CHILDREN
 from clairechan.face.actions.desktop import service as desktop
 from clairechan.face.actions.dream import load
@@ -155,8 +154,8 @@ def type_prompt(text: str, origin: str) -> None:
 	PEER.send(to_core.Type(text=text, origin=origin))
 
 
-def tell_refused(child_id: str, why: str) -> None:
-	PEER.send(to_core.ChildRefused(id=child_id, text=why))
+def tell_refused(conversation: str, why: str) -> None:
+	PEER.send(to_core.ChildRefused(conversation=conversation, text=why))
 
 
 def say(text: str, style: int) -> None:
@@ -172,14 +171,8 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.Welcome(tools_url=tools_url, terminal=terminal, hub_servers=hub_servers):
 			CHILDREN.tools_url, CHILDREN.hub_servers = tools_url, hub_servers
 			assistant.turn.terminal = terminal
-		case to_face.TellChild(id=child_id, text=text):
-			CHILDREN.tell(child_id, text)
-		case to_face.LeaveRunning(id=child_id):
-			attached.leave_running_later(CHILDREN, child_id)
-		case to_face.ReleaseChild(id=child_id):
-			restart.release_later(CHILDREN, child_id)
-		case to_face.RestartChild(id=child_id, model=model, effort=effort, window=window):
-			restart.restart_later(CHILDREN, child_id, Choice.offered(model, effort, autocompact=window))
+		case to_face.TellChild() | to_face.PressChild() | to_face.ReleaseChild() | to_face.RestartChild() | to_face.MakeChild():
+			asked.later(CHILDREN, message)
 		case to_face.Hook(event=event):
 			assistant.turn.on_hook(event)
 		case to_face.Permission():

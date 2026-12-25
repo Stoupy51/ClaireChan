@@ -11,12 +11,14 @@ from pathlib import Path
 import pytest
 from pc_app import sent_by
 
-from clairechan.claude_code import Choice, background, terminal, transcripts
+from clairechan.claude_code import attached, background, terminal, transcripts
+from clairechan.conversations.accounts import Pool
 from clairechan.face import notices
 from clairechan.face.actions import find
-from clairechan.face.actions.agents import attached, children, ending, listing, restart, service as agents
+from clairechan.face.actions.agents import asked, children, ending, service as agents
 from clairechan.face.assistant import Assistant
-from clairechan.link import to_core
+from clairechan.hub_protocol import sister_jobs
+from clairechan.link import to_core, to_face
 
 
 # Functions
@@ -161,17 +163,14 @@ def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if
 		typed.append(text)
 		return True
 
-	def listed(**_: object) -> dict[str, listing.Listed]:
-		return {"ab12": listing.Listed(tmp_path, "Reticle", waiting=False, awake=working)}
+	def listed(_pool: Pool, **_: object) -> dict[str, sister_jobs.Listed]:
+		return {"ab12": sister_jobs.Listed(tmp_path, "Reticle", waiting=False, awake=working)}
 
-	monkeypatch.setattr(children, "WAITING", tmp_path / "children.json")
-	monkeypatch.setattr(restart, "run", run)
-	monkeypatch.setattr(restart, "lower_priority", never_watched)
-	monkeypatch.setattr(restart, "listed", listed)
-	monkeypatch.setattr(children, "listed", listed)
-	monkeypatch.setattr(children, "type_into", type_into)
-	monkeypatch.setattr(children.Children, "start_watching", never_watched)
-	restart.restart(children.Children(), "ab12", Choice(model="opus", effort="high", autocompact=700_000))
+	monkeypatch.setattr(sister_jobs, "run", run)
+	monkeypatch.setattr(asked, "lower_priority", never_watched)
+	monkeypatch.setattr(sister_jobs, "listed", listed)
+	monkeypatch.setattr(attached, "type_into", type_into)
+	asked.do(children.Children(), to_face.RestartChild(id="ab12", model="opus", effort="high", window=700_000))
 
 	given = json.loads(job.read_text(encoding="utf-8"))["respawnFlags"]
 	settings = json.loads(given.pop(3))
@@ -180,7 +179,7 @@ def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if
 	)
 	assert (commands, len(typed)) == ([("respawn", "ab12")], working)
 
-	restart.restart(children.Children(), "ab12", Choice(model="sonnet"))
+	asked.do(children.Children(), to_face.RestartChild(id="ab12", model="sonnet", effort="", window=0))
 	assert json.loads(job.read_text(encoding="utf-8"))["respawnFlags"][:2] == ["--model", "sonnet"]
 
 
@@ -208,13 +207,13 @@ def test_the_command_a_sister_waits_for_is_left_to_run_by_a_key_unless_it_asks_a
 	def spawn(*_: object, **__: object) -> Terminal:
 		return Terminal()
 
-	def listed(**_: object) -> dict[str, listing.Listed]:
-		return {"ab12": listing.Listed(None, "Reticle", waiting=waiting, awake=awake)}
+	def listed(_pool: Pool, **_: object) -> dict[str, sister_jobs.Listed]:
+		return {"ab12": sister_jobs.Listed(None, "Reticle", waiting=waiting, awake=awake)}
 
-	monkeypatch.setattr(attached.PtyProcess, "spawn", spawn)
-	monkeypatch.setattr(attached, "listed", listed)
+	monkeypatch.setattr(attached, "spawn", spawn)
+	monkeypatch.setattr(sister_jobs, "listed", listed)
 	monkeypatch.setattr(attached, "SUBMIT_S", 0)
-	attached.leave_running(children.Children(), "ab12")
+	asked.do(children.Children(), to_face.PressChild(id="ab12", key=terminal.BACKGROUND))
 	assert keys == typed
 
 
@@ -241,12 +240,12 @@ def test_a_sister_made_a_conversation_is_stopped_first_unless_it_or_its_command_
 	def note_changed(child: to_core.Child) -> None:
 		heard.append(child.state)
 
-	monkeypatch.setattr(restart, "run", run)
+	monkeypatch.setattr(sister_jobs, "run", run)
 	monkeypatch.setattr(background, "live", live)
 	sisters = children.Children()
 	sisters.refused.connect(note_refused)
 	sisters.changed.connect(note_changed)
-	restart.release(sisters, "ab12")
+	asked.do(sisters, to_face.ReleaseChild(id="ab12"))
 	assert (commands, heard) == ([("stop", "ab12")] if stopped else [], [told])
 
 

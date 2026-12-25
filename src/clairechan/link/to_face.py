@@ -6,6 +6,7 @@ import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.claude_code.hooks import Event
+from clairechan.hub_protocol.to_runner import Listed
 from clairechan.link import Reply
 
 
@@ -36,9 +37,11 @@ class TellChild(ToFace, tag="tell_child"):
 	text: str
 
 
-class LeaveRunning(ToFace, tag="leave_running"):
-	""" The hub has the commands a sister session's turn waits for go on in the background. """
+class PressChild(ToFace, tag="press_child"):
+	""" The hub has a key pressed in the terminal of a sister session at work: `terminal.ESCAPE` stops its turn,
+	and `terminal.BACKGROUND` has the commands its turn waits for go on in the background. """
 	id: str
+	key: str
 
 
 class ReleaseChild(ToFace, tag="release_child"):
@@ -48,11 +51,19 @@ class ReleaseChild(ToFace, tag="release_child"):
 
 class RestartChild(ToFace, tag="restart_child"):
 	""" The hub picked what a sister session runs with next: its model, its effort, the window it compacts at.
-	An empty one, or 0, stays as it is. """
+	An empty one, or 0, stays as it is. With an `account`, it goes on with that Claude account instead. """
 	id: str
 	model: str
 	effort: str
 	window: int
+	account: str = ""
+
+
+class MakeChild(ToFace, tag="make_child"):
+	""" The hub makes one of the PC's conversations a sister session, started on its session, which the core holds no more.
+	With a `text`, a sister session whose job is gone starts again on its session and is typed it. """
+	conversation: Listed
+	text: str = ""
 
 
 class Hook(ToFace, tag="hook"):
@@ -234,7 +245,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
-	| ConfirmModel | RestartChild | LeaveRunning | ReleaseChild
+	| ConfirmModel | RestartChild | PressChild | ReleaseChild | MakeChild
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

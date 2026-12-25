@@ -115,7 +115,7 @@ class ChildPrompt(About, tag="child_prompt"):
 
 
 class Promote(About, tag="promote"):
-	""" The user makes a sister session at rest a conversation of the PC, which `adopt` then tells. """
+	""" The user makes a sister session at rest a conversation of its machine (`adopt` tells it), or the reverse (`child`, `made`). """
 
 
 class Verdict(About, tag="verdict"):

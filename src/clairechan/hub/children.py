@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import msgspec
 from stouputils.typing import JsonDict
 
-from clairechan.hub import live_view, placement, runners, to_client
+from clairechan.hub import accounts, from_client, live_view, placement, queues, runners, to_client
 from clairechan.hub.store import CHILD_STATES, Conversation, Store
 from clairechan.hub_protocol import steps, to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
@@ -22,19 +22,11 @@ RECENT_S: float = 86400.0
 
 
 # Functions
-async def only_followed(hub: Hub, conversation: Conversation) -> bool:
-	""" Says whether a sister session runs on a machine that only tells what it does, and then tells the clients so:
-	the PC alone can type into one, restart it or resume it. """
-	if not conversation.child or conversation.runner == "pc":
-		return False
-	await hub.broadcast(to_client.Error(conversation=conversation.id, text="This sister session is only followed from here."))
-	return True
-
-
 async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: list[to_runner.Picture]) -> None:
 	""" Has the runner type the message into a sister session.
 	Nothing is kept here: it comes back with the child's steps, once typed, and takes its pictures then. """
-	if await only_followed(hub, conversation):
+	if conversation.runner not in hub.runners:
+		await queues.wait_for_runner(hub, conversation, text, images)
 		return
 	pictures = placement.fit(images)
 	typed = to_runner.ChildPrompt(conversation=conversation.id, text=text, images=pictures)
@@ -45,13 +37,44 @@ async def prompt_child(hub: Hub, conversation: Conversation, text: str, images: 
 
 
 async def promote(hub: Hub, conversation: Conversation) -> None:
-	""" Has the PC take a sister session as one of its conversations, once it has ended the process that holds its session. """
-	if await only_followed(hub, conversation):
-		return
-	if conversation.child == "running":
-		await hub.broadcast(to_client.Error(conversation=conversation.id, text="It runs a turn: move it once done."))
-	elif conversation.child and not await hub.send_runner(conversation.runner, to_runner.Promote(conversation=conversation.id)):
-		await hub.broadcast(to_client.Error(conversation=conversation.id, text="No runner is connected."))
+	""" Has its machine make a sister session one of its conversations, once it has ended the process that holds its session,
+	and a conversation a sister session, started on its session. Neither changes while it runs a turn. """
+	problem = ""
+	if conversation.child == "running" or conversation.id in hub.busy:
+		problem = "It runs a turn: move it once done."
+	elif not conversation.child and (not conversation.session or accounts.is_codex(hub, conversation)):
+		problem = "Only a conversation that ran a turn on a Claude account becomes a sister session."
+	elif not await hub.send_runner(conversation.runner, to_runner.Promote(conversation=conversation.id)):
+		problem = "No runner is connected."
+	if problem:
+		hub.once_released.pop(conversation.id, None)
+		await hub.broadcast(to_client.Error(conversation=conversation.id, text=problem))
+
+
+async def leaves(hub: Hub, conversation: Conversation, message: from_client.Move | from_client.Model) -> bool:
+	""" Whether what the user asks takes a sister session to where Claude Code's background sessions do not follow it,
+	another machine or a ChatGPT account. It is then made a conversation first, and asked the same once it is one. """
+	offered = hub.accounts.get(conversation.runner)
+	if isinstance(message, from_client.Move):
+		away = message.runner != conversation.runner and message.runner in hub.runners
+	else:
+		away = bool(offered and message.account in offered.models)
+	if not conversation.child or not away:
+		return False
+	hub.once_released[conversation.id] = message
+	await promote(hub, conversation)
+	return True
+
+
+async def once_released(hub: Hub, conversation: Conversation) -> None:
+	""" Does what `leaves` kept of a sister session, now a conversation. """
+	match hub.once_released.pop(conversation.id, None):
+		case from_client.Move(runner=runner):
+			await placement.move(hub, conversation, runner)
+		case from_client.Model() as choice:
+			await placement.choose_model(hub, conversation, choice)
+		case None:
+			pass
 
 
 async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
@@ -93,6 +116,19 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	await hub.broadcast(to_client.Changed(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
 
 
+async def on_made(hub: Hub, runner: str, message: to_hub.Child) -> None:
+	""" Lists as a sister session a conversation its machine made one. Its history stays, and its steps follow from here. """
+	conversation = hub.store.conversation(message.conversation)
+	if not conversation or conversation.child:
+		return
+	conversation.runner, conversation.child, conversation.updated = runner, "done", time.time()
+	conversation.session = message.session or conversation.session
+	hub.store.save(conversation)
+	number = hub.store.add_event(conversation.id, "sister", {})
+	await hub.broadcast(to_client.frame(conversation.id, "sister", {"id": number, "at": conversation.updated}))
+	await hub.broadcast(to_client.changed(conversation))
+
+
 async def on_choice(hub: Hub, existing: Conversation | None, message: to_hub.Child) -> None:
 	""" Keeps what a sister session the clients see runs with, told alone, which leaves its place in the list. """
 	if existing and take_choice(existing, message):
@@ -116,7 +152,7 @@ def follow_child(
 	A runner that tells steps after some the hub never had is ignored until it tells them all.
 	A new prompt takes the pictures `sent` with it, which leave that list, or those of the same prompt it replaces,
 	and a tool's result keeps its own apart. """
-	kept = store.events(conversation_id, skip=max(start - 1, 0))
+	kept = store.events(conversation_id, after=store.made_sister(conversation_id), skip=max(start - 1, 0))
 	if start and not kept:
 		return [], False
 	kept = kept[1:] if start else kept
@@ -149,7 +185,7 @@ def recent_steps(store: Store, runner: str) -> dict[str, list[str]]:
 	""" The digests of the steps kept of the runner's sister sessions updated in the last `RECENT_S`, by their conversation's id. """
 	since = time.time() - RECENT_S
 	return {
-		child.id: steps.digests(store.events(child.id)) for child in store.conversations()
+		child.id: steps.digests(store.events(child.id, after=store.made_sister(child.id))) for child in store.conversations()
 		if child.child and child.runner == runner and child.updated > since
 	}
 

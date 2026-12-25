@@ -145,8 +145,8 @@ const COMPACT_MAXIMUM_THOUSANDS = 1000;
 // a conversation at its next message, a sister session by restarting at once, which it is asked about first
 function autoCompactRow(measured) {
 	const conversation = state.conversations.get(state.current);
-	if (!conversation || conversation.runner !== "pc") return [];
-	const child = Boolean(conversation.child);
+	const child = Boolean(conversation?.child);
+	if (!conversation || (conversation.runner !== "pc" && !child)) return [];
 	// A sister session was started with a size of its own, which its panel measures, and has no automatic one
 	const current = conversation.autocompact || (child ? measured : 0);
 	const choose = async (autocompact) => {

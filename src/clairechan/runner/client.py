@@ -131,20 +131,20 @@ class Runner:
 				self.relay.answered(message)
 			case to_runner.Tasks():
 				await shell_tasks.answer(self, message)
-			case to_runner.Model(conversation=conversation, account=account) if account:
+			case to_runner.Model(conversation=conversation, account=account) if account and not sisters.held(self, conversation):
 				self.pool.pick(account, conversation)
 				self.picked[conversation] = account
 				# Held on the account it runs on, its session already knows what was said
 				if not (live := self.processes.get(conversation)) or live.account.name != account:
 					self.told.discard(conversation)
+			case to_runner.Promote() | to_runner.Stop() | to_runner.Model() | to_runner.ChildPrompt() | to_runner.Background():
+				sisters.ask(self, message)
 			case (
-				to_runner.Rename() | to_runner.Focus() | to_runner.Promote() | to_runner.Stop() | to_runner.Unqueue()
-				| to_runner.Context() | to_runner.Model() | to_runner.Uncopy() | to_runner.Verdict()
-				| to_runner.Copy() | to_runner.ChildPrompt() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe() | to_runner.Background()
+				to_runner.Rename() | to_runner.Focus() | to_runner.Unqueue() | to_runner.Context() | to_runner.Uncopy()
+				| to_runner.Verdict() | to_runner.Copy() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal()
+				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
 			):
-				# Asked of a conversation this runner has no agent for, or of the PC's app only
-				pass
+				pass  # Asked of a conversation this runner has no agent for, or of the PC's app only
 			case _:
 				assert_never(message)
 
@@ -276,7 +276,7 @@ class Runner:
 				self.copier.lost()
 				return
 
-	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy | to_hub.Child) -> bool:
+	def send_now(self, piece: to_runner.Copy | to_hub.Uncopy | to_hub.Child | to_hub.Event) -> bool:
 		""" Sends the hub a message from a thread, and says whether it went. """
 		socket, loop = self.socket, self.loop
 		if socket is None or loop is None:

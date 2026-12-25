@@ -5,7 +5,7 @@ import json
 import pytest
 from pwa_pages import EVENTS, QUESTIONS_MOCK, Devtools
 from stouputils.typing import JsonDict
-from test_pwa_gestures import Gestures, driven, tell
+from test_pwa_gestures import CONTEXT, Gestures, driven, tell
 from test_pwa_interface import C1, box, hub_page
 from waiting import eventually
 
@@ -133,6 +133,54 @@ def test_a_tap_on_the_account_ticked_holds_it_with_a_pin_and_another_lets_go_of_
 
 		tell(page, CONVERSATION | {"account_picked": False})
 		assert page.run(f"{pin} === null")
+		assert page.run("window.__errors") == []
+
+
+@pytest.mark.parametrize(("width", "height"), [(390, 844), (820, 1180), (1600, 900)])
+def test_a_sister_session_has_the_controls_of_a_conversation_and_changes_account_once_asked(
+	chrome: Devtools, width: int, height: int,
+) -> None:
+	swap = "document.querySelector('#promote:not([hidden])')"
+	parts = "['.child-tag', '.env', '.account-button', '.model-button']"
+	controls = f"{parts}.map((each) => !!document.querySelector(`#where ${{each}}`))"
+	with hub_page(chrome, {}, touch=width < 1200) as page:
+		screen = {"width": width, "height": height, "deviceScaleFactor": 2, "mobile": width < 1200}
+		page.call("Emulation.setDeviceMetricsOverride", screen)
+		started(page)
+		assert page.run(f"{swap}.title") == "Make it a sister session"
+		assert page.run(controls) == [False, True, True, True]
+
+		tell(page, CONVERSATION | {"child": "running"})
+		assert page.run(controls) == [True, True, True, True]
+		stop = box(page, "document.querySelector('#stop:not([hidden])')")
+		assert stop["width"] >= 30 and stop["right"] <= width
+		assert page.run(f"{swap} === null")
+
+		tell(page, CONVERSATION | {"child": "done"})
+		assert page.run(f"[document.querySelector('#stop').hidden, {swap}.title]") == [True, "Make it a conversation"]
+		page.press(BUTTON)
+		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open")
+		menu = box(page, MENU)
+		assert menu["left"] >= 0 and menu["right"] <= width and menu["bottom"] <= height
+		# One whose context no machine measured, as on a runner, is told the cost too, without its size
+		page.press(ROW.format("Claude Max"))
+		asked = "document.querySelector('dialog[open] p')?.textContent"
+		eventually(lambda: "its whole context again without the cache" in str(page.run(asked)), "the cost to be told")
+		page.press("document.querySelector('dialog[open] button[type=button]')")
+
+		tell(page, CONTEXT)
+		page.press(BUTTON)
+		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open with its context measured")
+		page.press(ROW.format("Claude Max"))
+		eventually(lambda: "120K tokens of context again without the cache" in str(page.run(asked)), "the restart to be asked")
+		assert picks(page) == []
+		page.press("document.querySelector('dialog[open] button[type=submit]')")
+		eventually(lambda: [(each["account"], each["model"]) for each in picks(page)] == [("Fabien", "opus")], "the pick to be sent")
+
+		page.press(BUTTON)
+		eventually(lambda: page.run(f"{MENU} !== null"), "the accounts to open again")
+		page.press(ROW.format("ChatGPT"))
+		eventually(lambda: "it becomes an ordinary conversation first" in str(page.run(asked)), "leaving Claude Code to be asked")
 		assert page.run("window.__errors") == []
 
 

@@ -187,6 +187,13 @@ class Conversations(Files):
 		)
 		return [row["atom"] for row in rows]
 
+	def made_sister(self, conversation_id: str) -> int:
+		""" The number of the event at which a conversation last became a sister session, 0 for one that started as one:
+		the steps its transcript tells are those that follow it. """
+		return self.db.execute(
+			"SELECT COALESCE(MAX(id), 0) FROM events WHERE conversation = ? AND kind = 'sister'", (conversation_id,),
+		).fetchone()[0]
+
 	def handoff(self, conversation_id: str, *, pictures: bool) -> tuple[str, list[to_runner.Picture]]:
 		""" The history a session that does not resume the conversation is told: what came after its last clear of context. """
 		roles = {"prompt": "User", "reply": "Claire", "said": "Claire"}

@@ -32,7 +32,7 @@ def prepare(config: Path | None, *folders: Path) -> None:
 	file = config / ".claude.json"
 	before = read(file) if file.exists() else {}
 	after = json.loads(json.dumps(before)) | {"hasCompletedOnboarding": True}
-	for folder, settings in read().get("projects", {}).items():
+	for folder, settings in (read() if FILE.exists() else {}).get("projects", {}).items():
 		if settings.get(KEY):
 			after.setdefault("projects", {}).setdefault(folder, {})[KEY] = True
 	if after != before:

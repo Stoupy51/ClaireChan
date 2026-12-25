@@ -121,7 +121,8 @@ class Child(ToCore, tag="child"):
 	id: str
 	name: str
 	state: str
-	""" `running`, `done` or `failed`, or `released` once its process ended for the PC to resume its session itself. """
+	""" `running`, `done` or `failed`, `made` for one of the PC's conversations that became one, or `released` once its process
+	ended for the PC to resume its session itself. """
 	session: str = ""
 	cwd: str = ""
 	start: int = 0
@@ -131,8 +132,8 @@ class Child(ToCore, tag="child"):
 
 
 class ChildRefused(ToCore, tag="child_refused"):
-	""" A message did not reach a sister session, for the reason in `text`. """
-	id: str
+	""" A sister session did not take what the hub asked of it, for the reason in `text`. """
+	conversation: str
 	text: str
 
 

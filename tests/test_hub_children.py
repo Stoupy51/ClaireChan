@@ -2,10 +2,12 @@
 # Imports
 import base64
 
+import pytest
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 from stouputils.typing import JsonDict
 
+from clairechan.hub import copying
 from clairechan.hub.store import Store
 from clairechan.hub_protocol import steps
 
@@ -94,20 +96,63 @@ def test_a_child_session_of_the_pc_shows_among_the_conversations_with_what_it_di
 	assert [event["kind"] for event in store.events("child-ab12")] == ["prompt", "reply"]
 
 
-def test_a_sister_session_of_the_server_says_it_is_only_followed_and_keeps_the_model_it_runs_with(
+def test_a_sister_session_of_the_server_takes_what_a_conversation_takes_and_changes_account_once_its_machine_says_so(
 	store: Store, client: TestClient,
 ) -> None:
 	phone, server = store.pair("phone", "client"), store.pair("server", "runner")
 	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Inventaire", "session": "s1", "model": "opus"}
+	asked: list[JsonDict] = [
+		{"kind": "prompt", "text": "Et ensuite ?"}, {"kind": "model", "model": "sonnet", "effort": "", "account": "max"},
+		{"kind": "stop"}, {"kind": "background"}, {"kind": "context"}, {"kind": "promote"},
+	]
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+		on_server.send_json({"kind": "accounts", "names": ["pro", "max"], "models": {}, "labels": {}, "versions": {}})
 		on_server.send_json({**child, "state": "done", "events": [{"kind": "prompt", "text": "Range.", "at": 5.0}]})
 		assert receive_until(user, "conversation")["updated"] == 5.0
-		for asked in ({"kind": "prompt", "text": "Et ensuite ?"}, {"kind": "model", "model": "sonnet"}, {"kind": "promote"}):
-			user.send_json({**asked, "conversation": "child-ab12"})
-			assert receive_until(user, "error")["text"] == "This sister session is only followed from here."
+		for each in asked:
+			user.send_json({**each, "conversation": "child-ab12"})
+		told = [receive_until(on_server, kind) for kind in ("child_prompt", "model", "stop", "background", "context", "promote")]
+		assert (told[0]["text"], told[1]["model"], told[1]["account"]) == ("Et ensuite ?", "sonnet", "max")
+
+		# Its account is the one its machine says it runs on, once it went there
+		assert [each.account for each in store.conversations()] == [""]
+		moved: JsonDict = {"kind": "session", "session": "s1", "account": "max"}
+		on_server.send_json({"kind": "event", "conversation": "child-ab12", "event": moved})
+		while receive_until(user, "conversation")["account"] != "max":
+			pass
 	conversation = store.conversation("child-ab12")
-	assert conversation and (conversation.child, conversation.model) == ("done", "opus")
+	assert conversation and (conversation.child, conversation.model) == ("done", "sonnet")
 	assert [(event["kind"], event["at"]) for event in store.events("child-ab12")] == [("prompt", 5.0)]
+
+
+def test_a_conversation_becomes_a_sister_session_that_keeps_its_history_and_follows_its_transcript_from_there(
+	store: Store, client: TestClient,
+) -> None:
+	phone, server = store.pair("phone", "client"), store.pair("server", "runner")
+	made: JsonDict = {"kind": "child", "conversation": "c1", "title": "Inventaire", "session": "s1"}
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
+		user.send_json({"kind": "prompt", "conversation": "", "text": "Range.", "runner": "server", "images": []})
+		conversation = receive_until(on_server, "prompt")["conversation"]
+		made["conversation"] = conversation
+		for event in ({"kind": "session", "session": "s1", "account": "max"}, {"kind": "reply", "text": "Rangé."}):
+			on_server.send_json({"kind": "event", "conversation": conversation, "event": event})
+		receive_until(user, "event", "reply")
+
+		user.send_json({"kind": "promote", "conversation": conversation})
+		assert receive_until(on_server, "promote")["conversation"] == conversation
+		on_server.send_json({**made, "state": "made"})
+		receive_until(user, "event", "sister")
+		while receive_until(user, "conversation")["child"] != "done":
+			pass
+
+		# Its transcript tells what it gained since: what the hub kept before stays, and is not compared with it
+		step = {"kind": "prompt", "text": "Et ensuite ?", "at": 9.0}
+		on_server.send_json({**made, "state": "running", "start": 0, "events": [step]})
+		assert receive_until(user, "event", "prompt")["text"] == "Et ensuite ?"
+		on_server.send_json({**made, "state": "running", "start": 0, "events": [step]})
+		on_server.send_json({**made, "state": "done", "start": 1, "events": [{"kind": "reply", "text": "Fini.", "at": 10.0}]})
+		assert receive_until(user, "event", "reply")["text"] == "Fini."
+	assert [event["kind"] for event in store.events(conversation)] == ["prompt", "reply", "sister", "prompt", "reply"]
 
 
 def test_a_sister_session_at_rest_becomes_a_conversation_the_pc_resumes(store: Store, client: TestClient) -> None:
@@ -141,6 +186,39 @@ def test_a_sister_session_at_rest_becomes_a_conversation_the_pc_resumes(store: S
 		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": []})
 		sent = receive_until(on_pc, "prompt")
 		assert [sent[key] for key in ("session", "account", "cwd", "autocompact")] == ["s1", "pro", "D:/dev", 1_000_000]
+
+
+def test_a_sister_session_sent_to_another_machine_is_made_a_conversation_first_then_goes_there(
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	# The machine of the test has no copy of the session to bring up to date
+	monkeypatch.setattr(copying, "FRESH_WAIT_S", 0.05)
+	phone, pc, server = store.pair("phone", "client"), store.pair("pc", "runner"), store.pair("server", "runner")
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Tests", "session": "s1", "cwd": "D:/dev", "events": []}
+	asked: JsonDict = {"kind": "move", "conversation": "child-ab12", "runner": "server"}
+	watching = client.websocket_connect(f"/ws/client?token={phone}")
+	with watching as user, runner(client, pc) as on_pc, runner(client, server) as on_server:
+		on_pc.send_json({**child, "state": "running"})
+		receive_until(user, "conversation")
+		user.send_json(asked)
+		assert receive_until(user, "error")["text"] == "It runs a turn: move it once done."
+		# Refused, the move is not kept for the day it becomes a conversation
+		on_pc.send_json({**child, "state": "done"})
+		user.send_json({"kind": "promote", "conversation": "child-ab12"})
+		receive_until(on_pc, "promote")
+		on_pc.send_json({**child, "state": "done"})
+		while receive_until(user, "conversation")["child"] != "done":
+			pass
+
+		user.send_json(asked)
+		assert receive_until(on_pc, "promote")["conversation"] == "child-ab12"
+		on_pc.send_json({"kind": "adopt", "conversation": "child-ab12", "title": "Tests"})
+		assert receive_until(on_pc, "forget")["conversation"] == "child-ab12"
+		while (shown := receive_until(user, "conversation"))["runner"] != "server":
+			pass
+		assert shown["child"] == ""
+		user.send_json({"kind": "prompt", "conversation": "child-ab12", "text": "Et ensuite ?", "images": []})
+		assert receive_until(on_server, "prompt")["text"].endswith("Et ensuite ?")
 
 
 def test_a_child_session_s_steps_reach_the_clients_as_they_come_and_are_kept_once(store: Store, client: TestClient) -> None:

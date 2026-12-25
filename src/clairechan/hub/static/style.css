@@ -982,6 +982,12 @@ dialog button { width: 100%; padding: 13px; border: 0; border-radius: 12px; back
 	.usage:not(.open) time { display: none; }
 }
 
+/* A tablet upright: the header's icons stand closer, which leaves the title and the pickers under it their width */
+@media (max-width: 1000px) {
+	.bar { gap: 2px; }
+	.bar .icon.small { width: 34px; height: 34px; }
+}
+
 /* A phone, upright or on its side: narrow or short */
 @media (max-width: 760px), (max-height: 460px) {
 	#menu { display: grid; }

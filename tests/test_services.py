@@ -15,10 +15,10 @@ from stouputils.typing import JsonDict
 from waiting import eventually
 
 from clairechan import hidden_desktop, i18n
-from clairechan.claude_code import background, panels, terminal, transcripts
+from clairechan.claude_code import attached, background, panels, terminal, transcripts
 from clairechan.conversations import registry
 from clairechan.face.actions import find, route
-from clairechan.face.actions.agents import attached, children, restart, service as agents
+from clairechan.face.actions.agents import asked, children, service as agents
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.actions.desktop import programs
 from clairechan.face.actions.everyday import alarms, weather
@@ -26,7 +26,7 @@ from clairechan.face.actions.everyday.alarms import ALARMS
 from clairechan.face.actions.hidden import apps as hidden_apps
 from clairechan.face.actions.report import Picture
 from clairechan.face.actions.session import claude
-from clairechan.link import to_core
+from clairechan.link import to_core, to_face
 
 
 # Functions
@@ -243,19 +243,19 @@ def test_a_message_is_typed_into_a_sister_session_s_prompt_box_and_never_into_a_
 		refused.append(child_id)
 
 	monkeypatch.setattr(background, "run", claude_agents(active, [{"id": "ef56", "name": "MGS", "state": "failed"}]))
-	monkeypatch.setattr(restart.psutil, "process_iter", process_iter)
-	monkeypatch.setattr(attached.PtyProcess, "spawn", spawn)
+	monkeypatch.setattr(asked.psutil, "process_iter", process_iter)
+	monkeypatch.setattr(attached, "spawn", spawn)
 	monkeypatch.setattr(attached, "SUBMIT_S", 0)
 	watched = children.Children()
 	monkeypatch.setattr(children.Children, "follow", follow)
 	watched.refused.connect(note)
 
-	watched.deliver("ab12", "Continue.\nMerci")
-	watched.deliver("cd34", "Oui")
+	asked.do(watched, to_face.TellChild(id="ab12", text="Continue.\nMerci"))
+	asked.do(watched, to_face.TellChild(id="cd34", text="Oui"))
 	assert typed == ["\x1b[200~Continue.\nMerci\x1b[201~", "\r"]
-	assert (followed, refused) == (["Rêve"], ["cd34"])
+	assert (followed, refused) == (["Rêve"], ["child-cd34"])
 
-	watched.deliver("ef56", "Continue.")
+	asked.do(watched, to_face.TellChild(id="ef56", text="Continue."))
 	assert (followed, lowered) == (["Rêve", "MGS"], ["D:/projects/x/ef56-0000.jsonl"])
 
 

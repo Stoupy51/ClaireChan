@@ -28,6 +28,7 @@ from clairechan.hub import (
 	accounts,
 	appearance,
 	clients,
+	from_client,
 	imports,
 	live_view,
 	maps,
@@ -113,6 +114,8 @@ class Hub:
 		""" The prompts a runner gave its session during a turn, shown until the session takes them. """
 		self.sent_pictures: dict[str, list[tuple[str, list[to_runner.Picture]]]] = {}
 		""" The pictures sent to a sister session, with how its prompt will start, until that prompt comes back. """
+		self.once_released: dict[str, from_client.Move | from_client.Model] = {}
+		""" What the user asked of a sister session that only a conversation takes, done once its machine made it one. """
 		self.queued = 0
 		""" The number of the last prompt put in a queue. """
 		self.late: set[str] = set()

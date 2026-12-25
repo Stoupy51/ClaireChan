@@ -12,7 +12,6 @@ from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
 from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, took_sent
-from clairechan.app.hub_link.sisters import CHILD_PREFIX
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, hooks, transcripts
@@ -24,6 +23,7 @@ from clairechan.engines.sign_in import SignIns
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import STOPPED
+from clairechan.hub_protocol.sisters import conversation_of
 from clairechan.link import to_core
 
 if TYPE_CHECKING:
@@ -111,8 +111,6 @@ class HubBridge(QObject):
 				session.send(text, images_of(message.images))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				on_choice(self, conversation, message)
-			case to_runner.ChildPrompt() | to_runner.Model() | to_runner.Promote():
-				sisters.on_message(message)
 			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
 				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
@@ -138,12 +136,12 @@ class HubBridge(QObject):
 				session = self.core.session_of(conversation)
 				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
 				session.stop() if session.occupied else self.on_stopped(conversation)
-			case to_runner.Context(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
-				session.measure()
-			case to_runner.Background():
-				sisters.leave_running(message, self.core.sessions.get(message.conversation))
-			case to_runner.Context(conversation=cid) if cid.startswith(CHILD_PREFIX):
-				self.teller.opened(cid, self.child_sessions.get(cid), lambda told: self.link.tell(cid, told))
+			case to_runner.Context(conversation=conversation_id):
+				session.measure() if (session := self.core.sessions.get(conversation_id)) else sisters.on_message(self, message)
+			case to_runner.Background(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):
+				session.background()
+			case to_runner.ChildPrompt() | to_runner.Model() | to_runner.Promote() | to_runner.Stop() | to_runner.Background():
+				sisters.on_message(self, message)
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
 			case to_runner.Unqueue(conversation=conversation_id, key=key):
@@ -157,9 +155,9 @@ class HubBridge(QObject):
 			case to_runner.Tasks():
 				shell_tasks.answer(self, message)
 			case (
-				to_runner.Rename() | to_runner.Focus() | to_runner.Stop() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry()
-				| to_runner.Context() | to_runner.McpAnswer() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
+				to_runner.Rename() | to_runner.Focus() | to_runner.Locate() | to_runner.Reveal() | to_runner.Copied()
+				| to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.McpAnswer() | to_runner.McpCall()
+				| to_runner.Video() | to_runner.Transcribe()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 			case _:
@@ -279,7 +277,7 @@ class HubBridge(QObject):
 
 	def on_child(self, child: to_core.Child) -> None:
 		""" Tells the hub what a child session her face follows did since the last time, all of it kept to be told on reconnection. """
-		conversation_id = CHILD_PREFIX + child.id
+		conversation_id = conversation_of(child.id)
 		if child.state == "released":
 			sisters.promote(self, conversation_id)
 			return
@@ -296,7 +294,7 @@ class HubBridge(QObject):
 			shell_tasks.tell_live(self, conversation_id, found[0])
 
 	def on_child_refused(self, child: to_core.ChildRefused) -> None:
-		self.link.tell(CHILD_PREFIX + child.id, to_hub.Failed(text=child.text))
+		self.link.tell(child.conversation, to_hub.Failed(text=child.text))
 
 	def adopt(self, conversation: Conversation) -> None:
 		self.link.send(to_hub.Adopt(conversation=conversation.id, title=conversation.title))

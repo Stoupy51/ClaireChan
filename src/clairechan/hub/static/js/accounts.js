@@ -8,9 +8,11 @@ import { send } from "./hub.js";
 import { notice } from "./thread.js";
 import { renderBar } from "./conversations.js";
 import { menuItem, placeMenu, svgIcon } from "./machines.js";
-import { accountLabel, usedOf } from "./usage.js";
+import { accountLabel, compact, usedOf } from "./usage.js";
 
 const PIN = "M9 3h6v6l3 4v2H6v-2l3-4zM12 15v6";
+// Tokens of context past which starting a session again on another account is worth a word about its cost
+const LARGE_CONTEXT = 100_000;
 
 // The account a conversation runs on: a button that picks another, holds it there or lets go of it, where its machine
 // has several, with a pin while the user's pick holds, and its name alone elsewhere
@@ -52,7 +54,16 @@ async function switchAccount(conversation, account, label) {
 	const release = account === conversation.account && conversation.account_picked;
 	const codex = state.accounts.models?.[conversation.runner] || {};
 	const chatgpt = Object.hasOwn(codex, account);
-	if (chatgpt !== Object.hasOwn(codex, conversation.account)) {
+	if (conversation.child) {
+		if (account === conversation.account) return;
+		// Started again on that account, which reads its whole context without the cache: said first when that is a lot,
+		// and when no machine measured it
+		const known = state.contexts[conversation.id];
+		const large = known && known.used >= LARGE_CONTEXT ? t("uncachedContext", compact.format(known.used)) : "";
+		const cost = known ? large : t("uncachedUnknown");
+		const asked = chatgpt ? `${t("sisterLeaves")} ${t("providerConfirm", "ChatGPT", label)}` : `${t("accountSister", label)} ${cost}`;
+		if (!await confirmAction(asked, chatgpt ? "changeProvider" : "restartSister")) return;
+	} else if (chatgpt !== Object.hasOwn(codex, conversation.account)) {
 		if (!await confirmAction(t("providerConfirm", chatgpt ? "ChatGPT" : "Claude", label), "changeProvider")) return;
 	}
 	const { model, effort, reviewer, autocompact } = conversation;

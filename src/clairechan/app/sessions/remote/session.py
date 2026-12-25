@@ -17,7 +17,7 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan.app.sessions import session
-from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES, with_pictures
+from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.answers import settle, wait_for_answer
 from clairechan.app.sessions.remote.measure import measure_copy
@@ -28,7 +28,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.permission import answered
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import to_hub
-from clairechan.hub_protocol.events import asked_of
+from clairechan.hub_protocol.events import asked_of, with_pictures
 from clairechan.hub_protocol.pictures import in_reply
 
 # Constants
@@ -45,7 +45,6 @@ LONGEST_MS: int = 2**31 - 1
 """ The longest a QTimer waits, some 24 days: a longer limit is cut to it. """
 MARGIN_S: float = 10.0
 """ How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
-ESCAPE: str = "\x1b"
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
 INTRO: str = CLAIRE + (
@@ -243,7 +242,7 @@ class RemoteSession(Session):
 		if not self.occupied:
 			return
 		self.busy = self.taking = False
-		self.pty.write(ESCAPE)
+		self.pty.write(terminal.ESCAPE)
 		self.active_at = time.monotonic()
 		self.stopped.emit(self)
 

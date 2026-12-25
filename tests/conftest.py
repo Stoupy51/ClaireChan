@@ -19,7 +19,7 @@ from waiting import WAIT_S
 
 import clairechan.config
 from clairechan import i18n, loopback, matrix, modules
-from clairechan.app.sessions import prompt, session
+from clairechan.app.sessions import session
 from clairechan.app.sessions.stream import StreamSession
 from clairechan.claude_code import catalog, hooks, mcp_servers, trust, updates
 from clairechan.config import DEFAULTS, Config
@@ -29,6 +29,7 @@ from clairechan.conversations.registry import Conversation
 from clairechan.engines import engine
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store, database
+from clairechan.hub_protocol import events, sisters
 from clairechan.link import Link
 
 # Constants
@@ -175,7 +176,7 @@ def session_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	for name in ("APP_DATA", "HOME", "CAPTURES", "SCREENSHOTS"):
 		monkeypatch.setattr(session, name, tmp_path / name.lower())
 	monkeypatch.setattr(engine, "HOME", tmp_path / "home")
-	monkeypatch.setattr(prompt, "CAPTURES", tmp_path / "captures")
+	monkeypatch.setattr(events, "CAPTURES", tmp_path / "captures")
 	(tmp_path / "app_data").mkdir()
 	monkeypatch.setattr(trust, "trust", trust_nothing)
 	monkeypatch.setattr(trust, "prepare", trust_nothing)
@@ -211,6 +212,12 @@ def own_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 def own_addresses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	""" The addresses the named servers keep in the test's folder, so that no test takes the port of the running app. """
 	monkeypatch.setattr(loopback, "FOLDER", tmp_path / "user")
+
+
+@pytest.fixture(autouse=True)
+def own_sisters(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The conversations of the sister sessions in a file of the test, so that no test pairs one with a session of the user's. """
+	monkeypatch.setattr(sisters, "MADE", tmp_path / "user" / "sisters_made.json")
 
 
 @pytest.fixture(autouse=True)

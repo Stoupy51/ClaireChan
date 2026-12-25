@@ -2,21 +2,24 @@
 it reads what the folder of each Claude account keeps, and tells the hub their state and their steps. """
 # Imports
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 import msgspec
 import stouputils as stp
 
-from clairechan.claude_code import background
+from clairechan.claude_code import Choice, background, terminal
 from clairechan.conversations.accounts import Pool
-from clairechan.hub_protocol import to_hub, to_runner
-from clairechan.hub_protocol.sisters import CHILD_PREFIX, News, Teller
+from clairechan.hub_protocol import sister_jobs, to_hub, to_runner
+from clairechan.hub_protocol.connection import images_of
+from clairechan.hub_protocol.events import with_pictures
+from clairechan.hub_protocol.sisters import CHILD_PREFIX, MADE_STATE, News, Teller, account_of, job_of, made
 from clairechan.paths import APP_DATA
 from clairechan.runner import shell_tasks
 
@@ -24,6 +27,8 @@ if TYPE_CHECKING:
 	from clairechan.runner.client import Runner
 
 # Constants
+type Asked = to_runner.ChildPrompt | to_runner.Model | to_runner.Promote | to_runner.Stop | to_runner.Background
+""" What the hub asks of a sister session, as of any conversation. """
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
 POLL_S: float = 3.0
 AT_REST: Path = APP_DATA / "sisters.json"
@@ -38,6 +43,8 @@ FORGOTTEN_S: float = 7 * 86400.0
 class Sister:
 	""" What the machine keeps of a sister session, read at one moment. """
 	id: str
+	conversation: str
+	""" Its conversation on the hub. """
 	config: Path | None
 	""" The folder of the Claude account it runs on, None for the default login. """
 	job: background.Job
@@ -48,10 +55,13 @@ class Sister:
 class Sisters:
 	""" What the hub is told of a machine's sister sessions, over one connection. A single thread at a time calls `scan`. """
 
-	def __init__(self, machine: str, pool: Pool, send: Callable[[to_hub.Child], bool], kept: Mapping[str, list[str]]) -> None:
+	def __init__(
+		self, machine: str, pool: Pool, send: Callable[[to_hub.Child | to_hub.Event], bool], kept: Mapping[str, list[str]],
+	) -> None:
 		self.machine, self.pool, self.send_now = machine, pool, send
 		self.teller = Teller(self.send, pool, kept)
-		self.news: dict[str, News] = {}
+		self.news: dict[tuple[str, Path | None], News] = {}
+		""" What was read of each session, by its id and its account's folder: one that changed account is read again there. """
 		self.listed: set[str] = set()
 		""" The sessions the hub was seen to have: one it has no more was deleted there. """
 		self.at_rest = msgspec.json.decode(AT_REST.read_bytes(), type=dict[str, datetime]) if AT_REST.exists() else {}
@@ -62,10 +72,12 @@ class Sisters:
 		Args:
 			known: The hub's conversations, by their id.
 		"""
-		sisters = {
-			CHILD_PREFIX + child_id: Sister(child_id, config, job, live.get(child_id))
+		named = {child_id: entry.conversation for child_id, entry in made().items()}
+		found = [
+			Sister(child_id, named.get(child_id, CHILD_PREFIX + child_id), config, job, live.get(child_id))
 			for config in self.pool.configs for live in [background.live(config)] for child_id, job in background.jobs(config).items()
-		}
+		]
+		sisters = {sister.conversation: sister for sister in found}
 		# One the hub believes at work here, of which no account keeps anything, was removed
 		for conversation, entry in known.items():
 			if entry.child == "running" and entry.runner == self.machine and conversation not in sisters:
@@ -78,8 +90,8 @@ class Sisters:
 			self.listed.add(sister.id)
 		elif sister.id in self.listed:
 			self.listed.discard(sister.id)
-			self.news.pop(sister.id, None)
-			self.teller.kept.pop(CHILD_PREFIX + sister.id, None)
+			self.news.pop((sister.id, sister.config), None)
+			self.teller.kept.pop(sister.conversation, None)
 
 		try:
 			working = sister.process is not None and background.awake(sister.process)
@@ -102,7 +114,7 @@ class Sisters:
 		row = sister.process or ended or background.row_of(sister.id, sister.config)
 		state = "running" if background.awake(row) else "failed" if row.state == "failed" else "done"
 
-		news = self.news.setdefault(sister.id, News(sister.id, job.name or sister.id, self.pool))
+		news = self.news.setdefault((sister.id, sister.config), News(sister.id, job.name or sister.id, self.pool))
 		sent = news.sent
 		for told in news.of(row.session_id or job.session_id, state):
 			self.teller.tell(told)
@@ -114,7 +126,7 @@ class Sisters:
 			file.write(msgspec.json.encode(self.at_rest))
 		return False
 
-	def send(self, child: to_hub.Child) -> None:
+	def send(self, child: to_hub.Child | to_hub.Event) -> None:
 		if not self.send_now(child):
 			# What was sent last may be lost: all is told again, of which the hub leaves what it has
 			self.news.clear()
@@ -128,6 +140,69 @@ def start(runner: Runner, kept: Mapping[str, list[str]]) -> None:
 	following = asyncio.ensure_future(follow(runner, kept))
 	runner.telling.add(following)
 	following.add_done_callback(runner.telling.discard)
+
+
+def held(runner: Runner, conversation: str) -> bool:
+	""" Whether the hub lists the conversation as a sister session. """
+	return bool((entry := runner.known.get(conversation)) and entry.child)
+
+
+def ask(runner: Runner, message: Asked) -> None:
+	""" Does what the hub asks of a sister session of this machine, which takes seconds, without holding its other messages. """
+	asking = asyncio.ensure_future(on_message(runner, message))
+	runner.telling.add(asking)
+	asking.add_done_callback(runner.telling.discard)
+
+
+async def on_message(runner: Runner, message: Asked) -> None:
+	conversation, entry = message.conversation, runner.known.get(message.conversation)
+	if not entry or (not entry.child and not isinstance(message, to_runner.Promote)) or (entry.child and not job_of(conversation)):
+		return
+
+	# In its settings, where a change of its window is written later
+	window = ["--settings", json.dumps({"autoCompactWindow": entry.autocompact})] if entry.autocompact else []
+	options = [*runner.relay.options(), "--permission-mode", "auto", *window]
+	try:
+		if not entry.child:
+			# The same message makes a conversation a sister session, and a sister session a conversation
+			await runner.forget(conversation)
+			await asyncio.to_thread(sister_jobs.start, entry, runner.pool, options)
+			await runner.send(to_hub.Child(
+				conversation=conversation, title=entry.title, state=MADE_STATE, session=entry.session, cwd=entry.cwd,
+			))
+			return
+
+		if isinstance(message, to_runner.ChildPrompt) and not account_of(conversation, runner.pool):
+			# Its job is gone, as a restart of the machine may leave it: it starts again on its session, then takes the message
+			await asyncio.to_thread(sister_jobs.start, entry, runner.pool, options)
+		account = account_of(conversation, runner.pool)
+		await asyncio.to_thread(do, runner.pool, job_of(conversation), message)
+		if isinstance(message, to_runner.Promote):
+			await runner.send(to_hub.Adopt(conversation=conversation, title=entry.title))
+			await runner.send(to_hub.Event(conversation=conversation, event=to_hub.Session(session=entry.session, account=account)))
+	except sister_jobs.RefusedError as why:
+		await runner.send(to_hub.Event(conversation=conversation, event=to_hub.Failed(text=str(why))))
+
+
+def do(pool: Pool, child_id: str, message: Asked) -> None:
+	""" Does to a sister session what the hub asks, as the PC's face does to its own. """
+	match message:
+		case to_runner.ChildPrompt(text=text, images=images):
+			sister_jobs.tell(child_id, with_pictures(text, images_of(images)), pool)
+		case to_runner.Stop():
+			sister_jobs.press(child_id, terminal.ESCAPE, pool)
+		case to_runner.Background():
+			sister_jobs.press(child_id, terminal.BACKGROUND, pool)
+		case to_runner.Model(model=model, effort=effort, autocompact=window, account=account):
+			choice = Choice.offered(model, effort, autocompact=window)
+			if account:
+				sister_jobs.move(child_id, account, pool, choice)
+			elif choice != Choice():
+				sister_jobs.restart(child_id, choice, pool)
+		case to_runner.Promote():
+			sister_jobs.release(child_id, pool)
+		case _:
+			assert_never(message)
 
 
 async def follow(runner: Runner, kept: Mapping[str, list[str]]) -> None:

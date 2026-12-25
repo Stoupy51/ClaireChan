@@ -14,10 +14,9 @@ from clairechan.claude_code import background, environment, run, trust
 from clairechan.config import Config
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
-from clairechan.face.actions.agents.attached import type_into
-from clairechan.face.actions.agents.listing import listed
-from clairechan.face.actions.agents.restart import lower_priority
+from clairechan.face.actions.agents.asked import lower_priority
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.sister_jobs import CHANGING, listed
 from clairechan.hub_protocol.sisters import News
 from clairechan.i18n import tr
 from clairechan.link import to_core
@@ -54,7 +53,7 @@ class Children(QObject):
 	changed = Signal(object)
 	""" What a child did since it was last told, as a `to_core.Child`: the hub shows it among the conversations. """
 	refused = Signal(str, str)
-	""" A message did not reach a child, with the child's id and why. """
+	""" A child did not take what the hub asked of it, with its conversation on the hub and why. """
 	dreaming = Signal()
 	""" The dream of the shared memory is now watched: it runs. """
 	written = Signal(str)
@@ -72,8 +71,8 @@ class Children(QObject):
 		self.waking: set[str] = set()
 		""" The children she asked to be woken for. """
 		self.dreams: set[str] = set()
-		self.restarting = threading.RLock()
-		""" Held while a child restarts or is typed into: no watch reads a restart, and two terminals would mix their words. """
+		self.unfollowed: dict[str, int] = {}
+		""" How many times each child stopped being watched before its end: a watch started before the last one ends silently. """
 		self.lock = threading.Lock()
 		self.tools_url = ""
 		""" Where the tools a child may use are served, set at startup. """
@@ -102,20 +101,9 @@ class Children(QObject):
 		path = Path(folder).resolve()
 		trusted = any(path.is_relative_to(root) for root in Config.load().trusted_folders)
 		trust.prepare(login.config, *([path] if trusted else []))
-		options = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
-		# Each account's folder has its own daemon, which ignores this process's environment: its settings give the child these
+		choice = [*(["--model", model] if model else []), *(["--effort", effort] if effort else [])]
 		variables = environment(login.config, login.token, folder)
-		settings: dict[str, object] = {
-			"env": {key: variables[key] for key in ("PATH", "UV_NO_SYNC") if key in variables},
-			"autoCompactWindow": context or SISTER_COMPACT_WINDOW,
-		}
-		options += ["--settings", msgspec.json.encode(settings).decode()]
-		options += ["--disallowedTools", ",".join(self.denied)] if self.denied else []
-		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
-		tools = msgspec.json.encode({"mcpServers": servers}).decode()
-		allowed = ",".join(f"mcp__{server}" for server in servers)
-		command = ("--bg", "-n", name, *options, "--mcp-config", tools, "--allowedTools", allowed, "--", brief)
-		result = run(*command, cwd=folder, env=variables)
+		result = run("--bg", "-n", name, *choice, *self.options(context, folder), "--", brief, cwd=folder, env=variables)
 		if not (child_id := background.started_id(result.stdout)):
 			failure = f"{result.stdout} {result.stderr}"
 			return tr(f"The sister session did not start: {failure}", f"La session sœur n'a pas démarré : {failure}")
@@ -133,23 +121,25 @@ class Children(QObject):
 			f"Session sœur {name} ({child_id}) lancée, l'utilisateur la lit dans sa liste Code. {told}",
 		)
 
-	def tell(self, child_id: str, text: str) -> None:
-		""" Types the user's message into the child, on a thread of its own, and has its turn watched. """
-		threading.Thread(target=self.deliver, args=(child_id, text), daemon=True).start()
+	def options(self, context: int, folder: str) -> list[str]:
+		""" The options of `claude --bg` that give a child its settings and the tools it may use.
 
-	def deliver(self, child_id: str, text: str) -> None:
-		with self.restarting:
-			child = listed(ended=True).get(child_id)
-			# Enter would answer the permission dialog of a child that waits for one
-			if child and not child.waiting and type_into(child_id, text, child.config):
-				# Attaching starts again a child that has no process, at normal priority
-				lower_priority(child_id)
-				self.follow(child_id, child.name, config=child.config, quiet=True)
-				return
-		self.refused.emit(child_id, tr(
-			"Your message did not reach the sister session: it waits for a permission, or its terminal did not open.",
-			"Ton message n'a pas atteint la session sœur : elle attend une permission, ou son terminal ne s'est pas ouvert.",
-		))
+		Args:
+			context: Tokens the child fills before it compacts, 0 for `SISTER_COMPACT_WINDOW`.
+		"""
+		# Each account's folder has its own daemon, which ignores this process's environment: its settings give the child these
+		variables = environment(folder=folder)
+		settings: dict[str, object] = {
+			"env": {key: variables[key] for key in ("PATH", "UV_NO_SYNC") if key in variables},
+			"autoCompactWindow": context or SISTER_COMPACT_WINDOW,
+		}
+		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
+		return [
+			"--settings", msgspec.json.encode(settings).decode(),
+			*(["--disallowedTools", ",".join(self.denied)] if self.denied else []),
+			"--mcp-config", msgspec.json.encode({"mcpServers": servers}).decode(),
+			"--allowedTools", ",".join(f"mcp__{server}" for server in servers),
+		]
 
 	def resume(self) -> None:
 		""" Watches again the children a previous run was waiting for. """
@@ -176,7 +166,7 @@ class Children(QObject):
 	def rescan(self) -> list[str]:
 		""" Follows every background session that works while nobody watches it, quietly, and gives their ids:
 		one she woke with a message after its turn had ended, or that worked across a restart. """
-		children = listed()
+		children = listed(accounts.Pool.load(accounts.FILE))
 		with self.lock:
 			found = [child_id for child_id, child in children.items() if child_id not in self.waiting and child.awake]
 		for child_id in found:
@@ -209,6 +199,14 @@ class Children(QObject):
 			if dream:
 				self.dreaming.emit()
 
+	def unfollow(self, child_id: str) -> None:
+		""" Stops watching a child that is one no more under this id, as it went to another account: its end is told by no one. """
+		with self.lock:
+			self.unfollowed[child_id] = self.unfollowed.get(child_id, 0) + 1
+			self.waiting.pop(child_id, None)
+			self.configs.pop(child_id, None)
+			self.save()
+
 	def start_watching(self, child_id: str, name: str) -> None:
 		threading.Thread(target=self.watch, args=(child_id, name), daemon=True).start()
 
@@ -230,17 +228,17 @@ class Children(QObject):
 		began = time.time()
 		worked = False
 		news = News(child_id, name, accounts.Pool.load(accounts.FILE))
-		ended = False
+		ended, unfollowed = False, self.unfollowed.get(child_id, 0)
 		while not ended:
 			time.sleep(POLL_S)
 			try:
-				with self.restarting:
+				with CHANGING:
+					if self.unfollowed.get(child_id, 0) != unfollowed:
+						return
 					# One cut by a reboot of the PC has no process: it is told failed, with its report
 					row = background.row_of(child_id, self.configs.get(child_id))
 				worked = worked or row.state == "working"
-				# A child asking for a permission is blocked too, but its process says it waits
-				idle = row.state == "blocked" and row.status != "waiting"
-				ended = row.state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+				ended = at_rest(row, worked=worked, began=began)
 				for told in news.of(row.session_id, ("failed" if row.state == "failed" else "done") if ended else "running"):
 					self.changed.emit(from_face(child_id, told))
 			except Exception:
@@ -263,6 +261,13 @@ class Children(QObject):
 
 
 # Functions
+def at_rest(row: background.Row, *, worked: bool, began: float) -> bool:
+	""" Whether a child watched since `began` is idle after having worked, has been idle for `SHORT_JOB_S`, or has ended. """
+	# A child asking for a permission is blocked too, but its process says it waits
+	idle = row.state == "blocked" and row.status != "waiting"
+	return row.state in background.ENDED or (idle and (worked or time.time() - began > SHORT_JOB_S))
+
+
 def from_face(child_id: str, told: to_hub.Child) -> to_core.Child:
 	""" What the hub is to be told of a child, as her face hands it to the core. """
 	return to_core.Child(

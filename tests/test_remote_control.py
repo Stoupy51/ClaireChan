@@ -23,7 +23,6 @@ from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
 from waiting import eventually
 
-import clairechan.app.sessions.prompt as prompt_module
 import clairechan.app.sessions.remote.session as remote_module
 import clairechan.app.sessions.session as session_module
 from clairechan.app.sessions.hook_server import HookServer
@@ -37,7 +36,7 @@ from clairechan.config import Config
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.engine import Told
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import events, to_hub, to_runner
 
 # Constants
 FAKE_REMOTE_CLAUDE: Path = Path(__file__).with_name("fake_remote_claude.py")
@@ -429,7 +428,7 @@ def test_a_command_goes_to_the_background_on_the_key_of_claude_code(app: QApplic
 def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	app: QApplication, session: RemoteSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
+	monkeypatch.setattr(events, "CAPTURES", tmp_path)
 	eventually(session.started.is_set, "the session to start")
 	stopped: list[Session] = []
 	session.stopped.connect(stopped.append)
@@ -442,7 +441,7 @@ def test_a_turn_stops_on_escape_and_a_picture_reaches_the_terminal_as_a_file(
 	session.send("Et ça ?", [("image/png", base64.b64encode(b"png").decode())])
 	picture = next(tmp_path.glob("pasted-*.png"))
 	assert picture.read_bytes() == b"png"
-	assert FakePty.spawned[-1].typed == [remote_module.ESCAPE, f"Et ça ? (pictures: {picture})"]
+	assert FakePty.spawned[-1].typed == [terminal.ESCAPE, f"Et ça ? (pictures: {picture})"]
 
 
 @pytest.mark.usefixtures("session_files")

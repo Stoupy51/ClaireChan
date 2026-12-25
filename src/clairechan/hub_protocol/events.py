@@ -1,9 +1,11 @@
 """ What a conversation's agent tells the hub of its turns, the same from a runner and from the PC app's core:
 the tools it uses, shortened, where it works, and what a turn used. """
 # Imports
+import base64
 import json
 import subprocess
-from collections.abc import Mapping
+import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import msgspec
@@ -13,6 +15,7 @@ from clairechan.claude_code import HOME, edits, stream, usage
 from clairechan.conversations.permission import detail_of
 from clairechan.hub_protocol import to_hub, to_runner
 from clairechan.hub_protocol.session_messages import SENDERS
+from clairechan.paths import CAPTURES
 
 # Constants
 STOPPED: str = "Stopped."
@@ -26,6 +29,19 @@ PICTURES: str = "(pictures: "
 
 
 # Functions
+def with_pictures(prompt: str, images: Sequence[stream.Image]) -> str:
+	""" The prompt followed by the paths of its pictures, for a terminal, which takes text only.
+
+	They are saved in `CAPTURES`, a folder her sessions read without asking.
+	"""
+	paths: list[str] = []
+	for media_type, data in images:
+		path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
+		path.write_bytes(base64.b64decode(data))
+		paths.append(str(path))
+	return f"{prompt} {PICTURES}{', '.join(paths)})".lstrip() if paths else prompt
+
+
 def shortened(tool_input: dict[str, object]) -> dict[str, object]:
 	""" A tool's input with its long values cut, as the hub only shows what the tool works on.
 

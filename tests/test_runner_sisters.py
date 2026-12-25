@@ -3,6 +3,9 @@
 import asyncio
 import json
 import os
+import shutil
+import subprocess
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -16,10 +19,11 @@ from stouputils.typing import JsonDict
 from test_runner import Hub
 from waiting import eventually_async
 
-from clairechan.claude_code import background, transcripts
+from clairechan.claude_code import attached, background, terminal, transcripts
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.hub.store import Store
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import sister_jobs, to_hub, to_runner
+from clairechan.hub_protocol.sisters import Made, made
 from clairechan.runner import sisters
 from clairechan.runner.client import Runner
 from clairechan.runner.sisters import Sisters
@@ -81,9 +85,11 @@ def machine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Machine:
 	return Machine(tmp_path / "account")
 
 
-def kept_in(told: list[to_hub.Child]) -> Callable[[to_hub.Child], bool]:
-	def keep(child: to_hub.Child) -> bool:
-		told.append(child)
+def kept_in(told: list[to_hub.Child]) -> Callable[[to_hub.Child | to_hub.Event], bool]:
+	""" Keeps what a machine tells of its sister sessions, leaving out the account each runs on. """
+	def keep(message: to_hub.Child | to_hub.Event) -> bool:
+		if isinstance(message, to_hub.Child):
+			told.append(message)
 		return True
 	return keep
 
@@ -100,7 +106,7 @@ def test_a_sister_session_of_the_server_shows_on_the_hub_with_its_state_its_thre
 	machine.job("ab12", "working", time.time())
 	machine.write("ab12", PROMPT, TOOL)
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, server) as on_server:
-		def tell(child: to_hub.Child) -> bool:
+		def tell(child: to_hub.Child | to_hub.Event) -> bool:
 			send(on_server, child)
 			return True
 
@@ -110,6 +116,8 @@ def test_a_sister_session_of_the_server_shows_on_the_hub_with_its_state_its_thre
 		assert [shown[key] for key in ("title", "runner", "child", "model", "effort", "cwd", "session")] == [
 			"Inventaire", "server", "running", "opus", "max", "/srv/site", "session-ab12",
 		]
+		# The account whose folder keeps its job, as a conversation's session tells its own
+		assert receive_until(user, "conversation")["account"] == "max"
 		# The steps written before the runner read them have the time they were written at
 		events = client.get("/api/conversations/child-ab12/events", headers=headers).json()
 		assert [(event["kind"], round(event["at"] - STARTED)) for event in events] == [("prompt", 0), ("tool", 60)]
@@ -173,7 +181,9 @@ def test_a_sister_session_is_told_from_its_start_after_a_message_the_hub_may_not
 	told: list[to_hub.Child] = []
 	answers = iter([True, False, True])
 
-	def tell(child: to_hub.Child) -> bool:
+	def tell(child: to_hub.Child | to_hub.Event) -> bool:
+		if isinstance(child, to_hub.Event):
+			return True
 		told.append(child)
 		return next(answers)
 
@@ -220,6 +230,128 @@ def test_a_long_transcript_is_told_in_parts_that_follow_one_another_and_only_wha
 	Sisters("server", machine.pool(), kept_in(again), here.teller.kept).scan(listed("running"))
 	fresh = [(child.start, [event["kind"] for event in child.events]) for child in again if child.events]
 	assert fresh == [(3, ["reply", "prompt"])]
+
+
+def test_a_sister_session_whose_turn_was_stopped_is_at_rest_though_its_job_still_says_it_works(machine: Machine) -> None:
+	machine.job("ab12", "working", time.time())
+	machine.write("ab12", PROMPT)
+	process = machine.folder / "sessions" / "ab12.json"
+	process.write_text(process.read_text(encoding="utf-8").replace("busy", "idle"), encoding="utf-8")
+	told: list[to_hub.Child] = []
+	Sisters("server", machine.pool(), kept_in(told), {}).scan({})
+	assert [child.state for child in told] == ["done"]
+
+
+def test_a_runner_does_what_the_hub_asks_of_a_sister_session_and_makes_one_of_its_conversations(
+	machine: Machine, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	typed: list[str] = []
+	commands: list[tuple[str, ...]] = []
+
+	class Terminal:
+		""" Stands in for the pseudo-terminal of `claude attach`: draws the prompt box, then keeps what is typed until it closes. """
+		def __init__(self) -> None:
+			self.closed, self.written = threading.Event(), len(typed)
+
+		def read(self, _size: int) -> str:
+			if len(typed) > self.written or self.closed.wait(0.05):
+				raise EOFError
+			return f"\x1b[H{terminal.RULE * 3}\r\n{terminal.PROMPT} "
+
+		def write(self, text: str) -> None:
+			typed.append(text)
+
+		def close(self, *, force: bool) -> None:
+			self.closed.set()
+
+	def spawn(*_: object, **__: object) -> Terminal:
+		return Terminal()
+
+	def run(*arguments: str, **_: object) -> subprocess.CompletedProcess[str]:
+		commands.append(arguments)
+		started = arguments[2].removeprefix("session-") if arguments[0] == "--bg" else ""
+		return subprocess.CompletedProcess(arguments, 0, f"backgrounded - {started} - Tests", "")
+
+	def agents(*_: str, **__: object) -> subprocess.CompletedProcess[str]:
+		row = {"id": "ef56", "kind": "background", "state": "blocked", "status": "idle", "name": "Vieille"}
+		return subprocess.CompletedProcess((), 0, json.dumps([row]), "")
+
+	monkeypatch.setattr(attached, "spawn", spawn)
+	monkeypatch.setattr(attached, "SUBMIT_S", 0)
+	monkeypatch.setattr(sister_jobs, "run", run)
+	monkeypatch.setattr(background, "run", agents)
+
+	async def scenario() -> None:
+		hub = Hub()
+		here = Runner("server", "sonnet", machine.pool())
+		here.socket = hub
+		await here.connected()
+		machine.job("ab12", "working", time.time())
+		machine.write("ab12", PROMPT)
+		machine.write("cd34", PROMPT, SAID)
+		sister = {"id": "child-ab12", "title": "Inventaire", "runner": "server", "child": "running", "session": "session-ab12"}
+		mine = {"id": "c1", "title": "Tests", "runner": "server", "child": "", "session": "session-cd34", "account": "max"}
+		await here.handle(decoded({"kind": "conversations", "conversations": [sister, mine]}))
+
+		await here.handle(decoded({"kind": "stop", "conversation": "child-ab12"}))
+		await eventually_async(lambda: typed == [terminal.ESCAPE], "Escape pressed in its terminal")
+		# Asked of a conversation that is no sister session, neither reaches a terminal
+		await here.handle(decoded({"kind": "stop", "conversation": "c1"}))
+		await here.handle(decoded({"kind": "child_prompt", "conversation": "c1", "text": "Encore.", "images": []}))
+
+		await here.handle(decoded({"kind": "promote", "conversation": "c1"}))
+		[told] = await eventually_async(lambda: [each for each in hub.sent if each.get("state") == "made"], "the hub told it is one")
+		assert (told["conversation"], told["session"], typed) == ("c1", "session-cd34", [terminal.ESCAPE])
+		resumed = next(each for each in commands if each[:3] == ("--bg", "--resume", "session-cd34"))
+		assert "--permission-mode" in resumed and resumed[3:5] == ("-n", "Tests")
+		# What the transcript held then stays the hub's history
+		assert made()["cd34"] == Made("c1", "session-cd34", lines=2)
+
+		# A sister session whose job is gone, as a restart of the machine may leave it, starts again on its session for a message
+		machine.write("ef56", PROMPT, SAID)
+		gone = {"id": "child-ef56", "title": "Vieille", "runner": "server", "child": "done", "session": "session-ef56"}
+		await here.handle(decoded({"kind": "conversation", **gone, "account": "max"}))
+		await here.handle(decoded({"kind": "child_prompt", "conversation": "child-ef56", "text": "Reprends.", "images": []}))
+		await eventually_async(lambda: any("Reprends." in text for text in typed), "the message typed into it")
+		assert commands[-1][:5] == ("--bg", "--resume", "session-ef56", "-n", "Vieille")
+		assert made()["ef56"] == Made("child-ef56", "session-ef56", lines=0)
+		here.socket = None
+		await eventually_async(lambda: not here.telling, "the runner to stop following them")
+
+	asyncio.run(scenario())
+
+
+def test_a_sister_session_goes_on_with_another_claude_account_of_its_machine_under_the_same_conversation(
+	machine: Machine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	pool = Pool([Account("max", machine.folder), Account("pro", tmp_path / "other")])
+	machine.job("ab12", "done", time.time())
+	machine.write("ab12", PROMPT, SAID)
+	commands: list[tuple[str, ...]] = []
+
+	def run(*arguments: str, env: dict[str, str], **_: object) -> subprocess.CompletedProcess[str]:
+		commands.append((Path(env["CLAUDE_CONFIG_DIR"]).name, *arguments))
+		if arguments[0] == "rm":
+			shutil.rmtree(machine.folder / "jobs" / "ab12")
+		return subprocess.CompletedProcess(arguments, 0, "backgrounded - ef56 - Inventaire", "")
+
+	def listed(_pool: Pool, **_: object) -> dict[str, sister_jobs.Listed]:
+		return {"ab12": sister_jobs.Listed(machine.folder, "Inventaire", waiting=False, awake=False)}
+
+	monkeypatch.setattr(sister_jobs, "run", run)
+	monkeypatch.setattr(sister_jobs, "listed", listed)
+	with pytest.raises(sister_jobs.RefusedError, match="no such Claude account"):
+		sisters.do(pool, "ab12", to_runner.Model(conversation="child-ab12", account="Fabien"))
+	assert not commands
+
+	# The model picked with the account is the one it starts with there, in a single start
+	sisters.do(pool, "ab12", to_runner.Model(conversation="child-ab12", effort="low", account="pro"))
+	assert commands == [
+		("account", "stop", "ab12"), ("account", "rm", "ab12"),
+		("other", "--bg", "--resume", "session-ab12", "--effort", "low", "--model", "claude-opus-5-6"),
+	]
+	assert (tmp_path / "other" / "projects" / "-srv-site" / "session-ab12.jsonl").exists()
+	assert made() == {"ef56": Made("child-ab12", "session-ab12", lines=0)}
 
 
 def test_a_runner_follows_its_sister_sessions_once_connected_and_tells_their_background_commands(machine: Machine) -> None:

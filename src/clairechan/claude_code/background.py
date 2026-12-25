@@ -64,6 +64,7 @@ class Job(msgspec.Struct, frozen=True, rename="camel"):
 	session_id: str
 	updated_at: datetime
 	name: str = ""
+	cwd: str = ""
 
 
 # Functions
@@ -99,12 +100,19 @@ def live(config: Path | None = None) -> dict[str, Row]:
 	processes = [msgspec.json.decode(job_text(file), type=Process) for file in files]
 	return {
 		process.job_id: Row(
-			state="working" if process.status == "busy" else json.loads(job_text(job_file(process.job_id, env)))["state"],
+			state="working" if process.status == "busy" else resting_state(process, env),
 			session_id=process.session_id, name=process.name, status=process.status,
 		)
 		# A crash leaves the file behind
 		for process in processes if process.job_id and psutil.pid_exists(process.pid)
 	}
+
+
+def resting_state(process: Process, env: Mapping[str, str]) -> str:
+	""" The state the job of a background session tells while its process is not busy. An idle one is "blocked":
+	its job goes on calling it "working" while it waits for its first prompt, and once its turn was interrupted. """
+	state: str = json.loads(job_text(job_file(process.job_id, env)))["state"]
+	return "blocked" if state == "working" and process.status == "idle" else state
 
 
 def jobs(config: Path | None = None) -> dict[str, Job]:
@@ -120,13 +128,16 @@ def row_of(child_id: str, config: Path | None) -> Row:
 
 def awake(row: Row) -> bool:
 	""" Whether a background session works now, or waits for a permission in the middle of its turn.
+	One whose turn was interrupted is still told "working", by an idle process.
 
 	>>> awake(Row(state="working", status="busy")), awake(Row(state="blocked", status="waiting"))
 	(True, True)
 	>>> awake(Row(state="blocked", status="idle")), awake(Row(state="blocked")), awake(Row(state="done"))
 	(False, False, False)
+	>>> awake(Row(state="working", status="idle"))
+	False
 	"""
-	return row.state == "working" or (row.state == "blocked" and row.status == "waiting")
+	return (row.state == "working" and row.status != "idle") or (row.state == "blocked" and row.status == "waiting")
 
 
 def account_folder(env: Mapping[str, str]) -> Path:

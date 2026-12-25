@@ -1,13 +1,8 @@
-""" What a session is told about itself, and the pictures a terminal gets as paths. """
+""" What a session is told about itself. """
 # Imports
-import base64
-import time
-from collections.abc import Sequence
-
-from clairechan.claude_code import HOME, stream
+from clairechan.claude_code import HOME
 from clairechan.config import USER_CONFIG
-from clairechan.hub_protocol.events import PICTURES
-from clairechan.paths import CAPTURES, ROOT
+from clairechan.paths import ROOT
 
 # Constants
 REVIEW_CHANGES: str = "Commit ClaireChan changes only on explicit user request, then push unless told otherwise.\n"
@@ -73,17 +68,4 @@ def system_prompt(additions: str, *, commit: bool, intro: str = SYSTEM_PROMPT) -
 	"""
 	base = intro + (COMMIT_CHANGES if commit else REVIEW_CHANGES)
 	return f"{base}\n{additions.strip()}" if additions.strip() else base
-
-
-def with_pictures(prompt: str, images: Sequence[stream.Image]) -> str:
-	""" The prompt followed by the paths of its pictures, for a terminal, which takes text only.
-
-	They are saved in `CAPTURES`, a folder her sessions read without asking.
-	"""
-	paths: list[str] = []
-	for media_type, data in images:
-		path = CAPTURES / f"pasted-{time.time_ns()}.{media_type.rpartition('/')[2]}"
-		path.write_bytes(base64.b64decode(data))
-		paths.append(str(path))
-	return f"{prompt} {PICTURES}{', '.join(paths)})".lstrip() if paths else prompt
 

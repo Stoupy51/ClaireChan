@@ -50,6 +50,12 @@ def switch(hub: Hub, conversation: Conversation, message: from_client.Model) -> 
 	return account, "" if codex == is_claude(message.model) else message.model
 
 
+def is_codex(hub: Hub, conversation: Conversation) -> bool:
+	""" Whether the conversation is on a ChatGPT account of its machine. """
+	offered = hub.accounts.get(conversation.runner)
+	return bool(offered and conversation.account in offered.models)
+
+
 def on_session(hub: Hub, conversation: Conversation, event: to_hub.Session) -> None:
 	""" Keeps the session a conversation runs and its account, for the caller to save.
 	An account picked during a turn stands until the turn ends, and a pick ends once a session tells another account. """

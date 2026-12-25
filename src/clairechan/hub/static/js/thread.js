@@ -162,6 +162,8 @@ function renderEvent(event, next, last, brief) {
 			return element("div", "alert", t("died"));
 		case "moved":
 			return movedNote(event);
+		case "sister":
+			return element("div", "moved", t("madeSister"));
 		case "cleared":
 			return element("div", "cleared", t("cleared"));
 		default:

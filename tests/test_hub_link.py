@@ -27,15 +27,15 @@ from clairechan.app.hub_link import link as link_module
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
-from clairechan.app.sessions import prompt as prompt_module, session as session_module
+from clairechan.app.sessions import session as session_module
 from clairechan.app.sessions.session import Session
-from clairechan.claude_code import CONFIG_VAR, hooks, panels, transcripts
+from clairechan.claude_code import CONFIG_VAR, hooks, panels, terminal, transcripts
 from clairechan.config import Config
 from clairechan.conversations import usage_log
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry, full_listing, pick
 from clairechan.hub.clients import MESSAGE_BYTES
-from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
+from clairechan.hub_protocol import events as agent_events, shell_tasks, sisters, to_hub, to_runner
 from clairechan.hub_protocol.steps import digests
 from clairechan.link import PEER, to_core, to_face
 from clairechan.voice import audio
@@ -286,17 +286,27 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 		told.append(message)
 
 	monkeypatch.setattr(PEER, "send", send)
-	monkeypatch.setattr(prompt_module, "CAPTURES", tmp_path)
+	monkeypatch.setattr(agent_events, "CAPTURES", tmp_path)
 	picture = {"type": "image/png", "data": "iVBO"}
 	hub.on_message(decoded({"kind": "child_prompt", "conversation": "child-ab12", "text": "Regarde.", "images": [picture]}))
 	saved = next(tmp_path.glob("pasted-*.png"))
 	assert saved.read_bytes() == base64.b64decode("iVBO")
 	assert told == [to_face.TellChild(id="ab12", text=f"Regarde. (pictures: {saved})")]
+	# One the hub lists whose job is gone, as a restart of the PC may leave it, starts again on its session for the message
+	gone = {"id": "child-ef56", "title": "Vieille", "runner": "pc", "session": "s2", "child": "done"}
+	hub.on_message(decoded({"kind": "conversation", **gone}))
+	hub.on_message(decoded({"kind": "child_prompt", "conversation": "child-ef56", "text": "Reprends.", "images": []}))
+	started = told.pop()
+	assert isinstance(started, to_face.MakeChild) and (started.conversation.session, started.text) == ("s2", "Reprends.")
 
 	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "model": "sonnet", "autocompact": 700_000}))
+	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "account": "Fabien"}))
 	hub.on_message(decoded({"kind": "background", "conversation": "child-ab12"}))
+	hub.on_message(decoded({"kind": "stop", "conversation": "child-ab12"}))
 	assert told[1:] == [
-		to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000), to_face.LeaveRunning(id="ab12"),
+		to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000),
+		to_face.RestartChild(id="ab12", model="", effort="", window=0, account="Fabien"),
+		to_face.PressChild(id="ab12", key=terminal.BACKGROUND), to_face.PressChild(id="ab12", key=terminal.ESCAPE),
 	]
 
 	# Opened on the hub, a session no run of the app has followed yet, as after a reboot, is told with what it runs with
@@ -335,6 +345,30 @@ def test_a_sister_session_whose_process_ended_becomes_a_conversation_of_the_acco
 		{"kind": "event", "conversation": "child-ab12", "event": {"kind": "session", "session": "s1", "account": "pro"}},
 	]
 	assert not hub.child_sessions
+
+
+def test_a_conversation_of_the_pc_becomes_a_sister_session_her_face_starts_and_takes_what_the_hub_asks_from_then_on(
+	bridge: tuple[HubBridge, FakeCore, list[JsonDict]], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	hub, core, sent = bridge
+	told: list[msgspec.Struct] = []
+	hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "text": "Salut."}))
+	monkeypatch.setattr(PEER, "send", told.append)
+	entry = {"id": "phone-1", "title": "Tests", "runner": "pc", "session": "s1", "cwd": "D:/dev", "child": "", "account": "pro"}
+	hub.on_message(decoded({"kind": "conversations", "conversations": [entry]}))
+	hub.on_message(decoded({"kind": "stop", "conversation": "phone-1"}))
+	hub.on_message(decoded({"kind": "promote", "conversation": "phone-1"}))
+	[made] = told
+	assert isinstance(made, to_face.MakeChild) and (made.conversation.id, made.conversation.session) == ("phone-1", "s1")
+	assert not core.registry.get("phone-1")
+
+	# Her face pairs the job it started with the conversation, whose history the hub keeps
+	sisters.keep_made("ab12", sisters.Made("phone-1", "s1", lines=4))
+	hub.on_child(to_core.Child(id="ab12", name="Tests", state=sisters.MADE_STATE, session="s1", cwd="D:/dev"))
+	assert [sent[-1][key] for key in ("kind", "conversation", "state", "session")] == ["child", "phone-1", "made", "s1"]
+	hub.on_message(decoded({"kind": "conversation", **entry, "child": "done"}))
+	hub.on_message(decoded({"kind": "stop", "conversation": "phone-1"}))
+	assert told[1:] == [to_face.PressChild(id="ab12", key=terminal.ESCAPE)]
 
 
 def test_a_phone_prompt_typed_with_the_paths_of_its_pictures_is_not_shown_twice(

@@ -5,18 +5,24 @@ from collections.abc import Callable, Iterable
 from functools import partial
 from typing import TYPE_CHECKING, assert_never
 
-from clairechan.app.sessions.prompt import with_pictures
 from clairechan.app.sessions.remote.measure import measure_copy
-from clairechan.app.sessions.session import Session
-from clairechan.claude_code import background
+from clairechan.claude_code import background, terminal
 from clairechan.conversations.registry import folder_of
 from clairechan.hub_protocol import sisters, to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
-from clairechan.hub_protocol.sisters import CHILD_PREFIX
+from clairechan.hub_protocol.events import with_pictures
+from clairechan.hub_protocol.sisters import job_of
 from clairechan.link import PEER, to_face
 
 if TYPE_CHECKING:
 	from clairechan.app.hub_link.bridge import HubBridge
+
+# Constants
+type Asked = (
+	to_runner.ChildPrompt | to_runner.Model | to_runner.Promote | to_runner.Stop | to_runner.Background | to_runner.Context
+)
+""" What the hub asks of a sister session, as of any conversation. """
+
 
 # Classes
 class Teller(sisters.Teller):
@@ -35,35 +41,45 @@ class Teller(sisters.Teller):
 		if child:
 			# The copy takes none of the child's settings by itself, its window among them
 			env = self.pool.environment_of(child.session)
-			settings = background.settings_of(conversation_id.removeprefix(CHILD_PREFIX), env)
+			settings = background.settings_of(job_of(conversation_id), env)
 			copy = partial(measure_copy, child.session, folder_of(child.cwd), env, tell, ["--settings", settings] if settings else [])
 			threading.Thread(target=copy, daemon=True, name="context").start()
 
 
 # Functions
-def leave_running(message: to_runner.Background, session: Session | None) -> None:
-	""" Has the commands a turn waits for go on in the background: her `session` does it itself,
-	and her face types it into a sister session, which none of the core's runs. """
-	if session:
-		session.background()
-	elif message.conversation.startswith(CHILD_PREFIX):
-		PEER.send(to_face.LeaveRunning(id=message.conversation.removeprefix(CHILD_PREFIX)))
-
-
-def on_message(message: to_runner.ChildPrompt | to_runner.Model | to_runner.Promote) -> None:
+def on_message(bridge: HubBridge, message: Asked) -> None:
 	""" Has her face, which holds the terminals of the sister sessions, do what the hub asks of one. A choice restarts it:
 	typed into it, `/model` and `/effort` would change the defaults of its account too. """
-	if not message.conversation.startswith(CHILD_PREFIX):
+	conversation_id, entry = message.conversation, bridge.known.get(message.conversation)
+	# The same message makes one of her conversations a sister session, and a sister session a conversation
+	if isinstance(message, to_runner.Promote) and entry and not entry.child and bridge.core.registry.get(conversation_id):
+		bridge.told.discard(conversation_id)
+		bridge.core.forget(conversation_id)
+		PEER.send(to_face.MakeChild(conversation=entry))
 		return
-	child_id = message.conversation.removeprefix(CHILD_PREFIX)
+	if not (child_id := job_of(conversation_id)) or (entry and not entry.child):
+		return
+
 	match message:
 		case to_runner.ChildPrompt(text=text, images=images):
-			PEER.send(to_face.TellChild(id=child_id, text=with_pictures(text, images_of(images))))
+			typed = with_pictures(text, images_of(images))
+			if entry and not sisters.account_of(conversation_id, bridge.core.pool):
+				# Its job is gone, as a restart of the PC may leave it: it starts again on its session, then takes the message
+				PEER.send(to_face.MakeChild(conversation=entry, text=typed))
+			else:
+				PEER.send(to_face.TellChild(id=child_id, text=typed))
 		case to_runner.Promote():
 			PEER.send(to_face.ReleaseChild(id=child_id))
-		case to_runner.Model(model=model, effort=effort, autocompact=window):
-			if model or effort or window:
-				PEER.send(to_face.RestartChild(id=child_id, model=model, effort=effort, window=window))
+		case to_runner.Stop():
+			PEER.send(to_face.PressChild(id=child_id, key=terminal.ESCAPE))
+		case to_runner.Background():
+			PEER.send(to_face.PressChild(id=child_id, key=terminal.BACKGROUND))
+		case to_runner.Model(model=model, effort=effort, autocompact=window, account=account):
+			if model or effort or window or account:
+				PEER.send(to_face.RestartChild(id=child_id, model=model, effort=effort, window=window, account=account))
+		case to_runner.Context():
+			known = bridge.child_sessions.get(conversation_id)
+			bridge.teller.opened(conversation_id, known, lambda told: bridge.link.tell(conversation_id, told))
 		case _:
 			assert_never(message)
 
@@ -72,7 +88,7 @@ def promote(bridge: HubBridge, conversation_id: str) -> None:
 	""" Makes a sister session whose process ended one of the PC's conversations, resumed on the account that holds it. """
 	bridge.child_sessions.pop(conversation_id, None)
 	if conversation := bridge.taken(conversation_id):
-		conversation.account = bridge.core.pool.holder_of(conversation.session).name
+		conversation.account = bridge.teller.accounts.get(conversation_id) or bridge.core.pool.holder_of(conversation.session).name
 		bridge.core.registry.save()
 		bridge.adopt(conversation)
 		bridge.on_session(conversation)

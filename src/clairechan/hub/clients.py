@@ -135,7 +135,10 @@ async def on_conversation(hub: Hub, conversation: Conversation, message: from_cl
 			if conversation.id not in hub.after_turn:
 				await queues.release(hub, conversation.id)
 		case from_client.Promote():
+			hub.once_released.pop(conversation.id, None)
 			await children.promote(hub, conversation)
+		case from_client.Model() | from_client.Move() if await children.leaves(hub, conversation, message):
+			pass  # Asked again once the sister session is a conversation
 		case from_client.Model():
 			await placement.choose_model(hub, conversation, message)
 		case from_client.Rename(title=title):

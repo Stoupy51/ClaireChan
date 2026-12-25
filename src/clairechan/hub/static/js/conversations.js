@@ -11,7 +11,7 @@ import { clearAttachments, renderAttachments } from "./attachments.js";
 import { renderUsage } from "./usage.js";
 import { accountPicker } from "./accounts.js";
 import { contextOpen, placeContext, refreshContext, renderGauge } from "./context.js";
-import { machineBadge, machineMover, machineName, machinePicker, modelPickers, renderRunners } from "./machines.js";
+import { chosen, machineBadge, machineMover, machineName, machinePicker, modelPickers, renderRunners } from "./machines.js";
 import { showSettings } from "./settings.js";
 import { listen } from "./voice.js";
 
@@ -329,7 +329,10 @@ export function renderBar() {
 	placeContext();
 	renderGauge();
 	const child = Boolean(conversation?.child);
-	$("promote").hidden = !child || isBusy(conversation.id);
+	// Either way round: a sister session becomes a conversation, and a conversation of a Claude account a sister session
+	const swap = $("promote");
+	swap.hidden = !conversation || isBusy(conversation.id) || (!child && (!conversation.account || chosen(conversation).chatgpt));
+	swap.title = swap.ariaLabel = swap.querySelector("span").textContent = t(child ? "promote" : "makeSister");
 	const pc = Boolean(conversation) && !child && state.runners.includes("pc");
 	const assistant = /** @type {HTMLButtonElement} */ ($("listen"));
 	const attached = pc && conversation.id === state.voice;
@@ -339,7 +342,7 @@ export function renderBar() {
 	assistant.title = t(attached ? "unlisten" : "listen");
 	/** @type {HTMLTextAreaElement} */ ($("text")).placeholder = t(child ? "writeToChild" : "writeTo");
 	const runner = conversation?.runner;
-	const away = Boolean(runner) && !child && !state.runners.includes(runner);
+	const away = Boolean(runner) && !state.runners.includes(runner);
 	$("away").hidden = !away;
 	$("away").textContent = away ? t("awayNote", machineName(runner)) : "";
 	// News of the hub must not take the model menu from under the finger: the bar is drawn again once it closes
@@ -350,16 +353,14 @@ export function renderBar() {
 		const tag = element("span", "info child-tag", t("childSession"));
 		tag.title = t("childSessionTitle");
 		tag.prepend(childIcon());
-		$("where").append(tag, childState(conversation), machineBadge(runner || "pc"), ...modelPickers(conversation));
-		renderPlace(conversation);
-		$("stop").hidden = true;
-		return;
+		$("where").append(tag, childState(conversation));
 	}
 	if (!conversation) $("where").append(machinePicker());
 	else $("where").append(machineMover(conversation));
-	if (runner && conversation.account) $("where").append(...accountPicker(conversation));
+	// A sister session started before its machine told its account still takes another one
+	if (runner && (conversation.account || child)) $("where").append(...accountPicker(conversation));
 	$("where").append(...modelPickers(conversation || state.draft));
 	if (conversation && state.busy.has(conversation.id)) $("where").append(element("span", "busy", t("working")));
 	renderPlace(conversation);
-	$("stop").hidden = !conversation || !state.busy.has(conversation.id);
+	$("stop").hidden = !conversation || !isBusy(conversation.id);
 }

@@ -28,6 +28,10 @@
 	"test_a_conversation_its_session_resumes_is_not_told_its_history_again": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
+	"test_a_conversation_of_the_pc_becomes_a_sister_session_her_face_starts_and_takes_what_the_hub_asks_from_then_on": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"hub runner>hub child: {conversation: str, cwd: str, effort: str, events: [], kind: str, model: str, session: str, start: number, state: str, title: str}"
+	],
 	"test_a_conversation_renamed_or_deleted_on_the_phone_is_too_on_the_pc": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],

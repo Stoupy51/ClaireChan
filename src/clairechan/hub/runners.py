@@ -13,7 +13,7 @@ from starlette.requests import HTTPConnection
 from clairechan.conversations.registry import title_of
 from clairechan.hub import accounts, appearance, children, live_view, mcp, placement, queues, security, to_client, voice
 from clairechan.hub.store import Conversation, Device, Store
-from clairechan.hub_protocol import SUBPROTOCOL, to_hub, to_runner
+from clairechan.hub_protocol import SUBPROTOCOL, sisters, to_hub, to_runner
 from clairechan.hub_protocol.pictures import IMAGES, MARKDOWN
 
 if TYPE_CHECKING:
@@ -74,6 +74,8 @@ async def on_message(hub: Hub, name: str, message: to_hub.Frame) -> None:
 		case to_hub.VideoPiece(request=request):
 			if pieces := hub.videos.get(request):
 				pieces.put_nowait(message)
+		case to_hub.Child(state=sisters.MADE_STATE):
+			await children.on_made(hub, name, message)
 		case to_hub.Child():
 			await children.on_child(hub, name, message)
 		case to_hub.Located() | to_hub.Matrix() | to_hub.Appearance() | to_hub.Agents():
@@ -214,6 +216,7 @@ async def adopt(hub: Hub, runner: str, message: to_hub.Adopt) -> None:
 		conversation.child, conversation.updated, conversation.autocompact = "", time.time(), known.window if known else 0
 	hub.store.save(conversation)
 	await hub.broadcast(to_client.changed(conversation))
+	await children.once_released(hub, conversation)
 
 
 async def on_pc_message(hub: Hub, message: to_hub.Located | to_hub.Matrix | to_hub.Appearance | to_hub.Agents) -> None:

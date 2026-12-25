@@ -7,7 +7,7 @@ import { ask, confirmAction } from "./dialog.js";
 import { t } from "./i18n.js";
 import { send } from "./hub.js";
 import { notice, renderThread } from "./thread.js";
-import { renderBar, title } from "./conversations.js";
+import { isBusy, renderBar, title } from "./conversations.js";
 import { COMPACT_PRESETS } from "./context.js";
 
 // A machine by the name the hub's machines.toml gives it, its id otherwise
@@ -94,10 +94,10 @@ export function machineMover(conversation) {
 	const current = conversation.runner || preferred();
 	if (state.runners.length === 1 && state.runners[0] === current) return machineBadge(current);
 	return machineRadios(current, async (machine) => {
-		const asked = t("moveConfirm", title(conversation), machineName(machine));
+		const asked = `${conversation.child ? `${t("sisterLeaves")} ` : ""}${t("moveConfirm", title(conversation), machineName(machine))}`;
 		if (!conversation.runner || await confirmAction(asked, "moveConversation")) send({ kind: "move", conversation: conversation.id, runner: machine });
 		else renderBar();
-	}, state.busy.has(conversation.id));
+	}, isBusy(conversation.id));
 }
 
 const CHECK = "M5 12l5 5 9-10";
@@ -159,7 +159,7 @@ export function modelPickers(conversation) {
 		}
 		if (conversation.child) {
 			// Its session restarts to take them, which stops what it does: nothing is asked when neither would change
-			if ((changes.model ?? model) === model && (changes.effort ?? effort) === effort) return;
+			if ((changes.model ?? model) === model && (changes.effort ?? effort) === effort && (changes.autocompact ?? current) === current) return;
 			if (!await confirmAction("restartSisterConfirm", "restartSister")) return;
 		}
 		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
@@ -181,7 +181,7 @@ export function modelPickers(conversation) {
 	// A sister session runs with a model and an effort it was started with, which no default replaces
 	const values = conversation.child && model ? offered : ["", ...offered];
 	const levels = conversation.child && effort ? Object.keys(EFFORTS) : ["", ...Object.keys(EFFORTS)];
-	const windowed = runner === "pc" && !conversation.child;
+	const windowed = runner === "pc" || Boolean(conversation.child);
 	const current = conversation.autocompact || 0;
 	const sizes = COMPACT_PRESETS.some(([size]) => size === current) ? COMPACT_PRESETS : [...COMPACT_PRESETS, [current, `${current / 1000}K`]];
 	const labelled = (value) => value ? `${MODELS.includes(value) ? "Claude" : "ChatGPT"} · ${named(value)}` : t("defaultModel");

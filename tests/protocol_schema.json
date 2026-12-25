@@ -300,7 +300,7 @@
 				"type": "object"
 			},
 			"Promote": {
-				"description": "The user made a sister session a conversation like the others. ",
+				"description": "The user makes a sister session a conversation like the others, or a conversation a sister session. ",
 				"properties": {
 					"conversation": {
 						"type": "string"
@@ -4652,7 +4652,7 @@
 				"type": "object"
 			},
 			"Promote": {
-				"description": "The user makes a sister session at rest a conversation of the PC, which `adopt` then tells. ",
+				"description": "The user makes a sister session at rest a conversation of its machine (`adopt` tells it), or the reverse (`child`, `made`). ",
 				"properties": {
 					"conversation": {
 						"type": "string"

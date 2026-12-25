@@ -195,9 +195,8 @@ async def carry(hub: Hub, conversation: Conversation, runner: str) -> bool:
 async def choose_model(hub: Hub, conversation: Conversation, message: from_client.Model) -> None:
 	""" Each prompt carries the saved choice. Only an idle runner can apply it immediately, but an account picked or let go of
 	during a turn is told at once: it decides where the turn goes on if it hits its limits. """
-	if await children.only_followed(hub, conversation):
-		return
-	account, model = accounts.switch(hub, conversation, message)
+	# A sister session's machine tells the account it runs on once it went there
+	account, model = (message.account, message.model) if conversation.child else accounts.switch(hub, conversation, message)
 	choice = Choice.offered(model, message.effort, message.reviewer, message.autocompact)
 	conversation.model, conversation.effort = choice.model, choice.effort
 	conversation.reviewer, conversation.autocompact = choice.reviewer, choice.autocompact
