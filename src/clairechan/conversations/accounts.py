@@ -150,8 +150,8 @@ class Pool:
 	""" The fullest window of each account's limits, from 0 to 1, by its name. """
 	resting: dict[str, float] = field(default_factory=dict[str, float])
 	""" Until when, in `time.monotonic` seconds, each account that hit its limits is left aside. """
-	picked: dict[str, str] = field(default_factory=dict[str, str])
-	""" The account the user picked for each conversation, by the conversation's id, until a session starts there. """
+	refused: dict[str, str] = field(default_factory=dict[str, str])
+	""" The last account that refused a turn of each conversation, by its id, until the user picks one again. """
 
 	@classmethod
 	def load(cls, file: Path = FILE) -> Pool:
@@ -234,18 +234,19 @@ class Pool:
 		""" The transcripts of a session on whichever Claude account ran it, the default login among them. """
 		return [path for folder in (None, *self.own_projects) for path in transcripts.sessions(session, folder)]
 
-	def pick(self, conversation: str, name: str) -> None:
-		""" Has the conversation go on with the account the user picked, whose limits may have reset since they were last told. """
-		self.picked[conversation] = name
+	def pick(self, name: str, conversation: str) -> None:
+		""" Forgets what was told of the limits of the account the user picks for a conversation, which may have reset since. """
 		self.used.pop(name, None)
 		self.resting.pop(name, None)
+		self.refused.pop(conversation, None)
 
-	def for_model(self, current: str, model: str, conversation: str = "") -> Account:
-		""" An explicit model selects its engine, keeping the account just picked for the conversation, else the preferred one. """
-		picked = self.picked.pop(conversation, "")
-		account = self.find(picked or current)
+	def for_model(self, current: str, model: str, picked: str = "") -> Account:
+		""" An explicit model selects its engine, keeping the account the user `picked` however full it is,
+		else the current one while it has room. """
+		held = next((account for account in self.accounts if account.name == picked), None)
+		account = held or self.find(current)
 		engine = ("claude" if is_claude(model) else "codex") if model else account.engine
-		if account.engine == engine and (picked or engine == "codex"):
+		if account.engine == engine and (held or engine == "codex"):
 			return account
 		if not any(entry.engine == engine for entry in self.accounts):
 			raise ValueError(f"No {engine} account is available")
@@ -257,10 +258,11 @@ class Pool:
 		if not allowed:
 			self.exhaust(name, now)
 
-	def exhaust(self, name: str, now: float | None = None) -> None:
-		""" Leaves the account aside for `REST_S`: a turn of it failed on its limits. """
+	def exhaust(self, name: str, now: float | None = None, conversation: str = "") -> None:
+		""" Leaves the account aside for `REST_S`: it is at its limits, or refused a turn of the `conversation` when one is given. """
 		self.resting[name] = (time.monotonic() if now is None else now) + REST_S
-		self.picked = {conversation: account for conversation, account in self.picked.items() if account != name}
+		if conversation:
+			self.refused[conversation] = name
 
 	def room(self, name: str, now: float | None = None) -> float:
 		""" What is left of the account's fullest window, 0 while it rests. """

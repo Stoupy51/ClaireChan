@@ -44,6 +44,8 @@ class Runner:
 	) -> None:
 		self.machine, self.model, self.pool, self.permission_wait_s = machine, model, pool, permission_wait_s
 		self.processes: dict[str, Agent] = {}
+		self.picked: dict[str, str] = {}
+		""" The account the user picked for each conversation, by its id, until that account refuses a turn. """
 		self.socket: Socket | None = None
 		self.told: set[str] = set()
 		""" The conversations whose session here already knows their history. """
@@ -130,7 +132,8 @@ class Runner:
 			case to_runner.Tasks():
 				await shell_tasks.answer(self, message)
 			case to_runner.Model(conversation=conversation, account=account) if account:
-				self.pool.pick(conversation, account)
+				self.pool.pick(account, conversation)
+				self.picked[conversation] = account
 				self.told.discard(conversation)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Promote() | to_runner.Stop() | to_runner.Unqueue()
@@ -146,6 +149,7 @@ class Runner:
 	async def forget(self, conversation: str) -> None:
 		""" Drops what this runner keeps of a conversation, and stops its agent. """
 		self.told.discard(conversation)
+		self.picked.pop(conversation, None)
 		if process := self.processes.pop(conversation, None):
 			await process.close()
 
@@ -153,9 +157,11 @@ class Runner:
 		""" Sends a prompt, after the history of the conversation when its session here is a new one. """
 		conversation, text = message.conversation, message.text
 		choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
+		if message.account_picked and self.pool.refused.get(conversation) != message.account:
+			self.picked[conversation] = message.account
 		# The hub changes them between turns only: the agent starts again with the new ones, resuming its session
 		live = self.processes.get(conversation)
-		if live and (live.choice != choice or self.pool.picked.get(conversation, live.account.name) != live.account.name):
+		if live and (live.choice != choice or self.picked.get(conversation, live.account.name) != live.account.name):
 			await live.close()
 			del self.processes[conversation]
 		process = self.process_of(conversation, message.session, message.account, choice, message.cwd)
@@ -178,8 +184,9 @@ class Runner:
 		""" The conversation's agent, on the account the pool chooses, started on its first prompt. """
 		if live := self.processes.get(conversation):
 			return live
-		wanted = account or self.pool.preferred or self.pool.accounts[0].name
-		chosen = self.pool.for_model(wanted, choice.model, conversation)
+		wanted, picked = account or self.pool.preferred or self.pool.accounts[0].name, self.picked.pop(conversation, "")
+		if (chosen := self.pool.for_model(wanted, choice.model, picked)).name == picked:
+			self.picked[conversation] = picked
 		session = self.resumable(session, self.pool.find(account) if account else chosen, chosen)
 
 		if chosen.engine == "codex":
@@ -223,7 +230,7 @@ class Runner:
 		self.telling.add(telling)
 		telling.add_done_callback(self.telling.discard)
 		match told:
-			case to_hub.Failed() if engine.limited:
+			case to_hub.Failed() if engine.limited and engine.account.engine == "claude":
 				self.copy_soon(engine.conversation)
 				await self.switch_account(engine)
 			case to_hub.Reply() | to_hub.Failed():
@@ -232,17 +239,16 @@ class Runner:
 				pass
 
 	async def switch_account(self, process: Agent) -> None:
-		if process.account.engine != "claude":
+		conversation, name = process.conversation, process.account.name
+		self.pool.exhaust(name, conversation=conversation)
+		self.picked = {key: account for key, account in self.picked.items() if (key, account) != (conversation, name)}
+		if self.pool.for_model(name, "", self.picked.get(conversation, "")) == process.account:
 			return
 
-		self.pool.exhaust(process.account.name)
-		account = self.pool.for_model(process.account.name, "")
-		if account == process.account:
-			return
-		LOG.info("Conversation %s goes on with the account %s", process.conversation[:8], account.name)
 		await process.close()
-		del self.processes[process.conversation]
-		fresh = self.process_of(process.conversation, process.session, process.account.name, process.choice, str(process.cwd))
+		del self.processes[conversation]
+		fresh = self.process_of(conversation, process.session, name, process.choice, str(process.cwd))
+		LOG.info("Conversation %s goes on with the account %s", conversation[:8], fresh.account.name)
 		await fresh.start()
 		if fresh.resumed:
 			await fresh.send(to_runner.CONTINUE)

@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from hub_clients import decoded, receive_until, runner
 from stouputils.typing import JsonDict
-from test_runner import FAKE_CLAUDE, FAKE_CODEX, Hub, replies, wait_for
+from test_runner import FAKE_CLAUDE, FAKE_CODEX, Hub, replies, wait_for, wait_for_text
 
 import clairechan.engines.codex_process as codex_module
 import clairechan.engines.engine as engine_module
@@ -81,7 +81,61 @@ def test_a_prompt_sent_after_an_account_was_picked_during_a_turn_waits_for_its_e
 			on_pc.send_json({"kind": "event", "conversation": "c1", "event": event})
 		assert receive_until(user, "event", "reply")["text"] == "Rangé."
 		sent = receive_until(on_pc, "prompt")
-		assert (sent["text"], sent["account"]) == ("Encore.", "max")
+		assert (sent["text"], sent["account"], sent["account_picked"]) == ("Encore.", "max", True)
+
+		# The session it starts confirms the account, then another account tells that this one refused the turn
+		for account, picked in (("max", True), ("pro", False)):
+			session = {"kind": "session", "session": "s1", "account": account}
+			for event in (session, {"kind": "reply", "text": "Fait."}):
+				on_pc.send_json({"kind": "event", "conversation": "c1", "event": event})
+			receive_until(user, "event", "reply")
+			user.send_json({"kind": "prompt", "conversation": "c1", "text": "Encore."})
+			sent = receive_until(on_pc, "prompt")
+			assert (sent["account"], sent["account_picked"]) == (account, picked)
+
+
+def test_a_conversation_of_the_server_leaves_an_account_picked_by_hand_only_once_it_refuses_a_turn(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(process_module, "COMMAND", (sys.executable, str(FAKE_CLAUDE), str(tmp_path / "claude.jsonl")))
+	monkeypatch.setattr(engine_module, "HOME", tmp_path / "home")
+	transcript = tmp_path / "max" / "projects" / "site" / "fake.jsonl"
+	transcript.parent.mkdir(parents=True)
+	transcript.write_text("said on Max", encoding="utf-8")
+
+	async def scenario() -> None:
+		hub = Hub()
+		prompt = {"kind": "prompt", "conversation": "c1", "session": "fake", "account": "max", "account_picked": True, "text": "Oui."}
+
+		def started() -> Runner:
+			""" The server's runner as it starts, then told by another conversation that Max is full. """
+			runner = Runner("server", "", Pool([Account("pro", tmp_path / "pro"), Account("max", tmp_path / "max")]))
+			runner.socket = hub
+			runner.pool.update("max", {"five_hour": 1.0}, allowed=False)
+			return runner
+
+		runner = started()
+		await runner.handle(decoded(prompt | {"account_picked": False}))
+		assert runner.processes["c1"].account.name == "pro"
+		await wait_for(hub, "context")
+		await runner.close()
+
+		runner = started()
+		await runner.handle(decoded(prompt))
+		assert runner.processes["c1"].account.name == "max"
+		await wait_for(hub, "context")
+
+		await runner.handle(decoded(prompt | {"text": "limit"}))
+		await wait_for_text(hub, "Done: Continue.")
+		assert runner.processes["c1"].account.name == "pro"
+		# Sent before the hub heard of the refusal, a prompt does not go back to the account
+		await runner.handle(decoded(prompt | {"text": "Et la tête ?"}))
+		await wait_for_text(hub, "Done: Et la tête ?")
+		assert runner.processes["c1"].account.name == "pro"
+		await wait_for(hub, "live")
+		await runner.close()
+
+	asyncio.run(scenario())
 
 
 def test_a_conversation_of_the_server_goes_on_with_the_account_picked_resumed_on_claude_and_told_its_history_on_chatgpt(
@@ -109,6 +163,7 @@ def test_a_conversation_of_the_server_goes_on_with_the_account_picked_resumed_on
 			assert runner.processes["c1"].account.name == account
 			if account != "plus":
 				await wait_for(hub, "context")
+				await wait_for(hub, "live")
 			return replies(hub)[-1]
 
 		assert await replied("pro") == "Done: Encore."

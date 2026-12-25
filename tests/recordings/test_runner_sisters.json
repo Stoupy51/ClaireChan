@@ -16,7 +16,7 @@
 		"file sessions/*: {jobId: str, pid: number, sessionId: str, status: str}"
 	],
 	"test_a_sister_session_of_the_server_shows_on_the_hub_with_its_state_its_thread_and_in_the_live_view": [
-		"hub hub>client conversation: {account: str, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, rewritten: bool, runner: str, session: str, title: str, updated: number}",
+		"hub hub>client conversation: {account: str, account_picked: bool, autocompact: number, child: str, cwd: str, effort: str, id: str, kind: str, model: str, resume_at: number, reviewer: str, rewritten: bool, runner: str, session: str, title: str, updated: number}",
 		"hub hub>client event/prompt: {conversation: str, event: {at: number, id: number, kind: str, text: str}, kind: str}",
 		"hub hub>client event/reply: {conversation: str, event: {at: number, id: number, kind: str, text: str}, kind: str}",
 		"hub hub>client event/said: {conversation: str, event: {at: number, id: number, kind: str, text: str}, kind: str}",
@@ -32,7 +32,7 @@
 		"sqlite index turns: CREATE INDEX turns ON events(conversation, id) WHERE kind IN ('prompt','reply')",
 		"sqlite index usage_by_time: CREATE INDEX usage_by_time ON usage (at)",
 		"sqlite table agents: CREATE TABLE agents ( agent TEXT PRIMARY KEY, session TEXT NOT NULL, description TEXT NOT NULL, model TEXT NOT NULL, turns INTEGER NOT NULL, peak_context INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL, at REAL NOT NULL )",
-		"sqlite table conversations: CREATE TABLE conversations ( id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '', reviewer TEXT NOT NULL DEFAULT '' , autocompact INTEGER NOT NULL DEFAULT 0, advisor TEXT NOT NULL DEFAULT '', resume_at INTEGER NOT NULL DEFAULT 0)",
+		"sqlite table conversations: CREATE TABLE conversations ( id TEXT PRIMARY KEY, title TEXT NOT NULL, runner TEXT NOT NULL, session TEXT NOT NULL, account TEXT NOT NULL, updated REAL NOT NULL, cwd TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, child TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', effort TEXT NOT NULL DEFAULT '', reviewer TEXT NOT NULL DEFAULT '' , autocompact INTEGER NOT NULL DEFAULT 0, advisor TEXT NOT NULL DEFAULT '', resume_at INTEGER NOT NULL DEFAULT 0, account_picked INTEGER NOT NULL DEFAULT 0)",
 		"sqlite table devices: CREATE TABLE devices ( id INTEGER PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0, issued REAL NOT NULL DEFAULT 0 )",
 		"sqlite table dismissed: CREATE TABLE dismissed (conversation TEXT PRIMARY KEY, at REAL NOT NULL)",
 		"sqlite table events: CREATE TABLE events ( id INTEGER PRIMARY KEY, conversation TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, at REAL NOT NULL )",
@@ -51,7 +51,7 @@
 		"sqlite table works: CREATE TABLE works (conversation TEXT PRIMARY KEY, map TEXT NOT NULL, idea TEXT NOT NULL, at REAL NOT NULL)",
 		"sqlite trigger forget_message: CREATE TRIGGER forget_message AFTER DELETE ON events WHEN old.kind IN ('prompt','reply') BEGIN DELETE FROM messages WHERE rowid = old.id; END",
 		"sqlite trigger index_message: CREATE TRIGGER index_message AFTER INSERT ON events WHEN new.kind IN ('prompt','reply') BEGIN INSERT INTO messages(rowid, body) VALUES(new.id, json_extract(new.data, '$.text')); END",
-		"sqlite user_version: 15"
+		"sqlite user_version: 16"
 	],
 	"test_a_sister_session_that_cannot_be_read_leaves_the_others_told": [
 		"file sessions/*: {jobId: str, pid: number, sessionId: str, status: str}"

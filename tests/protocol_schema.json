@@ -923,6 +923,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"account_picked": {
+						"default": false,
+						"type": "boolean"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -1582,6 +1586,10 @@
 					"account": {
 						"default": "",
 						"type": "string"
+					},
+					"account_picked": {
+						"default": false,
+						"type": "boolean"
 					},
 					"autocompact": {
 						"default": 0,
@@ -4057,6 +4065,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"account_picked": {
+						"default": false,
+						"type": "boolean"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -4370,6 +4382,10 @@
 						"default": "",
 						"type": "string"
 					},
+					"account_picked": {
+						"default": false,
+						"type": "boolean"
+					},
 					"autocompact": {
 						"default": 0,
 						"type": "integer"
@@ -4638,6 +4654,10 @@
 					"account": {
 						"default": "",
 						"type": "string"
+					},
+					"account_picked": {
+						"default": false,
+						"type": "boolean"
 					},
 					"autocompact": {
 						"default": 0,

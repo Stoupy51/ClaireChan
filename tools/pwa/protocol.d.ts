@@ -53,6 +53,7 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			resume_at?: number;
+			account_picked?: boolean;
 			rewritten?: boolean;
 		}
 		/** A comment on an idea. */
@@ -200,6 +201,7 @@ declare namespace Protocol {
 			reviewer?: string;
 			autocompact?: number;
 			resume_at?: number;
+			account_picked?: boolean;
 		}
 		/** How far the running turn is: the `tokens` the model wrote since the last prompt, the background commands that run, and the list its session keeps of what it set out to do. */
 		interface Live {

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from clairechan.app.sessions.session import Session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import Choice, hooks as claude_hooks, is_claude, stream, transcripts
+from clairechan.claude_code import Choice, hooks as claude_hooks, is_claude, stream
 from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
@@ -90,12 +90,14 @@ def on_rate_limit(core: Core, session: Session) -> None:
 	if replaced or session.conversation.parent or session.account.engine != "claude":
 		return
 
-	core.pool.exhaust(session.account.name)
-	account = core.pool.for_model(session.account.name, "")
+	conversation = session.conversation
+	core.pool.exhaust(session.account.name, conversation=conversation.id)
+	if conversation.picked == session.account.name:
+		conversation.picked = ""
+	account = core.pool.for_model(session.account.name, "", conversation.picked)
 	if account == session.account:
 		return
 
-	conversation = session.conversation
 	core.drop(session)
 	fresh = core.session_of(conversation)
 	history = handoff(core.turns.get(conversation.id, [])) if not conversation.session else ""
@@ -128,7 +130,7 @@ def account_for(core: Core, conversation: Conversation) -> Account:
 			raise ValueError("This sister needs a ChatGPT account")
 		return core.pool.choose(conversation.account, engines=("codex",))
 	preferred = conversation.account if conversation.session else core.pool.preferred or conversation.account
-	return core.pool.for_model(preferred, conversation.model, conversation.id)
+	return core.pool.for_model(preferred, conversation.model, conversation.picked)
 
 
 def start_sessions(core: Core) -> None:
@@ -138,8 +140,8 @@ def start_sessions(core: Core) -> None:
 		return
 
 	for conversation in core.registry.conversations:
-		if not conversation.parent and conversation.account in others and conversation.session:
-			session_of(core, conversation, others[conversation.account])
+		if not conversation.parent and conversation.next_account in others and conversation.session:
+			session_of(core, conversation, others[conversation.next_account])
 			return
 
 	account = others.get(core.pool.preferred) or next(iter(others.values()))
@@ -172,14 +174,14 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 	hand_off = conversation.id == core.hooks.assistant
 	# Model and assistant changes must leave a running turn intact.
 	if live:
-		wanted = core.pool.picked.get(conversation.id, conversation.account)
+		wanted = conversation.next_account
 		if live.occupied or (live.choice == conversation.choice and live.account.name == wanted and live.hand_off == hand_off):
 			return live
 		core.drop(live)
 
 	account = account or account_for(core, conversation)
-	if account.name != conversation.account:
-		move(core, conversation, account)
+	if not (conversation.account == conversation.next_account == account.name):
+		settle(core, conversation, account)
 
 	url = core.tools.urls["child"] if conversation.parent else core.tools.for_session(conversation.id)
 	engine = StreamSession if core.engine.terminal and account.engine == "codex" else core.engine
@@ -192,17 +194,15 @@ def session_of(core: Core, conversation: Conversation, account: Account | None =
 	return session
 
 
-def move(core: Core, conversation: Conversation, account: Account) -> None:
-	""" Has the conversation go on with another account, its transcript copied to that account's folder. """
-	LOG.info("Conversation %s moves from the account %s to %s", conversation.id[:8], conversation.account, account.name)
-	if conversation.session:
-		previous = core.pool.find(conversation.account)
-		if previous.engine == account.engine == "claude":
-			transcripts.carry(conversation.session, previous.projects, account.projects)
-		else:
-			conversation.session = ""
-	conversation.account = account.name
-	core.registry.save()
+def settle(core: Core, conversation: Conversation, account: Account) -> None:
+	""" Has the conversation go on with the account its session starts on.
+	The pick of another one ends, as that account does not run the model picked since. """
+	if conversation.picked != account.name:
+		conversation.picked = ""
+	if conversation.account != account.name:
+		core.registry.move(conversation, core.pool.find(conversation.account), account)
+	else:
+		core.registry.save()
 	# One without a session yet is told with its first hook, once the hub adopted it
 	if core.hub and conversation.session:
 		core.hub.on_session(conversation)

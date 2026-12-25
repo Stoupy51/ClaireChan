@@ -44,13 +44,16 @@ def switch(hub: Hub, conversation: Conversation, message: from_client.Model) -> 
 	codex = account in offered.models
 	if codex != (conversation.account in offered.models):
 		hub.switched ^= {conversation.id}
-	conversation.account = account
+	conversation.account, conversation.account_picked = account, True
 	return account, "" if codex == is_claude(message.model) else message.model
 
 
-def kept(hub: Hub, conversation: Conversation, told: str) -> str:
-	""" The account of a conversation whose session told it runs on `told`: one picked during a turn stands until the turn ends. """
-	return (conversation.account if conversation.id in hub.after_turn else "") or told
+def on_session(hub: Hub, conversation: Conversation, event: to_hub.Session) -> None:
+	""" Keeps the session a conversation runs and its account, for the caller to save.
+	An account picked during a turn stands until the turn ends, and a pick ends once a session tells another account. """
+	conversation.session = event.session
+	if event.account != conversation.account and not (conversation.account and conversation.id in hub.after_turn):
+		conversation.account, conversation.account_picked = event.account, False
 
 
 def changes_provider(hub: Hub, conversation: Conversation, runner: str) -> bool:

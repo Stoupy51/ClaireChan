@@ -44,6 +44,8 @@ class Listed(msgspec.Struct, frozen=True):
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
 	resume_at: int = 0
 	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
+	account_picked: bool = False
+	""" Whether the user picked its account by hand, which it then leaves only once that account refuses a turn. """
 
 
 class Picture(msgspec.Struct, frozen=True, omit_defaults=True):
@@ -90,6 +92,7 @@ class Prompt(About, tag="prompt", kw_only=True):
 	session: str = ""
 	""" The session its machine resumes it from, empty when it has none. """
 	account: str = ""
+	account_picked: bool = False
 	cwd: str = ""
 	title: str = ""
 	text: str
@@ -291,8 +294,6 @@ Message = (
 	| Carry | Carried | Tasks | McpCall | Video | Transcribe | Background | Promote
 )
 """ Every message a runner reads. """
-Picked = Prompt | Model | Listed
-""" The messages that carry the model, effort and context window picked for a conversation. """
 DECODER: msgspec.json.Decoder[Message] = msgspec.json.Decoder(Message)
 ENCODER: msgspec.json.Encoder = msgspec.json.Encoder()
 """ Writes a message of the hub, which goes out as a text frame. """

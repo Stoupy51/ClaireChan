@@ -97,6 +97,7 @@ async def prompt(
 		title=conversation.title, text=text, history=history, images=previous + pictures, moved=moved,
 		model=conversation.model, effort=conversation.effort, reviewer=conversation.reviewer, autocompact=conversation.autocompact,
 		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
+		account_picked=conversation.account_picked,
 	)
 	if await hub.send_runner(runner, sent):
 		hub.busy[conversation.id] = runner

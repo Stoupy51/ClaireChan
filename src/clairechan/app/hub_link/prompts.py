@@ -14,21 +14,36 @@ if TYPE_CHECKING:
 # Functions
 def on_choice(bridge: HubBridge, conversation: Conversation, message: to_runner.Model) -> None:
 	""" Keeps what the user picked for the conversation, whose session on another account is told its history unless it resumes it. """
-	choose(bridge.core, conversation, message)
 	if message.account:
-		bridge.core.pool.pick(conversation.id, message.account)
+		bridge.core.pool.pick(message.account, conversation.id)
 		bridge.told.discard(conversation.id)
+	choose(bridge.core, conversation, message, picked=message.account)
 
 
-def choose(core: Core, conversation: Conversation, message: to_runner.Picked, account: str = "") -> None:
-	""" Keeps the model, effort and account the hub names, which a session started with others takes once it runs nothing.
-	An account at its limits is left out: the prompt was sent before the conversation moved away from it. """
+def follow(core: Core, conversation: Conversation, message: to_runner.Prompt | to_runner.Listed) -> None:
+	""" Keeps what the hub names for the conversation, its account too unless that one just refused a turn or is full here:
+	the hub named it before the conversation moved away from it. """
+	pool, account = core.pool, message.account
+	if message.account_picked and pool.refused.get(conversation.id) != account:
+		choose(core, conversation, message, picked=account)
+		return
+
+	choose(core, conversation, message)
+	live = core.sessions.get(conversation.id)
+	if not message.session or account in (conversation.account, conversation.picked) or (live and live.occupied):
+		return
+	if pool.choose(account).name == account:
+		core.registry.move(conversation, pool.find(conversation.account), pool.find(account))
+
+
+def choose(
+	core: Core, conversation: Conversation, message: to_runner.Prompt | to_runner.Model | to_runner.Listed, picked: str = "",
+) -> None:
+	""" Keeps the model, effort and account picked, which a session started with others takes once it runs nothing. """
 	choice = Choice.offered(message.model, message.effort, message.reviewer, message.autocompact)
-	if choice != conversation.choice:
-		conversation.choice = choice
+	if choice != conversation.choice or picked not in ("", conversation.picked):
+		conversation.choice, conversation.picked = choice, picked or conversation.picked
 		core.registry.save()
-	if account not in ("", conversation.account) and core.pool.room(account) > 0:
-		core.pool.picked[conversation.id] = account
 
 
 def took_sent(sent: list[str], prompt: str) -> bool:

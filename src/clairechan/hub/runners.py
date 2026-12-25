@@ -127,8 +127,8 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 
 	kind, fields = to_client.fields_of(event)
 	match event:
-		case to_hub.Session(session=session, account=account):
-			conversation.session, conversation.account = session, accounts.kept(hub, conversation, account)
+		case to_hub.Session():
+			accounts.on_session(hub, conversation, event)
 			hub.store.save(conversation)
 			await hub.broadcast(to_client.changed(conversation))
 			return

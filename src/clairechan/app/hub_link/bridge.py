@@ -11,7 +11,7 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.prompts import choose, echoes, on_choice, resumes, took_sent
+from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, took_sent
 from clairechan.app.hub_link.sisters import CHILD_PREFIX
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.session import Session
@@ -99,7 +99,7 @@ class HubBridge(QObject):
 				account = message.account if message.session else ""
 				conversation = self.core.registry.adopt(conversation_id, message.title, message.session, message.cwd, account)
 				text, before = message.text, self.core.pool.find(conversation.account)
-				choose(self.core, conversation, message, account)
+				follow(self.core, conversation, message)
 				session = self.core.session_of(conversation)
 				switched = before.engine != session.account.engine
 				if message.history and (message.moved or switched or (not resumes(session) and conversation_id not in self.told)):
@@ -211,7 +211,7 @@ class HubBridge(QObject):
 	def take(self, entry: to_runner.Listed) -> Conversation:
 		""" A conversation of the hub, made the PC's: its session and folder kept, so that it resumes where it ran. """
 		conversation = self.core.registry.adopt(entry.id, entry.title, entry.session, entry.cwd, entry.account)
-		choose(self.core, conversation, entry)
+		follow(self.core, conversation, entry)
 		return conversation
 
 	def take_back(self, conversation: Conversation) -> None:
@@ -370,7 +370,7 @@ class HubBridge(QObject):
 			self.link.tell(conversation.id, to_hub.Failed(text=STOPPED))
 
 	def on_session(self, conversation: Conversation) -> None:
-		self.link.tell(conversation.id, to_hub.Session(session=conversation.session, account=conversation.account))
+		self.link.tell(conversation.id, to_hub.Session(session=conversation.session, account=conversation.next_account))
 
 	def on_lost(self, conversation: Conversation) -> None:
 		""" Ends on the hub a turn whose session stopped before it did, with the prompts held for it. """

@@ -23,7 +23,7 @@ from clairechan.app.sessions import session
 from clairechan.claude_code import hooks, mcp_servers, stream
 from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import Account, Pool
-from clairechan.conversations.registry import Conversation
+from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face import actions
 from clairechan.hub_protocol import to_hub
 from clairechan.link import to_core, to_face
@@ -459,6 +459,67 @@ def test_a_prompt_naming_an_account_the_app_forgot_the_pick_of_still_resumes_the
 	core_.hub.on_message(decoded({"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "text": "Encore."}))
 	assert core_.sessions["phone-1"].account.name == "max"
 	assert (tmp_path / "max" / "projects" / "D--site" / "s1.jsonl").read_text(encoding="utf-8") == "said on Pro"
+
+
+def test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until_it_refuses_a_turn(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], tmp_path: Path,
+) -> None:
+	core_, told = paired
+	assert core_.hub
+	conversation = core_.registry.adopt("phone-1", "Site", "s1", account="pro")
+	core_.registry.focus(conversation)
+
+	def restart() -> None:
+		""" The app starts again, and reads that Max is full, which refuses no turn of the conversation yet. """
+		core_.sessions.clear()
+		core_.registry = Registry(tmp_path / "conversations.json", tmp_path / "session_id")
+		core_.pool = Pool(core_.pool.accounts)
+		core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+
+	core_.hub.on_message(decoded({"kind": "model", "conversation": "phone-1", "account": "max"}))
+	# Neither the restart nor the hub coming back undoes a pick that no prompt followed yet
+	restart()
+	told.clear()
+	core_.hub.on_focus()
+	assert to_hub.Event(conversation="phone-1", event=to_hub.Session(session="s1", account="max")) in told
+	core_.type("Encore.")
+	assert core_.focused().account.name == "max"
+
+	restart()
+	core_.type("Et le pied ?")
+	held = core_.focused()
+	assert held.account.name == "max"
+
+	told.clear()
+	core_.on_happened(held, to_hub.Limits(used={}, allowed=False, account="max"))
+	core_.on_happened(held, to_hub.Failed(text="rate_limit"))
+	QApplication.processEvents()
+	assert (core_.focused().account.name, fake(core_.focused()).sent) == ("pro", ["Continue."])
+	assert to_hub.Event(conversation="phone-1", event=to_hub.Session(session="s1", account="pro")) in told
+
+	# A prompt the hub sent before it heard of the refusal does not hold the account again
+	core_.hub.on_message(decoded({
+		"kind": "prompt", "conversation": "phone-1", "session": "s1", "account": "max", "account_picked": True,
+		"text": "Et la tête ?",
+	}))
+	restart()
+	assert core_.focused().account.name == "pro"
+
+
+@pytest.mark.parametrize(("picked", "account"), [(True, "max"), (False, "pro")])
+def test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only_when_picked_by_hand(
+	paired: tuple[app_module.Core, list[to_hub.Frame]], *, picked: bool, account: str,
+) -> None:
+	core_, _told = paired
+	assert core_.hub
+	core_.pool.update("max", {"five_hour": 1.0}, allowed=False)
+	known = {"session": "s1", "account": "max", "account_picked": picked}
+	core_.hub.on_message(decoded({"kind": "conversations", "conversations": [{"id": "phone-1", "runner": "server"} | known]}))
+	core_.hub.on_message(decoded({"kind": "focus", "conversation": "phone-1"}))
+	assert core_.focused().account.name == account
+
+	core_.hub.on_message(decoded({"kind": "prompt", "conversation": "phone-2", "text": "Encore."} | known))
+	assert core_.sessions["phone-2"].account.name == account
 
 
 def test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said_each_time(

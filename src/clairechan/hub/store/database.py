@@ -89,6 +89,7 @@ STEPS: list[tuple[str, ...]] = [
 		"CREATE INDEX moments ON events (at) WHERE kind IN ('prompt', 'asked', 'reply', 'failed', 'died')",
 	),
 	("CREATE TABLE dismissed (conversation TEXT PRIMARY KEY, at REAL NOT NULL)",),
+	("ALTER TABLE conversations ADD COLUMN account_picked INTEGER NOT NULL DEFAULT 0",),
 ]
 """ The statements that bring the schema from a version to the next, one transaction each, `PRAGMA user_version` being the number
 of those a database went through. A fresh database starts with the columns in `SCHEMA` and applies the remaining steps. """

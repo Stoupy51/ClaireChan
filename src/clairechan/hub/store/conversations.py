@@ -47,6 +47,8 @@ class Conversation:
 	""" The tokens its context fills before it is compacted, 0 for the default of the machine that runs it. """
 	resume_at: int = 0
 	""" Unix seconds when the hub tells it to go on after its plan's limits, 0 unless the user asked for that. """
+	account_picked: bool = False
+	""" Whether the user picked `account` by hand, until its machine tells that the conversation goes on with another. """
 
 	def public(self) -> to_runner.Listed:
 		""" What a client is told of it. """

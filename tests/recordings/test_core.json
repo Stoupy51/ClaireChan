@@ -1,81 +1,90 @@
 {
 	"test_a_chatgpt_turn_drives_the_pc_hooks_and_permissions": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_claude_model_picked_on_the_hub_moves_a_chatgpt_conversation_to_claude_told_what_was_said[ordinary]": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_claude_model_picked_on_the_hub_moves_a_chatgpt_conversation_to_claude_told_what_was_said[sister]": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_clear_closes_the_session_and_the_next_one_starts_from_the_new_id": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_codex_sister_reports_back_to_the_parent_in_the_same_folder": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_conversation_left_aside_closes_after_a_while_without_a_turn": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_conversation_put_on_chatgpt_then_back_on_claude_is_told_what_was_said_each_time": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only_when_picked_by_hand[False-pro]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_a_conversation_the_hub_hands_over_keeps_an_account_near_its_limits_only_when_picked_by_hand[True-max]": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_conversation_whose_account_hits_its_limits_goes_on_with_another": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_model_picked_during_a_turn_starts_her_session_again_on_the_next_prompt": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_new_conversation_starts_on_the_account_picked_on_the_hub_and_a_started_one_stays_on_its_own": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither_her_face_nor_the_hub": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_prompt_naming_an_account_the_app_forgot_the_pick_of_still_resumes_the_transcript_another_wrote": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_server_switched_off_is_denied_to_the_sessions_once_she_has_nothing_running": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_session_is_told_whether_the_hub_listens_as_it_starts": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_session_that_loads_a_new_server_makes_it_known_and_remembered": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}",
 		"file mcp_servers: {*: [str]}"
 	],
 	"test_a_stuck_session_shows_its_screen_on_her_face_or_in_the_thread_of_a_conversation_she_does_not_show": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+	],
+	"test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until_it_refuses_a_turn": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_transcript_even_after_it_hit_its_limits": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_handing_off_long_work_follows_the_assistant_badge_without_interrupting_a_turn": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_her_face_follows_the_conversation_her_voice_talks_to_and_hears_when_another_ends": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_her_face_is_told_the_hubs_tools_its_sister_sessions_take": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_stopping_a_headless_conversation_interrupts_its_turn": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_reasoning_read_in_the_transcript_of_a_remote_control_session_reaches_the_hub": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_remote_control_mode_moves_to_another_claude_account_at_its_limits_never_to_codex": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	],
 	"test_the_remote_control_mode_runs_a_session_per_conversation": [
-		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, picked: str, reviewer: str, session: str, title: str, updated: number}], focused: str}"
 	]
 }

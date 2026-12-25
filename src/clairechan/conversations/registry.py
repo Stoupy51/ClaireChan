@@ -11,8 +11,8 @@ from pathlib import Path
 import msgspec
 import stouputils as stp
 
-from clairechan.claude_code import HOME, SESSION_ID, Choice
-from clairechan.conversations.accounts import DEFAULT
+from clairechan.claude_code import HOME, SESSION_ID, Choice, transcripts
+from clairechan.conversations.accounts import DEFAULT, Account
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
 
@@ -38,6 +38,8 @@ class Conversation:
 	session: str = ""
 	""" The session Claude Code resumes it from, known once a hook reports it. """
 	account: str = DEFAULT
+	picked: str = ""
+	""" The account the user picked for it, which its sessions start on until that account refuses a turn. """
 	updated: float = 0.0
 	""" When it last started or ended a turn, in seconds since the epoch. """
 	cwd: str = ""
@@ -57,6 +59,11 @@ class Conversation:
 	@choice.setter
 	def choice(self, choice: Choice) -> None:
 		self.model, self.effort, self.reviewer, self.autocompact = choice.model, choice.effort, choice.reviewer, choice.autocompact
+
+	@property
+	def next_account(self) -> str:
+		""" The account its next session starts on, unless it is one the user did not pick and it nears its limits. """
+		return self.picked or self.account
 
 	@property
 	def blank(self) -> bool:
@@ -139,6 +146,16 @@ class Registry:
 		self.conversations.insert(0, conversation)
 		self.save()
 		return conversation
+
+	def move(self, conversation: Conversation, previous: Account, account: Account) -> None:
+		""" Has the conversation go on with another account, its transcript copied to that account's folder. """
+		LOG.info("Conversation %s moves from the account %s to %s", conversation.id[:8], previous.name, account.name)
+		if previous.engine == account.engine == "claude":
+			transcripts.carry(conversation.session, previous.projects, account.projects)
+		else:
+			conversation.session = ""
+		conversation.account = account.name
+		self.save()
 
 	def remove(self, conversation_id: str) -> bool:
 		""" Forgets a conversation, and says whether her voice talked to it: it then talks to the last one used, or a new one. """
