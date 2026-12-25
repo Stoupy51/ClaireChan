@@ -1,5 +1,6 @@
 """ Where Claire shows up as screens come and go, how her mouth follows her voice, and how she is closed. """
 # Imports
+import ctypes
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -17,6 +18,8 @@ from clairechan.config import Config
 from clairechan.conversations import registry
 from clairechan.face import reconfigure, windows as windows_module
 from clairechan.face.actions.agents import service as agents
+from clairechan.face.actions.desktop import presence
+from clairechan.face.actions.desktop.presence import WS_CAPTION
 from clairechan.face.assistant import Assistant
 from clairechan.face.avatar import CROSSFADE_S, SPRITE_HEIGHT, SPRITE_TOP, Avatar
 from clairechan.face.avatar.pill import Pill
@@ -28,6 +31,7 @@ from clairechan.link import to_core
 # Constants
 WIDE: QRect = QRect(0, 0, 2560, 1400)
 """ A screen roomier than the offscreen platform's, for a big bubble. """
+WS_POPUP: int = 0x80000000
 
 
 # Functions
@@ -120,6 +124,17 @@ def test_a_click_on_her_does_what_the_tray_picked_opening_the_session_unless_tol
 	click(3)
 	assert (closed, shown, windows.assistant.config.click) == ([True], [], "close")
 	windows.tray.hide()
+
+
+@pytest.mark.parametrize(("style", "height", "fills"), [(WS_POPUP, 1.0, True), (WS_POPUP, 0.9, False), (WS_CAPTION, 1.0, False)])
+def test_only_a_window_that_hides_the_whole_screen_without_a_title_bar_lets_the_clicks_through_her(
+	style: int, height: float, *, fills: bool,
+) -> None:
+	user = ctypes.windll.user32
+	width, whole = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
+	window = user.CreateWindowExW(0, "Static", None, ctypes.c_uint(style), 0, 0, width, round(whole * height), None, None, None, None)
+	assert presence.fills_screen(window) is fills
+	user.DestroyWindow(window)
 
 
 def test_a_screen_unplugged_sends_her_to_the_main_one_without_forgetting_her_place(app: QApplication, tmp_path: Path) -> None:
