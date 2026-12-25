@@ -139,6 +139,8 @@ def live_tab(chrome: Devtools, *, touch: bool) -> Generator[Gestures]:
 	with opened(chrome, server, touch=touch) as page:
 		if not touch:
 			page.call("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+		# Windows Server, as on the CI, asks every page for less motion
+		page.call("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "no-preference"}]})
 		loaded(page, f"http://127.0.0.1:{server.server_port}/")
 		eventually(lambda: page.run("Boolean(window.__greeted)"), "the hub to greet the page")
 		# A phone has the tab in its drawer, a PC among the icons of its right side
