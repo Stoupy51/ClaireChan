@@ -2587,8 +2587,22 @@
 				"type": "object"
 			},
 			"Child": {
-				"description": "A sister session the PC started in the background, with the steps its transcript gained since its `start` first ones. ",
+				"description": "A sister session: the steps its transcript gained since its `start` first ones, and what it `asked`, None when unknown. ",
 				"properties": {
+					"asked": {
+						"anyOf": [
+							{
+								"items": {
+									"$ref": "#/$defs/Asked"
+								},
+								"type": "array"
+							},
+							{
+								"type": "null"
+							}
+						],
+						"default": null
+					},
 					"conversation": {
 						"type": "string"
 					},

@@ -1,0 +1,35 @@
+{
+	"test_a_claude_code_that_died_is_told_again_once_what_it_had_not_answered": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}, {account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
+	],
+	"test_a_codex_sister_cut_by_a_restart_goes_on_and_reports_to_its_parent": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_a_cut_turn_the_server_took_over_is_left_to_it": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_a_failed_turn_is_told_again_on_another_account_with_its_prompt": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
+	],
+	"test_a_prompt_said_during_a_turn_survives_a_restart_unless_the_phone_cancelled_it": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
+	],
+	"test_a_restart_of_the_app_tells_again_what_the_turn_it_cut_had_not_answered": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
+	],
+	"test_a_turn_that_ended_or_was_stopped_is_not_told_again": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_a_turn_that_failed_on_no_limit_is_not_told_again": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_a_user_who_quits_drops_the_running_turn": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_her_face_starting_again_on_other_rules_has_the_turn_it_cuts_told_again": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
+	"test_the_hub_shows_what_the_app_tells_again_as_the_apps": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}, {account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
+	]
+}

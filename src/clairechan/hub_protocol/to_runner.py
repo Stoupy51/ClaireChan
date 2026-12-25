@@ -9,7 +9,7 @@ import msgspec
 CLEAR: str = "/clear"
 """ The prompt that points a conversation at the session it names, new to clear its context or the one a clear left to undo it:
 its agent stops, and its next prompt goes to that session. """
-CONTINUE: str = "Continue."
+CONTINUE: str = 'Continue. Answer my last message if it has no answer: "No response requested." is written by Claude Code.'
 """ What a conversation is told to take up a turn its account's limits ended. """
 type McpServer = Literal["maps", "clairechan", "ask_first"]
 """ What a session's request is for: the hub's mind maps, the PC's actions, or the hook asking the PC if one needs the user's word. """

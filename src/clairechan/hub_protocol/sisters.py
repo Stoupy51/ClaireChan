@@ -17,6 +17,7 @@ from clairechan.claude_code.thinking import Thought
 from clairechan.conversations.accounts import DEFAULT, Pool
 from clairechan.hub_protocol import steps, to_hub
 from clairechan.hub_protocol.events import outcome_of, tool_of
+from clairechan.hub_protocol.sister_asks import Asks
 from clairechan.paths import APP_DATA
 
 # Constants
@@ -41,14 +42,17 @@ class Made(msgspec.Struct, frozen=True):
 
 class News:
 	""" What the hub is told of a child, each time something changed: its `state` ("running", "done" or "failed"),
-	and once its session is known, its folder and the `events` its transcript gained, `start` being how many came before. """
+	and once its session is known, its folder, the requests it waits on and the `events` its transcript gained,
+	`start` being how many came before. """
 
-	def __init__(self, child_id: str, name: str, pool: Pool) -> None:
+	def __init__(self, child_id: str, name: str, pool: Pool, config: Path | None) -> None:
 		self.child_id, self.name, self.pool = child_id, name, pool
 		self.made = made().get(child_id)
 		self.session = self.cwd = self.state = ""
-		self.told = ("", "", "")
-		""" The session, the folder and the state the hub was last told. """
+		self.asks = Asks(child_id, config)
+		self.asked: list[to_hub.Asked] | None = None
+		self.told: tuple[object, ...] = ()
+		""" What the hub was last told but the steps, as `status` gives it. """
 		self.tail: transcripts.Tail | None = None
 		self.progress = Progress()
 		self.at = time.time()
@@ -56,9 +60,11 @@ class News:
 		self.sent = 0
 		""" How many events the hub was told. """
 
-	def of(self, session: str, state: str) -> Iterator[to_hub.Child]:
+	def of(self, row: background.Row, state: str) -> Iterator[to_hub.Child]:
 		""" What changed since the last poll, in several parts when the transcript gained more than a `Tail` reads at once. """
-		self.session, self.state = session or self.session, state
+		self.session, self.state = row.session_id or self.session, state
+		if (asked := self.asks.read(row)) is not None:
+			self.asked = asked
 		if self.tail is None and self.session and (paths := self.pool.transcripts(self.session)):
 			# The account it last ran on wrote the longest one
 			self.tail = transcripts.Tail(max(paths, key=lambda path: path.stat().st_size), self.session)
@@ -76,15 +82,18 @@ class News:
 
 		if state != "running":
 			events += [kept(step, self.at) for step in self.progress.end()]
-		if events or self.told != (self.session, self.cwd, self.state):
+		if events or self.told != self.status():
 			yield self.child(events)
 
+	def status(self) -> tuple[object, ...]:
+		return self.session, self.cwd, self.state, self.asked
+
 	def child(self, events: list[dict[str, object]]) -> to_hub.Child:
-		self.told, start = (self.session, self.cwd, self.state), self.sent
+		self.told, start = self.status(), self.sent
 		self.sent += len(events)
 		return to_hub.Child(
 			conversation=self.made.conversation if self.made else CHILD_PREFIX + self.child_id, title=self.name, state=self.state,
-			session=self.session, cwd=self.cwd, start=start, events=events,
+			session=self.session, cwd=self.cwd, start=start, events=events, asked=self.asked,
 		)
 
 	def events_of(self, row: dict[str, object]) -> list[dict[str, object]]:

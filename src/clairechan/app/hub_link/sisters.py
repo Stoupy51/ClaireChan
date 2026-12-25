@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 # Constants
 type Asked = (
 	to_runner.ChildPrompt | to_runner.Model | to_runner.Promote | to_runner.Stop | to_runner.Background | to_runner.Context
+	| to_runner.Verdict
 )
 """ What the hub asks of a sister session, as of any conversation. """
 
@@ -47,6 +48,18 @@ class Teller(sisters.Teller):
 
 
 # Functions
+def on_verdict(bridge: HubBridge, message: to_runner.Verdict) -> None:
+	""" Answers a permission request from another device: one of her conversations', which her face then stops asking,
+	or a sister session's. """
+	if not bridge.core.registry.get(message.conversation):
+		on_message(bridge, message)
+		return
+	answer = bridge.core.permissions.answer_by_id
+	number = answer(message.conversation, message.request, allowed=message.allowed, answers=message.answers)
+	if number is not None:
+		bridge.settled.emit(number)
+
+
 def on_message(bridge: HubBridge, message: Asked) -> None:
 	""" Has her face, which holds the terminals of the sister sessions, do what the hub asks of one. A choice restarts it:
 	typed into it, `/model` and `/effort` would change the defaults of its account too. """
@@ -68,6 +81,8 @@ def on_message(bridge: HubBridge, message: Asked) -> None:
 				PEER.send(to_face.MakeChild(conversation=entry, text=typed))
 			else:
 				PEER.send(to_face.TellChild(id=child_id, text=typed))
+		case to_runner.Verdict(request=request, allowed=allowed, answers=answers):
+			PEER.send(to_face.AnswerChild(id=child_id, request=request, allowed=allowed, answers=answers))
 		case to_runner.Promote():
 			PEER.send(to_face.ReleaseChild(id=child_id))
 		case to_runner.Stop():

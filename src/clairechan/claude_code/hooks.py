@@ -151,6 +151,7 @@ class PermissionRequest(ToolEvent, tag=PERMISSION_REQUEST):
 	""" A tool call waits for the user's permission. """
 	request: str = ""
 	""" The id the app gives the request, which Claude Code does not send. """
+	agent_id: str = ""
 
 
 class Named(msgspec.Struct):

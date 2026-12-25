@@ -36,3 +36,29 @@ def test_a_request_keeps_its_buttons_while_other_calls_run_beside_it_until_the_t
 		tell(page, happened | {"event": {"id": 10, "kind": "said", "at": 4, "text": "Read."}})
 		assert page.run(buttons) == [0, 0, 0]
 
+
+def test_a_request_of_a_sister_session_stays_open_until_its_machine_says_it_waits_no_more(chrome: Devtools) -> None:
+	history: list[JsonDict] = [
+		{"id": 1, "kind": "tool", "at": 1, "tool": "Agent", "input": {"description": "Tests"}, "use": "t1"},
+		{"id": 2, "kind": "asked", "at": 2, "request": "r1", "tool": "Read", "input": {"file_path": "a.py"}},
+	]
+	happened: JsonDict = {"kind": "event", "conversation": "c1"}
+	buttons = "document.querySelectorAll('.ask .buttons button').length"
+	with driven(chrome, history, ".ask", touch=False) as page:
+		tell(page, {
+			"kind": "conversation", "id": "c1", "title": "Tests", "runner": "pc", "account": "default", "updated": 3, "cwd": "",
+			"session": "s1", "child": "running", "model": "opus", "effort": "high",
+		})
+		# One of its agents waits while the session itself goes on
+		tell(page, happened | {"event": {"id": 3, "kind": "result", "use": "t1", "failed": False, "text": "", "images": []}})
+		tell(page, happened | {"event": {"id": 4, "kind": "said", "at": 3, "text": "An agent runs the tests."}})
+		assert page.run(buttons) == 2
+
+		page.press("document.querySelector('.ask .no')")
+		assert page.run(buttons) == 0
+		# Its machine could not answer: the request still waits
+		tell(page, happened | {"event": {"id": 5, "kind": "failed", "at": 4, "text": "Its terminal did not open."}})
+		assert page.run(buttons) == 2
+		tell(page, happened | {"event": {"id": 6, "kind": "answered", "at": 5, "request": "r1"}})
+		assert page.run(buttons) == 0
+

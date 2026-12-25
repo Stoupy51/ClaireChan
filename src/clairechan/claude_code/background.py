@@ -45,6 +45,8 @@ class Row(msgspec.Struct, frozen=True, rename="camel"):
 	name: str = ""
 	status: str = ""
 	""" What its process does, "busy", "idle" or "waiting" for a permission, empty when it has none. """
+	since: int = 0
+	""" When its process took that status, in milliseconds since 1970, another time for each dialog it waits in. """
 
 
 class Process(msgspec.Struct, frozen=True, rename="camel"):
@@ -53,6 +55,7 @@ class Process(msgspec.Struct, frozen=True, rename="camel"):
 	session_id: str
 	status: str = ""
 	""" Missing from the file of a `claude -p`. """
+	status_updated_at: int = 0
 	name: str = ""
 	job_id: str = ""
 	""" The id of a background session, empty for another. """
@@ -65,6 +68,14 @@ class Job(msgspec.Struct, frozen=True, rename="camel"):
 	updated_at: datetime
 	name: str = ""
 	cwd: str = ""
+
+
+class Dialog(msgspec.Struct, frozen=True):
+	""" What the job of a background session tells of the dialog it waits in. """
+	needs: str = ""
+	""" Such as "approve Bash: ls", with the whole command on one line, or "answer: " and a question. """
+	block: dict[str, object] = {}
+	""" The `questions` it asks, without which of them take several answers. """
 
 
 # Functions
@@ -101,7 +112,7 @@ def live(config: Path | None = None) -> dict[str, Row]:
 	return {
 		process.job_id: Row(
 			state="working" if process.status == "busy" else resting_state(process, env),
-			session_id=process.session_id, name=process.name, status=process.status,
+			session_id=process.session_id, name=process.name, status=process.status, since=process.status_updated_at,
 		)
 		# A crash leaves the file behind
 		for process in processes if process.job_id and psutil.pid_exists(process.pid)
@@ -180,26 +191,53 @@ def choice_of(flags: list[str]) -> Choice:
 	return Choice.offered(model, given.get("--effort", ""))
 
 
-def change_flags(child_id: str, env: Mapping[str, str], choice: Choice) -> None:
+def change_flags(child_id: str, env: Mapping[str, str], choice: Choice, settings: Mapping[str, object]) -> None:
 	""" Writes what a child runs with next into the options `claude respawn` gives it, as a running one reads none again.
 	What the choice leaves empty stays, and so does the exact model of a family the child already runs. """
-	given = settings_of(child_id, env)
 	file = job_file(child_id, env)
 	job = json.loads(job_text(file))
-	flags: list[str] = job["respawnFlags"]
-	settings = json.dumps((json.loads(given) if given else {}) | {"autoCompactWindow": choice.autocompact})
-	changes = {
-		"--model": choice.model if choice.model != choice_of(flags).model else "",
-		"--effort": choice.effort,
-		"--settings": settings if choice.autocompact else "",
-	}
-	for option, value in changes.items():
-		if value and option in flags:
-			flags[flags.index(option) + 1] = value
-		elif value:
-			flags += [option, value]
+	window = {"autoCompactWindow": choice.autocompact} if choice.autocompact else {}
+	flags = with_settings(job["respawnFlags"], {**settings, **window})
+	if choice.model and choice.model != choice_of(flags).model:
+		flags = with_option(flags, "--model", choice.model)
+	if choice.effort:
+		flags = with_option(flags, "--effort", choice.effort)
+
 	with stp.super_open(file, "w") as stream:
-		stream.write(json.dumps(job))
+		stream.write(json.dumps(job | {"respawnFlags": flags}))
+
+
+def with_settings(flags: list[str], settings: Mapping[str, object]) -> list[str]:
+	""" The options with these settings added to the `--settings` they hold, whose hooks of the other events stay.
+
+	>>> flags = with_settings(["--settings", '{"hooks": {"Stop": []}, "model": "opus"}'], {"hooks": {"PreToolUse": []}})
+	>>> flags[1]
+	'{"hooks": {"Stop": [], "PreToolUse": []}, "model": "opus"}'
+	"""
+	given = flags[flags.index("--settings") + 1] if "--settings" in flags else "{}"
+	# The user may have named a file in place of the settings
+	own = json.loads(given if given.lstrip().startswith("{") else Path(given).read_text(encoding="utf-8"))
+	merged = {**own, **settings}
+	if "hooks" in own and "hooks" in settings:
+		merged["hooks"] = own["hooks"] | settings["hooks"]
+	return with_option(flags, "--settings", json.dumps(merged))
+
+
+def with_option(flags: list[str], option: str, value: str) -> list[str]:
+	""" The options with this one given the value, in place of the one it had.
+
+	>>> with_option(["--effort", "low", "-n", "Tests"], "--effort", "max"), with_option([], "--effort", "max")
+	(['--effort', 'max', '-n', 'Tests'], ['--effort', 'max'])
+	"""
+	if option not in flags:
+		return [*flags, option, value]
+	at = flags.index(option) + 1
+	return [*flags[:at], value, *flags[at + 1:]]
+
+
+def dialog(child_id: str, config: Path | None) -> Dialog:
+	""" The dialog a background session waits in, one that says nothing when it waits in none. """
+	return msgspec.json.decode(job_text(job_file(child_id, environment(config))), type=Dialog)
 
 
 def broken_job(child_id: str, env: Mapping[str, str]) -> str | None:

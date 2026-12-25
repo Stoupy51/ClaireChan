@@ -13,6 +13,9 @@
 		"file sessions/*: {jobId: str, name: str, pid: number, sessionId: str, status: str}",
 		"file sessions/*: {pid: number, sessionId: str}"
 	],
+	"test_what_a_sister_asks_is_told_aloud_once_but_not_while_she_asks_something_herself": [
+		"link asking: {kind: str, on: bool, questions: bool}"
+	],
 	"test_whether_a_sister_wakes_her_survives_her_face_starting_again[False]": [
 		"file children: {}"
 	],

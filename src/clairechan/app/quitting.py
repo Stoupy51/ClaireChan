@@ -18,8 +18,11 @@ COMPACT_TIMEOUT_MS: int = 180_000
 
 # Functions
 def quit_from_menu(core: Core) -> None:
-	""" The user's quit, which also stops the transcription, where a restart or another instance goes on with it. """
+	""" The user's quit, which also ends the transcription and the running turns.
+	A restart or another instance goes on with them. """
 	MEETING.stop()
+	for conversation in core.registry.conversations:
+		core.cut.answered(conversation)
 	shut_down(core)
 
 

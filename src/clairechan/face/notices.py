@@ -2,10 +2,13 @@
 # Imports
 import logging
 
+from clairechan.conversations.permission import QUESTION_TOOL, questions_of
 from clairechan.face import avatar as avatar_module
 from clairechan.face.actions.agents.ending import Ending
 from clairechan.face.assistant import Assistant
+from clairechan.face.permission.view import bubble_markdown, escaped
 from clairechan.face.presence import HEARD_MS, reading_ms
+from clairechan.hub_protocol.to_hub import Asked
 from clairechan.i18n import tr
 
 # Constants
@@ -51,6 +54,25 @@ def tell_sister_ended(assistant: Assistant, ending: Ending) -> None:
 	assistant.appear("sad" if ending.failed else "present", bubble=ending.shown)
 	assistant.presence.stay(reading_ms(ending.shown))
 	assistant.say_aloud(ending.spoken)
+
+
+def tell_sister_asks(assistant: Assistant, name: str, request: Asked) -> None:
+	""" A sister session waits for the user's answer, which the hub's devices take: she tells it, unless she asks one herself. """
+	LOG.info("The sister session %s asks: %s", name, request.tool)
+	if assistant.asking:
+		return
+	tool_input = request.input or {}
+	if questions := questions_of(tool_input) if request.tool == QUESTION_TOOL else []:
+		said = tr(f"{name} has a question for you.", f"{name} te pose une question.")
+		asked = "\n\n".join(f"**{escaped(question['header'])}** : {escaped(question['question'])}" for question in questions)
+	else:
+		said = tr(f"{name} needs your OK.", f"{name} a besoin de ton accord.")
+		asked = bubble_markdown(request.tool, tool_input)
+	shown = f"{said}\n\n{asked}\n\n{tr('Answer it on the hub.', 'Réponds-lui sur le hub.')}"
+	avatar_module.chime("done")
+	assistant.appear("present", bubble=shown)
+	assistant.presence.stay(reading_ms(shown))
+	assistant.say_aloud(said)
 
 
 def tell_account_switched(assistant: Assistant, account: str) -> None:

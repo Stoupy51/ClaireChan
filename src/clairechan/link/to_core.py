@@ -5,6 +5,7 @@ from typing import dataclass_transform
 import msgspec
 from stouputils.typing import JsonDict
 
+from clairechan.hub_protocol.to_hub import Asked
 from clairechan.link import Reply
 
 
@@ -129,6 +130,8 @@ class Child(ToCore, tag="child"):
 	""" How many events came before `events`. """
 	events: list[JsonDict] = []
 	""" The steps its transcript gained, in the format the hub shows. """
+	asked: list[Asked] | None = None
+	""" The requests it waits on now, None when they are not known. """
 
 
 class ChildRefused(ToCore, tag="child_refused"):

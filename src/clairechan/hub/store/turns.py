@@ -7,7 +7,7 @@ from collections.abc import Iterable
 import msgspec
 
 from clairechan.conversations.permission import Asked
-from clairechan.hub.store.conversations import Conversations
+from clairechan.hub.store.conversations import ASKS, Conversations
 
 # Constants
 MOMENTS: str = "kind IN ('prompt', 'asked', 'reply', 'failed', 'died')"
@@ -84,6 +84,15 @@ class Turns(Conversations):
 			(conversation_id, after, *kinds, last),
 		)
 		return steps_of(rows)[::-1]
+
+	def open_asks(self, conversation_id: str, after: int) -> list[Step]:
+		""" The requests asked after the event numbered `after` that nothing settled since, oldest first. """
+		found: dict[str, Step] = {}
+		for step in self.steps(conversation_id, after, ASKS):
+			found.pop(step.request, None)
+			if step.kind == "asked":
+				found[step.request] = step
+		return list(found.values())
 
 	def moments(self, since: float, last: int) -> list[Step]:
 		""" The `last` events that started a conversation, asked something or ended a turn since `since`, oldest first,

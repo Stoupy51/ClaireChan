@@ -1,0 +1,8 @@
+{
+	"test_a_sister_session_without_the_hook_takes_the_answer_in_its_terminal": [
+		"file sessions/*: {jobId: str, pid: number, sessionId: str, status: str, statusUpdatedAt: number}"
+	],
+	"test_an_answer_never_allows_more_than_the_call_it_was_given_for": [
+		"file sessions/*: {jobId: str, pid: number, sessionId: str, status: str, statusUpdatedAt: number}"
+	]
+}

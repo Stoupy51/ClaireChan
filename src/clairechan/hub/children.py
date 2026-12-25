@@ -7,7 +7,7 @@ import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.hub import accounts, from_client, live_view, placement, queues, runners, to_client
-from clairechan.hub.store import CHILD_STATES, Conversation, Store
+from clairechan.hub.store import ASKS, CHILD_STATES, Conversation, Store
 from clairechan.hub_protocol import steps, to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
 
@@ -116,6 +116,22 @@ async def on_child(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	await hub.broadcast(to_client.Changed(**msgspec.structs.asdict(conversation.public()), rewritten=rewritten))
 
 
+async def follow_asks(hub: Hub, runner: str, message: to_hub.Child) -> None:
+	""" Asks the clients the requests a sister session waits on, as those of a conversation, and closes those that wait no more:
+	answered anywhere, or lost with its process. """
+	conversation = hub.store.conversation(message.conversation)
+	asked = message.asked if message.state == "running" else []
+	if asked is None or not conversation or not conversation.child or message.state not in CHILD_STATES:
+		return
+
+	waiting = {step.request for step in hub.store.open_asks(conversation.id, hub.store.made_sister(conversation.id))}
+	for request in waiting - {each.request for each in asked}:
+		await runners.on_event(hub, runner, conversation.id, to_hub.Answered(request=request))
+	for each in asked:
+		if each.request not in waiting:
+			await runners.on_event(hub, runner, conversation.id, each)
+
+
 async def on_made(hub: Hub, runner: str, message: to_hub.Child) -> None:
 	""" Lists as a sister session a conversation its machine made one. Its history stays, and its steps follow from here. """
 	conversation = hub.store.conversation(message.conversation)
@@ -152,7 +168,7 @@ def follow_child(
 	A runner that tells steps after some the hub never had is ignored until it tells them all.
 	A new prompt takes the pictures `sent` with it, which leave that list, or those of the same prompt it replaces,
 	and a tool's result keeps its own apart. """
-	kept = store.events(conversation_id, after=store.made_sister(conversation_id), skip=max(start - 1, 0))
+	kept = store.events(conversation_id, after=store.made_sister(conversation_id), skip=max(start - 1, 0), without=ASKS)
 	if start and not kept:
 		return [], False
 	kept = kept[1:] if start else kept
@@ -185,8 +201,8 @@ def recent_steps(store: Store, runner: str) -> dict[str, list[str]]:
 	""" The digests of the steps kept of the runner's sister sessions updated in the last `RECENT_S`, by their conversation's id. """
 	since = time.time() - RECENT_S
 	return {
-		child.id: steps.digests(store.events(child.id, after=store.made_sister(child.id))) for child in store.conversations()
-		if child.child and child.runner == runner and child.updated > since
+		child.id: steps.digests(store.events(child.id, after=store.made_sister(child.id), without=ASKS))
+		for child in store.conversations() if child.child and child.runner == runner and child.updated > since
 	}
 
 

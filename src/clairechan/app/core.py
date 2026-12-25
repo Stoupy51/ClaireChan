@@ -7,7 +7,6 @@ import base64
 import concurrent.futures
 import logging
 import re
-import time
 import webbrowser
 from functools import partial
 from typing import assert_never
@@ -24,6 +23,7 @@ from clairechan.app.permissions import Permissions
 from clairechan.app.quitting import quit_from_menu
 from clairechan.app.reload import Reload
 from clairechan.app.sessions import desktop
+from clairechan.app.sessions.cut import CutTurns
 from clairechan.app.sessions.hook_server import HookServer
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.session import DENIED, Session
@@ -48,8 +48,6 @@ from clairechan.voice.speech import Voice
 
 # Constants
 LOG: logging.Logger = logging.getLogger("clairechan")
-SESSION_RETRY_S: float = 60.0
-""" A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
 TIDY_MS: int = 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
 RESTART_DELAY_MS: int = 2500
@@ -72,6 +70,7 @@ class Core(QObject):
 		self.turns: dict[str, list[tuple[str, str]]] = {}
 		self.sessions: dict[str, Session] = {}
 		self.sisters = Sisters(self)
+		self.cut = CutTurns(self)
 		tools.core = self
 		self.reload = Reload(self)
 		""" Takes in new code: the followed branch and the changes to it. """
@@ -95,6 +94,7 @@ class Core(QObject):
 		match message:
 			case to_core.Hello() as offer:
 				self.take_tools(offer)
+				self.cut.tell_again()
 				PEER.send(to_face.Welcome(self.tools.urls["child"], self.engine.terminal, desktop.hub_servers(self)))
 				self.permissions.replay()
 				self.face.on_hello()
@@ -106,6 +106,7 @@ class Core(QObject):
 			case to_core.ConfirmModel(conversation=conversation_id, model=model):
 				desktop.confirm_model(self, conversation_id, model)
 			case to_core.RestartSession():
+				self.cut.drop_running()
 				self.restart_sessions()
 			case to_core.Interrupt():
 				if session := self.sessions.get(self.registry.focused):
@@ -137,7 +138,7 @@ class Core(QObject):
 					self.hub.on_child(message)
 			case to_core.ChildRefused():
 				if self.hub:
-					self.hub.on_child_refused(message)
+					self.hub.link.tell(message.conversation, to_hub.Failed(text=message.text))
 			case to_core.AgentsLogged():
 				if self.hub:
 					self.hub.tell_agent_usage()
@@ -217,6 +218,7 @@ class Core(QObject):
 
 		previous = self.pool.find(conversation.account).engine
 		session = self.focused()
+		self.cut.asked(conversation, text)
 		if session.busy and self.hub:
 			self.hub.hold(conversation, text)
 		else:
@@ -237,6 +239,7 @@ class Core(QObject):
 			return
 		session.on_hook(event)
 		conversation = session.conversation
+		self.cut.on_hook(conversation, event)
 		remote = self.hub.on_hook(conversation, event) if self.hub else False
 		if isinstance(event, claude_hooks.UserPromptSubmit):
 			self.turns.setdefault(conversation_id, []).append(("User", event.prompt))
@@ -288,7 +291,7 @@ class Core(QObject):
 			case stream.Asked(request=request, tool=tool, input=tool_input):
 				self.permissions.add(session, request, tool, tool_input)
 			case to_hub.Died():
-				self.on_session_died(session)
+				self.cut.on_session_died(session)
 			case to_hub.Expired(request=request):
 				self.permissions.expire(session, request)
 			case to_hub.Limits(used=used, allowed=allowed, resets=resets):
@@ -304,12 +307,16 @@ class Core(QObject):
 		# A death reaches the hub only when it loses a turn, which `lost` tells
 		if self.hub and not isinstance(told, stream.Started | stream.Asked | to_hub.Died):
 			self.hub.link.tell(session.conversation.id, told)
-		if isinstance(told, to_hub.Failed) and told.text != STOPPED and (told.retry_at or self.pool.room(session.account.name) <= 0):
-			QTimer.singleShot(0, partial(desktop.on_rate_limit, self, session, told.retry_at))
+		if isinstance(told, to_hub.Failed):
+			if told.text != STOPPED and (told.retry_at or self.pool.room(session.account.name) <= 0):
+				QTimer.singleShot(0, partial(desktop.on_rate_limit, self, session, told.retry_at))
+			else:
+				self.cut.answered(session.conversation)
 
 	def on_stopped(self, session: Session) -> None:
 		""" Ends the stopped turn on the hub and, for the conversation her voice talks to, on her face. """
 		self.permissions.forget(session)
+		self.cut.answered(session.conversation)
 		if self.hub:
 			self.hub.on_stopped(session.conversation, told=isinstance(session, StreamSession))
 		if session.conversation.id == self.registry.focused:
@@ -322,26 +329,6 @@ class Core(QObject):
 		""" Tells the hub the turn of a session that stops is lost, so that its conversation does not wait for it forever. """
 		if self.hub and session.occupied:
 			self.hub.on_lost(session.conversation)
-
-	def on_session_died(self, session: Session) -> None:
-		conversation = session.conversation
-		if self.sessions.get(conversation.id) is not session:
-			return
-		self.lost(session)
-		self.tools.revoke(conversation.id)
-		if conversation.id in self.sisters.waiting_sisters:
-			self.sisters.finish_sister(conversation, "The session stopped unexpectedly.")
-		del self.sessions[conversation.id]
-		self.permissions.forget(session)
-		if conversation.id != self.registry.focused:
-			LOG.warning("Claude Code of the conversation %s stopped by itself", conversation.id[:8])
-			return
-		if time.monotonic() - session.started_at < SESSION_RETRY_S:
-			LOG.error("Claude Code stopped right after it started: it is not started again before the next prompt")
-			return
-		LOG.warning("Claude Code stopped by itself: starting it again on the same conversation")
-		self.focused()
-		PEER.send(to_face.SessionLost())
 
 	def listen_to(self, conversation: Conversation) -> None:
 		self.registry.focus(conversation)
@@ -364,7 +351,7 @@ class Core(QObject):
 		self.turns.pop(conversation_id, None)
 		if conversation := self.registry.get(conversation_id):
 			conversation.session = session_id
-			self.registry.save()
+			self.cut.keep(conversation, [])
 		if session := self.sessions.get(conversation_id):
 			self.drop(session)
 
@@ -384,6 +371,7 @@ class Core(QObject):
 
 	def restart_sessions(self) -> None:
 		ready = desktop.ready_ids(self)
+		self.cut.mark(self.registry.current())
 		for conversation_id, session in list(self.sessions.items()):
 			kept = conversation_id in ready or session.conversation.pending == "prompts"
 			if conversation_id == self.registry.focused or (kept and not session.occupied):
@@ -393,6 +381,7 @@ class Core(QObject):
 				session.restart(self.listener.config)
 			elif not session.occupied:
 				self.drop(session)
+		self.cut.tell_again()
 
 	def refresh(self) -> None:
 		""" Keeps the hub current on the plan limits while turns or sister sessions run, which tell them only once they end. """

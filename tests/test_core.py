@@ -22,6 +22,7 @@ from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face import actions
 from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol.handoff import told_again
 from clairechan.link import to_core, to_face
 
 
@@ -122,7 +123,6 @@ def test_a_piece_of_text_that_arrives_after_the_stop_of_its_turn_reaches_neither
 		return False
 
 	core_.hub = SimpleNamespace(on_hook=on_hook, on_session=lambda _conversation: None)  # type: ignore[assignment]
-	core_.listener.corrector = SimpleNamespace(remember=lambda *_arguments: None)  # type: ignore[attr-defined]
 	focused = core_.registry.focused
 	piece = event("MessageDisplay", message_id="m1", delta="Les tests passent.", final=True)
 	core_.on_hook(focused, event("UserPromptSubmit", prompt="Lance les tests."))
@@ -184,6 +184,7 @@ def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_mo
 def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:
 	core_, peer = core
 	conversation = core_.registry.current()
+	core_.type("Range le projet.")
 	first = core_.focused()
 	core_.on_happened(first, to_hub.Limits(used={}, allowed=False, account="perso"))
 	core_.on_happened(first, to_hub.Failed(text="rate_limit"))
@@ -193,7 +194,7 @@ def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core:
 	assert second is not first
 	assert second.account.name == "pro"
 	assert conversation.account == "pro"
-	assert fake(second).sent == ["Continue."]
+	assert fake(second).sent == [told_again(["Range le projet."])]
 	assert to_face.AccountSwitched(account="pro") in peer.sent
 
 
@@ -235,7 +236,7 @@ def test_her_face_is_told_the_hubs_tools_its_sister_sessions_take(core: tuple[ap
 	core_, peer = core
 	servers = {"maps": {"type": "http", "url": "http://127.0.0.1:3/maps"}}
 	link = SimpleNamespace(relay=SimpleNamespace(servers=servers))
-	core_.hub = SimpleNamespace(link=link, tell_matrix=lambda: None)  # type: ignore[assignment]
+	core_.hub = SimpleNamespace(link=link, tell_matrix=lambda: None, known={})  # type: ignore[assignment]
 	core_.face = SimpleNamespace(on_hello=lambda: None)  # type: ignore[assignment]
 	core_.on_message(to_core.Hello(tools={}, phrases={}, matrix={}, groups=[]))
 	assert [message.hub_servers for message in peer.sent if isinstance(message, to_face.Welcome)] == [servers]
@@ -426,7 +427,7 @@ def test_an_account_picked_on_the_hub_during_a_turn_takes_the_next_one_with_the_
 	# Refused by its plan, the turn goes on elsewhere as any other
 	core_.on_happened(second, to_hub.Failed(text="rate_limit", retry_at=2_000_000_000))  # type: ignore[arg-type]
 	QApplication.processEvents()
-	assert (conversation.account, fake(core_.sessions["phone-1"]).sent) == ("pro", ["Continue."])
+	assert (conversation.account, fake(core_.sessions["phone-1"]).sent) == ("pro", [told_again(["Et le pied ?"])])
 
 
 def test_a_prompt_naming_an_account_the_app_forgot_the_pick_of_still_resumes_the_transcript_another_wrote(
@@ -475,7 +476,7 @@ def test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until
 	core_.on_happened(held, to_hub.Limits(used={}, allowed=False, account="max"))
 	core_.on_happened(held, to_hub.Failed(text="rate_limit"))
 	QApplication.processEvents()
-	assert (core_.focused().account.name, fake(core_.focused()).sent) == ("pro", ["Continue."])
+	assert (core_.focused().account.name, fake(core_.focused()).sent) == ("pro", [told_again(["Encore.", "Et le pied ?"])])
 	assert to_hub.Event(conversation="phone-1", event=to_hub.Session(session="s1", account="pro")) in told
 
 	# A prompt the hub sent before it heard of the refusal does not hold the account again

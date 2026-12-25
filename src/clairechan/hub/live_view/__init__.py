@@ -132,14 +132,12 @@ def session(hub: Hub, conversation: Conversation, work: Linked | None) -> Sessio
 	said = store.steps(name, start.id, ("said", "reply"), 1)
 
 	# A request that no answer followed waits only while its turn runs
-	asks = store.steps(name, start.id, ("asked", "answered", "expired")) if name in hub.busy else []
-	closed = {step.request for step in asks if step.kind != "asked"}
+	asks = store.open_asks(name, start.id) if name in hub.busy or conversation.child == "running" else []
 	return Session(
 		conversation=name, since=start.at, tools=store.tool_calls(name, start.id), steps=[shortened(step) for step in steps],
 		said=said[0].text[:TEXT_CHARS] if said else "",
 		ended=next((shortened(step) for step in last if step.kind not in ("tool", "said")), None),
-		asked=next((step for step in reversed(asks) if step.kind == "asked" and step.request not in closed), None),
-		work=work, dream=dream,
+		asked=asks[-1] if asks else None, work=work, dream=dream,
 	)
 
 

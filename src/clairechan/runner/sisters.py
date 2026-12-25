@@ -2,7 +2,6 @@
 it reads what the folder of each Claude account keeps, and tells the hub their state and their steps. """
 # Imports
 import asyncio
-import json
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -16,7 +15,7 @@ import stouputils as stp
 
 from clairechan.claude_code import Choice, background, terminal
 from clairechan.conversations.accounts import Pool
-from clairechan.hub_protocol import sister_jobs, to_hub, to_runner
+from clairechan.hub_protocol import sister_asks, sister_jobs, to_hub, to_runner
 from clairechan.hub_protocol.connection import images_of
 from clairechan.hub_protocol.events import with_pictures
 from clairechan.hub_protocol.sisters import CHILD_PREFIX, MADE_STATE, News, Teller, account_of, job_of, made
@@ -27,7 +26,9 @@ if TYPE_CHECKING:
 	from clairechan.runner.client import Runner
 
 # Constants
-type Asked = to_runner.ChildPrompt | to_runner.Model | to_runner.Promote | to_runner.Stop | to_runner.Background
+type Asked = (
+	to_runner.ChildPrompt | to_runner.Model | to_runner.Promote | to_runner.Stop | to_runner.Background | to_runner.Verdict
+)
 """ What the hub asks of a sister session, as of any conversation. """
 LOG: logging.Logger = logging.getLogger("clairechan.runner")
 POLL_S: float = 3.0
@@ -114,9 +115,9 @@ class Sisters:
 		row = sister.process or ended or background.row_of(sister.id, sister.config)
 		state = "running" if background.awake(row) else "failed" if row.state == "failed" else "done"
 
-		news = self.news.setdefault((sister.id, sister.config), News(sister.id, job.name or sister.id, self.pool))
+		news = self.news.setdefault((sister.id, sister.config), News(sister.id, job.name or sister.id, self.pool, sister.config))
 		sent = news.sent
-		for told in news.of(row.session_id or job.session_id, state):
+		for told in news.of(msgspec.structs.replace(row, session_id=row.session_id or job.session_id), state):
 			self.teller.tell(told)
 		if state == "running":
 			return news.sent > sent
@@ -160,8 +161,8 @@ async def on_message(runner: Runner, message: Asked) -> None:
 		return
 
 	# In its settings, where a change of its window is written later
-	window = ["--settings", json.dumps({"autoCompactWindow": entry.autocompact})] if entry.autocompact else []
-	options = [*runner.relay.options(), "--permission-mode", "auto", *window]
+	window = {"autoCompactWindow": entry.autocompact} if entry.autocompact else {}
+	options = background.with_settings([*runner.relay.options(), "--permission-mode", "auto"], sister_asks.settings() | window)
 	try:
 		if not entry.child:
 			# The same message makes a conversation a sister session, and a sister session a conversation
@@ -193,6 +194,8 @@ def do(pool: Pool, child_id: str, message: Asked) -> None:
 			sister_jobs.press(child_id, terminal.ESCAPE, pool)
 		case to_runner.Background():
 			sister_jobs.press(child_id, terminal.BACKGROUND, pool)
+		case to_runner.Verdict(request=request, allowed=allowed, answers=answers):
+			sister_jobs.answer(child_id, request, pool, allowed=allowed, answers=answers)
 		case to_runner.Model(model=model, effort=effort, autocompact=window, account=account):
 			choice = Choice.offered(model, effort, autocompact=window)
 			if account:

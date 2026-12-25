@@ -51,7 +51,13 @@ SYSTEM_PROMPT: str = CLAIRE + (
 	"the project folder, model and effort. Coordinate edits and review the resulting diff before continuing.\n"
 ) + SESSION_RULES
 """ What the app tells a headless session about itself, before the user's additions from the config. """
-
+REMOTE_PROMPT: str = CLAIRE + (
+	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
+	"as one of the user's conversations, which they start, name and switch between by voice. It resumes it each time it starts, "
+	"and follows it through hooks to animate your avatar on the screen. "
+	"Prompts also come from the Remote Control, on claude.ai or in the Claude app on the user's phone.\n"
+) + SESSION_RULES
+""" What the app tells a session of the remote control mode about itself, before the user's additions from the config. """
 
 
 # Functions

@@ -60,7 +60,7 @@ export function describe(tool, input = {}) {
 }
 
 // What a tool call does, so that a run of calls reads as one line: its kind, and the file or tool it names
-function kindOf(tool, input = {}) {
+export function kindOf(tool, input = {}) {
 	switch (tool) {
 		case "shell":
 		case "Bash":

@@ -207,7 +207,8 @@ async def verdict(hub: Hub, message: from_client.Verdict) -> None:
 		answer = to_runner.Verdict(
 			conversation=message.conversation, request=message.request, allowed=message.allowed, answers=message.answers,
 		)
-		await hub.send_runner(conversation.runner, answer)
+		if not await hub.send_runner(conversation.runner, answer):
+			await hub.broadcast(to_client.Error(conversation=conversation.id, text="No runner is connected."))
 
 
 def add_clients(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | None], hub: Hub) -> None:

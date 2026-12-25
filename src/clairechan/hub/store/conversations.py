@@ -19,6 +19,8 @@ from clairechan.hub_protocol.pictures import IMAGE_TYPES
 PAGE_TURNS: int = 15
 CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
 """ What a child session is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
+ASKS: tuple[str, ...] = ("asked", "answered", "expired")
+""" The events of a permission request, which the transcript of a session does not tell. """
 
 
 # Classes
@@ -167,11 +169,15 @@ class Conversations(Files):
 		).fetchall()
 		return rows[-2]["id"] - 1 if len(rows) > PAGE_TURNS else 0
 
-	def events(self, conversation_id: str, after: int = 0, skip: int = 0, *, before: int = 2**63 - 1) -> list[JsonDict]:
-		""" What happened in a conversation after the event numbered `after`, oldest first, leaving out the `skip` first ones. """
+	def events(
+		self, conversation_id: str, after: int = 0, skip: int = 0, *, before: int = 2**63 - 1, without: tuple[str, ...] = (),
+	) -> list[JsonDict]:
+		""" What happened in a conversation after the event numbered `after`, oldest first, leaving out the kinds of `without`,
+		then the `skip` first ones. """
 		rows = self.db.execute(
-			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? AND id < ? ORDER BY id LIMIT -1 OFFSET ?",
-			(conversation_id, after, before, skip),
+			"SELECT id, kind, data, at FROM events WHERE conversation = ? AND id > ? AND id < ? "
+			f"AND kind NOT IN ({', '.join('?' * len(without))}) ORDER BY id LIMIT -1 OFFSET ?",
+			(conversation_id, after, before, *without, skip),
 		).fetchall()
 		return [
 			{"id": row["id"], "kind": row["kind"], "at": row["at"], **msgspec.json.decode(row["data"], type=dict[str, object])}

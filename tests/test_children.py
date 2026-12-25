@@ -6,6 +6,7 @@ import subprocess
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,8 @@ from clairechan.face import notices
 from clairechan.face.actions import find
 from clairechan.face.actions.agents import asked, children, ending, service as agents
 from clairechan.face.assistant import Assistant
-from clairechan.hub_protocol import sister_jobs
+from clairechan.hub_protocol import sister_asks, sister_jobs
+from clairechan.hub_protocol.events import asked_of
 from clairechan.link import to_core, to_face
 
 
@@ -174,9 +176,8 @@ def test_a_sister_given_new_settings_is_respawned_with_them_and_told_to_go_on_if
 
 	given = json.loads(job.read_text(encoding="utf-8"))["respawnFlags"]
 	settings = json.loads(given.pop(3))
-	assert (given, settings) == (
-		["--model", "claude-opus-5-6", "--settings", "--effort", "high"], {"autoCompactWindow": 700_000, "env": {}},
-	)
+	assert given == ["--model", "claude-opus-5-6", "--settings", "--effort", "high"]
+	assert settings == {"autoCompactWindow": 700_000, "env": {}, **sister_asks.settings()}
 	assert (commands, len(typed)) == ([("respawn", "ab12")], working)
 
 	asked.do(children.Children(), to_face.RestartChild(id="ab12", model="sonnet", effort="", window=0))
@@ -322,6 +323,32 @@ def test_a_sister_that_ends_is_told_to_the_user_without_a_turn_of_hers_and_learn
 	assistant.on_command("/compact")
 	assert sent[0].startswith("ouvre Spotify") and "tests (c-1)" in sent[0] and "🟢 Ils passent." in sent[0]
 	assert sent[1] == "/compact"
+
+
+def test_what_a_sister_asks_is_told_aloud_once_but_not_while_she_asks_something_herself(assistant: Assistant) -> None:
+	assistant.config = replace(assistant.config, voice=True)
+	lines: list[str] = []
+
+	def record(text: str, _style: int) -> None:
+		lines.append(text)
+
+	assistant.speak.connect(record)
+	sisters = children.Children()
+	sisters.asks.connect(partial(notices.tell_sister_asks, assistant))
+	command = asked_of("r1", "Bash", {"command": "git push"})
+	question = asked_of("r2", "AskUserQuestion", {"questions": [{"question": "Which one?", "options": [{"label": "Red"}]}]})
+	told: set[str] = set()
+
+	sisters.tell_asks("Reticle", [command], told)
+	assert "git push" in assistant.avatar.bubble.text
+	sisters.tell_asks("Reticle", [command, question], told)
+	assert "Which one?" in assistant.avatar.bubble.text
+	assert len(lines) == 2 and all(line.startswith("Reticle") for line in lines)
+
+	assistant.permissions.on_request(to_face.Permission(request=1, tool="Bash", input={"command": "ls"}, title=""))
+	lines.clear()
+	sisters.tell_asks("Reticle", [asked_of("r3", "Bash", {"command": "rm a.txt"})], told)
+	assert lines == []
 
 
 def test_a_sister_end_she_has_not_learned_yet_survives_her_face_starting_again(assistant: Assistant) -> None:

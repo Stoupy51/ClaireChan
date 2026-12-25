@@ -263,7 +263,8 @@ def test_a_session_another_account_wrote_is_copied_to_this_one_then_takes_the_pr
 			pty.output.put(f"\x1b[2J\x1b[H  {title}\r\n\r\n{rows}\r\n")
 	eventually(lambda: len(pty.typed) >= 5, "the keys that answer the dialogs")
 	assert pty.typed == [terminal.DOWN, terminal.DOWN, terminal.ENTER, terminal.UP, terminal.ENTER]
-	pty.output.put(f"\x1b[2J\x1b[H  Copied to me@example.com.\r\n{terminal.RULE * 9}\r\n{terminal.PROMPT} \r\n")
+	# In the app's hidden terminal Claude Code draws its prompt with a plain ">"
+	pty.output.put(f"\x1b[2J\x1b[H  Copied to me@example.com.\r\n{terminal.RULE * 9}\r\n> \r\n")
 	eventually(lambda: pty.typed[5:] == ["hello", "\r"], "the prompt that waited")
 
 

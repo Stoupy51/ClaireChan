@@ -24,7 +24,7 @@ import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
 import clairechan.engines.codex_process as codex_module
 from clairechan.app.hub_link.link import HubLink
-from clairechan.app.sessions import session as session_module
+from clairechan.app.sessions import cut, session as session_module
 from clairechan.app.sessions.mcp_server import ActionServer
 from clairechan.app.sessions.stream import UNANSWERED, StreamSession
 from clairechan.claude_code import hooks, stream
@@ -34,6 +34,7 @@ from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.face.actions import tools
 from clairechan.hub_protocol import events as agent_events, shell_tasks, to_hub, to_runner
+from clairechan.hub_protocol.handoff import told_again
 from clairechan.link import Link, Reply, to_core, to_face
 from clairechan.voice.correction import Corrector
 
@@ -94,7 +95,7 @@ def headless(
 	# How far a turn is would be told or not by how long the test takes
 	monkeypatch.setattr(shell_tasks, "SETTLE_S", 3600)
 	peer = Peer()
-	for module in (app_module, app_module.desktop, permissions_module):
+	for module in (app_module, app_module.desktop, permissions_module, cut):
 		monkeypatch.setattr(module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	pool = Pool([Account("perso", tmp_path / "perso"), Account("pro", tmp_path / "pro")])
@@ -273,13 +274,14 @@ def test_a_claude_code_that_dies_in_a_turn_ends_it_on_the_hub_and_starts_again_o
 	headless.core.type("work")
 	eventually(lambda: headless.session.busy, "the turn to start")
 	dying = headless.session
-	dying.started_at -= app_module.SESSION_RETRY_S
+	dying.started_at -= cut.SESSION_RETRY_S
 	kill(dying)
 	eventually(lambda: to_face.SessionLost in kinds(headless), "Claude Code to start again")
 	assert "died" in headless.told()
 	assert headless.session is not dying
 	eventually(lambda: len(headless.starts()) == 2, "the new Claude Code to start")
 	assert headless.starts()[1][headless.starts()[1].index("--resume") + 1] == headless.conversation.id
+	eventually(lambda: f"reply Done: {told_again(['work'])}" in headless.told(), "the turn it cut to go on")
 
 
 def test_a_restart_resumes_the_session_without_telling_the_hub_of_a_new_one(headless: Headless) -> None:
@@ -445,13 +447,14 @@ def test_codex_compacts_the_calling_thread_after_answering(codex: Headless) -> N
 
 def test_a_turn_that_fails_on_the_limits_goes_on_with_the_next_account(headless: Headless) -> None:
 	headless.core.type("limit")
-	eventually(lambda: "reply Done: Continue." in headless.told(), "the conversation to go on")
+	again = told_again(["limit"])
+	eventually(lambda: f"reply Done: {again}" in headless.told(), "the conversation to go on")
 	assert to_face.AccountSwitched(account="pro") in headless.peer.sent
 	assert headless.conversation.account == "pro"
 	assert headless.session.account.name == "pro"
 	assert "failed rate_limit" in headless.told()
 	sessions = [frame["event"] for frame in headless.frames if frame["kind"] == "event" and frame["event"]["kind"] == "session"]
 	assert [session["account"] for session in sessions] == ["perso", "pro"]
-	assert [row["message"]["content"] for row in headless.sent() if row["type"] == "user"] == ["limit", "Continue."]
+	assert [row["message"]["content"] for row in headless.sent() if row["type"] == "user"] == ["limit", again]
 	assert headless.starts()[1][headless.starts()[1].index("--resume") + 1] == headless.conversation.id
 

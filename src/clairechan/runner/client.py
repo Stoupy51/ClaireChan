@@ -97,7 +97,7 @@ class Runner:
 				sisters.start(self, message.steps)
 			case to_runner.Copied():
 				self.copier.on_copied(message)
-			case to_runner.Prompt(conversation=conversation, text=to_runner.CLEAR):
+			case to_runner.Prompt(conversation=conversation, text=to_runner.CLEAR) | to_runner.Forget(conversation=conversation):
 				await self.forget(conversation)
 			case to_runner.Prompt():
 				await self.prompt(message)
@@ -109,8 +109,6 @@ class Runner:
 				await process.background()
 			case to_runner.Context(conversation=conversation) if process := self.processes.get(conversation):
 				await process.measure()
-			case to_runner.Forget(conversation=conversation):
-				await self.forget(conversation)
 			case to_runner.Conversations(conversations=entries):
 				self.known = {entry.id: entry for entry in entries}
 			case to_runner.Conversation():
@@ -137,12 +135,14 @@ class Runner:
 				# Held on the account it runs on, its session already knows what was said
 				if not (live := self.processes.get(conversation)) or live.account.name != account:
 					self.told.discard(conversation)
-			case to_runner.Promote() | to_runner.Stop() | to_runner.Model() | to_runner.ChildPrompt() | to_runner.Background():
+			case to_runner.Verdict() | to_runner.Stop() | to_runner.Background():
+				sisters.ask(self, message)
+			case to_runner.Promote() | to_runner.Model() | to_runner.ChildPrompt():
 				sisters.ask(self, message)
 			case (
 				to_runner.Rename() | to_runner.Focus() | to_runner.Unqueue() | to_runner.Context() | to_runner.Uncopy()
-				| to_runner.Verdict() | to_runner.Copy() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal()
-				| to_runner.Limits() | to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
+				| to_runner.Copy() | to_runner.MatrixSet() | to_runner.Locate() | to_runner.Reveal() | to_runner.Limits()
+				| to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
 			):
 				pass  # Asked of a conversation this runner has no agent for, or of the PC's app only
 			case _:

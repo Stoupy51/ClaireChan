@@ -199,6 +199,39 @@ def test_the_sessions_spread_as_a_map_that_zooms_as_a_mind_map_and_one_opens_its
 		tell(page, {"kind": "event", "conversation": "cart", "event": called(40, 0, "Bash", {"command": "pytest -x"})})
 		told = "document.querySelector('#live-nodes [data-session=cart] .live-now').textContent.includes('-x')"
 		eventually(lambda: page.run(told), "the card to tell the step")
+
+		# A session that ended leaves a line, and takes a whole card again once it works
+		size = "document.querySelector('#live-nodes [data-session=guide]').offsetHeight"
+		assert page.run(size) == 40
+		tell(page, {"kind": "event", "conversation": "guide", "event": called(41, 0, "Bash", {"command": "ls"})})
+		eventually(lambda: page.run(f"{size} === 118"), "the session to take a whole card")
+		assert page.run("window.__errors") == []
+
+
+def test_a_session_at_work_shows_what_it_does_and_nothing_moves_where_it_should_not(chrome: Devtools) -> None:
+	sign = "document.querySelector('#live-nodes [data-session={}] .live-sign').dataset.act"
+	moving = "document.getElementById('live').getAnimations({ subtree: true }).filter((each) => each.playState === 'running').length"
+	unlit = "document.querySelectorAll('#live-lines .flow').length - document.querySelectorAll('.live-run:has(.live-light)').length"
+	with live_tab(chrome, touch=False) as page:
+		signs = {session: page.run(sign.format(session)) for session in ("site", "cart", "orders", "guide", "night")}
+		assert signs == {"site": "edited", "cart": "commands", "orders": "ask", "guide": "", "night": "used"}
+		assert page.run(unlit) == 0, "a light on each branch that leads to a session at work"
+
+		# A tool call goes up from the card to its project, then to the root, and leaves nothing behind
+		tell(page, {"kind": "event", "conversation": "cart", "event": called(40, 0, "WebSearch", {"query": "prix"})})
+		eventually(lambda: page.run("document.querySelectorAll('.live-spark').length === 2"), "the call to go up both branches")
+		assert page.run(sign.format("cart")) == "web"
+		eventually(lambda: page.run("!document.querySelector('.live-spark')"), "the call to reach the root")
+
+		# Another page stills this one, which goes on once it shows again
+		page.run("document.getElementById('close-live').click()")
+		eventually(lambda: page.run(f"{moving} === 0"), "the page left to rest")
+		page.run("document.querySelector('#views [data-view=live]').click()")
+		eventually(lambda: page.run(f"{moving} > 7"), "the page to move again")
+
+		page.call("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]})
+		tell(page, {"kind": "event", "conversation": "cart", "event": called(41, 0, "Read", {"file_path": "a.md"})})
+		eventually(lambda: page.run(f"{sign.format('cart')} === 'read' && {moving} === 0"), "the page to hold still")
 		assert page.run("window.__errors") == []
 
 

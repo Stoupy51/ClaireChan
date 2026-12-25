@@ -2,6 +2,7 @@
 # Imports
 import base64
 
+import msgspec
 import pytest
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
@@ -10,6 +11,7 @@ from stouputils.typing import JsonDict
 from clairechan.hub import copying
 from clairechan.hub.store import Store
 from clairechan.hub_protocol import steps
+from clairechan.hub_protocol.events import asked_of
 
 
 # Functions
@@ -153,6 +155,50 @@ def test_a_conversation_becomes_a_sister_session_that_keeps_its_history_and_foll
 		on_server.send_json({**made, "state": "done", "start": 1, "events": [{"kind": "reply", "text": "Fini.", "at": 10.0}]})
 		assert receive_until(user, "event", "reply")["text"] == "Fini."
 	assert [event["kind"] for event in store.events(conversation)] == ["prompt", "reply", "sister", "prompt", "reply"]
+
+
+def test_the_requests_of_a_sister_session_are_asked_the_clients_until_its_machine_says_it_waits_no_more(
+	store: Store, client: TestClient,
+) -> None:
+	phone, server = store.pair("phone", "client"), store.pair("server", "runner")
+	headers = {"Authorization": f"Bearer {phone}"}
+	child: JsonDict = {"kind": "child", "conversation": "child-ab12", "title": "Inventaire", "state": "running", "session": "s1"}
+	brief, said = {"kind": "prompt", "text": "Range."}, {"kind": "said", "text": "Je range."}
+	first, second = (
+		msgspec.to_builtins(asked_of(request, "Bash", {"command": f"touch {request}.txt"})) for request in ("r1", "r2")
+	)
+	verdict: JsonDict = {"kind": "verdict", "conversation": "child-ab12", "request": "r1", "allowed": True}
+
+	def waiting() -> str | None:
+		[session] = client.get("/api/live", headers=headers).json()["sessions"]
+		return session["asked"]["request"] if session.get("asked") else None
+
+	with client.websocket_connect(f"/ws/client?token={phone}") as user:
+		with runner(client, server) as on_server:
+			on_server.send_json({**child, "start": 0, "events": [brief], "asked": [first]})
+			assert receive_until(user, "event", "asked")["detail"]["fields"][0]["preview"] == "touch r1.txt"
+			assert waiting() == "r1"
+			user.send_json(verdict)
+			told = receive_until(on_server, "verdict")
+			assert [told[key] for key in ("conversation", "request", "allowed")] == ["child-ab12", "r1", True]
+
+			# A machine whose code does not know the requests closes none, and one asked again is not asked twice
+			on_server.send_json({**child, "start": 1, "events": [said]})
+			on_server.send_json({**child, "start": 0, "events": [brief, said], "asked": [first, second]})
+			assert receive_until(user, "event", "asked")["request"] == "r2"
+			on_server.send_json({**child, "start": 2, "events": [], "asked": [second]})
+			assert receive_until(user, "event", "answered")["request"] == "r1"
+			assert waiting() == "r2"
+			on_server.send_json({**child, "state": "done", "start": 2, "events": [{"kind": "reply", "text": "Rangé."}]})
+			assert receive_until(user, "event", "answered")["request"] == "r2"
+			assert waiting() is None
+
+		# Answered while its machine is away, the request is not lost without a word
+		user.send_json(verdict)
+		assert receive_until(user, "error")["text"] == "No runner is connected."
+	assert [event["kind"] for event in store.events("child-ab12")] == [
+		"prompt", "asked", "said", "asked", "answered", "reply", "answered",
+	]
 
 
 def test_a_sister_session_at_rest_becomes_a_conversation_the_pc_resumes(store: Store, client: TestClient) -> None:

@@ -34,6 +34,7 @@ export function drawColumn(shown, now, selected) {
 		}
 		const section = sections.get(group.project);
 		tint(section, group.hue);
+		section.style.setProperty("--n", String(group.members.length));
 		section.classList.toggle("flow", group.members.some((member) => member.status === "work" || member.status === "ask"));
 		const made = group.members.map((member) => {
 			const node = card(cards, member, now);

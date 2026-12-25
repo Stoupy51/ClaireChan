@@ -16,7 +16,7 @@ PASTE: str = "\x1b[200~{}\x1b[201~"
 RULE: str = chr(0x2500)
 """ Draws the line over the prompt box. """
 PROMPT: str = chr(0x276F)
-""" Starts the line the user types on, and the chosen option of a dialog. """
+""" Starts the line the user types on, and the chosen option of a dialog. In the app's hidden terminal it is a plain `>`. """
 SESSION_URL: re.Pattern[str] = re.compile(r"https://claude\.ai/code/session_\w+")
 RESUME_DIALOG: str = "Resume full session as-is"
 """ Option of the dialog Claude Code shows when it resumes a large session after a long pause. """
@@ -119,12 +119,28 @@ def bottom(screen: str, count: int = 12) -> str:
 def takes_input(screen: str) -> bool:
 	""" Whether the screen shows the prompt box, right under its rule, which the chosen option of a dialog is not.
 
-	>>> takes_input(f"{RULE * 3} name {RULE}\\n{PROMPT} ")
-	True
+	>>> takes_input(f"{RULE * 3} name {RULE}\\n{PROMPT} "), takes_input(f"{RULE * 3}\\n> ")
+	(True, True)
 	>>> takes_input(f"Do you want to proceed?\\n{PROMPT} 1. Yes")
 	False
 	"""
-	return any(above.startswith(RULE) and line.startswith(PROMPT) for above, line in pairwise(screen.splitlines()))
+	return any(above.startswith(RULE) and line.startswith((PROMPT, ">")) for above, line in pairwise(screen.splitlines()))
+
+
+def asks(screen: str) -> bool:
+	""" Whether the screen shows a dialog about a tool call, a permission or a question, which `ESCAPE` refuses. """
+	return "esc to cancel" in bottom(screen, 3).lower()
+
+
+def offers_yes(screen: str) -> bool:
+	""" Whether the dialog shown allows a single call with its first option, the one chosen.
+
+	>>> offers_yes(f" Do you want to proceed?\\n {PROMPT} 1. Yes\\n   2. No\\n tab to amend, esc to cancel")
+	True
+	>>> offers_yes(f" Would you like to proceed?\\n {PROMPT} 1. Yes, and use auto mode\\n   2. No\\n esc to cancel")
+	False
+	"""
+	return asks(screen) and re.search(rf"^ *[{PROMPT}>] 1\. Yes *$", screen, re.MULTILINE) is not None
 
 
 def ready_url(screen: str, account_choice: str | None) -> str | None:

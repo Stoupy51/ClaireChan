@@ -17,7 +17,7 @@ import clairechan.engines.codex_process as codex_module
 from clairechan.app import spoken_conversations
 from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
-from clairechan.app.sessions import session
+from clairechan.app.sessions import cut, session
 from clairechan.claude_code import hooks, stream
 from clairechan.conversations.accounts import Account
 from clairechan.hub_protocol import to_hub
@@ -247,9 +247,9 @@ def test_the_permission_requests_of_a_session_that_ends_leave_her_face(core: tup
 	assert not core_.permissions.open
 
 	living = core_.focused()
-	living.started_at = -app_module.SESSION_RETRY_S
+	living.started_at = -cut.SESSION_RETRY_S
 	core_.permissions.add(living, "r2", "Write", {"file_path": "b.txt"})
-	core_.on_session_died(living)
+	core_.cut.on_session_died(living)
 	assert to_face.PermissionExpired(request=2) in peer.sent
 	assert not core_.permissions.open
 

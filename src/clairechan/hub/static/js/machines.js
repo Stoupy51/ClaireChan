@@ -230,7 +230,7 @@ export function modelPickers(conversation) {
 				chip.onclick = pick({ model: value, autocompact: size });
 				return chip;
 			}));
-			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips);
+			efforts.append(element("hr"), element("p", "menu-hint", t("autoCompactAt")), chips, element("p", "menu-hint", t("autoCompactPrice")));
 		}
 		const stacked = getComputedStyle(menu).flexDirection === "column";
 		const offset = stacked ? "" : `${Math.max(0, Math.min(row.offsetTop, models.offsetHeight - efforts.offsetHeight))}px`;

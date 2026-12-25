@@ -15,7 +15,7 @@ from clairechan.config import Config
 from clairechan.conversations import accounts
 from clairechan.face.actions.agents import ending, service as agents
 from clairechan.face.actions.agents.asked import lower_priority
-from clairechan.hub_protocol import to_hub
+from clairechan.hub_protocol import sister_asks, to_hub
 from clairechan.hub_protocol.sister_jobs import CHANGING, listed
 from clairechan.hub_protocol.sisters import News
 from clairechan.i18n import tr
@@ -52,6 +52,8 @@ class Children(QObject):
 	""" A child's turn ended: its `Ending`. """
 	changed = Signal(object)
 	""" What a child did since it was last told, as a `to_core.Child`: the hub shows it among the conversations. """
+	asks = Signal(str, object)
+	""" A child, by its name, waits on a new request: its `to_hub.Asked`. """
 	refused = Signal(str, str)
 	""" A child did not take what the hub asked of it, with its conversation on the hub and why. """
 	dreaming = Signal()
@@ -132,6 +134,7 @@ class Children(QObject):
 		settings: dict[str, object] = {
 			"env": {key: variables[key] for key in ("PATH", "UV_NO_SYNC") if key in variables},
 			"autoCompactWindow": context or SISTER_COMPACT_WINDOW,
+			**sister_asks.settings(),
 		}
 		servers = {"clairechan": {"type": "http", "url": self.tools_url, "alwaysLoad": True}, **self.hub_servers}
 		return [
@@ -193,7 +196,8 @@ class Children(QObject):
 			self.configs.setdefault(child_id, config)
 			self.save()
 		if not watched:
-			for told in News(child_id, name, accounts.Pool.load(accounts.FILE)).of("", "running"):
+			first = News(child_id, name, accounts.Pool.load(accounts.FILE), config)
+			for told in first.of(background.Row("working"), "running"):
 				self.changed.emit(from_face(child_id, told))
 			self.start_watching(child_id, name)
 			if dream:
@@ -227,8 +231,9 @@ class Children(QObject):
 		telling the hub the steps its transcript gained since the last poll. """
 		began = time.time()
 		worked = False
-		news = News(child_id, name, accounts.Pool.load(accounts.FILE))
-		ended, unfollowed = False, self.unfollowed.get(child_id, 0)
+		news = News(child_id, name, accounts.Pool.load(accounts.FILE), self.configs.get(child_id))
+		asked: set[str] = set()
+		ended,unfollowed = False, self.unfollowed.get(child_id, 0)
 		while not ended:
 			time.sleep(POLL_S)
 			try:
@@ -239,12 +244,20 @@ class Children(QObject):
 					row = background.row_of(child_id, self.configs.get(child_id))
 				worked = worked or row.state == "working"
 				ended = at_rest(row, worked=worked, began=began)
-				for told in news.of(row.session_id, ("failed" if row.state == "failed" else "done") if ended else "running"):
+				for told in news.of(row, ("failed" if row.state == "failed" else "done") if ended else "running"):
 					self.changed.emit(from_face(child_id, told))
+				self.tell_asks(name, news.asked or [], asked)
 			except Exception:
 				LOG.exception("Watching the sister session %s (%s) failed, polling it again", name, child_id)
 
 		self.watched(child_id, name, news.session, failed=news.state == "failed")
+
+	def tell_asks(self, name: str, requests: list[to_hub.Asked], told: set[str]) -> None:
+		""" Tells each request a child waits on once: `told` gains the ids of those it did not hold. """
+		for request in requests:
+			if request.request not in told:
+				told.add(request.request)
+				self.asks.emit(name, request)
 
 	def watched(self, child_id: str, name: str, session: str, *, failed: bool) -> None:
 		""" Stops waiting for the child, logs what it used, and tells what its end says. """
@@ -272,6 +285,7 @@ def from_face(child_id: str, told: to_hub.Child) -> to_core.Child:
 	""" What the hub is to be told of a child, as her face hands it to the core. """
 	return to_core.Child(
 		id=child_id, name=told.title, state=told.state, session=told.session, cwd=told.cwd, start=told.start, events=told.events,
+		asked=told.asked,
 	)
 
 

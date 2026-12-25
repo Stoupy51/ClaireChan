@@ -1,4 +1,23 @@
-""" What a session that takes a conversation over is told of it, when it cannot resume it: on another machine or engine. """
+""" What a session that takes a conversation over is told of it: moved from another machine or engine, or cut during a turn. """
+
+def told_again(prompts: list[str]) -> str:
+	""" What a session is told of a turn that was cut, with the user's `prompts` it had not answered, as it goes on with it.
+
+	>>> print(told_again(["Range le Bureau."]))
+	The last turn was cut before it ended: the app or Claude Code started again, or the account reached its limits.
+	A restart that was asked for is done. "No response requested." is written by Claude Code: it answers nothing.
+	Go on with that turn, the user waits for an answer to:
+	<message>
+	Range le Bureau.
+	</message>
+	"""
+	said = "".join(f"\n<message>\n{prompt}\n</message>" for prompt in prompts)
+	return (
+		"The last turn was cut before it ended: the app or Claude Code started again, or the account reached its limits.\n"
+		'A restart that was asked for is done. "No response requested." is written by Claude Code: it answers nothing.\n'
+		f"Go on with that turn{f', the user waits for an answer to:{said}' if said else '.'}"
+	)
+
 
 def moved_notice(before: str, machine: str, folder: str, servers: list[str]) -> str:
 	""" What a session that resumes a conversation copied from another machine is told before the next request:

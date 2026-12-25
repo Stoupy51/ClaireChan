@@ -28,6 +28,7 @@ from clairechan.app.hub_link.bridge import HubBridge
 from clairechan.app.hub_link.link import HubLink
 from clairechan.app.permissions import OpenRequest, Permissions
 from clairechan.app.sessions import session as session_module
+from clairechan.app.sessions.cut import CutTurns
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import CONFIG_VAR, hooks, panels, terminal, transcripts
 from clairechan.config import Config
@@ -93,6 +94,7 @@ class FakeCore:
 	def __init__(self, registry: Registry) -> None:
 		self.switches: list[tuple[str, bool]] = []
 		self.registry = registry
+		self.cut = CutTurns(self)  # type: ignore[arg-type]
 		self.sessions: dict[str, FakeSession] = {}
 		self.permissions = Permissions(registry, None)
 		self.listener = FakeEars()
@@ -303,10 +305,13 @@ def test_what_is_sent_to_a_sister_session_reaches_her_face_with_its_pictures_sav
 	hub.on_message(decoded({"kind": "model", "conversation": "child-ab12", "account": "Fabien"}))
 	hub.on_message(decoded({"kind": "background", "conversation": "child-ab12"}))
 	hub.on_message(decoded({"kind": "stop", "conversation": "child-ab12"}))
+	answers = {"Which one?": "Blue"}
+	hub.on_message(decoded({"kind": "verdict", "conversation": "child-ab12", "request": "r1", "allowed": True, "answers": answers}))
 	assert told[1:] == [
 		to_face.RestartChild(id="ab12", model="sonnet", effort="", window=700_000),
 		to_face.RestartChild(id="ab12", model="", effort="", window=0, account="Fabien"),
 		to_face.PressChild(id="ab12", key=terminal.BACKGROUND), to_face.PressChild(id="ab12", key=terminal.ESCAPE),
+		to_face.AnswerChild(id="ab12", request="r1", allowed=True, answers=answers),
 	]
 
 	# Opened on the hub, a session no run of the app has followed yet, as after a reboot, is told with what it runs with
@@ -804,7 +809,7 @@ def test_a_child_session_is_told_to_the_hub_again_once_reconnected_but_never_off
 	hub.on_child(to_core.Child(id="ab12", name="Rêve", state="running", session="s1", cwd="D:/home", events=events))
 	told: JsonDict = {
 		"kind": "child", "conversation": "child-ab12", "title": "Rêve", "state": "running",
-		"session": "s1", "cwd": "D:/home", "start": 0, "events": events, "model": "", "effort": "",
+		"session": "s1", "cwd": "D:/home", "start": 0, "events": events, "model": "", "effort": "", "asked": None,
 	}
 	assert sent[-1] == told
 	# Only the steps it gained go to the hub, even when her face starts again and tells them all

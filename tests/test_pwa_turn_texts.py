@@ -40,3 +40,11 @@ def test_the_reasoning_of_a_turn_is_folded_with_its_tool_calls_and_a_tap_shows_i
 		assert phone.run("document.querySelector('.steps.live .step-text').textContent") == "Thinking"
 		assert json.loads(str(phone.run("JSON.stringify(window.__errors)"))) == []
 
+
+def test_a_cut_turn_the_app_takes_up_again_is_not_shown_as_a_sister_sessions_report(chrome: Devtools) -> None:
+	report: JsonDict = {"id": 13, "kind": "prompt", "text": "The session is done.", "origin": "child", "at": 13}
+	again: JsonDict = {"id": 14, "kind": "prompt", "text": "Go on with that turn.", "origin": "app", "at": 14}
+	with driven(chrome, [report, again], ".written", touch=True) as phone:
+		labels = phone.run("[...document.querySelectorAll('.written .from span')].map((node) => node.textContent)")
+		assert labels == ["Sister session", "Cut turn taken up again"]
+

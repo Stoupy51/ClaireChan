@@ -23,9 +23,9 @@
 .live-pill { width: max-content; max-width: 220px; margin: 0; padding: 5px 14px; border-radius: 16px; background: var(--c); color: var(--ink); font: 600 15px/1.4 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #live-nodes > * { position: absolute; left: 0; top: 0; }
 
-/* A session. Its height never changes, so that the map lays the cards out without measuring each */
+/* A session. Its height depends on nothing but whether its turn ended well, which leaves a line of it */
 .live-card {
-	display: flex; flex-direction: column; gap: 6px; width: 252px; height: 118px; padding: 11px 12px 10px; border: 1px solid var(--line); border-radius: 12px;
+	display: flex; flex-direction: column; gap: 6px; width: 264px; height: 118px; padding: 11px 12px 10px; border: 1px solid var(--line); border-radius: 12px;
 	background: var(--panel); color: var(--text); cursor: pointer; transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 .live-card:hover { border-color: var(--muted); }
@@ -44,18 +44,44 @@
 .live-bar { display: flex; gap: 2px; height: 4px; }
 .live-bar i { position: relative; flex: 1; min-width: 0; overflow: hidden; border-radius: 2px; background: var(--raised); }
 .live-bar i[data-status="completed"] { background: var(--c); }
-.live-bar i[data-status="in_progress"] { background: color-mix(in oklch, var(--c) 30%, var(--raised)); }
+.live-bar i[data-status="in_progress"] { background: color-mix(in oklab, var(--c) 30%, var(--raised)); }
 .live-bar i[data-status="in_progress"]::after { content: ""; position: absolute; inset: 0; background: var(--c); transform-origin: left; animation: live-step 2s var(--ease) infinite; }
 .live-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
 .live-model { overflow: hidden; text-overflow: ellipsis; }
 .live-steps { flex: none; font-variant-numeric: tabular-nums; }
 
-.live-card[data-status="work"] .live-dot { animation: live-pulse 1.7s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+/* What a session at work does, drawn on a round sign where its branch reaches the card. Only `transform` and `opacity` move, which the graphics card does alone */
+.live-sign { position: absolute; left: 12px; top: 50%; display: none; width: 44px; height: 44px; margin-top: -22px; border-radius: 50%; background: var(--c); color: var(--ink); }
+.live-card:is([data-status="work"], [data-status="ask"]) .live-sign { display: block; }
+.live-card:is([data-status="work"], [data-status="ask"]):not(.dream) .live-dot { display: none; }
+.live-card[data-status="work"] { border-color: color-mix(in oklab, var(--c) 55%, var(--line)); }
+/* On the map it sits astride the edge of the card, and grows away from its words when seen from afar */
+.live-card[data-side="left"] .live-sign { left: -30px; scale: var(--near); transform-origin: right; }
+.live-card[data-side="right"] .live-sign { left: auto; right: -30px; scale: var(--near); transform-origin: left; }
+.live-card[data-side="left"]:is([data-status="work"], [data-status="ask"]) { padding-left: 24px; }
+.live-card[data-side="right"]:is([data-status="work"], [data-status="ask"]) { padding-right: 24px; }
+.live-sign svg { position: absolute; inset: 7px; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.live-sign i { position: absolute; border-radius: 2px; background: currentColor; }
+.live-sign::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--c); opacity: 0; }
+.live-sign[data-act="commands"] i { left: 24px; top: 27px; width: 10px; height: 3px; animation: live-cursor 1s steps(1) infinite; }
+.live-sign[data-act="edited"] svg { animation: live-write 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.live-sign[data-act="edited"] i { left: 13px; bottom: 9px; width: 18px; height: 2.5px; transform-origin: left; animation: live-line 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.live-sign[data-act="read"] i { left: 13px; top: 17px; width: 7px; height: 2.5px; animation: live-read 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.live-sign[data-act="searched"] svg { animation: live-search 2s linear infinite; }
+.live-sign[data-act="web"] i { left: 19.5px; top: 19.5px; width: 5px; height: 5px; border-radius: 50%; animation: live-orbit 1.6s linear infinite; }
+.live-sign[data-act="agents"] svg { animation: live-beat 1.1s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.live-sign[data-act="used"] svg { animation: live-turn 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.live-sign[data-act="think"] i { left: 19px; top: 19px; width: 6px; height: 6px; border-radius: 50%; animation: live-hop 0.55s cubic-bezier(0.4, 0, 0.6, 1) infinite alternate; }
+.live-sign[data-act="think"] i::before, .live-sign[data-act="think"] i::after { content: ""; position: absolute; left: -10px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.live-sign[data-act="think"] i::after { left: 10px; }
+.live-sign[data-act="ask"] { background: var(--accent); color: var(--on-accent); }
+.live-sign[data-act="ask"] svg { animation: live-hop 0.45s cubic-bezier(0.3, 0, 0.7, 1) infinite alternate; }
 .live-card[data-status="ask"] { border-color: var(--accent); }
-.live-card[data-status="ask"] .live-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); animation: live-pulse 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 .live-card[data-status="ask"] .live-now { color: var(--accent-strong); }
 .live-card:is([data-status="done"], [data-status="failed"]) { background: none; }
 .live-card:is([data-status="done"], [data-status="failed"]) :is(.live-name, .live-now) { color: var(--muted); }
+.live-card[data-status="done"] { justify-content: center; height: 40px; padding-block: 0; }
+.live-card[data-status="done"] :is(.live-now, .live-bar, .live-foot) { display: none; }
 .live-card[data-status="done"] .live-dot { opacity: 0.45; }
 .live-card[data-status="failed"] .live-dot { background: var(--danger); }
 /* The dream is a session of the night: its dot is a crescent */
@@ -65,11 +91,22 @@
 
 @keyframes live-pulse { 50% { opacity: 0.35; transform: scale(0.78); } }
 @keyframes live-step { from { transform: scaleX(0); } 70%, to { transform: scaleX(1); opacity: 0; } }
+@keyframes live-cursor { 50% { opacity: 0; } }
+@keyframes live-write { from { transform: translate(-4px, -1px); } to { transform: translate(5px, -1px) rotate(7deg); } }
+@keyframes live-line { from { transform: scaleX(0.15); } }
+@keyframes live-read { 24% { transform: translateY(8px); } 25% { opacity: 1; } 30%, 45% { opacity: 0; transform: translateY(8px); } 46% { opacity: 0; transform: translateX(11px); } 52% { opacity: 1; transform: translateX(11px); } 85% { opacity: 1; transform: translate(11px, 8px); } 95% { opacity: 0; transform: translate(11px, 8px); } }
+@keyframes live-search { from, to { transform: translate(3px, 0); } 25% { transform: translate(0, 3px); } 50% { transform: translate(-3px, 0); } 75% { transform: translate(0, -3px); } }
+@keyframes live-orbit { from { transform: rotate(0deg) translateX(17px); } to { transform: rotate(360deg) translateX(17px); } }
+@keyframes live-beat { from { transform: scale(0.86); } to { transform: scale(1.08); } }
+@keyframes live-turn { from { transform: rotate(-24deg); } to { transform: rotate(16deg); } }
+@keyframes live-hop { from { transform: translateY(3px); } to { transform: translateY(-4px); } }
 
-/* The branches. Those that lead to a session at work flow toward it */
-.live-lines path { opacity: 0.5; transition: opacity 0.3s var(--ease); }
-.live-lines path.flow { opacity: 1; stroke-dasharray: 2 9; animation: live-flow 1.1s linear infinite; }
-@keyframes live-flow { to { stroke-dashoffset: -11; } }
+/* The branches, wider as more work goes through them. Lights run along those that lead to a session at work, and what it just did goes up as a spark */
+.live-lines path { stroke-width: calc(var(--w, 2px) * var(--near, 1)); opacity: 0.4; transition: opacity 0.3s var(--ease); }
+.live-lines path.flow { opacity: 0.75; }
+.live-run i { position: absolute; left: 0; top: 0; opacity: 0; }
+.live-light { width: 40px; height: calc(var(--w) * var(--near) * 0.7); margin: calc(var(--w) * var(--near) * -0.35) 0 0 -20px; border-radius: 99px; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--c) 25%, white) 80%); }
+.live-spark { --size: calc(16px * var(--near)); width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); border-radius: 50%; background: color-mix(in oklab, var(--c) 25%, white); box-shadow: 0 0 0 calc(3px * var(--near)) var(--c); }
 
 /* What a session writes to another flies from its card to the other's, along a way that fades once travelled */
 .live-lines .live-trail { opacity: 0; stroke-dasharray: 1; stroke-dashoffset: 1; animation: live-trail 1.9s var(--ease) forwards; }
@@ -88,13 +125,25 @@
 /* The column: each project above its cards, tied to them by a rail of its color */
 .live-column { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 20px; padding: 66px 16px 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .live-column .live-root { flex: none; }
-.live-group { position: relative; flex: none; margin-left: 16px; padding-left: 20px; }
-.live-group::before { content: ""; position: absolute; left: 0; top: -20px; bottom: 58px; width: 2px; border-radius: 1px; background: color-mix(in oklch, var(--c) 45%, transparent); }
-.live-group.flow::before { background: repeating-linear-gradient(to bottom, var(--c) 0 3px, transparent 3px 11px); animation: live-rail 1.1s linear infinite; }
-.live-group .live-pill { margin: 0 0 10px -30px; }
+.live-group { --last: 58px; position: relative; flex: none; margin-left: 16px; padding-left: 20px; }
+.live-group:has(.live-card[data-status="done"]:last-child) { --last: 19px; }
+.live-group::before { content: ""; position: absolute; left: -1px; top: -20px; bottom: var(--last); width: 3px; border-radius: 3px; background: color-mix(in oklab, var(--c) 45%, transparent); }
+.live-group.flow::before { left: -3px; width: 7px; background: color-mix(in oklab, var(--c) 75%, transparent); }
+/* As tall as the rail, with its light at the top, so that sliding by its own height takes the light to the end */
+.live-group.flow::after {
+	content: ""; position: absolute; left: -2px; top: -20px; bottom: var(--last); width: 5px; opacity: 0;
+	background: linear-gradient(transparent, color-mix(in oklab, var(--c) 25%, white) 85%, transparent) top / 100% 46px no-repeat;
+	animation: live-rail calc(0.7s + var(--n) * 0.35s) linear infinite;
+}
+.live-group .live-pill { position: relative; z-index: 1; margin: 0 0 10px -30px; }
 .live-leaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
-.live-column .live-card { width: auto; }
-@keyframes live-rail { to { background-position-y: 11px; } }
+.live-column .live-card { position: relative; width: auto; }
+.live-column .live-card:is([data-status="work"], [data-status="ask"]) { padding-left: 68px; }
+/* In a single column, a card at work is tied to the rail */
+@container (max-width: 560px) {
+	.live-column .live-card:is([data-status="work"], [data-status="ask"])::before { content: ""; position: absolute; right: 100%; top: calc(50% - 2px); width: 16px; height: 4px; background: color-mix(in oklab, var(--c) 75%, transparent); }
+}
+@keyframes live-rail { 8%, 92% { opacity: 1; } to { opacity: 0; transform: translateY(calc(100% - 46px)); } }
 
 /* A message that just left a card, or reached it */
 .live-card[data-letter] { animation: live-posted 2.4s var(--ease); }

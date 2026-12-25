@@ -17,7 +17,7 @@ from stouputils.typing import JsonDict
 from winpty import PtyProcess
 
 from clairechan.app.sessions import session
-from clairechan.app.sessions.prompt import CLAIRE, SESSION_RULES
+from clairechan.app.sessions.prompt import REMOTE_PROMPT
 from clairechan.app.sessions.remote import turns
 from clairechan.app.sessions.remote.answers import settle, wait_for_answer
 from clairechan.app.sessions.remote.measure import measure_copy
@@ -47,20 +47,13 @@ MARGIN_S: float = 10.0
 """ How much longer than its request waits the hook's timeout is, so that the app always answers it first. """
 READY_POLL_MS: int = 500
 """ How often a prompt sent before Claude Code is ready checks again whether it is. """
-INTRO: str = CLAIRE + (
-	"ClaireChan started this Claude Code session hidden in a pseudo-terminal, with Remote Control and the auto permission mode, "
-	"as one of the user's conversations, which they start, name and switch between by voice. It resumes it each time it starts, "
-	"and follows it through hooks to animate your avatar on the screen. "
-	"Prompts also come from the Remote Control, on claude.ai or in the Claude app on the user's phone.\n"
-) + SESSION_RULES
-""" What the app tells the session about itself, before the user's additions from the config. """
 
 
 # Classes
 @stp.inheritable
 class RemoteSession(Session):
 	""" Claude Code as the user would run it in a terminal, typed into: Remote Control shows it on their other devices. """
-	intro = INTRO
+	intro = REMOTE_PROMPT
 	events = (*hooks.EVENTS, hooks.PERMISSION_REQUEST)
 	engine_settings: ClassVar[JsonDict] = {"inputNeededNotifEnabled": True}
 	""" Remote Control notifies the user's phone when Claude Code waits for them. """
@@ -210,13 +203,18 @@ class RemoteSession(Session):
 		self.taking = True
 		# Typed before Claude Code draws its prompt, the keys would be lost
 		if not self.started.is_set():
-			QTimer.singleShot(READY_POLL_MS, partial(self.send, prompt))
+			QTimer.singleShot(READY_POLL_MS, partial(self.send_again, self.pty, prompt))
 			return
 		self.pty.write(prompt)
 		QTimer.singleShot(terminal.PASTE_DELAY_MS, partial(self.pty.write, "\r"))
 		# No hook tells a slash command was taken, which runs without a turn, nor a prompt typed during a turn, which joins it
 		if not prompt.startswith("/") and not self.busy:
 			QTimer.singleShot(SUBMIT_WAIT_MS, partial(self.check_submitted, self.submitted))
+
+	def send_again(self, pty: PtyProcess, prompt: str) -> None:
+		""" Sends a prompt that waited for `pty` to be ready. `CutTurns` tells it again to the one that replaced it, if any. """
+		if pty is self.pty and pty is not self.closed:
+			self.send(prompt)
 
 	def show_reply(self, text: str, folder: Path) -> None:
 		self.happened.emit(self, to_hub.Reply(text=text, images=in_reply(text, folder)))

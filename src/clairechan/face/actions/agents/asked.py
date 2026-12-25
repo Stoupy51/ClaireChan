@@ -15,7 +15,9 @@ if TYPE_CHECKING:
 	from clairechan.face.actions.agents.children import Children
 
 # Constants
-type Asked = to_face.TellChild | to_face.PressChild | to_face.ReleaseChild | to_face.RestartChild | to_face.MakeChild
+type Asked = (
+	to_face.TellChild | to_face.PressChild | to_face.AnswerChild | to_face.ReleaseChild | to_face.RestartChild | to_face.MakeChild
+)
 
 
 # Functions
@@ -35,6 +37,8 @@ def do(children: Children, message: Asked) -> None:
 				children.follow(child_id, child.name, config=child.config, quiet=True)
 			case to_face.PressChild(id=child_id, key=key):
 				sister_jobs.press(child_id, key, pool)
+			case to_face.AnswerChild(id=child_id, request=request, allowed=allowed, answers=answers):
+				sister_jobs.answer(child_id, request, pool, allowed=allowed, answers=answers)
 			case to_face.ReleaseChild(id=child_id):
 				sister_jobs.release(child_id, pool)
 				children.changed.emit(to_core.Child(id=child_id, name="", state="released"))

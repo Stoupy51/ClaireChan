@@ -12,7 +12,7 @@ from clairechan.conversations.accounts import Account
 from clairechan.conversations.registry import Conversation
 from clairechan.engines.codex_process import CodexProcess
 from clairechan.engines.engine import Engine, Told
-from clairechan.hub_protocol import to_hub, to_runner
+from clairechan.hub_protocol import to_hub
 from clairechan.hub_protocol.handoff import handoff
 from clairechan.link import PEER, to_face
 
@@ -90,11 +90,13 @@ def on_rate_limit(core: Core, session: Session, reset: int) -> None:
 	""" Has the conversation of a turn that failed on its plan's limits go on with another Claude account, never with Codex,
 	which only the user picks. Called once the hooks of that turn are all followed, as it replaces their session.
 	`reset` is when the failure told that the limits reset, 0 when it told nothing of it. """
-	replaced = core.sessions.get(session.conversation.id) is not session
-	if replaced or session.conversation.parent or session.account.engine != "claude":
+	conversation = session.conversation
+	if core.sessions.get(conversation.id) is not session:
+		return
+	unanswered = core.cut.answered(conversation)
+	if conversation.parent or session.account.engine != "claude":
 		return
 
-	conversation = session.conversation
 	core.pool.exhaust(session.account.name, conversation.id, reset)
 	if conversation.picked == session.account.name:
 		conversation.picked = ""
@@ -105,7 +107,7 @@ def on_rate_limit(core: Core, session: Session, reset: int) -> None:
 	core.drop(session)
 	fresh = core.session_of(conversation)
 	history = handoff(core.turns.get(conversation.id, [])) if not conversation.session else ""
-	fresh.send(history + to_runner.CONTINUE)
+	core.cut.tell(conversation, unanswered, history)
 	PEER.send(to_face.AccountSwitched(account=fresh.account.name))
 
 

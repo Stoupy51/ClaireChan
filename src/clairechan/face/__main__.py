@@ -92,6 +92,7 @@ def run(core: str) -> None:
 	CHILDREN.finished.connect(windows.dreams.on_ended)
 	CHILDREN.dreaming.connect(windows.dreams.on_started)
 	CHILDREN.changed.connect(PEER.send)
+	CHILDREN.asks.connect(partial(notices.tell_sister_asks, assistant))
 	CHILDREN.refused.connect(tell_refused)
 	CHILDREN.written.connect(partial(assistant.turn.queue, origin="child"))
 	CHILDREN.resume()
@@ -171,7 +172,10 @@ def on_message(assistant: Assistant, windows: Windows, message: to_face.Message)
 		case to_face.Welcome(tools_url=tools_url, terminal=terminal, hub_servers=hub_servers):
 			CHILDREN.tools_url, CHILDREN.hub_servers = tools_url, hub_servers
 			assistant.turn.terminal = terminal
-		case to_face.TellChild() | to_face.PressChild() | to_face.ReleaseChild() | to_face.RestartChild() | to_face.MakeChild():
+		case (
+			to_face.TellChild() | to_face.PressChild() | to_face.AnswerChild() | to_face.ReleaseChild() | to_face.RestartChild()
+			| to_face.MakeChild()
+		):
 			asked.later(CHILDREN, message)
 		case to_face.Hook(event=event):
 			assistant.turn.on_hook(event)

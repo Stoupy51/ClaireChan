@@ -60,7 +60,7 @@ Codex speaks only the Responses API, so the API must offer it, not only Chat Com
 
 With more than one account, a click on an account's name in the hub's usage panel sends the new conversations of every machine there. A conversation already started stays on its account, until you pick another one at the left of its model.
 The one picked takes the next message with the whole history, even when it looked full, as its limits may have reset since. The conversation then stays there however full it gets, across restarts too, until it refuses a turn at its limits. A pin on the button shows that an account is held this way, and picking the one already ticked holds it too, or lets go of it when it is pinned.
-A Claude conversation whose account you did not pick resumes by itself on another Claude account past 90 % of a limit, until that limit resets. A turn a limit ended is taken up there, whoever picked the account.
+A Claude conversation whose account you did not pick resumes by itself on another Claude account past 90 % of a limit, until that limit resets. A turn a limit ended is taken up there with the messages it had not answered, whoever picked the account. So is, on the same account, a turn of the PC that a restart of the app or a crash cut.
 The sessions of `claire` in your own terminals stay on their account.
 To switch between Claude and ChatGPT, which she never does by herself, choose an account or a model of the other provider in the conversation header and confirm. The next message sends the history saved by the hub, including tool events and pictures, to the selected provider. The new session has its own context limit.
 

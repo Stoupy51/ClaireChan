@@ -4,7 +4,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import Generator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Protocol
@@ -15,7 +15,7 @@ from clairechan.claude_code import background, environment, terminal
 
 # Constants
 ATTACH_S: float = 20.0
-""" How long a session's terminal has to draw its prompt box. """
+""" How long a session's terminal has to draw its prompt box, or the dialog it waits in. """
 SUBMIT_S: float = 3.0
 """ How long the terminal stays open after its last key, so that the session takes it. """
 
@@ -85,9 +85,10 @@ def type_into(child_id: str, text: str, config: Path | None) -> bool:
 		return opened is not None
 
 
-def press(child_id: str, key: str, config: Path | None) -> bool:
-	""" Presses a key in the session's terminal, such as `terminal.BACKGROUND`, and says whether it could. """
-	with attached(child_id, config) as opened:
+def press(child_id: str, key: str, config: Path | None, ready: Callable[[str], bool] = terminal.takes_input) -> bool:
+	""" Presses a key in the session's terminal, such as `terminal.BACKGROUND`, once its screen is `ready` for it,
+	and says whether it could. """
+	with attached(child_id, config, ready) as opened:
 		if opened:
 			opened.write(key)
 			time.sleep(SUBMIT_S)
@@ -95,11 +96,13 @@ def press(child_id: str, key: str, config: Path | None) -> bool:
 
 
 @contextmanager
-def attached(child_id: str, config: Path | None) -> Generator[Terminal | None]:
-	""" The session's terminal once it takes input, None when it does not in time. """
+def attached(
+	child_id: str, config: Path | None, ready: Callable[[str], bool] = terminal.takes_input,
+) -> Generator[Terminal | None]:
+	""" The session's terminal once its screen is `ready`, None when it is not in time. """
 	screen = terminal.Screen(200, 50)
 	output = pyte.Stream(screen)
-	ready = threading.Event()
+	shown = threading.Event()
 	opened = spawn([*background.ATTACH, child_id], environment(config), screen.lines, screen.columns)
 
 	def read() -> None:
@@ -107,12 +110,12 @@ def attached(child_id: str, config: Path | None) -> Generator[Terminal | None]:
 		with suppress(EOFError, OSError):
 			while True:
 				output.feed(opened.read(4096))
-				if terminal.takes_input(screen.text()):
-					ready.set()
+				if ready(screen.text()):
+					shown.set()
 
 	threading.Thread(target=read, daemon=True).start()
 	try:
-		yield opened if ready.wait(ATTACH_S) else None
+		yield opened if shown.wait(ATTACH_S) else None
 	finally:
 		# The attach may end on its own while winpty kills it, which Windows then refuses
 		with suppress(PermissionError):

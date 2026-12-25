@@ -22,7 +22,7 @@ from waiting import eventually_async
 from clairechan.claude_code import attached, background, terminal, transcripts
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.hub.store import Store
-from clairechan.hub_protocol import sister_jobs, to_hub, to_runner
+from clairechan.hub_protocol import sister_asks, sister_jobs, to_hub, to_runner
 from clairechan.hub_protocol.sisters import Made, made
 from clairechan.runner import sisters
 from clairechan.runner.client import Runner
@@ -344,11 +344,12 @@ def test_a_sister_session_goes_on_with_another_claude_account_of_its_machine_und
 		sisters.do(pool, "ab12", to_runner.Model(conversation="child-ab12", account="Fabien"))
 	assert not commands
 
-	# The model picked with the account is the one it starts with there, in a single start
+	# The model picked with the account is the one it starts with there, in a single start, with the hook that has it ask on the hub
 	sisters.do(pool, "ab12", to_runner.Model(conversation="child-ab12", effort="low", account="pro"))
+	settings = json.dumps(sister_asks.settings())
 	assert commands == [
 		("account", "stop", "ab12"), ("account", "rm", "ab12"),
-		("other", "--bg", "--resume", "session-ab12", "--effort", "low", "--model", "claude-opus-5-6"),
+		("other", "--bg", "--resume", "session-ab12", "--effort", "low", "--model", "claude-opus-5-6", "--settings", settings),
 	]
 	assert (tmp_path / "other" / "projects" / "-srv-site" / "session-ab12.jsonl").exists()
 	assert made() == {"ef56": Made("child-ab12", "session-ab12", lines=0)}

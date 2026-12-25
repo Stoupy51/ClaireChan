@@ -174,7 +174,7 @@ function autoCompactRow(measured) {
 	};
 	const line = element("div", "context-autocompact");
 	line.append(element("span", "", t("autoCompactAt")), select, field);
-	return [line, element("p", "menu-hint", t(child ? "autoCompactSisterHint" : "autoCompactHint"))];
+	return [line, element("p", "menu-hint", `${t(child ? "autoCompactSisterHint" : "autoCompactHint")} ${t("autoCompactPrice")}`)];
 }
 
 // A command sent as a prompt: every engine takes `/compact` as it is, and the hub takes `/clear` before any engine does

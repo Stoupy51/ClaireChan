@@ -92,7 +92,9 @@ def test_a_file_of_conversations_written_before_is_loaded_and_written_back_as_it
 	assert registry.current().id == "b"
 
 	registry.save()
-	assert json.loads(file.read_text(encoding="utf-8")) == json.loads(written)
+	back = json.loads(file.read_text(encoding="utf-8"))
+	assert [each.pop("unanswered") for each in back["conversations"]] == [[], []]
+	assert back == json.loads(written)
 
 
 def test_a_pending_timer_is_kept_as_a_pair_of_its_time_and_what_it_is_for(

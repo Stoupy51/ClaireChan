@@ -8,6 +8,7 @@ from hub_clients import receive_until, runner
 
 from clairechan.hub import resume
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import to_runner
 
 
 # Functions
@@ -30,7 +31,7 @@ def test_a_conversation_asked_to_is_told_to_go_on_once_its_limit_resets(store: S
 	conversation = held_on_the_pc(store)
 	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
 		user.send_json({"kind": "resume", "conversation": conversation, "at": int(time.time()) - resume.MARGIN_S})
-		assert receive_until(on_pc, "prompt")["text"] == "Continue."
+		assert receive_until(on_pc, "prompt")["text"] == to_runner.CONTINUE
 		assert [row.resume_at for row in store.conversations()] == [0]
 
 

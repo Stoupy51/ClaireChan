@@ -11,7 +11,7 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, took_sent
+from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, took_sent, unqueue
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, hooks, transcripts
@@ -27,6 +27,8 @@ from clairechan.hub_protocol.sisters import conversation_of
 from clairechan.link import to_core
 
 if TYPE_CHECKING:
+	from clairechan.app.sessions.cut import CutTurns
+
 	# Imported at run time, its audio libraries set COM's thread mode before `voice.mixer` can, and the app fails to start
 	from clairechan.voice.listener import Listener
 
@@ -39,6 +41,7 @@ class Core(Protocol):
 	listener: Listener
 	permissions: Permissions
 	pool: Pool
+	cut: CutTurns
 
 	def session_of(self, conversation: Conversation) -> Session: ...
 
@@ -108,11 +111,12 @@ class HubBridge(QObject):
 					text = notice + text
 				self.told.add(conversation_id)
 				self.from_hub.setdefault(conversation_id, []).append(text)
+				self.core.cut.asked(conversation, text)
 				session.send(text, images_of(message.images))
 			case to_runner.Model(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				on_choice(self, conversation, message)
-			case to_runner.Verdict(conversation=conversation_id, request=request, allowed=allowed, answers=answers):
-				self.on_verdict(conversation_id, request, allowed=allowed, answers=answers)
+			case to_runner.Verdict():
+				sisters.on_verdict(self, message)
 			case to_runner.Rename(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
 				conversation.title = message.title
 				self.core.registry.save()
@@ -144,8 +148,8 @@ class HubBridge(QObject):
 				sisters.on_message(self, message)
 			case to_runner.MatrixSet(path=path, on=on):
 				self.core.set_switch(path, on=on)
-			case to_runner.Unqueue(conversation=conversation_id, key=key):
-				self.held[conversation_id] = [(number, text) for number, text in self.held.get(conversation_id, []) if number != key]
+			case to_runner.Unqueue(conversation=conversation_id, key=key) if conversation := self.core.registry.get(conversation_id):
+				unqueue(self, conversation, key)
 			case to_runner.SignIn():
 				loop.submit(self.sign_ins.handle(message, self.core.pool, self.signed_in))
 			case to_runner.Prefer(account=account):
@@ -155,9 +159,9 @@ class HubBridge(QObject):
 			case to_runner.Tasks():
 				shell_tasks.answer(self, message)
 			case (
-				to_runner.Rename() | to_runner.Focus() | to_runner.Locate() | to_runner.Reveal() | to_runner.Copied()
-				| to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.McpAnswer() | to_runner.McpCall()
-				| to_runner.Video() | to_runner.Transcribe()
+				to_runner.Rename() | to_runner.Focus() | to_runner.Unqueue() | to_runner.Locate() | to_runner.Reveal()
+				| to_runner.Copied() | to_runner.Copy() | to_runner.Uncopy() | to_runner.Carry() | to_runner.McpAnswer()
+				| to_runner.McpCall() | to_runner.Video() | to_runner.Transcribe()
 			):
 				pass  # Of a conversation the PC does not hold, or kept and answered by the link before it reaches the Qt thread
 			case _:
@@ -189,11 +193,6 @@ class HubBridge(QObject):
 		""" Has the hub's copy of a conversation the PC holds brought up to date: one of hers, a child session's or a terminal's. """
 		if found := shell_tasks.transcript_of(self, conversation_id):
 			self.link.copy_later(conversation_id, *found)
-
-	def on_verdict(self, conversation_id: str, request: str, *, allowed: bool, answers: dict[str, str] | None) -> None:
-		""" Answers a permission request from another device, and has her face stop asking it. """
-		if (number := self.core.permissions.answer_by_id(conversation_id, request, allowed=allowed, answers=answers)) is not None:
-			self.settled.emit(number)
 
 	def others(self) -> list[to_runner.Listed]:
 		""" The hub's conversations that are not the PC's yet, the last used first. """
@@ -284,7 +283,7 @@ class HubBridge(QObject):
 		known = before.events if (before := self.child_sessions.get(conversation_id)) else []
 		told = to_hub.Child(
 			conversation=conversation_id, title=child.name, state=child.state, session=child.session, cwd=child.cwd,
-			events=known[:child.start] + child.events,
+			events=known[:child.start] + child.events, asked=child.asked,
 		)
 		self.child_sessions[conversation_id] = told
 		self.teller.tell(told)
@@ -292,9 +291,6 @@ class HubBridge(QObject):
 			self.copy(conversation_id)
 		elif found := shell_tasks.transcript_of(self, conversation_id):
 			shell_tasks.tell_live(self, conversation_id, found[0])
-
-	def on_child_refused(self, child: to_core.ChildRefused) -> None:
-		self.link.tell(child.conversation, to_hub.Failed(text=child.text))
 
 	def adopt(self, conversation: Conversation) -> None:
 		self.link.send(to_hub.Adopt(conversation=conversation.id, title=conversation.title))

@@ -44,6 +44,14 @@ class PressChild(ToFace, tag="press_child"):
 	key: str
 
 
+class AnswerChild(ToFace, tag="answer_child"):
+	""" The user answered a `request` of a sister session on the hub, with the `answers` to its questions by their text. """
+	id: str
+	request: str
+	allowed: bool
+	answers: dict[str, str] | None = None
+
+
 class ReleaseChild(ToFace, tag="release_child"):
 	""" The hub makes a sister session a conversation: its process ends, which a `released` child then tells. """
 	id: str
@@ -245,7 +253,7 @@ Message = (
 	Welcome | TellChild | Hook | Permission | Settled | PermissionExpired | Background | Focus | AccountSwitched | Woke | Held
 	| Released | Unheard | Typing | Cancelled | Dictated | Heard | Answered | Replied | EarsBroken | ModuleProblems | Speaking | Tool
 	| Reason | SetAside | Stopped | SessionLost | SessionStuck | ClaudeCodeBroke | HubOutdated | RestartWanted | Servers | Quitting
-	| ConfirmModel | RestartChild | PressChild | ReleaseChild | MakeChild
+	| ConfirmModel | RestartChild | PressChild | AnswerChild | ReleaseChild | MakeChild
 )
 """ Every message her face reads. """
 DECODER: msgspec.json.Decoder[Message | Reply] = msgspec.json.Decoder(Message | Reply)

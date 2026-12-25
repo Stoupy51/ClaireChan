@@ -6,10 +6,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from clairechan.claude_code import Choice, attached, background, environment, is_claude, run, transcripts, trust
+from clairechan.claude_code import Choice, attached, background, environment, is_claude, run, terminal, transcripts, trust
 from clairechan.conversations import accounts
 from clairechan.conversations.registry import folder_of
-from clairechan.hub_protocol import to_runner
+from clairechan.hub_protocol import sister_asks, to_runner
 from clairechan.hub_protocol.sisters import CHILD_PREFIX, Made, job_of, keep_made, made
 from clairechan.i18n import tr
 
@@ -50,6 +50,8 @@ def tell(child_id: str, text: str, pool: accounts.Pool) -> Listed:
 	""" Types the user's message into the sister session, which starts it again when its process ended, and gives what it was. """
 	with CHANGING:
 		child = listed(pool, ended=True).get(child_id)
+		if child and child_id not in listed(pool) and child_id in background.jobs(child.config):
+			background.change_flags(child_id, environment(child.config), Choice(), sister_asks.settings())
 		# Enter would answer the permission dialog of a session that waits for one
 		if child and not child.waiting and attached.type_into(child_id, text, child.config):
 			return child
@@ -61,13 +63,41 @@ def tell(child_id: str, text: str, pool: accounts.Pool) -> Listed:
 
 def press(child_id: str, key: str, pool: accounts.Pool) -> None:
 	""" Presses a key in the terminal of a sister session at work, which one at rest has no use for.
-	`terminal.ESCAPE` stops its turn, and `terminal.BACKGROUND` has the commands its turn waits for go on in the background. """
+	`terminal.ESCAPE` stops its turn, in the dialog it waits in too, and `terminal.BACKGROUND` has the commands its turn waits for
+	go on in the background. """
 	with CHANGING:
 		child = listed(pool).get(child_id)
-		if child and child.awake and (child.waiting or not attached.press(child_id, key, child.config)):
+		if not child or not child.awake:
+			return
+		ready = terminal.asks if child.waiting else terminal.takes_input
+		if (child.waiting and key != terminal.ESCAPE) or not attached.press(child_id, key, child.config, ready):
 			raise RefusedError(tr(
 				"The sister session did not take it: it waits for a permission, or its terminal did not open.",
 				"La session sœur ne l'a pas pris : elle attend une permission, ou son terminal ne s'est pas ouvert.",
+			))
+
+
+def answer(child_id: str, request: str, pool: accounts.Pool, *, allowed: bool, answers: dict[str, str] | None) -> None:
+	""" Gives the user's answer to a request the sister session waits on, only while it still waits on that one. """
+	with CHANGING:
+		live = ((config, background.live(config).get(child_id)) for config in pool.configs)
+		config, row = next(((config, row) for config, row in live if row), (None, background.Row("done")))
+		if sister_asks.settle(row.session_id, request, allowed=allowed, answers=answers):
+			return
+		if row.status != "waiting" or (asked := sister_asks.asked_in(row, background.dialog(child_id, config))).request != request:
+			raise RefusedError(tr(
+				"The sister session does not wait on this request any more.", "La session sœur n'attend plus cette demande.",
+			))
+
+		words = sister_asks.in_words(asked.tool, allowed=allowed, answers=answers)
+		if not words:
+			taken = attached.press(child_id, "1", config, terminal.offers_yes)
+		else:
+			taken = attached.press(child_id, terminal.ESCAPE, config, terminal.asks) and attached.type_into(child_id, words, config)
+		if not taken:
+			raise RefusedError(tr(
+				"The sister session did not take your answer: give it in its terminal.",
+				"La session sœur n'a pas pris ta réponse : donne-la dans son terminal.",
 			))
 
 
@@ -84,7 +114,7 @@ def restart(child_id: str, choice: Choice, pool: accounts.Pool) -> Listed:
 			))
 
 		env = environment(child.config)
-		background.change_flags(child_id, env, choice)
+		background.change_flags(child_id, env, choice, sister_asks.settings())
 		if run("respawn", child_id, env=env).returncode:
 			raise RefusedError(tr("The sister session did not restart.", "La session sœur n'a pas redémarré."))
 		go_on(child_id, child)
@@ -106,7 +136,7 @@ def move(child_id: str, name: str, pool: accounts.Pool, choice: Choice) -> tuple
 			return child_id, child
 
 		env = environment(child.config)
-		background.change_flags(child_id, env, choice)
+		background.change_flags(child_id, env, choice, sister_asks.settings())
 		job, flags = background.jobs(child.config)[child_id], background.flags_of(child_id, env)
 		session = (background.live(child.config).get(child_id) or job).session_id
 		for command in ("stop", "rm"):

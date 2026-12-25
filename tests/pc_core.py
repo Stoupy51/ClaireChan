@@ -11,11 +11,13 @@ from stouputils.typing import JsonDict
 
 import clairechan.app.core as app_module
 import clairechan.app.permissions as permissions_module
+from clairechan.app.sessions import cut
 from clairechan.claude_code import hooks
 from clairechan.config import Config
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.registry import Conversation, Registry
 from clairechan.link import to_face
+from clairechan.voice.correction import Corrector
 
 
 # Classes
@@ -91,6 +93,7 @@ class Stub(QObject):
 	def __init__(self) -> None:
 		super().__init__()
 		self.config = Config.load()
+		self.corrector = Corrector()
 		self.applied = 0
 		self.compactions: set[str] = set()
 
@@ -112,7 +115,7 @@ class Stub(QObject):
 def started_core(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[app_module.Core, Peer]:
 	""" Her core on two Claude accounts, its sessions `FakeSession`s, and the peer that keeps what it tells her face. """
 	peer = Peer()
-	for module in (app_module, app_module.desktop, permissions_module):
+	for module in (app_module, app_module.desktop, permissions_module, cut):
 		monkeypatch.setattr(module, "PEER", peer)
 	monkeypatch.setattr(app_module, "Registry", lambda: Registry(tmp_path / "conversations.json", tmp_path / "session_id"))
 	pool = Pool([Account("perso"), Account("pro", tmp_path / "pro")])

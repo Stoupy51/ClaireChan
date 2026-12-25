@@ -57,7 +57,10 @@ export function renderThread(append = false) {
 	const said = events.findLastIndex((event) => event.kind === "said");
 	const settled = events.findLastIndex((event, index) => SETTLES.has(event.kind) || (event.kind === "result" && index < said));
 	const closed = new Set(events.filter((event) => ["answered", "expired"].includes(event.kind)).map((event) => event.request));
-	const waiting = events.filter((event, index) => event.kind === "asked" && index > settled && !closed.has(event.request));
+	// A sister session goes on while one of its agents waits: only its machine knows that a request is settled
+	const child = state.conversations.get(state.current)?.child;
+	const open = child ? () => child === "running" : (index) => index > settled;
+	const waiting = events.filter((event, index) => event.kind === "asked" && open(index) && !closed.has(event.request));
 	let tools = [];
 	events.forEach((event, index) => {
 		if (["tool", "thought"].includes(event.kind)) {
@@ -274,7 +277,7 @@ function heardMark(node, event) {
 function written(event) {
 	const node = element("div", "msg written");
 	const label = element("div", "from");
-	label.append(faceImage(), element("span", "", t("fromChild")));
+	label.append(faceImage(), element("span", "", t(event.origin === "app" ? "toldAgain" : "fromChild")));
 	node.append(label);
 	return rich(node, event.text || "");
 }

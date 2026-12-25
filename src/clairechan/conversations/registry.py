@@ -5,7 +5,7 @@ import logging
 import re
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import msgspec
@@ -51,6 +51,8 @@ class Conversation:
 	pending: str = ""
 	""" What its session still expects once its turn ended, and loses when it closes: `prompts` it scheduled for itself,
 	which Claude Code restores when it resumes, or `tasks` in the background. """
+	unanswered: list[str] = field(default_factory=list[str])
+	""" The prompts of its running turn, which `CutTurns` tells it again when that turn is cut. """
 	parent: str = ""
 	""" The conversation that started this sister, whose tools stay restricted to the child role. """
 	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """

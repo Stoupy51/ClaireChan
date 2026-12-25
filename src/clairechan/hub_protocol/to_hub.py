@@ -50,7 +50,7 @@ class Mirror(ToHub, tag="mirror"):
 
 
 class Child(ToHub, tag="child"):
-	""" A sister session the PC started in the background, with the steps its transcript gained since its `start` first ones. """
+	""" A sister session: the steps its transcript gained since its `start` first ones, and what it `asked`, None when unknown. """
 	conversation: str
 	title: str = ""
 	state: str = ""
@@ -62,7 +62,7 @@ class Child(ToHub, tag="child"):
 	cwd: str = ""
 	start: int = 0
 	events: list[dict[str, object]] = []
-	""" The steps in the format the hub keeps, each with its own `kind`. """
+	asked: list[Asked] | None = None
 
 
 class Located(ToHub, tag="located"):
@@ -146,7 +146,7 @@ class Prompt(Happened, tag="prompt"):
 	""" A prompt the runner was given another way than by the hub, such as said to the PC's microphone. """
 	text: str
 	origin: str | msgspec.UnsetType = msgspec.UNSET
-	""" Who wrote it when the app did, such as `child` for a child session's report. """
+	""" Who wrote it when the app did, `child` for a child session's report, `app` for a turn that was cut and is taken up again. """
 	heard: str | msgspec.UnsetType = msgspec.UNSET
 	""" What Whisper wrote of it when Haiku corrected it. """
 

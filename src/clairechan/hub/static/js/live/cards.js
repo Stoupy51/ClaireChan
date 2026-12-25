@@ -3,6 +3,7 @@
 import { element } from "../dom.js";
 import { t, when } from "../i18n.js";
 import { cssColor, ink } from "../maps/view.js";
+import { kindOf } from "../steps.js";
 import { stageOf } from "./dream.js";
 import { facts, lasting, view } from "./model.js";
 
@@ -13,6 +14,20 @@ import { facts, lasting, view } from "./model.js";
 /** @typedef {{ project: string, hue: string, members: Shown[] }} Group */
 
 const RANK = { ask: 0, work: 1, failed: 2, done: 3 };
+// What a session does, as the round sign of its card draws it, by the kind of its last tool call. The moving part of a sign is
+// an element of its own beside the drawing, which the browser then moves without painting it again
+/** @type {Record<string, string>} */
+const SIGNS = {
+	commands: '<path d="M5.5 7.5l4.5 4.5-4.5 4.5"/>',
+	edited: '<path d="M6 15.5V18h2.5L18.5 8 16 5.5z"/>',
+	read: '<path d="M12 7.5c-2-1.5-5-1.5-7.5-.7v10.7c2.5-.8 5.5-.8 7.5.7 2-1.5 5-1.5 7.5-.7V6.8c-2.5-.8-5.5-.8-7.5.7zM12 7.5v10.7"/>',
+	searched: '<circle cx="10.5" cy="10.5" r="5"/><path d="M14.3 14.3L19 19"/>',
+	web: '<circle cx="12" cy="12" r="7"/><path d="M5 12h14M12 5c2.7 3 2.7 11 0 14M12 5c-2.7 3-2.7 11 0 14"/>',
+	agents: '<circle cx="12" cy="6.5" r="2.3"/><circle cx="6.5" cy="17" r="2.3"/><circle cx="17.5" cy="17" r="2.3"/><path d="M11 8.7L7.6 14.9M13 8.7l3.4 6.2"/>',
+	used: '<path d="M15.5 5.2a4 4 0 0 0-4.9 5.1L5 16v3h3l5.7-5.6a4 4 0 0 0 5.1-4.9l-2.4 2.4-2.5-.7-.7-2.5z"/>',
+	ask: '<path d="M9 9.2a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.3M12 17.6v.1"/>',
+	think: "",
+};
 export const CLOSE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 // Whether the user asked that nothing moves: what a message draws on its way then never ends, so it is not drawn
 export const STILL = matchMedia("(prefers-reduced-motion: reduce)");
@@ -60,7 +75,7 @@ function build(id) {
 	head.append(element("span", "live-dot"), element("strong", "live-name"), element("span", "live-age"), dismiss);
 	const foot = element("div", "live-foot");
 	foot.append(element("span", "live-model"), element("span", "live-steps"));
-	card.append(head, element("p", "live-now"), element("div", "live-bar"), foot);
+	card.append(head, element("p", "live-now"), element("div", "live-bar"), foot, element("span", "live-sign"));
 	return card;
 }
 
@@ -78,7 +93,7 @@ export function card(cards, shown, now) {
 	tint(made, shown.hue);
 
 	const running = shown.status === "work" || shown.status === "ask";
-	const age = running ? lasting(now - (shown.session.since || now)) : shown.ended ? t(shown.status === "failed" ? "liveFailedAt" : "liveEndedAt", when(shown.ended)) : "";
+	const age = running ? lasting(now - (shown.session.since || now)) : !shown.ended ? "" : shown.status === "failed" ? t("liveFailedAt", when(shown.ended)) : when(shown.ended);
 	const doing = shown.session.dream ? stageOf(shown.session) : shown.now;
 	const texts = {
 		".live-name": shown.name, ".live-age": age, ".live-now": doing.replace(/\s+/g, " ").slice(0, 200),
@@ -87,6 +102,23 @@ export function card(cards, shown, now) {
 	for (const [part, text] of Object.entries(texts)) {
 		const node = made.querySelector(part);
 		if (node.textContent !== text) node.textContent = text;
+	}
+
+	/** @type {HTMLElement} */
+	const sign = made.querySelector(".live-sign");
+	const act = !running ? "" : shown.status === "ask" ? "ask" : shown.last ? kindOf(shown.last.tool, shown.last.input)[0] : "think";
+	if (sign.dataset.act !== act) {
+		sign.dataset.act = act;
+		sign.innerHTML = act && `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[act]}</svg><i></i>`;
+	}
+	// A tool call that just came shows as it comes. The card made for a session already at work shows none
+	const call = String(shown.last?.id ?? "");
+	const came = made.dataset.call !== undefined && made.dataset.call !== call && running && !STILL.matches;
+	made.dataset.call = call;
+	if (came) {
+		sign.animate({ transform: ["scale(1.3)", "none"] }, { duration: 450, easing: "cubic-bezier(0.16, 1, 0.3, 1)" });
+		sign.animate({ opacity: [0.9, 0], transform: ["scale(1)", "scale(2.1)"] }, { duration: 900, easing: "ease-out", pseudoElement: "::after" });
+		made.querySelector(".live-now").animate({ opacity: [0, 1], transform: ["translateY(9px)", "none"] }, { duration: 320, easing: "ease-out" });
 	}
 
 	/** @type {HTMLElement} */

@@ -49,6 +49,14 @@ def choose(
 		core.registry.save()
 
 
+def unqueue(bridge: HubBridge, conversation: Conversation, key: int) -> None:
+	""" Drops the prompt held under a number for the conversation's turn, as the user cancelled it. """
+	held = bridge.held.get(conversation.id, [])
+	bridge.held[conversation.id] = [(number, text) for number, text in held if number != key]
+	for text in (text for number, text in held if number == key):
+		bridge.core.cut.withdrawn(conversation, text)
+
+
 def took_sent(sent: list[str], prompt: str) -> bool:
 	""" Whether the prompt that starts a turn is one of those the hub sent, then forgotten: the longest of them it starts with,
 	as the remote control mode types a prompt's pictures after it. A picture sent alone has an empty text, which still counts.

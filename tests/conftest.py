@@ -29,7 +29,7 @@ from clairechan.conversations.registry import Conversation
 from clairechan.engines import engine
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store, database
-from clairechan.hub_protocol import events, sisters
+from clairechan.hub_protocol import events, sister_asks, sisters
 from clairechan.link import Link
 
 # Constants
@@ -216,8 +216,9 @@ def own_addresses(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture(autouse=True)
 def own_sisters(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-	""" The conversations of the sister sessions in a file of the test, so that no test pairs one with a session of the user's. """
+	""" The conversations and the requests of the sister sessions in the test's folder, so that no test meets those of the user's. """
 	monkeypatch.setattr(sisters, "MADE", tmp_path / "user" / "sisters_made.json")
+	monkeypatch.setattr(sister_asks, "FOLDER", tmp_path / "user" / "sister_asks")
 
 
 @pytest.fixture(autouse=True)

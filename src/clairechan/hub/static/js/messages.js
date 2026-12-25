@@ -166,6 +166,7 @@ export function receive(message) {
 		case "error":
 			state.childDrafts.get(message.conversation)?.shift();
 			if (message.conversation) state.busy.delete(message.conversation);
+			reopenAsks(message.conversation);
 			renderThread();
 			if (!message.conversation || message.conversation === state.current) notice(hubText(message.text));
 			break;
@@ -175,6 +176,11 @@ export function receive(message) {
 			return unhandled;
 		}
 	}
+}
+
+// The answers a machine did not take: the requests that still wait show their buttons again
+function reopenAsks(id) {
+	for (const key of state.answered) if (key.startsWith(`${id}/`)) state.answered.delete(key);
 }
 
 // The history the hub rewrote, of a child or by the undo of a clear, is read again: its events as they come do not tell it
@@ -237,6 +243,7 @@ function onEvent({ conversation: id, event }) {
 	if (["prompt", "said", "thought", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
 	if (["said", "tool", "failed"].includes(event.kind)) settleDrafts(id);
+	if (event.kind === "failed") reopenAsks(id);
 	if (state.loaded.has(id)) {
 		confirmChildPrompt(id, event);
 		if (!state.events.has(id)) state.events.set(id, []);
