@@ -8,6 +8,7 @@ import sqlite3
 import threading
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from itertools import chain
 from pathlib import Path
@@ -69,6 +70,17 @@ def test_an_export_keeps_its_tree_order_collapsed_branches_and_line_breaks(clien
 	assert client.get("/api/maps", headers=auth).json()[0] | {"updated": 0} == {
 		"id": map_id, "title": "TODO", "revision": 0, "updated": 0, "ideas": 5, "deleted": 0,
 	}
+
+
+def test_pages_reading_a_map_at_the_same_time_all_get_it(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]
+
+	def ideas(_page: int) -> int:
+		return len(client.get(f"/api/maps/{map_id}", headers=auth).json()["ideas"])
+
+	with ThreadPoolExecutor(16) as pages:
+		assert set(pages.map(ideas, range(400))) == {5}
 
 
 def test_a_sketch_holds_what_draws_the_map_and_nothing_of_what_was_written_beside_it(client: TestClient, store: Store) -> None:

@@ -2,7 +2,7 @@
 every page told each change as it is made, so that a map is the same on every device. """
 # Imports
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Annotated
 
 import msgspec
@@ -62,9 +62,10 @@ async def create(hub: Hub, ideas: list[Idea]) -> str:
 	return mind_map.id
 
 
-def client_of(authorize: Callable[[HTTPConnection, str], Device | None]) -> Callable[[Request], Device]:
+def client_of(authorize: Callable[[HTTPConnection, str], Device | None]) -> Callable[[Request], Awaitable[Device]]:
 	""" The dependency that gives the client a request comes from, answering 401 to any other token. """
-	def client(request: Request) -> Device:
+	# Without `async`, FastAPI would call it in another thread, while the loop uses the same database connection
+	async def client(request: Request) -> Device:
 		if device := authorize(request, "client"):
 			return device
 		raise HTTPException(401, "unauthorized")
