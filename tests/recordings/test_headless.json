@@ -80,6 +80,7 @@
 		"hub runner>hub event/said: {conversation: str, event: {kind: str, text: str}, kind: str}",
 		"hub runner>hub event/session: {conversation: str, event: {account: str, kind: str, session: str}, kind: str}",
 		"hub runner>hub event/tool: {conversation: str, event: {input: {file_path: str}, kind: str, tool: str, use: str}, kind: str}",
+		"hub runner>hub event/waiting: {conversation: str, event: {key: number, kind: str, text: str}, kind: str}",
 		"hub runner>hub focus: {conversation: str, kind: str}"
 	],
 	"test_a_restart_resumes_the_session_without_telling_the_hub_of_a_new_one": [
