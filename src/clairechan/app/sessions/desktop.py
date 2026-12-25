@@ -1,5 +1,6 @@
 """ Resolve desktop conversations to engines and relay their events to the avatar, voice and hub. """
 import logging
+import time
 import uuid
 from typing import TYPE_CHECKING
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
 	from clairechan.app.core import Core
 
 LOG = logging.getLogger("clairechan")
+IDLE_CLOSE_S: float = 30 * 60.0
+""" How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
 
 
 def session_tool(core: Core, session: Session, name: str, args: dict[str, object]) -> str | CodexProcess | None:
@@ -136,6 +139,12 @@ def account_for(core: Core, conversation: Conversation) -> Account:
 
 def start_sessions(core: Core) -> None:
 	focused = core.focused()
+	# A prompt scheduled in a session only comes while it runs, and the tasks ended with the app
+	for conversation in core.registry.conversations:
+		if conversation.pending == "prompts":
+			session_of(core, conversation)
+		conversation.pending = conversation.pending.replace("tasks", "")
+
 	others = {a.name: a for a in core.pool.accounts if a.engine != focused.account.engine}
 	if not others:
 		return
@@ -160,6 +169,15 @@ def ready_ids(core: Core) -> set[str]:
 	if focused := core.sessions.get(core.registry.focused):
 		ready[focused.account.engine] = focused.conversation.id
 	return set(ready.values())
+
+
+def close_idle(core: Core) -> None:
+	""" Closes the sessions left aside that ran nothing for a while and expect nothing. """
+	ready = ready_ids(core)
+	for conversation_id, session in list(core.sessions.items()):
+		kept = conversation_id in ready or session.occupied or session.conversation.pending
+		if not kept and time.monotonic() - session.active_at > IDLE_CLOSE_S:
+			core.drop(session)
 
 
 def hub_servers(core: Core) -> dict[str, dict[str, str]]:

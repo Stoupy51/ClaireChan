@@ -52,8 +52,6 @@ SESSION_RETRY_S: float = 60.0
 """ A Claude Code that stops sooner than this after it started is not started again, as it would stop again. """
 TIDY_MS: int = 60_000
 """ How often the sessions of conversations left aside are checked, to close the idle ones, and a running turn is measured again. """
-IDLE_CLOSE_S: float = 30 * 60.0
-""" How long the session of a conversation her voice does not talk to may run nothing before it is closed. """
 RESTART_DELAY_MS: int = 2500
 """ How long she keeps to say she restarts before the app quits. """
 FULL_RESTART: str = '{"files": [], "since": ""}'
@@ -88,7 +86,7 @@ class Core(QObject):
 		hooks.thought.connect(partial(desktop.on_thought, self))
 		loop.RELAY.told.connect(self.on_told)
 		self.tidy = QTimer(self, interval=TIDY_MS)
-		self.tidy.timeout.connect(self.close_idle)
+		self.tidy.timeout.connect(partial(desktop.close_idle, self))
 		self.tidy.timeout.connect(self.refresh)
 		self.tidy.start()
 		desktop.start_sessions(self)
@@ -244,6 +242,7 @@ class Core(QObject):
 			self.turns.setdefault(conversation_id, []).append(("User", event.prompt))
 		elif isinstance(event, claude_hooks.Stop):
 			self.turns.setdefault(conversation_id, []).append(("Assistant", event.text))
+			self.registry.expect(conversation, event.pending)
 		# After the bridge, as the hook of a prompt has the hub adopt its conversation, without which it drops what it is told
 		if event.session_id != conversation.session:
 			conversation.session = event.session_id
@@ -386,7 +385,8 @@ class Core(QObject):
 	def restart_sessions(self) -> None:
 		ready = desktop.ready_ids(self)
 		for conversation_id, session in list(self.sessions.items()):
-			if conversation_id == self.registry.focused or (conversation_id in ready and not session.occupied):
+			kept = conversation_id in ready or session.conversation.pending == "prompts"
+			if conversation_id == self.registry.focused or (kept and not session.occupied):
 				self.lost(session)
 				session.busy = session.taking = False
 				self.let_go(session)
@@ -399,12 +399,6 @@ class Core(QObject):
 		busy = any(session.busy for session in self.sessions.values())
 		if self.hub and (busy or any(child.state == "running" for child in self.hub.child_sessions.values())):
 			self.hub.link.refresh_limits(self.pool)
-
-	def close_idle(self) -> None:
-		ready = desktop.ready_ids(self)
-		for conversation_id, session in list(self.sessions.items()):
-			if conversation_id not in ready and not session.occupied and time.monotonic() - session.active_at > IDLE_CLOSE_S:
-				self.drop(session)
 
 	def close(self) -> None:
 		""" Closes her sessions as the app quits, and waits a while for the engines that end theirs on the loop. """

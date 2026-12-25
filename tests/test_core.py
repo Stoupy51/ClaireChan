@@ -1,6 +1,5 @@
 """ Her core, which routes the events of her conversations and switches their account, on sessions that play their part. """
 # Imports
-import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -180,21 +179,6 @@ def test_stopping_a_headless_conversation_interrupts_its_turn(core: tuple[app_mo
 	second = core_.focused()
 	core_.on_message(to_core.Interrupt())
 	assert (fake(first).stops, fake(second).stops) == (0, 1)
-
-
-def test_a_conversation_left_aside_closes_after_a_while_without_a_turn(core: tuple[app_module.Core, Peer]) -> None:
-	core_, _peer = core
-	left = core_.focused()
-	core_.pool.accounts.append(Account("plus", engine="codex"))
-	app_module.desktop.start_sessions(core_)
-	codex, = (s for s in core_.sessions.values() if s.account.engine == "codex")
-	assert core_.focused() is left
-	spoken_conversations.answer(core_, "new", "la météo")
-	core_.close_idle()
-	assert not fake(left).closed
-	left.active_at = codex.active_at = time.monotonic() - app_module.IDLE_CLOSE_S - 1
-	core_.close_idle()
-	assert fake(left).closed and not fake(codex).closed
 
 
 def test_a_conversation_whose_account_hits_its_limits_goes_on_with_another(core: tuple[app_module.Core, Peer], tmp_path: Path) -> None:

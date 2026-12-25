@@ -5,7 +5,7 @@ How her conversations run, and how she goes on with another account when one rea
 
 Each conversation has its own Claude Code session or Codex thread, resumed by its id, listed in `%APPDATA%\ClaireChan\conversations.json`.
 With both accounts configured, the PC starts Claude Code and Codex together. Your voice stays on the selected conversation.
-The app resumes the latest saved conversation for the other engine or starts a new one. It keeps one session per engine ready and closes extra sessions after 30 minutes of inactivity.
+The app resumes the latest saved conversation for the other engine or starts a new one. It keeps one session per engine ready and closes extra sessions after 30 minutes of inactivity, but for one that waits for a command in the background or for a prompt it scheduled. The app starts the latter again with itself.
 
 ## Machines and accounts
 

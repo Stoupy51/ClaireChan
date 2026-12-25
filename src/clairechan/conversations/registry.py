@@ -48,6 +48,9 @@ class Conversation:
 	effort: str = ""
 	reviewer: str = ""
 	autocompact: int = 0
+	pending: str = ""
+	""" What its session still expects once its turn ended, and loses when it closes: `prompts` it scheduled for itself,
+	which Claude Code restores when it resumes, or `tasks` in the background. """
 	parent: str = ""
 	""" The conversation that started this sister, whose tools stay restricted to the child role. """
 	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
@@ -172,6 +175,11 @@ class Registry:
 	def focus(self, conversation: Conversation) -> None:
 		self.focused = conversation.id
 		self.save()
+
+	def expect(self, conversation: Conversation, pending: str) -> None:
+		if pending != conversation.pending:
+			conversation.pending = pending
+			self.save()
 
 	def touch(self, conversation: Conversation) -> None:
 		""" Moves the conversation first, as the last one used. """

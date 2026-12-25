@@ -10,6 +10,7 @@ Claude Code also compacts by itself during a turn, with `trigger: auto`.
 # Imports
 import json
 import threading
+from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, Literal, dataclass_transform, get_args, override
 
@@ -106,12 +107,21 @@ class Stop(TurnEnd, tag="Stop"):
 	""" A turn ended, with the text of its last message. """
 	last_assistant_message: str | None
 	spoken: str | msgspec.UnsetType = msgspec.UNSET
+	background_tasks: Sequence[object] = []
+	""" The commands and agents that run on in the background. """
+	session_crons: Sequence[object] = []
+	""" The prompts the session scheduled for itself. """
 	failed: ClassVar[bool] = False
 
 	@property
 	@override
 	def text(self) -> str:
 		return self.last_assistant_message or ""
+
+	@property
+	def pending(self) -> str:
+		""" As `Conversation.pending` keeps it. """
+		return "prompts" if self.session_crons else "tasks" if self.background_tasks else ""
 
 
 class StopFailure(TurnEnd, tag="StopFailure"):
