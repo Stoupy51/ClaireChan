@@ -100,6 +100,17 @@ export function dayName(seconds) {
 	return clock.day.format(date) === clock.day.format(Date.now() - 86_400_000) ? t("yesterday") : clock.date.format(date);
 }
 
+const ELAPSED = new Intl.RelativeTimeFormat(LANG);
+/** @type {[Intl.RelativeTimeFormatUnit, number][]} */
+const UNITS = [["year", 525_600], ["month", 43_800], ["day", 1440], ["hour", 60], ["minute", 1]];
+
+/** How long ago a moment was, in the largest unit it fills, as "3 hours ago". */
+export function ago(seconds) {
+	const minutes = Math.max(1, Math.floor((Date.now() / 1000 - seconds) / 60));
+	const [unit, length] = UNITS.find(([, length]) => minutes >= length);
+	return ELAPSED.format(-Math.floor(minutes / length), unit);
+}
+
 /** The time of a moment in the chosen time zone, with its day when it is not today. */
 export function moment(seconds) {
 	const date = new Date(seconds * 1000);

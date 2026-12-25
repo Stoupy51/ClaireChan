@@ -171,6 +171,7 @@ When the PC is back, it takes back at their next prompt the conversations the se
 ## Mind maps
 
 The page's mind map button lists the maps the hub keeps and opens one, edited at once on every device that shows it.
+Each map of the list shows drawn small, as it is folded, with its number of ideas, how long ago it changed, how many of its tasks are done, the next one due and the sessions at work on it.
 **Import a MindMeister export** takes the `.json` of a map MindMeister exported, with its order, folded branches and notes.
 A deleted map waits 30 days in the bin under the list, where it can be restored with its history.
 
@@ -182,7 +183,7 @@ A deleted map waits 30 days in the bin under the list, where it can be restored 
 - **Tasks and details**: Ctrl+Enter makes an idea a task to do, then done, then none. Ctrl+F2 opens its note, due date, files (50 MB each) and comments. A video or a sound plays in the page. A file dropped on an idea is attached to it.
 - **Connections and floating ideas**: the toolbar's menu connects two ideas, and a press on the line sets its label, arrows and color. A double click or a double tap on the empty board makes an idea tied to no other, which a drop on another idea attaches.
 - **Views**: the eye button shows the map as an outline (Ctrl+Shift+O), lists its tasks with the next due first, presents it branch by branch, or hides the bars (Ctrl+Shift+F).
-- **Without the hub**: the maps already opened on the device stay there, edited as usual. The changes wait on the device, page closed or not, and go once the hub is back. Pictures and files need the hub.
+- **Without the hub**: the maps already opened on the device stay there, edited as usual, and the list keeps the last drawing it read of the others. The changes wait on the device, page closed or not, and go once the hub is back. Pictures and files need the hub.
 - **Export**: the button beside the zoom gives the map as a PNG or JPG picture, or prints it (a PDF from the print dialog), folded branches staying folded. **Markdown**, with notes, tasks, comments and pictures, and **Mermaid**, a `mindmap` block, take every branch.
 - **History**: the clock button lists every change kept, with its time and the device or machine that made it. A moment shows the map as it was then, read only, and **Restore this version** makes the map so again in one step that Ctrl+Z takes back.
 - **Sessions**: the Claude and Codex sessions of the PC and of the runners read and edit the maps through the MCP tools `map_list`, `map_read`, `map_change` and `map_create`, with nothing to pair: each machine serves them on its loopback and relays the calls over its own connection to the hub. A Claude Code started by hand on a runner's machine gets them with `claude mcp add --transport http maps http://127.0.0.1:<port>/<token>`, the port and the token being those of `runner_address.json`, beside `runner.token`.

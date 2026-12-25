@@ -71,6 +71,24 @@ def test_an_export_keeps_its_tree_order_collapsed_branches_and_line_breaks(clien
 	}
 
 
+def test_a_sketch_holds_what_draws_the_map_and_nothing_of_what_was_written_beside_it(client: TestClient, store: Store) -> None:
+	auth = headers(store)
+	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]
+	client.post(f"/api/maps/{map_id}/changes", json={"changes": [
+		{"op": "edit", "id": "1", "theme": "night"},
+		{"op": "edit", "id": "4", "note": "A long note", "task": "todo", "links": [{"to": "5"}]},
+	]}, headers=auth)
+
+	assert client.get(f"/api/maps/{map_id}/sketch", headers=auth).json() == {"id": map_id, "revision": 1, "ideas": [
+		{"id": "0", "title": "TODO", "theme": "night"},
+		{"id": "1", "parent": "0", "title": "Priority 1\nJapan", "color": "blue"},
+		{"id": "2", "parent": "1", "title": "Buy a suitcase", "task": "todo"},
+		{"id": "3", "parent": "0", "title": "Switch 2.0", "collapsed": True, "color": "purple"},
+		{"id": "4", "parent": "3", "title": "Maps"},
+	]}
+	assert client.get("/api/maps/none/sketch", headers=auth).status_code == 404
+
+
 def test_a_change_reaches_every_page_and_one_that_cannot_be_made_keeps_none(client: TestClient, store: Store) -> None:
 	auth = headers(store)
 	map_id = client.post("/api/maps/import", content=EXPORT, headers=auth).json()["id"]

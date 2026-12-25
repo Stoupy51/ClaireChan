@@ -43,13 +43,26 @@ export const map = {
 /** @param {Idea} idea @returns {Idea} */
 const whole = (idea) => ({ ...BLANK, ...idea });
 
-/** @param {Protocol.ToClient.Idea[]} ideas */
-export function show(id, revision, ideas) {
-	Object.assign(map, { id, revision, root: ideas[0]?.id || "", ideas: new Map(), children: new Map() });
+/** @typedef {Pick<typeof map, "root" | "ideas" | "children" | "opened">} Tree */
+
+/**
+ * The tree of a map's ideas, given parents first and siblings in their order
+ * @param {Idea[]} ideas
+ * @returns {Tree}
+ */
+export function treeOf(ideas) {
+	/** @type {Tree} */
+	const tree = { root: ideas[0]?.id || "", ideas: new Map(), children: new Map(), opened: new Set() };
 	for (const idea of ideas) {
-		map.ideas.set(idea.id, whole(idea));
-		if (idea.parent) siblings(idea.parent).push(idea.id);
+		tree.ideas.set(idea.id, whole(idea));
+		if (idea.parent) tree.children.set(idea.parent, [...(tree.children.get(idea.parent) || []), idea.id]);
 	}
+	return tree;
+}
+
+/** @param {Idea[]} ideas */
+export function show(id, revision, ideas) {
+	Object.assign(map, { id, revision, ...treeOf(ideas), opened: map.opened });
 }
 
 // Makes again, on the map just read, the changes of this device the hub may not have yet
@@ -58,19 +71,29 @@ export function replay() {
 }
 
 export const siblings = (id) => map.children.get(id) || (map.children.set(id, []), map.children.get(id));
-export const idea = (id) => map.ideas.get(id);
-export const kids = (id) => map.children.get(id) || [];
-export const shown = (id) => (idea(id).collapsed && id !== map.root && !map.opened.has(id) ? [] : kids(id));
-export const isFloating = (id) => Boolean(idea(id).at) && idea(id).parent === map.root;
 
-// The ideas above one, from its parent to the root
-export function above(id) {
-	const parents = [];
-	for (let parent = idea(id).parent; parent; parent = idea(parent).parent) parents.push(parent);
-	return parents;
+/**
+ * What tells about the ideas of a tree, by their id
+ * @param {Tree} tree
+ */
+export function reader(tree) {
+	const idea = (/** @type {string} */ id) => tree.ideas.get(id);
+	const kids = (/** @type {string} */ id) => tree.children.get(id) || [];
+	// The ideas above one, from its parent to the root
+	const above = (/** @type {string} */ id) => {
+		const parents = [];
+		for (let parent = idea(id).parent; parent; parent = idea(parent).parent) parents.push(parent);
+		return parents;
+	};
+	return {
+		idea, kids, above,
+		depth: (/** @type {string} */ id) => above(id).length,
+		shown: (/** @type {string} */ id) => (idea(id).collapsed && id !== tree.root && !tree.opened.has(id) ? [] : kids(id)),
+		isFloating: (/** @type {string} */ id) => Boolean(idea(id).at) && idea(id).parent === tree.root,
+	};
 }
 
-export const depth = (id) => above(id).length;
+export const { idea, kids, above, depth, shown, isFloating } = reader(map);
 
 // The idea, then everything below it, depth first
 export function branch(id) {

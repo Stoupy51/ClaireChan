@@ -14,7 +14,7 @@ const ARROW = 9;
 /** @typedef {{ x: number, y: number }} Point */
 
 /** @param {string} tag @param {Record<string, string | number>} attributes @param {string} [className] */
-function shape(tag, attributes, className = "") {
+export function shape(tag, attributes, className = "") {
 	const node = document.createElementNS(SVG, tag);
 	for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
 	if (className) node.setAttribute("class", className);
@@ -43,7 +43,8 @@ export function drawLines() {
 	$("links").replaceChildren(...drawn);
 }
 
-function branchLine(line, from, to) {
+/** @param {string} line How the map draws its branches @param {import("./layout.js").Place} from @param {import("./layout.js").Place} to */
+export function branchLine(line, from, to) {
 	const side = to.side;
 	const [sx, sy] = [side > 0 ? from.x + from.w : from.x, from.y + from.h / 2];
 	const [ex, ey] = [side > 0 ? to.x : to.x + to.w, to.y + to.h / 2];

@@ -48,18 +48,18 @@
 	--map-teal: oklch(0.76 0 0); --map-sky: oklch(0.72 0 0);
 }
 /* Always dark, whatever the phone or the PC prefers */
-.map-area[data-theme="night"] {
+:is(.map-area, .map-sketch)[data-theme="night"] {
 	--map-board: oklch(0.17 0.03 275); --map-root: oklch(0.88 0.06 275); --map-root-ink: oklch(0.2 0.04 275); --map-dark: oklch(0.42 0.05 275);
 }
 [data-theme="night"] {
 	--map-blue: oklch(0.6 0.2 268); --map-purple: oklch(0.62 0.21 298); --map-pink: oklch(0.65 0.22 345); --map-green: oklch(0.64 0.14 165);
 	--map-orange: oklch(0.78 0.15 60); --map-sky: oklch(0.74 0.13 230);
 }
-.map-area[data-theme="night"] :is(.board, .map-rows) { color: oklch(0.93 0.01 275); }
-.sheet[data-font="serif"] { --map-font: Georgia, "Times New Roman", serif; }
-.sheet[data-font="rounded"] { --map-font: ui-rounded, "Arial Rounded MT Bold", Nunito, Quicksand, sans-serif; }
-.sheet[data-font="hand"] { --map-font: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; }
-.sheet[data-font="mono"] { --map-font: var(--mono); }
+.map-area[data-theme="night"] :is(.board, .map-rows), .map-sketch[data-theme="night"] { color: oklch(0.93 0.01 275); }
+[data-font="serif"] { --map-font: Georgia, "Times New Roman", serif; }
+[data-font="rounded"] { --map-font: ui-rounded, "Arial Rounded MT Bold", Nunito, Quicksand, sans-serif; }
+[data-font="hand"] { --map-font: "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; }
+[data-font="mono"] { --map-font: var(--mono); }
 
 .maps [hidden] { display: none !important; }
 .maps .bar { gap: 6px; }
@@ -82,20 +82,36 @@
 	.print-map { display: block; max-width: 100%; max-height: 100vh; margin: auto; }
 }
 
-/* The list of maps */
+/* The list of maps, whose title takes the room of what only an open map uses */
+.maps:has(#map-area[hidden]) :is(.map-find, #map-undo, #map-redo, #map-history) { display: none; }
 .map-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .map-actions .new { width: auto; }
 .map-empty { color: var(--muted); }
-.map-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.map-card { display: flex; align-items: center; gap: 4px; padding-right: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.map-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 14px; }
+.map-card { position: relative; display: flex; min-width: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
 .map-card:hover { border-color: var(--muted); }
-.map-open {
-	flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 14px 16px;
-	border: 0; background: none; text-align: left; cursor: pointer;
+.map-card .icon { position: absolute; right: 8px; bottom: 8px; color: var(--muted); }
+.map-open { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0; border: 0; border-radius: 13px; background: none; text-align: left; cursor: pointer; }
+.map-open:focus-visible { outline-offset: -2px; }
+.map-open strong { display: -webkit-box; margin: 12px 16px 2px; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.map-facts { margin: 0 52px 12px 16px; font-size: 0.8rem; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Its line is there before the tasks are read, so that no card grows under the finger */
+.map-tasks { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 22px; }
+.map-working { color: var(--accent-strong); }
+/* A map drawn small, as `sketch.js` lays it out in the room it finds */
+.map-sketch {
+	display: grid; place-items: center; width: 100%; aspect-ratio: 2.2; min-height: 150px; max-height: max(200px, 100dvh - 300px);
+	border-bottom: 1px solid var(--line); background: var(--map-board); font-family: var(--map-font, inherit);
 }
-.map-open strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.map-open span { font-size: 0.8rem; color: var(--muted); }
-.map-open:disabled { cursor: default; color: var(--muted); }
+.map-sketch svg { display: block; width: 100%; height: 100%; min-height: 0; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.map-sketch text { fill: currentColor; dominant-baseline: central; }
+.map-sketch-title { font-family: var(--map-font, var(--display)); font-weight: 700; }
+.map-sketch-bars { stroke: currentColor; stroke-linecap: butt; opacity: 0.45; }
+.map-sketch-picture { fill: currentColor; opacity: 0.3; }
+.map-binned-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.map-binned { display: flex; align-items: center; gap: 4px; padding: 10px 8px 10px 16px; border: 1px solid var(--line); border-radius: 14px; color: var(--muted); }
+.map-binned > div { flex: 1; min-width: 0; font-size: 0.8rem; }
+.map-binned strong { display: block; overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
 .map-bin { display: flex; flex-direction: column; gap: 8px; margin-top: 28px; }
 .map-bin h3 { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .map-bin p { margin: 0 0 4px; font-size: 0.85rem; }

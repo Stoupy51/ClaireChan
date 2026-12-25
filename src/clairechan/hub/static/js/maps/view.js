@@ -7,7 +7,7 @@ import { source } from "../attachments.js";
 import { LOCALE, t } from "../i18n.js";
 import { viewport } from "../viewport.js";
 import { works, workersOn } from "../live/works.js";
-import { above, branch, commit, depth, editAll, idea, kids, map, shown } from "./model.js";
+import { branch, commit, depth, editAll, idea, kids, map, reader, shown } from "./model.js";
 import { layout } from "./layout.js";
 import { drawLines, visible } from "./lines.js";
 import { editIdea } from "./edit.js";
@@ -67,7 +67,11 @@ function measure(node) {
 }
 
 // The color an idea shows: its own, else that of the nearest idea above it that has one
-export const colorOf = (id) => [id, ...above(id)].map((each) => idea(each).color).find(Boolean) || "";
+/** @param {string} id @param {import("./model.js").Tree} [tree] */
+export function colorOf(id, tree = map) {
+	const { above, idea } = reader(tree);
+	return [id, ...above(id)].map((each) => idea(each).color).find(Boolean) || "";
+}
 
 export function cssColor(name) {
 	if (NAMED.has(name)) return `var(--map-${name})`;
@@ -83,7 +87,9 @@ export function ink(name) {
 
 // Its shape, given by its depth unless the user picked one: the root a dark box, its branches pills, the rest plain text,
 // those the user colored filled boxes
-function shapeOf(id) {
+/** @param {string} id @param {import("./model.js").Tree} [tree] */
+export function shapeOf(id, tree = map) {
+	const { idea, depth } = reader(tree);
 	const { shape, color } = idea(id);
 	if (shape) return shape;
 	const level = depth(id);
@@ -261,10 +267,10 @@ export function content(id) {
 	return marks.childElementCount ? [text, marks] : [text];
 }
 
-const dueLabel = (/** @type {string} */ due) => new Date(`${due}T00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+export const dueLabel = (/** @type {string} */ due) => new Date(`${due}T00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
 
 /** @param {string} due */
-function dueState(due) {
+export function dueState(due) {
 	const now = new Date();
 	const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
 	if (due === today) return "today";

@@ -97,6 +97,13 @@ def add_maps(app: FastAPI, authorize: Callable[[HTTPConnection, str], Device | N
 			return JSONResponse({"error": f"Not a MindMeister export: {error}"}, status_code=400)
 		return JSONResponse({"id": await create(hub, ideas)})
 
+	@router.get("/api/maps/{map_id}/sketch")
+	async def sketch(map_id: str) -> Response:
+		mind_map = hub.store.mind_map(map_id)
+		if mind_map is None:
+			return JSONResponse({"error": "no such map"}, status_code=404)
+		return Response(msgspec.json.encode(mind_map.sketch()), media_type="application/json", headers={"Cache-Control": "no-store"})
+
 	@router.delete("/api/maps/{map_id}")
 	async def delete(map_id: str) -> Response:
 		if hub.store.delete_map(map_id):

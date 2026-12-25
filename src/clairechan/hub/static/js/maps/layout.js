@@ -1,6 +1,6 @@
 // @ts-check
 
-import { idea, isFloating, map, shown } from "./model.js";
+import { map, reader } from "./model.js";
 
 // Where each shown idea goes: the root in the middle, its branches on both sides, each idea's children stacked
 // and centered on it, a single child on its row, and the floating ideas where the user put them.
@@ -17,9 +17,11 @@ const FRAME = 9;
 
 /**
  * @param {Map<string, { w: number, h: number }>} sizes
+ * @param {import("./model.js").Tree} [tree]
  * @returns {Map<string, Place>}
  */
-export function layout(sizes) {
+export function layout(sizes, tree = map) {
+	const { idea, shown, isFloating } = reader(tree);
 	const heights = new Map();
 	const height = (id) => {
 		const children = shown(id);
@@ -39,10 +41,10 @@ export function layout(sizes) {
 		}
 	};
 
-	const root = sizes.get(map.root);
-	places.set(map.root, { x: -root.w / 2, y: -root.h / 2, w: root.w, h: root.h, side: 0 });
-	for (const branch of shown(map.root)) height(branch);
-	const { right, left } = sides(shown(map.root).filter((id) => !isFloating(id)), heights);
+	const root = sizes.get(tree.root);
+	places.set(tree.root, { x: -root.w / 2, y: -root.h / 2, w: root.w, h: root.h, side: 0 });
+	for (const branch of shown(tree.root)) height(branch);
+	const { right, left } = sides(shown(tree.root).filter((id) => !isFloating(id)).map(idea), heights);
 	for (const [side, ids] of /** @type {[number, string[]][]} */ ([[1, right], [-1, left]])) {
 		let top = -(ids.reduce((sum, id) => sum + heights.get(id), 0) + ROOT_GAP_Y * Math.max(0, ids.length - 1)) / 2;
 		for (const id of ids) {
@@ -50,7 +52,7 @@ export function layout(sizes) {
 			top += heights.get(id) + ROOT_GAP_Y;
 		}
 	}
-	for (const id of shown(map.root).filter(isFloating)) {
+	for (const id of shown(tree.root).filter(isFloating)) {
 		const [x, y] = idea(id).at;
 		const side = x < 0 ? -1 : 1;
 		place(id, x - (side * sizes.get(id).w) / 2, y, side);
@@ -59,8 +61,9 @@ export function layout(sizes) {
 }
 
 // The frame around each branch that has a boundary, the outer ones first
-/** @param {Map<string, Place>} places */
-export function frames(places) {
+/** @param {Map<string, Place>} places @param {import("./model.js").Tree} [tree] */
+export function frames(places, tree = map) {
+	const { idea, shown, isFloating } = reader(tree);
 	/** @type {{ id: string, x: number, y: number, w: number, h: number }[]} */
 	const found = [];
 	const extent = (id) => {
@@ -76,19 +79,20 @@ export function frames(places) {
 		found.splice(index, 0, { id, x: left, y: top, w: right - left, h: bottom - top });
 		return [left, top, right, bottom];
 	};
-	if (map.root) for (const id of [map.root, ...shown(map.root).filter(isFloating)]) extent(id);
+	if (tree.root) for (const id of [tree.root, ...shown(tree.root).filter(isFloating)]) extent(id);
 	return found;
 }
 
 // The branches the user put on a side stay there; the others, in their order, fill the left side first
 // until it holds about half of the height, the rest going right, as MindMeister places them, so a new last branch goes right
+/** @param {import("./model.js").Idea[]} branches @param {Map<string, number>} heights */
 function sides(branches, heights) {
 	const total = (ids) => ids.reduce((sum, id) => sum + heights.get(id), 0);
-	const free = branches.filter((id) => !idea(id).side);
+	const free = branches.filter(({ side }) => !side);
 	let best = { right: [], left: [], gap: Infinity };
 	for (let cut = 0; cut <= free.length; cut++) {
-		const left = branches.filter((id) => idea(id).side === "left" || (!idea(id).side && free.indexOf(id) < cut));
-		const right = branches.filter((id) => !left.includes(id));
+		const left = branches.filter((each) => each.side === "left" || (!each.side && free.indexOf(each) < cut)).map(({ id }) => id);
+		const right = branches.map(({ id }) => id).filter((id) => !left.includes(id));
 		const gap = Math.abs(total(right) - total(left));
 		if (gap < best.gap) best = { right, left, gap };
 	}

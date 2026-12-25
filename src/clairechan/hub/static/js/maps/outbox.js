@@ -12,6 +12,8 @@ const PREFIX = "claire.map-";
 const UNSENT = `${PREFIX}unsent.`;
 const KEPT = `${PREFIX}kept.`;
 const LIST = `${PREFIX}list`;
+// Out of the storage of the changes, which it would fill
+const SKETCHES = `${PREFIX}sketches`;
 const RETRY_MS = 3000;
 // A network that swallows a request never answers it: the batch is sent again, which the hub makes once
 const TIMEOUT_MS = 20_000;
@@ -92,6 +94,28 @@ export function keep(id, map) {
 /** @param {string} id @returns {{ revision: number, ideas: import("./model.js").Idea[] } | null} */
 export const kept = (id) => JSON.parse(load(KEPT + id) || "null");
 
+/**
+ * The ideas of a listed map, as much as drawing it small takes, null when neither the hub nor this device has them.
+ * What this device made of the map comes first, then what it read of that revision, then what the hub has
+ * @param {Protocol.ToClient.MapEntry} entry
+ * @returns {Promise<{ revision: number, ideas: import("./model.js").Idea[] } | null>}
+ */
+export async function sketched({ id, revision }) {
+	const held = kept(id);
+	if (held && (held.revision >= revision || unsent(id).length)) return held;
+	const path = `/api/maps/${id}/sketch`;
+	const cache = await caches.open(SKETCHES);
+	const last = await (await cache.match(path))?.json();
+	if (last?.revision >= revision) return last;
+	try {
+		const response = await api(path);
+		cache.put(path, response.clone()).catch(() => {});
+		return await response.json();
+	} catch {
+		return last || held;
+	}
+}
+
 /** @param {Protocol.ToClient.MapEntry[]} maps */
 export function keepList(maps) {
 	save(LIST, JSON.stringify(maps));
@@ -106,5 +130,6 @@ export const keptList = () => JSON.parse(load(LIST) || "[]");
 export function forgetMaps() {
 	waiting.length = 0;
 	for (const key of stored(PREFIX)) save(key, "");
+	caches.delete(SKETCHES);
 }
 

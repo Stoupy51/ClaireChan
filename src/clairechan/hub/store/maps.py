@@ -162,6 +162,14 @@ class MindMap(msgspec.Struct, frozen=True):
 	""" How many changes the map went through, which each change raises by one. """
 	ideas: list[Idea]
 
+	def sketch(self) -> MindMap:
+		""" What drawing the map small takes: its ideas under short ids, without their notes, comments, files and connections. """
+		short = {idea.id: str(rank) for rank, idea in enumerate(self.ideas)} | {"": ""}
+		return msgspec.structs.replace(self, ideas=[
+			msgspec.structs.replace(idea, id=short[idea.id], parent=short[idea.parent], note="", comments=(), files=(), links=())
+			for idea in self.ideas
+		])
+
 
 # Changed by `apply`, one change after another
 @dataclass
