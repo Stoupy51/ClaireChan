@@ -13,13 +13,15 @@ ACTIONS: list[Action] = [
 		r"to the shared memory, numbered in the rapport.md of %APPDATA%\ClaireChan\dream. Only if the user asks.",
 		phrases=r"(?:lance|démarre|commence|start|run) (?:le |un |the |a )?(?:rêve|dream)",
 		run=lambda arguments: dream.launch(
-			arguments.get("model") or "", arguments.get("effort") or "high", arguments.get("readers") or "",
+			arguments.get("model") or "", arguments.get("effort") or "high",
+			arguments.get("readers") or "sonnet", arguments.get("readers_effort") or "high",
 			account=arguments.get("account") or "",
 		),
 		parameters={
 			"model": Parameter(f"{', '.join(MODELS)}, or a full Claude id. The user's default when left out."),
 			"effort": Parameter("high when left out.", choices=EFFORTS),
 			"readers": Parameter("Model of its reader agents, for this dream only. sonnet when left out.", choices=MODELS),
+			"readers_effort": Parameter("Effort of its reader agents, for this dream only. high when left out.", choices=EFFORTS),
 		},
 		threaded=True,
 	),

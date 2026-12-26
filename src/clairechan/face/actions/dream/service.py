@@ -53,8 +53,8 @@ Steps:
 	the proposals the user refused before, the measures of this pass against the last one,
 	and the load of the computer, with the programs that took the most of it.
 	The first dream has no digest: go on with the memory alone.
-2. Start one fresh reader agent per digest file, all in the same message, each with the `model` that "Readers", at the end,
-	names: the user chose it for this dream. Give each the path of its digest file,
+2. Start one fresh reader agent per digest file, all in the same message, each with the `model` and the `effort` that
+	"Readers", at the end, names: the user asks for both explicitly. Give each the path of its digest file,
 	the path of {REPO / "memory" / "MEMORY.md"} to read first, since an agent does not load the memory by itself,
 	the paths of {REPO / "CLAUDE.md"}, {REPO / "rules"} and {REPO / "skills"} to check a session against,
 	and the sections "Reading a digest" and "Findings" below, word for word. A reader only reads: no command, no file written.
@@ -112,14 +112,14 @@ Findings:
 	left unread, a session cut or never resumed, a test or CI that failed, a limit reached, work done twice).
 - A session that went well gives no finding. Do not report what MEMORY.md already covers and the session followed.
 """.strip()
-""" What the dream session is asked every time, before the model of its readers. """
-READERS: str = "sonnet"
-""" The model of the reader agents, unless the user names another for one dream. """
+""" What the dream session is asked every time, before the model and effort of its readers. """
 
 
 # Functions
-def launch(model: str = "", effort: str = "", readers: str = "", *, account: str = "") -> str:
-	""" Starts the dream session, its agents on `readers`, unless proposals of the last one still wait for the user. """
+def launch(
+	model: str = "", effort: str = "", readers: str = "sonnet", readers_effort: str = "high", *, account: str = "",
+) -> str:
+	""" Starts the dream session, unless proposals of the last one still wait for the user. """
 	if waiting := pending():
 		return tr(
 			f"{len(waiting)} proposals of the last dream still wait for you: accept or refuse them first.",
@@ -133,7 +133,7 @@ def launch(model: str = "", effort: str = "", readers: str = "", *, account: str
 	HOME.mkdir(parents=True, exist_ok=True)
 	# A dream asked aloud comes without the account the core gives a session's call
 	account = account or ask_core(to_core.Converse(op="sister_account"))
-	brief = f"{BRIEF}\n\nReaders: {readers or READERS}"
+	brief = f"{BRIEF}\n\nReaders: model {readers}, effort {readers_effort}"
 	return CHILDREN.start(tr("Dream", "Rêve"), brief, str(HOME), model, effort, wake=True, account=account, dream=True)
 
 

@@ -477,8 +477,11 @@ def launched(memory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> l
 	return commands
 
 
-@pytest.mark.parametrize(("asked", "readers"), [({}, "sonnet"), ({"readers": "opus"}, "opus")])
-def test_the_readers_of_a_dream_run_on_sonnet_unless_the_user_names_a_model(
+@pytest.mark.parametrize(("asked", "readers"), [
+	({}, "model sonnet, effort high"),
+	({"readers": "opus", "readers_effort": "max"}, "model opus, effort max"),
+])
+def test_the_readers_of_a_dream_run_on_sonnet_in_high_unless_the_user_names_a_model_and_an_effort(
 	launched: list[tuple[str, ...]], asked: dict[str, str], readers: str,
 ) -> None:
 	find("dream").run(asked)
