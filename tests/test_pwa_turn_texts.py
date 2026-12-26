@@ -35,7 +35,13 @@ def test_the_reasoning_of_a_turn_is_folded_with_its_tool_calls_and_a_tap_shows_i
 		eventually(lambda: phone.run("!!document.querySelector('.steps .thought')"), "the reasoning")
 		assert phone.run("document.querySelector('.steps .thought').innerText") == "The user wants both suites of tests run."
 
-		tell(phone, {"kind": "event", "conversation": "c1", "event": {"id": 16, "kind": "thought", "text": "What is left?", "at": 16}})
+		# Read in the transcript, the last reasoning of a turn may come after its reply
+		tell(phone, {"kind": "event", "conversation": "c1", "event": {"id": 16, "kind": "thought", "text": "All done.", "at": 16}})
+		eventually(lambda: phone.run("document.querySelectorAll('.steps').length") == 2, "the late reasoning")
+		assert phone.run("!document.querySelector('.steps.live') && !document.querySelector('.typing')")
+
+		tell(phone, {"kind": "event", "conversation": "c1", "event": {"id": 17, "kind": "prompt", "text": "Go on.", "at": 17}})
+		tell(phone, {"kind": "event", "conversation": "c1", "event": {"id": 18, "kind": "thought", "text": "What is left?", "at": 18}})
 		eventually(lambda: phone.run("!!document.querySelector('.steps.live')"), "the reasoning of the turn that runs")
 		assert phone.run("document.querySelector('.steps.live .step-text').textContent") == "Thinking"
 		assert json.loads(str(phone.run("JSON.stringify(window.__errors)"))) == []

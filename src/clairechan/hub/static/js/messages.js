@@ -240,7 +240,8 @@ function onEvent({ conversation: id, event }) {
 	}
 	followMessages(id, event);
 	const busy = state.busy.has(id);
-	if (["prompt", "said", "thought", "tool"].includes(event.kind)) state.busy.add(id);
+	// Not on a `thought`: read in the transcript, the last one of a turn may come after its reply
+	if (["prompt", "said", "tool"].includes(event.kind)) state.busy.add(id);
 	if (["reply", "failed", "died"].includes(event.kind)) state.busy.delete(id);
 	if (["said", "tool", "failed"].includes(event.kind)) settleDrafts(id);
 	if (event.kind === "failed") reopenAsks(id);
