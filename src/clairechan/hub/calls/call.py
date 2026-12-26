@@ -13,7 +13,7 @@ from fastapi import WebSocket
 from clairechan.hub import clients, from_client, to_client
 from clairechan.hub.calls.front import Act, Front
 from clairechan.hub.calls.hearing import Hears, echoes, patience, takes_the_floor
-from clairechan.hub.calls.mouth import Sound
+from clairechan.hub.calls.mouth import Sound, language_of
 from clairechan.hub.calls.to_caller import Duck, Failed, Heard, Hush, Ready, Said, ToCaller
 from clairechan.hub.ears import BYTES_S, Transcriber, Words, samples_of
 from clairechan.hub.store import Conversation
@@ -72,9 +72,12 @@ class Call:
 	def __init__(
 		self, hub: Hub, conversation: Conversation, socket: WebSocket, language: str, ears: Transcriber, phone: Phone,
 	) -> None:
-		self.hub, self.conversation, self.socket, self.language = hub, conversation, socket, language
+		self.hub, self.conversation, self.socket = hub, conversation, socket
 		self.ears, self.phone, self.hears = ears, phone, phone.detector()
-		self.front = Front(hub, conversation, language, phone.env)
+		last = hub.store.steps(conversation.id, 0, ("prompt", "user_voice"), 5)
+		self.language = language_of(" ".join(each.text for each in last), language)
+		""" That of the last words that told one, the user's or hers, `language` being only the page's. """
+		self.front = Front(hub, conversation, self.language, phone.env)
 		self.opening = asyncio.create_task(self.front.open())
 		self.began = time.time()
 
@@ -157,7 +160,7 @@ class Call:
 
 			await self.cut()
 			if self.voiced == voiced:
-				self.draft, self.meant = text, asyncio.Event()
+				self.draft, self.meant, self.language = text, asyncio.Event(), language_of(text, self.language)
 				self.turn = asyncio.create_task(self.answer(f"The user says: {text}", self.meant))
 				await self.tell(Heard(text))
 			elif paused:
@@ -212,6 +215,7 @@ class Call:
 			await self.say(APOLOGIES[self.language], meant)
 
 	async def say(self, text: str, meant: asyncio.Event) -> None:
+		self.language = language_of(text, self.language)
 		sound = await asyncio.to_thread(self.phone.say, text, self.language)
 		await meant.wait()
 		start = max(time.monotonic(), self.played())

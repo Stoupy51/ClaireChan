@@ -28,6 +28,8 @@ def answer_to(prompt: str) -> str:
 		return "I ask for it. <session>Run the tests.</session>"
 	if "goodbye" in said:
 		return "See you later. <hang_up/>"
+	if "prêt" in said:
+		return "Parfait. C'est fini."
 	return f"You said {said}."
 
 

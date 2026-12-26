@@ -15,6 +15,19 @@ from clairechan.paths import APP_DATA
 VOICES: dict[str, str] = {"fr": "fr_FR-siwis-medium", "en": "en_US-kristin-medium"}
 """ Siwis (CC-BY 4.0) and Kristin (public domain), 65 MB to download each. """
 FOLDER: Path = APP_DATA / "voices"
+WORDS: dict[str, re.Pattern[str]] = {
+	"fr": re.compile(
+		r"\b(?:\w*[à-ÿœ]\w*|(?:[cdjlmnst]|qu)['\u2019](?=\w)|(?:je|tu|il|elle|nous|vous|ils|elles|le|la|les|un|une|du|des|de|et|est|sont|ce|cette"
+		r"|ces|que|qui|quoi|dans|pour|pas|avec|sur|sous|mais|donc|ou|oui|non|mon|ma|mes|ton|ta|tes|sa|ses|leur|ont|fait|fais|dit|va|vais"
+		r"|suis|peux|veux|faut|tout|tous|rien|bien|encore|alors|merci|bonjour|salut|au|aux|en)\b)", re.IGNORECASE,
+	),
+	"en": re.compile(
+		r"\b(?:\w+['\u2019](?:s|t|m|re|ve|ll|d)|i|you|he|she|we|they|it|the|is|are|was|were|be|been|am|to|of|and|in|at|by|from|with|for|not"
+		r"|that|this|these|those|there|here|what|which|who|how|why|when|my|your|his|her|its|our|their|do|does|did|have|has|had|will|would|can"
+		r"|could|should|if|so|just|now|all|yes|hello|hi|bye|thanks|sure|done|let|go|up|out)\b", re.IGNORECASE,
+	),
+}
+""" The words that tell each language, those both have, such as "on" or "plus", left out. """
 
 
 # Classes
@@ -57,4 +70,17 @@ class Mouth:
 		config = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=4))
 		self.voices[language] = voice = sherpa_onnx.OfflineTts(config)
 		return voice
+
+
+# Functions
+def language_of(text: str, otherwise: str) -> str:
+	""" The language of `VOICES` a text is in, `otherwise` when its words do not tell.
+
+	>>> language_of("C'est corrigé, relance the build.", "en"), language_of("It's in the résumé.", "fr"), language_of("Parfait.", "fr")
+	('fr', 'en', 'fr')
+	"""
+	french, english = (len(WORDS[language].findall(text)) for language in ("fr", "en"))
+	if french == english:
+		return otherwise
+	return "fr" if french > english else "en"
 

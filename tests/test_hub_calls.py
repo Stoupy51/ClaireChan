@@ -56,8 +56,11 @@ class Calls:
 		store.save(conversation)
 		self.conversation = conversation.id
 		self.rate = AT_ONCE
+		self.lines: list[tuple[str, str]] = []
+		""" The lines she said, after the language of the voice that did. """
 
-	def say(self, text: str, _language: str) -> Sound:
+	def say(self, text: str, language: str) -> Sound:
+		self.lines.append((language, text))
 		return Sound(bytes(2 * len(text)), self.rate)
 
 	@contextmanager
@@ -131,6 +134,17 @@ def test_a_call_answers_what_the_user_says_and_leaves_both_in_the_history(calls:
 		("her_voice", "You said where are we."),
 		("call_ended", ""),
 	]
+
+
+def test_each_line_is_said_by_the_voice_of_its_language_whatever_that_of_the_page(calls: Calls) -> None:
+	calls.store.add_event(calls.conversation, "prompt", {"text": "Corrige le menu, il reste bleu."})
+	with calls.call("") as socket:
+		until(socket, "said")
+		for question in ("where are we", "tout est prêt"):
+			say(socket, question)
+			until(socket, "said")
+
+	assert calls.lines == [("fr", "Oui, je t'écoute."), ("en", "You said where are we."), ("fr", "Parfait."), ("fr", "C'est fini.")]
 
 
 def test_a_request_goes_to_the_session_with_what_was_said_and_its_end_is_told_aloud(calls: Calls) -> None:
