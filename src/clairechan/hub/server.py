@@ -27,6 +27,7 @@ from stouputils.typing import JsonDict
 from clairechan.hub import (
 	accounts,
 	appearance,
+	calls,
 	clients,
 	from_client,
 	imports,
@@ -145,6 +146,8 @@ class Hub:
 		self.copying = Copying(self, store.path.parent / "copies")
 		self.notices: dict[str, JsonDict] = {}
 		""" What the session of each conversation that moved with its copy is told before its next prompt, by conversation. """
+		self.calls: dict[str, calls.Call] = {}
+		""" The voice calls, by conversation. """
 		self.ears: object = None
 		""" The hub's ears, which take the PC's glossary and tell what Parakeet wrote of a request Haiku corrected. """
 
@@ -152,9 +155,9 @@ class Hub:
 		return self.notifications
 
 	async def working(self, runner: str) -> bool:
-		""" Whether this runner runs a turn, or a command a conversation left in the background, which a restart would cut.
+		""" Whether a restart would cut a voice call, a turn of this runner, or a command a conversation left in the background.
 		A sister session, which may work for days, holds no restart back. """
-		return runner in self.busy.values() or any(
+		return bool(self.calls) or runner in self.busy.values() or any(
 			live.tasks and (conversation := self.store.conversation(name)) and conversation.runner == runner and not conversation.child
 			for name, live in self.live.items()
 		)
@@ -180,6 +183,8 @@ class Hub:
 				for socket in list(self.runners.values()):
 					with contextlib.suppress(*clients.SOCKET_ERRORS):
 						await socket.send_text(text)
+			case to_client.Event(conversation=conversation, event=event) if call := self.calls.get(conversation):
+				call.on_event(event)
 			case _:
 				pass
 
@@ -244,7 +249,7 @@ class Hub:
 # Functions
 def create_app(
 	store: Store, networks: Iterable[str], ears: Transcriber | None = None, machines: Path = MACHINES,
-	notifier: Notifier | None = None, speaker: Speaker | None = None,
+	notifier: Notifier | None = None, speaker: Speaker | None = None, phone: calls.Phone | None = None,
 ) -> FastAPI:
 	""" The hub's app, answering only devices of `networks` that show a token of the role each endpoint wants. """
 	allowed = [ipaddress.ip_network(network) for network in networks]
@@ -268,6 +273,7 @@ def create_app(
 	ears = hub.ears = ears or Ears()
 	hub.renamed.extend(renamed for listener in (ears, speaker) if callable(renamed := getattr(listener, "rename", None)))
 	add_ears(app, authorize, ears, functools.partial(pc_ears.written, hub))
+	calls.add_calls(app, authorize, hub, ears, phone)
 	clients.add_files(app, authorize, store)
 	terminals.add_terminals(app, authorize, hub)
 	imports.add_imports(app, authorize, hub)

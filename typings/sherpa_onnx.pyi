@@ -21,10 +21,34 @@ class OfflineRecognizer:
 class SileroVadModelConfig:
 	model: str
 	threshold: float
+	min_speech_duration: float
+	min_silence_duration: float
 
 class VadModelConfig:
 	silero_vad: SileroVadModelConfig
 	sample_rate: int
+
+class VadModel:
+	@staticmethod
+	def create(config: VadModelConfig) -> VadModel: ...
+	def is_speech(self, samples: np.ndarray[tuple[int], np.dtype[np.float32]]) -> bool: ...
+
+class OfflineTtsVitsModelConfig:
+	def __init__(self, model: str, *, tokens: str, data_dir: str = "") -> None: ...
+
+class OfflineTtsModelConfig:
+	def __init__(self, vits: OfflineTtsVitsModelConfig, *, num_threads: int = 1) -> None: ...
+
+class OfflineTtsConfig:
+	def __init__(self, model: OfflineTtsModelConfig) -> None: ...
+
+class GeneratedAudio:
+	samples: list[float]
+	sample_rate: int
+
+class OfflineTts:
+	def __init__(self, config: OfflineTtsConfig) -> None: ...
+	def generate(self, text: str) -> GeneratedAudio: ...
 
 class VoiceActivityDetector:
 	def __init__(self, config: VadModelConfig, buffer_size_in_seconds: float = 60) -> None: ...

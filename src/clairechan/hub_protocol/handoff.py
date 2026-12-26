@@ -39,6 +39,25 @@ def moved_notice(before: str, machine: str, folder: str, servers: list[str]) -> 
 	)
 
 
+def call_notice(lines: list[tuple[str, str]]) -> str:
+	""" What a session is told before the user's message of the voice call they had since the last one, empty when they had none.
+
+	>>> print(call_notice([("User", "On garde le bleu."), ("Claire", "D'accord.")]), end="")
+	<voice_call>
+	Since the last message, the user talked with a voice model that speaks for you:
+	User: On garde le bleu.
+	Claire: D'accord.
+	</voice_call>
+	<BLANKLINE>
+	>>> call_notice([])
+	''
+	"""
+	if not lines:
+		return ""
+	said = "\n".join(f"{role}: {text}" for role, text in lines)
+	return f"<voice_call>\nSince the last message, the user talked with a voice model that speaks for you:\n{said}\n</voice_call>\n\n"
+
+
 def handoff(turns: list[tuple[str, str]]) -> str:
 	""" The text put before the new request: the prompts and replies, by `User` or `Claire`, empty when there are none.
 

@@ -114,6 +114,9 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 	import uvicorn
 
 	try:
+		from clairechan.hub.calls import Phone
+		from clairechan.hub.calls.hearing import Detector
+		from clairechan.hub.calls.mouth import Mouth
 		from clairechan.hub.clients import MESSAGE_BYTES
 		from clairechan.hub.ears import Ears
 		from clairechan.hub.push import Pusher
@@ -122,7 +125,9 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 
 		ears = Ears(Corrector(env) if (env := claude_environment()) else None)
 		notifier = Pusher(settings.contact or settings.url)
-		app = create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings))
+		mouth = Mouth()
+		phone = Phone(env, mouth, Detector) if env else None
+		app = create_app(store, settings.networks, ears, notifier=notifier, speaker=speaker_of(settings), phone=phone)
 	except Exception:
 		if not settings.update_branch:
 			raise
@@ -130,6 +135,9 @@ def serve_hub(store: Store, settings: HubSettings, hosts: list[str], port: int, 
 		follow_branch(settings.update_branch, verify=settings.update_verify_signatures, working=lambda: False)
 
 	threading.Thread(target=ears.load, daemon=True).start()
+	if phone:
+		threading.Thread(target=mouth.fetch, daemon=True).start()
+
 	if settings.update_branch:
 		hub: Hub = app.state.hub
 		following = {

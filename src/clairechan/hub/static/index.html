@@ -65,6 +65,9 @@
 					<div class="place" id="place" hidden></div>
 				</div>
 				<button class="assistant-toggle" id="listen" type="button" aria-pressed="false" data-i18n="assistant" hidden>Assistant</button>
+				<button class="icon small" id="call" type="button" aria-pressed="false" hidden>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5l2.6 4.3-2 2.3a13 13 0 0 0 5.8 5.8l2.3-2 4.3 2.6c0 2.4-1.7 4-3.9 4A13.1 13.1 0 0 1 3.5 7.4c0-2.2 1.6-3.9 4-3.9z"/></svg>
+				</button>
 				<button class="icon small" id="toggle-context" type="button" aria-label="Context" title="Context" data-i18n-aria-label="context" data-i18n-title="context" aria-pressed="false" hidden>
 					<svg class="gauge" viewBox="0 0 24 24" aria-hidden="true">
 						<circle class="gauge-track" cx="12" cy="12" r="8.5"/>
@@ -106,6 +109,23 @@
 			</div>
 			<div class="attachments" id="attachments" hidden></div>
 			<div class="away" id="away" role="status" hidden></div>
+			<div class="call-bar" id="call-bar" hidden>
+				<span class="call-light" id="call-light" aria-hidden="true"></span>
+				<div class="call-told">
+					<div class="call-head">
+						<span id="call-state" role="status"></span>
+						<span id="call-time"></span>
+						<button id="call-with" type="button" hidden></button>
+					</div>
+					<div class="call-line" id="call-line"></div>
+				</div>
+				<button class="icon" id="call-mute" type="button" aria-pressed="false">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="off" d="M4 4l16 16"/></svg>
+				</button>
+				<button class="icon" id="call-end" type="button" aria-label="Hang up" title="Hang up" data-i18n-aria-label="hangUp" data-i18n-title="hangUp">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5l2.6 4.3-2 2.3a13 13 0 0 0 5.8 5.8l2.3-2 4.3 2.6c0 2.4-1.7 4-3.9 4A13.1 13.1 0 0 1 3.5 7.4c0-2.2 1.6-3.9 4-3.9z"/></svg>
+				</button>
+			</div>
 			<form class="composer" id="composer">
 				<input id="file" type="file" accept="image/*" multiple hidden>
 				<button class="icon attach" id="attach" type="button" aria-label="Attach an image" title="Attach an image (or paste, or drag and drop images, files and folders)" data-i18n-aria-label="attach" data-i18n-title="attachTitle">

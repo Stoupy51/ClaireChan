@@ -7,7 +7,7 @@ import msgspec
 from stouputils.typing import JsonDict
 
 from clairechan.hub import accounts, from_client, live_view, placement, queues, runners, to_client
-from clairechan.hub.store import ASKS, CHILD_STATES, Conversation, Store
+from clairechan.hub.store import CHILD_STATES, UNTOLD, Conversation, Store
 from clairechan.hub_protocol import steps, to_hub, to_runner
 from clairechan.hub_protocol.events import PICTURES
 
@@ -168,7 +168,7 @@ def follow_child(
 	A runner that tells steps after some the hub never had is ignored until it tells them all.
 	A new prompt takes the pictures `sent` with it, which leave that list, or those of the same prompt it replaces,
 	and a tool's result keeps its own apart. """
-	kept = store.events(conversation_id, after=store.made_sister(conversation_id), skip=max(start - 1, 0), without=ASKS)
+	kept = store.events(conversation_id, after=store.made_sister(conversation_id), skip=max(start - 1, 0), without=UNTOLD)
 	if start and not kept:
 		return [], False
 	kept = kept[1:] if start else kept
@@ -201,7 +201,7 @@ def recent_steps(store: Store, runner: str) -> dict[str, list[str]]:
 	""" The digests of the steps kept of the runner's sister sessions updated in the last `RECENT_S`, by their conversation's id. """
 	since = time.time() - RECENT_S
 	return {
-		child.id: steps.digests(store.events(child.id, after=store.made_sister(child.id), without=ASKS))
+		child.id: steps.digests(store.events(child.id, after=store.made_sister(child.id), without=UNTOLD))
 		for child in store.conversations() if child.child and child.runner == runner and child.updated > since
 	}
 

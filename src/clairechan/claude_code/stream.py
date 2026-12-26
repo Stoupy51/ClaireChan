@@ -19,7 +19,7 @@ FLAGS: tuple[str, ...] = (
 	"--print", "--input-format", "--output-format", "--verbose", "--permission-prompt-tool", "--permission-mode", "--model",
 	"--mcp-config", "--allowedTools", "--settings", "--append-system-prompt", "--resume", "--session-id", "--add-dir",
 	"--effort", "--no-session-persistence", "--tools", "--setting-sources", "--system-prompt", "--fork-session", peers.REPLAY,
-	"--allow-account-switch",
+	"--allow-account-switch", "--include-partial-messages",
 )
 """ The options `claude` is started with, which its `--help` must still list. """
 OPTIONS: tuple[str, ...] = (

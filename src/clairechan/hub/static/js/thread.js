@@ -14,10 +14,14 @@ import { fileButtons, picture } from "./attachments.js";
 import { machineCards, machineName } from "./machines.js";
 import { markWaiting } from "./waiting.js";
 import { earlier, isBusy, isChild, prompt, title } from "./conversations.js";
+import { duration } from "./call.js";
 
 // What the turn never tells while a permission request waits. A tool call proves nothing: Claude runs some side by side.
 // A text proves something only after a tool's result: the one written just before a request can be told after it
 const SETTLES = new Set(["reply", "failed", "died", "prompt", "cleared", "moved"]);
+
+// What a call leaves in the history, which may fall in the middle of a turn and is no part of it
+const CALLED = new Set(["user_voice", "her_voice", "call_ended"]);
 
 // A following event can change the last message (reply or child brief), extend the last group of tools or settle a request.
 let tail;
@@ -70,10 +74,12 @@ export function renderThread(append = false) {
 		if (["result", "answered"].includes(event.kind)) return;
 		if (tools.length) nodes.push(steps(tools, results, false));
 		tools = [];
-		if (!waiting.length || event === waiting[0]) tail = { history, start: start + index, kept: kept + nodes.length };
+		const called = CALLED.has(event.kind);
+		if (!called && (!waiting.length || event === waiting[0])) tail = { history, start: start + index, kept: kept + nodes.length };
+		const next = events.slice(index + 1).find((each) => !CALLED.has(each.kind));
 		const node = event.kind === "asked"
 			? renderAsk(event, waiting.includes(event), expired.has(event.request))
-			: renderEvent(event, events[index + 1], index === events.length - 1, brief);
+			: called ? renderCalled(event) : renderEvent(event, next, brief);
 		if (node && event.kind !== "asked") node.append(stamp(event.at));
 		if (node) {
 			if (event.id) node.dataset.event = String(event.id);
@@ -121,12 +127,20 @@ function keepTyping(thread, before) {
 	field.setSelectionRange(before.selectionStart, before.selectionEnd);
 }
 
-function renderEvent(event, next, last, brief) {
+function renderCalled(event) {
+	if (event.kind === "call_ended") return element("div", "moved", t("callEnded", duration(event.seconds)));
+	const mine = event.kind === "user_voice";
+	const node = element("div", `msg spoken ${mine ? "mine" : "hers"}`, event.text);
+	node.dataset.by = t(mine ? "youInCall" : "sheInCall");
+	return node;
+}
+
+function renderEvent(event, next, brief) {
 	switch (event.kind) {
 		case "prompt": {
 			if (event.origin) return written(event);
 			if (FOREIGN.test(event.text || "")) return foreign(event.text);
-			if (isChild(state.current)) return childPrompt(event, last, event === brief);
+			if (isChild(state.current)) return childPrompt(event, !next, event === brief);
 			const node = element("div", "msg mine");
 			if (event.images?.length) node.append(pictureRow(event.images));
 			const text = event.text || "";
@@ -156,7 +170,7 @@ function renderEvent(event, next, last, brief) {
 		}
 		case "failed": {
 			// Only the last turn may still be waiting for its limit to reset
-			if (event.retry_at && last && !isBusy(state.current)) return limitCard(event.retry_at);
+			if (event.retry_at && !next && !isBusy(state.current)) return limitCard(event.retry_at);
 			const alert = element("div", "alert", t("failed", hubText(event.text)));
 			if (event.retry_at || /rate[_ ]limit|usage limit|quota|hit your [\w -]*limit/i.test(event.text)) alert.append(" ", providerButton("info", "chooseProvider"));
 			return alert;

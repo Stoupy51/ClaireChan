@@ -12,7 +12,7 @@ from clairechan.conversations.registry import title_of
 from clairechan.hub import accounts, children, from_client, queues, to_client
 from clairechan.hub.store import Conversation
 from clairechan.hub_protocol import to_runner
-from clairechan.hub_protocol.handoff import moved_notice
+from clairechan.hub_protocol.handoff import call_notice, moved_notice
 from clairechan.hub_protocol.pictures import IMAGE_CHARS, IMAGE_TYPES
 
 if TYPE_CHECKING:
@@ -24,6 +24,10 @@ PREFERENCE: tuple[str, ...] = ("pc", "server")
 A conversation stays on its runner afterwards, connected or not, until the user moves it. """
 UNPICKED: Choice = Choice()
 """ The model and effort of a prompt that names neither. """
+CALLERS: dict[str, str] = {"user_voice": "User", "her_voice": "Claire"}
+""" Who speaks in each event a voice call leaves in the history. """
+CALL_LINES: int = 60
+""" The last lines of a call the session is told. """
 
 
 # Functions
@@ -86,6 +90,7 @@ async def prompt(
 		await hub.broadcast(to_client.Error(conversation=conversation.id, text="A picture could not be read."))
 		return
 	fields: to_client.Fields = {"text": text, **({"images": names} if names else {}), **heard(hub, text)}
+	called = hub.store.steps(conversation.id, hub.store.turn_start(conversation.id).id, tuple(CALLERS), CALL_LINES)
 	number = hub.store.add_event(conversation.id, "prompt", fields)
 	await hub.broadcast(to_client.frame(conversation.id, "prompt", {"id": number, "at": time.time()} | fields))
 	await hub.broadcast(to_client.changed(conversation))
@@ -94,7 +99,8 @@ async def prompt(
 	servers = [str(server) for server in notice["servers"]] if notice else []
 	sent = to_runner.Prompt(
 		conversation=conversation.id, session=conversation.session, account=conversation.account, cwd=conversation.cwd,
-		title=conversation.title, text=text, history=history, images=previous + pictures, moved=moved,
+		title=conversation.title, text=call_notice([(CALLERS[line.kind], line.text) for line in called]) + text,
+		history=history, images=previous + pictures, moved=moved,
 		model=conversation.model, effort=conversation.effort, reviewer=conversation.reviewer, autocompact=conversation.autocompact,
 		notice=moved_notice(str(notice["from"]), runner, str(notice["folder"]), servers) if notice else msgspec.UNSET,
 		account_picked=conversation.account_picked,

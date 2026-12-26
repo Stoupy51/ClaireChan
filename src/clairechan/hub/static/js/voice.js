@@ -51,7 +51,7 @@ export function hush() {
 }
 
 export async function say(conversation, event) {
-	if (!speaking() || $("composer").classList.contains("dictating")) return;
+	if (!speaking() || state.calling || $("composer").classList.contains("dictating")) return;
 	hush();
 	const turn = state.said;
 	if (state.speech) {

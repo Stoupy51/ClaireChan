@@ -14,6 +14,7 @@ import { contextOpen, placeContext, refreshContext, renderGauge } from "./contex
 import { chosen, machineBadge, machineMover, machineName, machinePicker, modelPickers, renderRunners } from "./machines.js";
 import { showSettings } from "./settings.js";
 import { listen } from "./voice.js";
+import { renderCall } from "./call.js";
 
 // A child session Claire started in the background: read only, told by the PC as it runs, then ends or fails
 const CHILD_STATES = { running: "childRunning", done: "childDone", failed: "childFailed" };
@@ -62,6 +63,9 @@ export function showPage(page) {
 		if (button.dataset.view === page) button.setAttribute("aria-current", "page");
 		else button.removeAttribute("aria-current");
 	}
+	if (page) $(page).append($("call-bar"));
+	else $("composer").before($("call-bar"));
+	renderCall();
 	placeContext();
 	closeDrawer();
 }
@@ -325,7 +329,8 @@ export function renderList() {
 export function renderBar() {
 	const conversation = state.conversations.get(state.current);
 	$("title").textContent = title(conversation);
-	for (const id of ["tasks", "session-messages", "rename", "delete", "more", "toggle-context"]) $(id).hidden = !conversation;
+	for (const id of ["call", "tasks", "session-messages", "rename", "delete", "more", "toggle-context"]) $(id).hidden = !conversation;
+	renderCall();
 	placeContext();
 	renderGauge();
 	const child = Boolean(conversation?.child);

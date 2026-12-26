@@ -70,6 +70,18 @@ Parakeet cannot be told a language, so French with English words in it can come 
 While the PC is connected, its Whisper writes the finished dictation again, in the language of her ears, which takes about a second.
 It expects her name, the Claude models' names and the words of the PC's `glossary`.
 
+### Calls
+
+The telephone in the header of a conversation, or of a sister session, starts a voice call about it, from any browser.
+Talk as you would to a colleague: she answers when you pause, you cut her off by talking over her, and "mm-hmm" does not.
+Claude Sonnet talks with you, on the first Claude account of `accounts.toml`, and knows the history of the session. It hands your requests to the session, which works meanwhile, and tells you aloud what came of them.
+Permissions and Claude's questions are still answered on the screen.
+Say goodbye to hang up, or press the red button. What you both said stays in the conversation, and the session is told it with your next request.
+
+- The sound goes to your hub only: Parakeet and Silero VAD hear you, and [Piper](https://github.com/OHF-Voice/piper1-gpl)'s voices siwis in French (CC-BY 4.0) and kristin in English (public domain) speak, on its CPU. The hub downloads them on its first start, 65 MB each to `voices/`.
+- The language is that of the web app. Without headphones, a phone that does not cancel her voice from its microphone well may have her cut herself off: turn the volume down.
+- A conversation has one call at a time: calling it from another device moves the call there. The hub takes its updates once nobody is on a call.
+
 ### Her voice on the phone
 
 With `voice = true` in the server's `hub.toml`, the phone says her replies in her Japanese voice, as the PC does, for every conversation, those the server runs while the PC is off too.

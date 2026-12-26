@@ -20,7 +20,9 @@ PAGE_TURNS: int = 15
 CHILD_STATES: tuple[str, ...] = ("running", "done", "failed")
 """ What a child session is, as its runner tells it: the hub only shows what it did, never sends it a prompt. """
 ASKS: tuple[str, ...] = ("asked", "answered", "expired")
-""" The events of a permission request, which the transcript of a session does not tell. """
+""" The events of a permission request. """
+UNTOLD: tuple[str, ...] = (*ASKS, "user_voice", "her_voice", "call_ended")
+""" The events the transcript of a session does not tell. """
 
 
 # Classes
@@ -202,7 +204,10 @@ class Conversations(Files):
 
 	def handoff(self, conversation_id: str, *, pictures: bool) -> tuple[str, list[to_runner.Picture]]:
 		""" The history a session that does not resume the conversation is told: what came after its last clear of context. """
-		roles = {"prompt": "User", "reply": "Claire", "said": "Claire"}
+		roles = {
+			"prompt": "User", "reply": "Claire", "said": "Claire",
+			"user_voice": "User, in a call", "her_voice": "Claire, in a call",
+		}
 		turns: list[tuple[str, str]] = []
 		images: list[to_runner.Picture] = []
 		last_clear = self.db.execute(

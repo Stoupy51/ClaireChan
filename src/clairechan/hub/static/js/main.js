@@ -17,6 +17,7 @@ import { showMessages } from "./session-messages.js";
 import { showTasks } from "./tasks.js";
 import { listen, unlockVoice } from "./voice.js";
 import { cancelDictation, deliberate, finishDictation, startDictation } from "./dictation.js";
+import { wireCall } from "./call.js";
 import { showMaps, wireMaps } from "./maps/page.js";
 import { showLive, wireLive } from "./live/page.js";
 import { wireBack } from "./back.js";
@@ -211,6 +212,7 @@ function wire() {
 	$("dictation-finish").onclick = deliberate(finishDictation);
 	$("dictation-send").onclick = deliberate(() => finishDictation({ send: true }));
 	document.addEventListener("keydown", (event) => { if (event.key === "Escape") cancelDictation(); });
+	wireCall();
 	/** @type {HTMLInputElement} */
 	const token = $("token");
 	$("pairing-form").onsubmit = () => {

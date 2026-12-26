@@ -7,7 +7,6 @@ Parakeet guesses the language as it goes, at times turning French into English h
 # Imports
 import asyncio
 import logging
-import tarfile
 import threading
 import urllib.request
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -20,7 +19,7 @@ import sherpa_onnx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.requests import HTTPConnection
 
-from clairechan.hub import security
+from clairechan.hub import models, security
 from clairechan.hub.store import Device
 from clairechan.paths import APP_DATA
 from clairechan.voice.correction import Corrector
@@ -29,10 +28,8 @@ from clairechan.voice.correction import Corrector
 LOG: logging.Logger = logging.getLogger("clairechan.hub")
 type Samples = np.ndarray[tuple[int], np.dtype[np.float32]]
 DICTATE_URL: str = "/ws/dictate"
-MODEL_NAME: str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
-MODEL_URL: str = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/{MODEL_NAME}.tar.bz2"
+MODEL: Path = APP_DATA / "dictation" / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 """ Parakeet TDT 0.6b v3 (CC-BY-4.0, 490 MB to download): 25 European languages, punctuated, 5 s of speech in under a second. """
-MODEL: Path = APP_DATA / "dictation" / MODEL_NAME
 VAD_URL: str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 """ Silero VAD (MIT, 0.6 MB), which tells whether a stretch of sound holds a voice. """
 VAD_MODEL: Path = APP_DATA / "dictation" / "silero_vad.onnx"
@@ -46,6 +43,8 @@ BYTES_S: int = 2 * RATE
 """ Bytes of a second of the sound a client sends. """
 SETTLE_BYTES: int = 12 * BYTES_S
 """ The longest sound transcribed again as it grows: a longer one is settled into text up to its quietest moment. """
+PAUSED_BYTES: int = 3 * BYTES_S
+""" The sound written as well alone as with what follows a pause. """
 FRESH_BYTES: int = BYTES_S // 4
 """ The new sound worth transcribing again. """
 SKIPPED_WORDS: int = 3
@@ -120,8 +119,7 @@ class Ears:
 	def loaded(self) -> sherpa_onnx.OfflineRecognizer:
 		if self.model:
 			return self.model
-		if not MODEL.is_dir():
-			download()
+		models.fetched("asr-models", MODEL)
 		if not VAD_MODEL.exists():
 			partial = VAD_MODEL.with_suffix(".part")
 			urllib.request.urlretrieve(VAD_URL, partial)
@@ -167,18 +165,41 @@ class Ears:
 		return self.corrector.heard_as(request) if self.corrector else ""
 
 
-class Dictation:
-	""" What one client says: the text already settled, and the sound still transcribed again as it grows.
+class Words:
+	""" What one client says: the text already settled, and the sound still transcribed again as it grows. """
 
-	Both its coroutines run on the hub's loop, which alone touches it.
-	"""
+	def __init__(self, ears: Transcriber) -> None:
+		self.ears = ears
+		self.sound = bytearray()
+		self.settled: list[str] = []
+		self.rest, self.written = "", 0
+		""" The last text of the sound that is not settled, and how much of that sound it holds. """
+
+	async def text(self) -> str:
+		while len(self.sound) > SETTLE_BYTES:
+			cut = 2 * quietest(samples_of(self.sound[:SETTLE_BYTES]))
+			self.settled.append(await asyncio.to_thread(self.ears, samples_of(self.sound[:cut])))
+			del self.sound[:cut]
+		self.written = len(self.sound)
+		self.rest = await asyncio.to_thread(self.ears, samples_of(self.sound)) if self.sound else ""
+		return " ".join(filter(None, (*self.settled, self.rest)))
+
+	def paused(self) -> None:
+		""" Settles the last text, whose sound ends on a silence, once it is long enough to be slow to write again. """
+		if self.written > PAUSED_BYTES:
+			self.settled.append(self.rest)
+			del self.sound[:self.written]
+			self.rest, self.written = "", 0
+
+
+class Dictation(Words):
+	""" What one client dictates. Both its coroutines run on the hub's loop, which alone touches it. """
 
 	def __init__(self, ears: Transcriber, rewrite: Callable[[bytes], Awaitable[str]]) -> None:
 		""" `rewrite` writes the whole sound of a finished dictation better than `ears`, or gives nothing. """
-		self.ears, self.rewrite = ears, rewrite
+		super().__init__(ears)
+		self.rewrite = rewrite
 		self.whole = bytearray()
-		self.sound = bytearray()
-		self.settled: list[str] = []
 		self.fresh = 0
 		self.ended = False
 		self.news = asyncio.Event()
@@ -231,26 +252,9 @@ class Dictation:
 			return ""
 		return await asyncio.to_thread(self.ears.correct, await self.rewrite(bytes(self.whole)) or heard)
 
-	async def text(self) -> str:
-		while len(self.sound) > SETTLE_BYTES:
-			cut = 2 * quietest(samples_of(self.sound[:SETTLE_BYTES]))
-			self.settled.append(await asyncio.to_thread(self.ears, samples_of(self.sound[:cut])))
-			del self.sound[:cut]
-		rest = await asyncio.to_thread(self.ears, samples_of(self.sound)) if self.sound else ""
-		return " ".join(filter(None, (*self.settled, rest)))
-
 
 # Functions
-def download() -> None:
-	LOG.info("Downloading the model of the hub's ears to %s", MODEL)
-	partial = MODEL.with_name(f"{MODEL.name}.part")
-	with urllib.request.urlopen(MODEL_URL) as response, tarfile.open(fileobj=response, mode="r|bz2") as archive:
-		archive.extractall(partial, filter="data")
-	(partial / MODEL_NAME).rename(MODEL)
-	partial.rmdir()
-
-
-def samples_of(sound: bytearray) -> Samples:
+def samples_of(sound: bytearray | bytes) -> Samples:
 	""" A copy of 16-bit sound in floats from -1 to 1. """
 	return np.frombuffer(sound, np.int16).astype(np.float32) / 32768.0
 

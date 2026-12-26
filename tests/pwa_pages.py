@@ -113,6 +113,23 @@ after(2500, () => {
 	document.body.append(report);
 });
 """
+MICROPHONE: str = """
+window.__tracks = [];
+Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => {
+	if (window.__refuse) throw new DOMException("refused", "NotAllowedError");
+	const context = new AudioContext();
+	const tone = context.createOscillator();
+	const microphone = context.createMediaStreamDestination();
+	tone.connect(microphone);
+	tone.start();
+	// Silent until the finger lifts, as the page's own context is: a real microphone needs no gesture
+	context.resume();
+	addEventListener("pointerup", () => context.resume());
+	window.__tracks.push(...microphone.stream.getTracks());
+	return microphone.stream;
+} } });
+"""
+""" A tone in place of the microphone, whose tracks a test reads, refused when it sets `__refuse`. """
 CHROME: tuple[str, ...] = (
 	"--headless=new", "--disable-gpu", "--no-sandbox", "--no-first-run", "--disable-background-networking", "--lang=en-US",
 	"--disable-component-update", "--disable-extensions", "--disable-default-apps", "--disable-sync", "--disable-breakpad",

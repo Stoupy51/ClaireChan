@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import stouputils as stp
 import uvicorn
-from pwa_pages import Devtools, loaded, serve
+from pwa_pages import MICROPHONE, Devtools, loaded, serve
 from stouputils.typing import JsonDict
 from test_pwa_gestures import Gestures, opened
 from waiting import eventually
@@ -33,7 +33,6 @@ localStorage.setItem("claire.token", TOKEN);
 localStorage.setItem("claire.lang", "en");
 window.__sent = [];
 window.__dictations = [];
-window.__tracks = [];
 window.WebSocket = class extends WebSocket {
 	constructor(url) {
 		super(url);
@@ -45,20 +44,7 @@ window.WebSocket = class extends WebSocket {
 		super.send(data);
 	}
 };
-Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => {
-	if (window.__refuse) throw new DOMException("refused", "NotAllowedError");
-	const context = new AudioContext();
-	const tone = context.createOscillator();
-	const microphone = context.createMediaStreamDestination();
-	tone.connect(microphone);
-	tone.start();
-	// Silent until the finger lifts, as the page's own context is: a real microphone needs no gesture
-	context.resume();
-	addEventListener("pointerup", () => context.resume());
-	window.__tracks.push(...microphone.stream.getTracks());
-	return microphone.stream;
-} } });
-"""
+""" + MICROPHONE
 WAVE_STEPS: str = """new Promise((resolve) => {
 	const bar = document.querySelector("#dictation-wave i");
 	const places = [];

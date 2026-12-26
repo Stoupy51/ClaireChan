@@ -883,6 +883,33 @@ dialog.sheet .menu-item { width: 100%; min-height: 44px; background: none; color
 .composer.transcribing .dictation-working { display: block; }
 .composer.transcribing :is(#dictation-finish, #dictation-send) { opacity: 0.4; pointer-events: none; }
 
+/* A call stays over the composer, which still takes what is easier to write: who talks, the line being said, mute and hang up */
+.call-bar {
+	display: flex; align-items: center; gap: 6px; margin: 4px max(12px, (100% - var(--measure)) / 2); padding: 8px 8px 8px 16px;
+	border: 1px solid oklch(from var(--accent) l c h / 0.45); border-radius: 22px; background: var(--panel); animation: appear 0.3s var(--ease);
+}
+.page > .call-bar { margin-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.call-bar[hidden], .composer.calling .mic, #call-with[hidden] { display: none; }
+.call-light {
+	--loud: 0; flex: none; width: 12px; height: 12px; margin-right: 10px; border-radius: 50%; background: var(--muted);
+	box-shadow: 0 0 0 calc(var(--loud) * 10px) oklch(from var(--muted) l c h / 0.25);
+}
+.call-light.hers { background: var(--accent); box-shadow: 0 0 0 calc(var(--loud) * 10px) var(--accent-soft); }
+.call-told { flex: 1; min-width: 0; }
+.call-head { display: flex; align-items: baseline; gap: 8px; font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+#call-state { font-weight: 600; color: var(--text); }
+#call-time { font-variant-numeric: tabular-nums; }
+#call-with { min-width: 0; padding: 0; border: 0; background: none; color: var(--accent-strong); font: inherit; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.call-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-size: 0.92rem; line-height: 1.4; }
+.call-line.mine { color: var(--muted); }
+.call-line:empty { display: none; }
+#call-mute .off { display: none; }
+#call-mute[aria-pressed="true"] { background: var(--raised); color: var(--danger); }
+#call-mute[aria-pressed="true"] .off { display: inline; }
+#call-end { background: var(--danger); color: var(--bg); }
+#call-end svg { transform: rotate(135deg); }
+.msg.spoken::before { content: attr(data-by); display: block; margin-bottom: 2px; font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+
 .question-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .question-dialog::backdrop { backdrop-filter: blur(1px); background: oklch(0.15 0.01 45 / 0.35); }
 .question-dialog .toggle { margin-bottom: 12px; text-align: left; font-size: 0.9rem; }

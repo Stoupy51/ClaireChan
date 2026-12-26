@@ -55,6 +55,8 @@ export const state = {
 	voice: "",
 	speech: false,
 	said: 0,
+	// The conversation this page is on a call with, empty outside of a call
+	calling: "",
 	attachments: [],
 	queues: {},
 	// The conversations whose machine stayed away past the hub's grace, their prompts still waiting for it
