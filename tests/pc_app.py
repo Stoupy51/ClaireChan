@@ -4,6 +4,7 @@ The helpers that drive her assistant are here too: its permission requests, the 
 # Imports
 import itertools
 import subprocess
+import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,6 +13,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from stouputils.typing import JsonDict
+from waiting import WAIT_S
 
 import clairechan.config
 from clairechan.claude_code import panels
@@ -41,12 +43,17 @@ def overlay_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 @pytest.fixture(autouse=True)
-def no_plan_panels(monkeypatch: pytest.MonkeyPatch) -> None:
-	""" No test has a real `claude` tell the plan's limits or print `/context`, which would read the user's accounts. """
+def no_plan_panels(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+	""" No test has a real `claude` tell the plan's limits or print `/context`, which would read the user's accounts.
+	A reading `HubLink.refresh_limits` started ends with its test, before the real `claude` is back. """
 	def nothing(*arguments: str, **_: object) -> subprocess.CompletedProcess[str]:
 		return subprocess.CompletedProcess(arguments, 0, "")
 
 	monkeypatch.setattr(panels, "run", nothing)
+	yield
+	for thread in threading.enumerate():
+		if thread.name == "limits":
+			thread.join(WAIT_S)
 
 
 @pytest.fixture(autouse=True)

@@ -392,3 +392,12 @@ def test_an_account_of_its_own_folder_skips_the_first_launch_and_trusts_what_the
 	assert own["userID"] == "u" and own["hasCompletedOnboarding"]
 	assert set(own["projects"]) == {"d:/repo", (tmp_path / "work").as_posix()}
 
+
+def test_a_folder_vs_code_trusted_under_a_lowercase_drive_is_trusted_under_the_name_claude_bg_looks_up() -> None:
+	trust.FILE.write_text(json.dumps({"projects": {"d:/repo": {trust.KEY: True}}}), encoding="utf-8")
+	assert not trust.is_trusted(Path("D:/repo"))
+
+	trust.trust(Path("D:/repo"))
+	assert trust.is_trusted(Path("D:/repo"))
+	assert trust.read()["projects"] == {"d:/repo": {trust.KEY: True}, "D:/repo": {trust.KEY: True}}
+

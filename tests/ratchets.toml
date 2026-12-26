@@ -40,7 +40,7 @@
 "src/clairechan/claude_code/mcp_servers.py" = 3
 "src/clairechan/claude_code/stream.py" = 14
 "src/clairechan/claude_code/transcripts.py" = 20
-"src/clairechan/claude_code/trust.py" = 7
+"src/clairechan/claude_code/trust.py" = 4
 "src/clairechan/claude_code/usage.py" = 11
 "src/clairechan/codex/protocol.py" = 20
 "src/clairechan/conversations/permission.py" = 3
