@@ -1,20 +1,21 @@
 """ The microphone and speaker streams, opened again when they stall or fail. """
 # Imports
 import itertools
+from collections.abc import Sequence
 from typing import Self
 
 import numpy as np
 import pytest
 
 from clairechan.voice import audio
-from clairechan.voice.audio import FRAME, RATE
+from clairechan.voice.audio import COMPARED, FRAME, RATE, Audio, Features
 
 
 # Classes
 class Stream:
 	""" A recorder of soundcard giving its frames then zeros, as a stalled stream does, or failing to open. """
 
-	def __init__(self, frames: list[float], *, fails: bool = False) -> None:
+	def __init__(self, frames: Sequence[float | Features], *, fails: bool = False) -> None:
 		self.frames = iter(frames)
 		self.fails = fails
 
@@ -26,7 +27,7 @@ class Stream:
 	def __exit__(self, *_: object) -> None:
 		pass
 
-	def record(self, numframes: int) -> np.ndarray[tuple[int, int], np.dtype[np.float32]]:
+	def record(self, numframes: int) -> Features:
 		return np.full((numframes, 2), next(self.frames, 0.0), dtype=np.float32)
 
 
@@ -92,6 +93,31 @@ def test_a_change_of_windows_default_device_is_followed() -> None:
 
 	heard.extend(float(frame[0]) for frame in itertools.islice(audio.recorded(default), stall + 1))  # pyright: ignore[reportArgumentType]
 	assert heard == [0.5] * stall + [0.25]
+
+
+@pytest.mark.parametrize("shift", [2, 200, 1000], ids=["first-minute", "forty-minutes", "hours"])
+def test_a_call_whose_channels_shifted_apart_loses_nothing_of_its_voice(shift: int) -> None:
+	""" One second of a synthetic voice, its right channel ahead: every frame past the first half second is the left one's. """
+	noise = np.random.default_rng(0).normal(size=RATE + shift)
+	voice: Audio = np.convolve(noise, np.hanning(9), mode="same").astype(np.float32)
+	sound = np.stack([voice[:RATE], voice[shift:]], axis=1)
+	frames = [sound[start:start + FRAME] for start in range(0, RATE - FRAME + 1, FRAME)]
+	device = Recorded([Stream(frames)], isloopback=True)
+
+	heard = list(itertools.islice(audio.recorded(lambda: device), len(frames)))  # pyright: ignore[reportArgumentType]
+	settled = COMPARED // FRAME
+	assert np.array_equal(heard[settled:], [frame[:, 0] for frame in frames[settled:]])
+
+
+def test_two_different_channels_are_averaged() -> None:
+	left, right = np.random.default_rng(0).normal(size=(2, RATE)).astype(np.float32)
+	# A voice in the middle over a music of its own on each side
+	voice = 2 * np.random.default_rng(1).normal(size=RATE).astype(np.float32)
+	sound = np.stack([voice + left, voice + right], axis=1)
+	frames = [sound[start:start + FRAME] for start in range(0, RATE - FRAME + 1, FRAME)]
+	device = Recorded([Stream(frames)], isloopback=True)
+	heard = list(itertools.islice(audio.recorded(lambda: device), len(frames)))  # pyright: ignore[reportArgumentType]
+	assert np.array_equal(heard, [frame.mean(axis=1) for frame in frames])
 
 
 def test_speakers_playing_nothing_keep_their_stream() -> None:

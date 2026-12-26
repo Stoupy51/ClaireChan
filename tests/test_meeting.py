@@ -72,6 +72,9 @@ class Segment:
 class Whisper:
 	""" Hears in each sentence the number its samples hold. """
 
+	def detect_language(self, audio: Audio) -> tuple[str, float, list[tuple[str, float]]]:
+		return "ja", 1.0, [("ja", 1.0)]
+
 	def transcribe(self, audio: Audio, **_options: object) -> tuple[list[Segment], None]:
 		return [Segment(f"sentence {int(audio[0])}")], None
 
@@ -137,7 +140,7 @@ def pc_speaking(recording: list[str], monkeypatch: pytest.MonkeyPatch) -> list[A
 		frames = [np.full(FRAME, number, dtype=np.float32) for number in (1, 2, 3) for _ in range(10)]
 		return iter(frames if find().name.startswith("Sonar") else [])
 
-	def sentences(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech]:
+	def sentences(frames: Iterator[Audio], pause_s: float, end_silence: int) -> Iterator[Speech]:
 		window: list[Audio] = []
 		for frame in frames:
 			window.append(frame)
@@ -206,6 +209,25 @@ def test_a_sentence_whisper_fails_on_is_lost_and_the_transcription_goes_on(
 	transcription.start(microphones=(), speakers=("Chat",))
 	ended(transcription.threads, "the transcription threads")
 	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}sentence {n}" for n in (1, 3)]
+
+
+def test_a_doubtful_sentence_takes_a_language_already_spoken_and_a_clear_one_its_own(
+	pc_speaking: list[Audio], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	guesses = {1: [("ja", 0.9), ("ru", 0.1)], 2: [("ru", 0.6), ("ja", 0.4)], 3: [("fr", 0.9), ("ja", 0.1)]}
+
+	class Polyglot(Whisper):
+		def detect_language(self, audio: Audio) -> tuple[str, float, list[tuple[str, float]]]:
+			return *guesses[int(audio[0])][0], guesses[int(audio[0])]
+
+		def transcribe(self, audio: Audio, **options: object) -> tuple[list[Segment], None]:
+			return [Segment(str(options["language"]))], None
+
+	monkeypatch.setattr(meeting, "load_whisper", Polyglot)
+	transcription = Meeting()
+	transcription.start(microphones=(), speakers=("Chat",))
+	ended(transcription.threads, "the transcription threads")
+	assert written(transcription.path) == [f"PC{tr(': ', ' : ')}{language}" for language in ("ja", "ja", "fr")]
 
 
 def test_once_stopped_a_copy_names_the_speakers_of_the_pc_and_the_transcription_stays_as_it_was(pc_speaking: list[Audio]) -> None:

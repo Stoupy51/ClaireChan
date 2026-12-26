@@ -42,6 +42,10 @@ VOICED_START: int = 8
 """ Voiced frames in a row (250 ms) that start a sentence, and that a held key's sound needs to be sent. """
 END_SILENCE: int = 16
 """ Silent frames in a row (500 ms) that end a sentence. """
+MEETING_PAUSE: int = 25
+""" The same (800 ms) in a meeting: Whisper makes fewer mistakes on longer sentences, and nobody waits for the line. """
+COMPARED: int = 16 * FRAME
+""" Samples (half a second) over which the two channels of a device are compared. """
 STALL_S: float = 2.0
 """ Seconds without a frame after which the microphone's stream is considered dead. """
 GPU: bool = ctranslate2.get_cuda_device_count() > 0
@@ -68,10 +72,12 @@ class Whisper(WhisperModel):
 
 	@override
 	def encode(self, features: Features) -> ctranslate2.StorageView:
-		if self.last:
-			differ = np.flatnonzero((features != self.last[0]).any(axis=0))
+		# Read once: a meeting's other thread may put its own sentence there meanwhile
+		last = self.last
+		if last:
+			differ = np.flatnonzero((features != last[0]).any(axis=0))
 			if len(differ) <= 1 and not features[:, differ].any():
-				return self.last[1]
+				return last[1]
 
 		encoded = super().encode(features)
 		self.last = (features, encoded)
@@ -132,8 +138,8 @@ def ends_silent(frames: list[Audio]) -> bool:
 	return silent >= END_SILENCE
 
 
-def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | None]:
-	""" Sentences cut out of the frames: one starts after 250 ms above the threshold and ends after 500 ms of silence or 15 s.
+def utterances(frames: Iterator[Audio], pause_s: float, end_silence: int = END_SILENCE) -> Iterator[Speech | None]:
+	""" Sentences cut out of the frames: one starts after 250 ms above the threshold and ends after `end_silence` frames or 15 s.
 
 	Each sentence reaching `EARLY_CHECK_FRAMES` is also yielded once before it ends, and None once `pause_s` pass without a voice.
 	"""
@@ -149,7 +155,7 @@ def utterances(frames: Iterator[Audio], pause_s: float) -> Iterator[Speech | Non
 		else:
 			continue
 
-		ended = silent >= END_SILENCE or len(speech) >= 15 * RATE // FRAME
+		ended = silent >= end_silence or len(speech) >= 15 * RATE // FRAME
 		if ended or len(speech) == EARLY_CHECK_FRAMES:
 			yield Speech(audio=np.concatenate(speech), ended=ended)
 		if ended:
@@ -235,12 +241,14 @@ def stream(device: sc.Microphone, find: Callable[[], sc.Microphone], *, muted: b
 	Returns whether it ends on such a silence, `muted` saying the one before did. """
 	stall = round(STALL_S * RATE / FRAME)
 	silent = 0
-	# WASAPI records garbage on a single channel, so both are recorded and averaged
+	heard: Features = np.zeros((COMPARED, 2), dtype=np.float32)
+	# WASAPI records garbage on a single channel, so both are recorded
 	with device.recorder(samplerate=RATE, channels=2, blocksize=FRAME) as recorder:
 		if not muted:
 			LOG.info("Recording %s", device.name)
 		for count in itertools.count(1):
-			frame: Audio = recorder.record(numframes=FRAME).mean(axis=1)
+			heard = np.concatenate([heard[FRAME:], recorder.record(numframes=FRAME)])
+			frame = mono(heard)
 			silent = 0 if frame.any() else silent + 1
 			muted = muted and silent > 0
 			yield frame
@@ -253,4 +261,30 @@ def stream(device: sc.Microphone, find: Callable[[], sc.Microphone], *, muted: b
 	if not muted:
 		LOG.warning("%s silent for %.0f s, reopening until it is heard", device.name, STALL_S)
 	return True
+
+
+def mono(heard: Features) -> Audio:
+	""" The last frame of the two channels as one: their average, or the left one alone while the right plays it shifted in time.
+
+	Averaged, the two would muffle each other. Firefox shifts the channels of a call that way, by up to 25 ms in an hour:
+	https://bugzilla.mozilla.org/show_bug.cgi?id=1978259
+
+	Args:
+		heard: The last `COMPARED` samples, a column per channel.
+
+	>>> sound = np.random.default_rng(0).normal(size=COMPARED + 100).astype(np.float32)
+	>>> late, voice = sound[:COMPARED], sound[100:]
+	>>> bool((mono(np.stack([late, voice], axis=1)) == late[-FRAME:]).all())
+	True
+	>>> bool((mono(np.stack([voice, voice / 2], axis=1)) == voice[-FRAME:] * 0.75).all())
+	True
+	"""
+	frame = heard[-FRAME:]
+	left, right = np.fft.rfft(heard, 2 * COMPARED, axis=0).T
+	alike = np.fft.irfft(left.conj() * right)
+	best = alike.max()
+	# At its best shift, the same sound on both channels gives half their energy: normal stereo gives less, or does best unshifted
+	if alike[0] < 0.9 * best and best > 0.8 * np.square(heard).sum() / 2:
+		return frame[:, 0].copy()
+	return frame.mean(axis=1)
 

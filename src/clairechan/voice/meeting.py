@@ -11,6 +11,7 @@ import logging
 import os
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -23,7 +24,7 @@ from PySide6.QtCore import QStandardPaths
 from clairechan.config import Config
 from clairechan.i18n import tr
 from clairechan.paths import APP_DATA
-from clairechan.voice.audio import RATE, STALL_S, Audio, load_whisper, named_device, recorded, sound_device, utterances
+from clairechan.voice.audio import MEETING_PAUSE, RATE, STALL_S, Audio, load_whisper, named_device, recorded, sound_device, utterances
 from clairechan.voice.diarization import DiarizationError, speaker_of, speaker_turns, stop_running
 
 
@@ -34,6 +35,7 @@ class Line:
 	said: datetime
 	who: str
 	text: str
+	language: str
 	recording: int | None
 	start: float
 	end: float
@@ -184,10 +186,11 @@ class Meeting:
 				# Loaded before any sound is read, as none is recorded while it loads
 				load_whisper()
 				# Sentences end on their own, so the pauses `utterances` reports mean nothing here
-				for speech in utterances(sound.frames, pause_s=60.0):
+				for speech in utterances(sound.frames, pause_s=60.0, end_silence=MEETING_PAUSE):
 					if speech and speech.ended:
 						end = sound.heard / RATE
-						said = Line(datetime.now(), who, "", recording, end - len(speech.audio) / RATE, end)
+						start = end - len(speech.audio) / RATE
+						said = Line(datetime.now(), who, text="", language="", recording=recording, start=start, end=end)
 						self.write(speech.audio, said, lines, path)
 				return
 			except Exception:
@@ -196,9 +199,14 @@ class Meeting:
 
 	def write(self, audio: Audio, line: Line, lines: list[Line], path: Path) -> None:
 		""" Adds to the file what Whisper hears in the sentence, if anything, `line` holding the rest about it. """
-		segments, _ = load_whisper().transcribe(audio, beam_size=1, condition_on_previous_text=False)
+		whisper = load_whisper()
+		_, _, likely = whisper.detect_language(audio)
+		spoken = Counter(other.language for other in lines[-RECENT_LINES:])
+		language, _ = max(likely, key=lambda guess: guess[1] * (1 + spoken[guess[0]]))
+
+		segments, _ = whisper.transcribe(audio, language=language, beam_size=1, condition_on_previous_text=False)
 		if text := " ".join(segment.text.strip() for segment in segments):
-			line = replace(line, said=datetime.now(), text=text)
+			line = replace(line, said=datetime.now(), text=text, language=language)
 			with self.writing, path.open("a", encoding="utf-8") as file:
 				lines.append(line)
 				file.write(line.written(line.who))
@@ -283,6 +291,8 @@ FRESH_S: float = 600.0
 JOIN_S: float = 60.0
 """ How long a transcription's thread is waited for once it is stopped: it ends with the next sound its device sends,
 which a PC that plays nothing does not send. """
+RECENT_LINES: int = 20
+""" Lines whose languages outweigh Whisper's doubts on a short word, few enough for a meeting to change language. """
 type Kept = np.ndarray[tuple[int], np.dtype[np.float16]]
 """ A frame kept until the voices are told apart, in half precision: an hour of sound takes 115 MB. """
 MEETING: Meeting = Meeting()
