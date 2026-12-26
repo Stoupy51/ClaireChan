@@ -99,18 +99,24 @@ def press(child_id: str, key: str, config: Path | None, ready: Callable[[str], b
 def attached(
 	child_id: str, config: Path | None, ready: Callable[[str], bool] = terminal.takes_input,
 ) -> Generator[Terminal | None]:
-	""" The session's terminal once its screen is `ready`, None when it is not in time. """
+	""" The session's terminal once its screen is `ready`, None when it is not in time.
+	A large session started again after a long pause first asks how to resume: it does from a summary. """
 	screen = terminal.Screen(200, 50)
 	output = pyte.Stream(screen)
 	shown = threading.Event()
 	opened = spawn([*background.ATTACH, child_id], environment(config), screen.lines, screen.columns)
 
 	def read() -> None:
+		resume_answered = False
 		# Read until it closes, so that the terminal never blocks on a full pipe
 		with suppress(EOFError, OSError):
 			while True:
 				output.feed(opened.read(4096))
-				if ready(screen.text()):
+				if terminal.asks_to_resume(screen.text()):
+					if not resume_answered:
+						resume_answered = True
+						opened.write(terminal.ENTER)
+				elif ready(screen.text()):
 					shown.set()
 
 	threading.Thread(target=read, daemon=True).start()
