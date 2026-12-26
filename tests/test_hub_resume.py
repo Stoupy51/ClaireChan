@@ -6,7 +6,8 @@ import pytest
 from fastapi.testclient import TestClient
 from hub_clients import receive_until, runner
 
-from clairechan.hub import resume
+from clairechan.hub import placement, resume
+from clairechan.hub.server import Hub
 from clairechan.hub.store import Store
 from clairechan.hub_protocol import to_runner
 
@@ -33,6 +34,26 @@ def test_a_conversation_asked_to_is_told_to_go_on_once_its_limit_resets(store: S
 		user.send_json({"kind": "resume", "conversation": conversation, "at": int(time.time()) - resume.MARGIN_S})
 		assert receive_until(on_pc, "prompt")["text"] == to_runner.CONTINUE
 		assert [row.resume_at for row in store.conversations()] == [0]
+
+
+@pytest.mark.usefixtures("fast_poll")
+def test_a_conversation_that_fails_to_go_on_leaves_the_others_their_turn(
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	failing, other = held_on_the_pc(store), held_on_the_pc(store)
+	prompt = placement.prompt
+
+	async def fail_once(hub: Hub, conversation_id: str, text: str, images: list[to_runner.Picture]) -> None:
+		await prompt(hub, conversation_id, text, images)
+		if conversation_id == failing:
+			raise ValueError("its copy cannot be read")
+
+	monkeypatch.setattr(placement, "prompt", fail_once)
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		for conversation in (failing, other):
+			user.send_json({"kind": "resume", "conversation": conversation, "at": int(time.time()) - resume.MARGIN_S})
+			assert receive_until(on_pc, "prompt")["conversation"] == conversation
 
 
 @pytest.mark.parametrize("ended", [

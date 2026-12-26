@@ -49,6 +49,17 @@ def choose(
 		core.registry.save()
 
 
+def stop(bridge: HubBridge, conversation: Conversation) -> None:
+	""" Stops a conversation's turn, and drops what was held for it.
+	One the hub still thinks runs, though it ended without telling it, is ended there at once. """
+	bridge.held.pop(conversation.id, None)
+	session = bridge.core.sessions.get(conversation.id)
+	if session and session.occupied:
+		session.stop()
+	else:
+		bridge.on_stopped(conversation)
+
+
 def unqueue(bridge: HubBridge, conversation: Conversation, key: int) -> None:
 	""" Drops the prompt held under a number for the conversation's turn, as the user cancelled it. """
 	held = bridge.held.get(conversation.id, [])

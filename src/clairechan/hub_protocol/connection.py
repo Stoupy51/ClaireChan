@@ -86,6 +86,8 @@ async def serve(runner: Handler, url: str, token: str, on_outdated: Callable[[],
 						on_outdated()
 		except (OSError, WebSocketException) as error:
 			LOG.warning("Hub unreachable (%s)", error)
+		except Exception:
+			LOG.exception("The connection to the hub failed")
 		runner.socket = None
 		await asyncio.sleep(RETRY_S[min(failures, len(RETRY_S) - 1)])
 		failures += 1

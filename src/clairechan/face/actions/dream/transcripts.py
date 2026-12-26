@@ -177,13 +177,16 @@ def digest_lines(row: JsonDict) -> list[str]:
 	['INTERRUPTED: Exit code 1']
 	>>> digest_lines({"type": "user", "message": {"content": [{"type": "tool_result", "content": "1 passed"}]}})
 	[]
-	>>> queued = {"type": "queued_command", "prompt": "Pas ce bleu.", "origin": {"kind": "human"}}
-	>>> digest_lines({"type": "attachment", "attachment": queued})
-	['USER: Pas ce bleu.']
+	>>> queued = {"type": "queued_command", "prompt": "Pas ce bleu."}
+	>>> [digest_lines({"attachment": queued | sent}) for sent in ({"origin": {"kind": "human"}}, {"commandMode": "prompt"})]
+	[['USER: Pas ce bleu.'], ['USER: Pas ce bleu.']]
 	"""
 	# A message the user sends during a turn is an attachment of that turn, and not a `user` entry
-	if row.get("attachment", {}).get("type") == "queued_command":
-		row = {"type": "user", "message": {"content": row["attachment"]["prompt"]}, "origin": row["attachment"]["origin"]}
+	queued = row.get("attachment", {})
+	if queued.get("type") == "queued_command":
+		# A headless session's says what it is, and not where it comes from
+		sender = "human" if queued.get("commandMode") == "prompt" else "task-notification"
+		row = {"type": "user", "message": {"content": queued["prompt"]}, "origin": queued.get("origin") or {"kind": sender}}
 
 	if row.get("type") not in ("user", "assistant") or row.get("isMeta") or row.get("isCompactSummary"):
 		return []

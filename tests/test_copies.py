@@ -5,6 +5,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -136,12 +137,21 @@ def test_a_conversation_that_calls_a_private_tool_is_no_longer_copied_and_its_co
 
 
 @pytest.mark.parametrize(("content", "found"), [("[1]", r"Expected `object`"), ('{"sizes": {"s.jsonl": "big"}}', r"at `\$\.sizes")])
-def test_a_copy_file_that_is_no_meta_is_refused_with_its_path_and_field_named(tmp_path: Path, content: str, found: str) -> None:
+def test_a_copy_whose_file_cannot_be_read_is_told_in_the_log_kept_and_started_over_by_its_sender(
+	tmp_path: Path, caplog: pytest.LogCaptureFixture, content: str, found: str,
+) -> None:
 	keeper = Copies(tmp_path / "copies")
-	(tmp_path / "copies" / "c1").mkdir(parents=True)
+	piece = to_runner.Copy(conversation="c1", session="s", cwd="", file="s.jsonl", offset=0, size=4, data=encoded(b"told"))
+	keeper.write("pc", piece)
 	(tmp_path / "copies" / "c1" / "copy.json").write_text(content, encoding="utf-8")
-	with pytest.raises(ValueError, match=rf"copy\.json.*{found}"):
-		keeper.meta("c1")
+
+	keeper.tidy(days=30, total_bytes=0)
+	assert keeper.held(["c1"]) == {}
+	assert re.search(rf"copy\.json.*{found}", caplog.text)
+	assert (tmp_path / "copies" / "c1" / "files" / "s.jsonl").read_bytes() == b"told"
+	assert keeper.write("pc", replace(piece, offset=4, size=8)) == 0
+	assert keeper.write("pc", piece) is None
+	assert keeper.held(["c1"]) == {"c1": {"s.jsonl": 4}}
 
 
 def test_a_copy_is_compressed_once_it_stops_growing_and_deleted_once_idle_too_long_or_past_the_room_given(tmp_path: Path) -> None:

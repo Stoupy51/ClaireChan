@@ -272,7 +272,7 @@ class Core(QObject):
 
 		if focused and not event.failed:
 			self.listener.corrector.remember(self.listener.config.name, event.text)
-		elif not focused and not remote:
+		elif not focused and not remote and event.text:
 			PEER.send(to_face.Background(title=name(session.conversation), reply=event.text, failed=event.failed))
 		if self.reload.waiting and not focused:
 			self.reload.apply_when_free()

@@ -118,11 +118,8 @@ class Copies:
 		return self.root / conversation
 
 	def meta(self, conversation: str) -> Meta:
-		""" What is known of a copy, nothing when it has none.
-
-		Raises:
-			ValueError: The file of the copy's meta is not what `Meta` holds, the path of the field named.
-		"""
+		""" What is known of a copy, nothing when it has none or when its file cannot be read, as a power cut leaves one:
+		its sender then starts it over. """
 		path = self.folder(conversation) / META
 		# Windows refuses to open a file another thread is replacing
 		try:
@@ -134,7 +131,8 @@ class Copies:
 		try:
 			return msgspec.json.decode(data, type=Meta)
 		except msgspec.DecodeError as error:
-			raise ValueError(f"{path} holds no copy: {error}") from error
+			LOG.warning("%s holds no copy: %s", path, error)
+			return Meta()
 
 	def conversations(self) -> list[str]:
 		""" The conversations this machine keeps a copy of. """
@@ -235,18 +233,17 @@ class Copies:
 		while the copies take more than `total_bytes`. """
 		now = now or time.time()
 		copies: list[tuple[float, int, str]] = []
-		kept: list[Path] = list(self.root.glob(f"*/{META}")) if self.root.is_dir() else []
-		for meta_path in kept:
-			conversation = meta_path.parent.name
-			updated = self.meta(conversation).updated
+		# Nothing tells how old a copy that cannot be read is
+		for conversation in filter(self.has, self.conversations()):
+			folder, updated = self.folder(conversation), self.meta(conversation).updated
 			if now - updated > days * 86400:
 				self.delete(conversation)
 				continue
 			with self.lock:
-				for path in (meta_path.parent / FILES).rglob("*"):
+				for path in (folder / FILES).rglob("*"):
 					if path.is_file() and path.suffix != ".gz" and now - path.stat().st_mtime > PACK_AFTER_S:
 						pack(path)
-			size = sum(path.stat().st_size for path in meta_path.parent.rglob("*") if path.is_file())
+			size = sum(path.stat().st_size for path in folder.rglob("*") if path.is_file())
 			copies.append((updated, size, conversation))
 		total = sum(size for _updated, size, _conversation in copies)
 		for _updated, size, conversation in sorted(copies):

@@ -231,8 +231,16 @@ def test_what_ended_while_the_hub_was_out_of_reach_reaches_it_in_order_once_it_i
 		async def send(self, message: str) -> None:
 			self.sent.append(json.loads(message))
 
+	class ClosedHub:
+		async def send(self, message: str) -> None:
+			raise ConnectionClosedError(None, None)
+
 	link, socket = HubLink("token", "wss://hub.test/ws/runner", local=tmp_path), Socket()
+	# Told as the hub closes the connection, before the PC sees it closed
+	link.socket = ClosedHub()
 	link.tell("c1", to_hub.Reply(text="Done."))
+	eventually(lambda: link.missed, "the reply to be kept")
+	link.socket = None
 	link.tell("c1", to_hub.Died())
 	link.tell("c2", to_hub.Expired(request="7"))
 	link.tell("c2", to_hub.Failed(text="Stopped."))
@@ -750,6 +758,7 @@ def test_a_turn_stopped_on_the_phone_stops_her_session_and_drops_what_was_held(
 ) -> None:
 	hub, core, sent = bridge
 	conversation = core.registry.current()
+	core.session_of(conversation)
 	hub.hold(conversation, "Et ensuite ?")
 	hub.on_message(decoded({"kind": "stop", "conversation": conversation.id}))
 	assert core.sessions[conversation.id].stopped == 1
@@ -781,11 +790,17 @@ def test_a_stop_from_the_phone_on_a_turn_already_over_ends_it_on_the_hub(
 ) -> None:
 	hub, core, sent = bridge
 	conversation = core.registry.current()
+	told = {"kind": "event", "conversation": conversation.id, "event": {"kind": "failed", "text": "Stopped."}}
 	core.sessions[conversation.id] = FakeSession(conversation)
 	core.sessions[conversation.id].occupied = False
 	hub.on_message(decoded({"kind": "stop", "conversation": conversation.id}))
-	assert core.sessions[conversation.id].stopped == 0
-	assert sent[-1] == {"kind": "event", "conversation": conversation.id, "event": {"kind": "failed", "text": "Stopped."}}
+	assert core.sessions.pop(conversation.id).stopped == 0
+	assert sent[-1] == told
+
+	# No Claude Code is started for one that has none
+	sent.clear()
+	hub.on_message(decoded({"kind": "stop", "conversation": conversation.id}))
+	assert (sent, core.sessions) == ([told], {})
 
 
 def test_a_session_lost_mid_turn_ends_it_on_the_hub_and_drops_what_was_held(

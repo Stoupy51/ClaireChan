@@ -25,6 +25,7 @@ export const state = {
 	current: "",
 	runners: [],
 	picked: "",
+	pickedByHand: false,
 	draft: { model: "", effort: "" },
 	outdated: false,
 	machines: {},

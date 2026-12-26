@@ -149,6 +149,17 @@ def test_the_code_changed_is_reloaded_only_once_no_conversation_runs_a_turn(core
 	assert face.applied == 1
 
 
+def test_a_turn_that_ends_without_a_word_is_over_and_its_conversation_is_not_announced(core: tuple[app_module.Core, Peer]) -> None:
+	core_, peer = core
+	working = core_.registry.current()
+	core_.type("Lance les tests.")
+	spoken_conversations.answer(core_, "new", "la météo")
+	core_.on_hook(working.id, event("UserPromptSubmit", prompt="Lance les tests."))
+	core_.on_hook(working.id, event("Stop"))
+	assert (core_.sessions[working.id].occupied, working.unanswered) == (False, [])
+	assert to_face.Background not in peer.kinds()
+
+
 def test_a_stuck_session_shows_its_screen_on_her_face_or_in_the_thread_of_a_conversation_she_does_not_show(
 	core: tuple[app_module.Core, Peer],
 ) -> None:

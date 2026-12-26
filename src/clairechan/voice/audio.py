@@ -49,9 +49,9 @@ COMPARED: int = 16 * FRAME
 STALL_S: float = 2.0
 """ Seconds without a frame after which the microphone's stream is considered dead. """
 GPU: bool = ctranslate2.get_cuda_device_count() > 0
+""" Whether an NVIDIA GPU runs Whisper. The CPU, 30 times slower, runs a smaller model, and only after the wake phrase. """
 AUTO_WHISPER: dict[bool, str] = {True: "large-v3-turbo", False: "small"}
 """ The model `whisper_model = "auto"` stands for, with an NVIDIA GPU or without one. """
-""" Whether an NVIDIA GPU runs Whisper. The CPU, 30 times slower, runs a smaller model, and only after the wake phrase. """
 
 
 # Classes

@@ -92,7 +92,7 @@ async function upload({ file, name, folder }) {
 		const response = await api(`/api/files?name=${encodeURIComponent(name)}`, { method: "POST", body: file });
 		insertPaths([(await response.json()).path]);
 	} catch (error) {
-		notice(t("uploadFailed", name, error.message));
+		notice(t("uploadFailed", name, reason(error)));
 	}
 }
 

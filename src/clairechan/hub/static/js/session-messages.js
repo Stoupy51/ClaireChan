@@ -1,7 +1,7 @@
 // @ts-check
 
 import { element } from "./dom.js";
-import { hubText, stamp, t } from "./i18n.js";
+import { stamp, t } from "./i18n.js";
 import { api, reason } from "./hub.js";
 import { rich } from "./markdown.js";
 import { open } from "./conversations.js";
@@ -34,7 +34,7 @@ export function showMessages(id) {
 			list.replaceChildren(...messages.flatMap((message) => exchange(message, message.sender === id, dialog)));
 			if (atEnd) list.scrollTop = list.scrollHeight;
 		} catch (error) {
-			if (request === asked) note.textContent = hubText(reason(error));
+			if (request === asked) note.textContent = reason(error);
 		}
 	};
 	dialog.onclose = () => {

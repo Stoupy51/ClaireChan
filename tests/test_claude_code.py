@@ -188,6 +188,13 @@ def test_a_note_to_the_user_is_a_text_of_a_headless_session_and_its_reasoning_is
 	]
 
 
+def test_a_headless_turn_that_ends_without_a_word_has_an_empty_reply_and_a_failed_one_says_why() -> None:
+	line = {"type": "result", "subtype": "success", "is_error": False, "result": ""}
+	assert stream.read(json.dumps(line)) == [stream.Finished(failed=False, text="")]
+	failed = {"type": "result", "subtype": "error_during_execution", "is_error": True}
+	assert stream.read(json.dumps(failed)) == [stream.Finished(failed=True, text="error_during_execution")]
+
+
 def test_the_selection_the_editor_adds_before_a_prompt_is_left_out_of_it() -> None:
 	row = {"type": "user", "message": {"content": [
 		{"type": "text", "text": "<ide_selection>The user selected the lines 76 to 76 from cables.py.</ide_selection>"},

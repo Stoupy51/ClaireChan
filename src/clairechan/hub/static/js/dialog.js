@@ -4,7 +4,9 @@ import { element } from "./dom.js";
 import { t } from "./i18n.js";
 import { load, save } from "./state.js";
 
-const actions = ["delete", "mapDelete", "compactConversation", "clearConversation", "moveConversation", "changeProvider", "forgetDevice"];
+const actions = [
+	"delete", "mapDelete", "compactConversation", "clearConversation", "moveConversation", "changeProvider", "restartSister", "forgetDevice",
+];
 const skipKey = (action) => `claire.skip-confirm.${action}`;
 
 export function confirmationSettings() {

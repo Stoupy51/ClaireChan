@@ -236,7 +236,7 @@ def dumps(matrix: Matrix) -> str:
 	"""
 	lines = [f"revision = {matrix.revision}", f"off = {json.dumps(sorted(matrix.off), ensure_ascii=False)}"]
 	for theme in matrix.declared:
-		key = theme.id if theme.id.isidentifier() else json.dumps(theme.id, ensure_ascii=False)
+		key = theme.id if theme.id.isascii() and theme.id.isidentifier() else json.dumps(theme.id, ensure_ascii=False)
 		lines += ["", f"[groups.{key}]"]
 		lines += [f"{key} = {json.dumps(value, ensure_ascii=False)}" for key, value in theme_json(theme).items()]
 	return "\n".join(lines) + "\n"

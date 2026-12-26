@@ -13,7 +13,7 @@ from typing import Self
 import msgspec
 from PySide6.QtCore import QStandardPaths
 
-from clairechan.config_file import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, Settings, bounded, migrate
+from clairechan.config_file import BUBBLE_HEIGHTS, BUBBLE_WIDTHS, Settings, bounded, migrate, with_key
 from clairechan.modules import characters
 from clairechan.paths import APP_DATA
 
@@ -131,11 +131,11 @@ class Config:
 	voice: bool
 	""" Whether she says her replies aloud, in Japanese. """
 	voice_style: int
+	""" The voice of the engine she says them in, by its style id. """
 	voice_engine: str
 	""" The engine she speaks with, by its name in `voice.engines`, empty for the default one. """
 	voice_language: str
 	""" "ja" to say her lines in Japanese, "same" to say them as they are written. """
-	""" The AivisSpeech voice she says them in, by its style id. """
 	volume: float
 	""" How loud her voice is, from 0 to 1. """
 	fps: str
@@ -262,8 +262,8 @@ class Config:
 			skin=file.skin.strip(),
 			sounds=file.sounds.strip(),
 			modules=file.modules,
-				minecraft_install=file.minecraft_install.strip(),
-				minecraft_packs=file.minecraft_packs,
+			minecraft_install=file.minecraft_install.strip(),
+			minecraft_packs=file.minecraft_packs,
 		)
 
 
@@ -279,10 +279,7 @@ def parse_glossary(lines: list[str]) -> dict[str, tuple[str, ...]]:
 
 def save_setting(key: str, value: str, path: Path = USER_CONFIG) -> None:
 	""" Writes `key = value`, a TOML literal, in the user's config, adding it when the file predates it. """
-	text, replaced = re.subn(rf"^{key}\s*=.*$", f"{key} = {value}", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
-	if not replaced:
-		text = f"{text.rstrip()}\n\n{key} = {value}\n"
-	path.write_text(text, encoding="utf-8")
+	path.write_text(with_key(path.read_text(encoding="utf-8"), key, value), encoding="utf-8")
 
 
 def frame_interval_ms(fps: str, refresh_rate: float) -> int:

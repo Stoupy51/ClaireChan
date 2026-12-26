@@ -215,7 +215,7 @@ def read(line: str) -> list[Event]:
 			answered: JsonDict = row["response"].get("response") or {}
 			return [Measured(breakdown(answered))] if "categories" in answered else []
 		case "result":
-			ended = Finished(bool(row["is_error"]), str(row.get("result") or row.get("subtype") or ""))
+			ended = Finished(failed := bool(row["is_error"]), str(row.get("result") or (failed and row.get("subtype")) or ""))
 			return [spent(row), ended] if "usage" in row else [ended]
 		case _:
 			return []

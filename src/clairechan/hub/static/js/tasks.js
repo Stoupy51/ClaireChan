@@ -1,7 +1,7 @@
 // @ts-check
 
 import { element } from "./dom.js";
-import { hubText, t, when } from "./i18n.js";
+import { t, when } from "./i18n.js";
 import { api, reason } from "./hub.js";
 import { clock } from "./progress.js";
 
@@ -62,7 +62,7 @@ export function showTasks(id) {
 			}
 			if (told.tasks.some((task) => task.status === "running")) timer = setTimeout(refresh, REFRESH_MS);
 		} catch (error) {
-			if (request === asked) note.textContent = hubText(reason(error));
+			if (request === asked) note.textContent = reason(error);
 		}
 	};
 	dialog.onclose = () => {

@@ -233,7 +233,7 @@ class Children(QObject):
 		worked = False
 		news = News(child_id, name, accounts.Pool.load(accounts.FILE), self.configs.get(child_id))
 		asked: set[str] = set()
-		ended,unfollowed = False, self.unfollowed.get(child_id, 0)
+		ended, unfollowed = False, self.unfollowed.get(child_id, 0)
 		while not ended:
 			time.sleep(POLL_S)
 			try:

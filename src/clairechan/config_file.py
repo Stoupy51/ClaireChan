@@ -2,6 +2,7 @@
 of `config.toml` next to this module and her character's values layered over it. A file written before characters is migrated here. """
 # Imports
 import datetime
+import re
 import shutil
 import tomllib
 from pathlib import Path
@@ -18,6 +19,8 @@ BUBBLE_WIDTHS: tuple[int, int] = (200, 4000)
 """ Bounds of `bubble_width`: narrower, a line would hold a word or two. """
 BUBBLE_HEIGHTS: tuple[int, int] = (60, 3000)
 """ Bounds of `bubble_height`: lower, it would show a line or two. """
+LIST: str = r"""\s*\[(?:"[^"\n]*"|'[^'\n]*'|#.*|[^\]"'#])*\].*"""
+""" A list of the config as a regex, over one line or several, up to its bracket that no string nor comment holds. """
 
 
 # Classes
@@ -90,6 +93,22 @@ def bounded(value: float, low: int, high: int) -> int:
 	(200, 451, 4000)
 	"""
 	return max(low, min(high, round(value)))
+
+
+def with_key(text: str, key: str, value: str) -> str:
+	""" The text of a config with `key` set to `value`, a TOML literal, added before its tables when it lacks the key.
+
+	>>> with_key('click = [\\n\\t"a]",\\n]  # Mine\\n', "click", '"close"')
+	'click = "close"\\n'
+	>>> with_key('fps = "60"\\n\\n[apps]\\n', "click", '"close"')
+	'fps = "60"\\n\\nclick = "close"\\n\\n[apps]\\n'
+	"""
+	setting = f"{key} = {value}"
+	text, replaced = re.subn(rf"^{key}\s*=(?:{LIST}|.*)$", lambda _found: setting, text, flags=re.MULTILINE)
+	if replaced:
+		return text
+	keys, *tables = re.split(r"^(?=\[)", text, maxsplit=1, flags=re.MULTILINE)
+	return "\n".join([f"{keys.rstrip()}\n\n{setting}\n", *tables])
 
 
 def migrate(path: Path) -> None:

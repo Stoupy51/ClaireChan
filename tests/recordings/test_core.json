@@ -78,6 +78,9 @@
 	"test_a_switch_set_from_the_hub_is_written_for_her_face_and_the_hub_gets_the_whole_matrix": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
 	],
+	"test_a_turn_that_ends_without_a_word_is_over_and_its_conversation_is_not_announced": [
+		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}], focused: str}"
+	],
 	"test_an_account_picked_by_hand_is_kept_near_its_limits_across_restarts_until_it_refuses_a_turn": [
 		"file conversations: {conversations: [{account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [], updated: number}, {account: str, autocompact: number, cwd: str, effort: str, id: str, model: str, parent: str, pending: str, picked: str, reviewer: str, session: str, title: str, unanswered: [str], updated: number}], focused: str}"
 	],

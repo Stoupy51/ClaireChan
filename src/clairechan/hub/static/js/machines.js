@@ -58,17 +58,21 @@ export function machinePicker() {
 	return machineRadios(state.picked, pick);
 }
 
-// The connected machines, the one picked for a new conversation kept while it stays connected
+// The connected machines. A new conversation goes back to the preferred one as it connects again, unless the user picked another,
+// or a model on it, which holds while it stays connected
 export function setRunners(runners) {
 	state.runners = runners;
-	if (!runners.includes(state.picked)) {
-		state.picked = preferred() || "";
-		state.draft = { model: "", effort: "" };
-	}
+	const held = runners.includes(state.picked) && (state.pickedByHand || state.draft.model || state.draft.effort);
+	const machine = held ? state.picked : preferred() || "";
+	if (machine === state.picked) return;
+	state.picked = machine;
+	state.pickedByHand = false;
+	state.draft = { model: "", effort: "" };
 }
 
 function pick(machine) {
 	state.picked = machine;
+	state.pickedByHand = true;
 	state.draft = { model: "", effort: "" };
 	renderBar();
 	renderThread();
@@ -160,7 +164,7 @@ export function modelPickers(conversation) {
 		if (conversation.child) {
 			// Its session restarts to take them, which stops what it does: nothing is asked when neither would change
 			if ((changes.model ?? model) === model && (changes.effort ?? effort) === effort && (changes.autocompact ?? current) === current) return;
-			if (!await confirmAction("restartSisterConfirm", "restartSister")) return;
+			if (!await confirmAction(t("restartSisterConfirm"), "restartSister")) return;
 		}
 		const picked = { model: conversation.model, effort: conversation.effort, ...changes };
 		if (!("reviewer" in changes) && (picked.model ? !MODELS.includes(picked.model) : chatgpt)) picked.reviewer = conversation.reviewer || "";

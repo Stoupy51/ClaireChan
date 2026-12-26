@@ -46,6 +46,16 @@ def test_every_end_of_a_turn_sends_the_commands_that_waited_for_it(assistant: As
 	assert sent == ["ouvre Spotify"]
 
 
+def test_a_turn_that_ends_without_a_word_leaves_the_last_reply_up_for_a_moment(assistant: Assistant) -> None:
+	assistant.turn.on_hook(event("Stop", last_assistant_message="C'est rangé."))
+	assistant.turn.on_hook(event("UserPromptSubmit", prompt="<task-notification>Done</task-notification>"))
+	assert not assistant.presence.showing
+
+	assistant.turn.on_hook(event("Stop"))
+	assert assistant.avatar.bubble.text == "C'est rangé."
+	assert assistant.presence.showing and not assistant.turn.busy
+
+
 def test_the_long_turn_timer_runs_again_once_her_requests_are_settled(assistant: Assistant, core: list[to_core.ToCore]) -> None:
 	assistant.turn.on_hook(event("UserPromptSubmit", prompt="supprime le dossier build"))
 	assert assistant.turn.long_task.isActive()

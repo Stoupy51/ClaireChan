@@ -232,8 +232,8 @@ class Copying:
 		meta = self.copies.meta(conversation.id)
 		if not meta.sizes or not meta.session or meta.cut:
 			return False
-		replies = [event for event in self.hub.store.events(conversation.id) if event["kind"] in ("reply", "failed")]
-		return not replies or meta.updated >= float(replies[-1]["at"]) - 1
+		ended = self.hub.store.steps(conversation.id, 0, ("reply", "failed"), 1)
+		return not ended or meta.updated >= ended[0].at - 1
 
 	# Suggesting a move
 	def late(self, conversation_id: str) -> None:

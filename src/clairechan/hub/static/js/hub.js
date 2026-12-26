@@ -2,7 +2,7 @@
 
 import { LIMITS_KEY, TOKEN_KEY, load, save, state } from "./state.js";
 import { $ } from "./dom.js";
-import { t } from "./i18n.js";
+import { hubText, t } from "./i18n.js";
 import { receive } from "./messages.js";
 import { forgetMaps } from "./maps/outbox.js";
 
@@ -106,5 +106,5 @@ function forget(why = "") {
 
 // What a failed call tells the user: the hub's own answer, or that it did not answer at all
 export function reason(error) {
-	return error instanceof TypeError ? t("hubDown") : error.message;
+	return error instanceof TypeError ? t("hubDown") : hubText(error.message);
 }

@@ -5,13 +5,14 @@ from pathlib import Path
 import pytest
 from claude_hooks import payload
 from fastapi.testclient import TestClient
-from hub_clients import ears, runner
+from hub_clients import ears, receive_until, runner, send
 from starlette.websockets import WebSocketDisconnect
 from stouputils.typing import JsonDict
 
-from clairechan.hub import security, terminals
+from clairechan.hub import accounts, security, terminals
 from clairechan.hub.server import create_app
 from clairechan.hub.store import Store
+from clairechan.hub_protocol import to_hub
 
 
 # Functions
@@ -64,6 +65,24 @@ def test_a_runner_must_announce_the_hubs_version_of_the_protocol_or_is_closed_wi
 
 	with runner(client, pc) as socket:
 		assert socket.receive_json()["kind"] == "conversations"
+
+
+def test_a_message_the_hub_fails_on_leaves_its_sender_connected(
+	store: Store, client: TestClient, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	async def fail(*_: object) -> None:
+		raise ValueError("a disk error")
+
+	monkeypatch.setattr(accounts, "prefer", fail)
+	monkeypatch.setattr(accounts, "on_accounts", fail)
+	phone, pc = store.pair("phone", "client"), store.pair("pc", "runner")
+	with client.websocket_connect(f"/ws/client?token={phone}") as user, runner(client, pc) as on_pc:
+		user.send_json({"kind": "prefer", "account": "pro"})
+		assert receive_until(user, "error")["text"] == "The hub failed: a disk error"
+
+		send(on_pc, to_hub.Accounts(names=["pro"], labels={}))
+		send(on_pc, to_hub.Adopt(conversation="c1", title="Le site"))
+		assert receive_until(user, "conversation")["title"] == "Le site"
 
 
 def test_a_terminals_token_posts_hooks_and_imports_only_and_a_clients_token_posts_neither(store: Store, client: TestClient) -> None:

@@ -169,3 +169,14 @@ def test_a_session_is_told_the_idea_it_named_and_reads_what_the_others_do(client
 		f"  last call: mcp__maps__map_work {json.dumps(work, separators=(',', ':'))}",
 	]
 
+
+def test_a_session_whose_machine_went_away_in_the_middle_of_its_turn_works_no_more(client: TestClient, store: Store) -> None:
+	site, token = on_server(store, "Le site").id, store.pair("server", "runner")
+	with runner(client, token) as server:
+		tell(server, site, to_hub.Prompt(text="Refais le menu."), to_hub.Said(text="Je regarde."))
+		assert "works for 0 min" in called(server, "live_sessions", {})
+	with runner(client, token) as server:
+		assert called(server, "live_sessions", {}).splitlines() == [
+			f"Le site [{site}]: stopped 0 min ago, on server", "  last said: Je regarde.",
+		]
+

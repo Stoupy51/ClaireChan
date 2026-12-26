@@ -56,7 +56,8 @@ class Copier:
 	def lost(self) -> None:
 		""" The keeper went away: what it holds is told again when it is back. """
 		self.known.clear()
-		for sent in self.sent.values():
+		# The thread that sends the pieces may add a conversation meanwhile
+		for sent in list(self.sent.values()):
 			sent.sizes = {}
 
 	def state(self, conversation: str) -> Sent:

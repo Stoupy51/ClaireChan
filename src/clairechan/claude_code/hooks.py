@@ -28,9 +28,9 @@ SEEN: Path = APP_DATA / "hook_payloads.json"
 PERMISSION_REQUEST: str = "PermissionRequest"
 """ A tool call waits for the user's permission: posted only by the remote control mode, whose dialogs nobody sees,
 its reply being the user's spoken answer. """
-SOMETIMES_ABSENT: frozenset[str] = frozenset({"request", "spoken", "agent_id"})
+SOMETIMES_ABSENT: frozenset[str] = frozenset({"request", "spoken", "agent_id", "last_assistant_message"})
 """ The fields a payload may lack whatever Claude Code's version: `request` and `spoken`, which the app sets itself,
-and `agent_id`, sent only for a tool call of one of the session's agents. """
+`agent_id`, sent only for a tool call of one of the session's agents, and the last message of a turn that wrote none. """
 RECORDING: threading.Lock = threading.Lock()
 """ Held while `SEEN` is read and written, as the hook server records from one thread per request. """
 
@@ -104,8 +104,8 @@ class TurnEnd(HookEvent):
 
 
 class Stop(TurnEnd, tag="Stop"):
-	""" A turn ended, with the text of its last message. """
-	last_assistant_message: str | None
+	""" A turn ended, with the text of its last message, which one that ended without a word lacks. """
+	last_assistant_message: str | None = None
 	spoken: str | msgspec.UnsetType = msgspec.UNSET
 	background_tasks: Sequence[object] = []
 	""" The commands and agents that run on in the background. """

@@ -82,11 +82,34 @@ def test_a_sister_session_takes_its_model_and_effort_from_one_opening_of_the_men
 
 		# Its session restarts to take them, asked first, and nothing is typed into it
 		page.press("document.querySelector('#where .model-button')")
-		eventually(lambda: page.run("!!document.querySelector('dialog[open] button[type=submit]')"), "the restart to be asked")
+		asked = "document.querySelector('dialog[open] p')?.textContent"
+		eventually(lambda: "Restart this sister session with the new setting?" in str(page.run(asked)), "the restart to be asked")
+		page.press("document.querySelector('dialog[open] input[type=checkbox]')")
 		page.press("document.querySelector('dialog[open] button[type=submit]')")
-		sent = """window.__sent.filter((each) => each.kind === 'model' || each.kind === 'prompt')
+		sent ="""window.__sent.filter((each) => each.kind === 'model' || each.kind === 'prompt')
 			.map((each) => `${each.kind} ${each.conversation} ${each.model} ${each.effort}`).join()"""
 		eventually(lambda: page.run(sent) == "model child-1 sonnet high", "the pick to be sent to the sister session")
+
+		# Asked no more on this device, it is asked again from the settings
+		page.run("document.querySelector('[data-view=settings]').click()")
+		skipped = "[...document.querySelectorAll('#confirmations input:not(:checked)')].map((box) => box.id)"
+		assert page.run(skipped) == ["confirm-restartSister"]
+		assert page.run("window.__errors") == []
+
+
+def test_a_new_conversation_goes_back_to_the_pc_as_it_returns_unless_the_user_picked_another_machine(chrome: Devtools) -> None:
+	with driven(chrome, EVENTS[C1], ".msg", touch=False) as page:
+		page.run("document.querySelector('#new').click()")
+		picked = "document.querySelector('.launch input:checked')?.parentElement.textContent"
+		for runners, machine in ((["server"], "server"), (["server", "pc"], "PC")):
+			tell(page, {"kind": "runners", "runners": runners})
+			assert page.run(picked) == machine
+
+		page.run("[...document.querySelectorAll('.launch .machine')].find((each) => each.textContent === 'server').click()")
+		tell(page, {"kind": "runners", "runners": ["server", "pc", "wsl"]})
+		assert page.run(picked) == "server"
+		tell(page, {"kind": "runners", "runners": ["pc", "wsl"]})
+		assert page.run(picked) == "PC"
 		assert page.run("window.__errors") == []
 
 

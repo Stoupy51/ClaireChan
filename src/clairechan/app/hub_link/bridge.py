@@ -11,7 +11,7 @@ from stouputils.typing import JsonDict
 from clairechan.app import loop
 from clairechan.app.hub_link import shell_tasks, sisters
 from clairechan.app.hub_link.link import MACHINE, HubLink
-from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, took_sent, unqueue
+from clairechan.app.hub_link.prompts import echoes, follow, on_choice, resumes, stop, took_sent, unqueue
 from clairechan.app.permissions import Permissions
 from clairechan.app.sessions.session import Session
 from clairechan.claude_code import NOTES_OPEN, PROJECTS, hooks, transcripts
@@ -136,10 +136,7 @@ class HubBridge(QObject):
 			case to_runner.Held(steps=kept):
 				self.teller.on_held(kept, self.child_sessions.values())
 			case to_runner.Stop(conversation=conversation_id) if conversation := self.core.registry.get(conversation_id):
-				self.held.pop(conversation_id, None)
-				session = self.core.session_of(conversation)
-				# A turn the hub still thinks runs, though it ended without telling it, is ended there at once
-				session.stop() if session.occupied else self.on_stopped(conversation)
+				stop(self, conversation)
 			case to_runner.Context(conversation=conversation_id):
 				session.measure() if (session := self.core.sessions.get(conversation_id)) else sisters.on_message(self, message)
 			case to_runner.Background(conversation=conversation_id) if session := self.core.sessions.get(conversation_id):

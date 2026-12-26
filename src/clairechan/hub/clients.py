@@ -57,13 +57,16 @@ async def serve(hub: Hub, socket: WebSocket, device: Device | None = None) -> No
 		if hub.limits_due():
 			await hub.send_runner("pc", to_runner.Limits())
 		while True:
-			text = await socket.receive_text()
 			try:
-				message = from_client.DECODER.decode(text)
+				message = from_client.DECODER.decode(await socket.receive_text())
 			except msgspec.DecodeError as error:
 				LOG.warning("Dropped a message of a client: %s", error)
 				continue
-			await on_message(hub, socket, message)
+			try:
+				await on_message(hub, socket, message)
+			except Exception as error:
+				LOG.exception("Could not do what a client asked: %s", type(message).__name__)
+				await socket.send_text(to_client.encode(to_client.Error(text=f"The hub failed: {error}")))
 	except SOCKET_ERRORS:
 		pass
 	finally:
@@ -280,7 +283,6 @@ def add_usage(app: FastAPI, store: Store, authorize: Callable[[HTTPConnection, s
 			return JSONResponse({"error": "unauthorized"}, status_code=401)
 		days = min(max(days, 1), 366)
 		return JSONResponse(store.usage(time.time() - days * 86400) | {"days_shown": days, "heavy_context": runners.HEAVY_CONTEXT})
-
 
 
 async def sign_in(hub: Hub, socket: WebSocket, runner: str, engine: str, name: str, code: str) -> None:

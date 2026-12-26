@@ -564,7 +564,8 @@ def test_the_model_and_effort_picked_for_a_conversation_reach_its_runner_but_nev
 		receive_until(user, "event", "said")
 		assert receive_until(user, "event")["event"]["kind"] == "reply"
 		sent = on_pc.receive_json()
-		while sent["kind"] == "conversation":
+		# What the hub keeps of its copies is read on a thread, and told whenever it is
+		while sent["kind"] in ("conversation", "copies"):
 			sent = on_pc.receive_json()
 		assert (sent["kind"], sent["model"], sent["effort"]) == ("prompt", "opus", "max")
 
@@ -577,7 +578,6 @@ def test_a_new_conversation_takes_the_model_and_effort_its_first_prompt_names(st
 		sent = receive_until(on_pc, "prompt")
 		assert (sent["model"], sent["effort"]) == ("sonnet", "low")
 	assert [(entry.model, entry.effort) for entry in store.conversations()] == [("sonnet", "low")]
-
 
 
 def test_only_the_requesting_phone_gets_the_login_challenge(store: Store, client: TestClient) -> None:

@@ -126,6 +126,18 @@ def test_the_end_of_a_background_command_shows_whole_and_an_agent_s_report_folde
 		assert page.run("[...document.querySelectorAll('#thread details.agent')].map((card) => card.open)") == [True, False]
 
 
+def test_a_turn_that_ends_without_a_word_adds_nothing_to_its_thread_nor_marks_its_conversation_unread(chrome: Devtools) -> None:
+	server = serve({"/api/conversations/c": HISTORY}, MOCK)
+	with opened(chrome, server) as page:
+		start(page, server.server_port, "c1")
+		for conversation in ("c1", "c2"):
+			page.run(TELL % (conversation, "{ id: 1, kind: 'prompt', text: 'Go', at: Date.now() / 1000 }"))
+			page.run(TELL % (conversation, "{ id: 2, kind: 'reply', text: '', at: Date.now() / 1000 }"))
+		assert page.run("document.querySelectorAll('#thread .msg.hers').length") == 1
+		assert not page.run("Boolean(document.querySelector('.typing'))")
+		assert page.run("import('/static/js/state.js').then(({ state }) => [...state.unread])") == []
+
+
 def test_compacting_a_sister_session_shows_at_once_until_it_is_done(chrome: Devtools) -> None:
 	server = serve({"/api/conversations/child-1/events": HISTORY}, MOCK)
 	with opened(chrome, server) as page:

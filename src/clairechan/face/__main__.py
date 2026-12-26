@@ -140,7 +140,9 @@ def watch_matrix(assistant: Assistant) -> QFileSystemWatcher:
 def reload_matrix(watcher: QFileSystemWatcher, assistant: Assistant) -> None:
 	""" Reads the tool matrix again and, when it changed, has the core give the sessions and her ears what it leaves on. """
 	if matrix.FILE.exists():
-		watcher.removePaths(watcher.directories())
+		# Qt warns of an empty list
+		if folders := watcher.directories():
+			watcher.removePaths(folders)
 		watcher.addPath(str(matrix.FILE))
 	try:
 		changed = actions.reload_matrix()

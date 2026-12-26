@@ -46,6 +46,7 @@ class Conversation:
 	""" The folder its session works in, such as the project of a session started in a terminal, empty for her own. """
 	model: str = ""
 	effort: str = ""
+	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
 	reviewer: str = ""
 	autocompact: int = 0
 	pending: str = ""
@@ -55,7 +56,6 @@ class Conversation:
 	""" The prompts of its running turn, which `CutTurns` tells it again when that turn is cut. """
 	parent: str = ""
 	""" The conversation that started this sister, whose tools stay restricted to the child role. """
-	""" Both as picked on the hub, empty for the model of the config and the effort of Claude Code's settings. """
 
 	@property
 	def choice(self) -> Choice:

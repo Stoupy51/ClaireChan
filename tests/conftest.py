@@ -2,15 +2,17 @@
 import gc
 import json
 import os
+import sqlite3
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import msgspec
 import pytest
 import recording
 from fastapi.testclient import TestClient
-from hub_clients import ears
+from hub_clients import Connections, ears
 from pwa_pages import Devtools, launched
 from PySide6.QtWidgets import QApplication
 from starlette.testclient import WebSocketTestSession
@@ -21,7 +23,7 @@ import clairechan.config
 from clairechan import i18n, loopback, matrix, modules
 from clairechan.app.sessions import session
 from clairechan.app.sessions.stream import StreamSession
-from clairechan.claude_code import catalog, hooks, mcp_servers, trust, updates
+from clairechan.claude_code import catalog, hooks, mcp_servers, stream, trust, updates
 from clairechan.config import DEFAULTS, Config
 from clairechan.conversations import accounts, registry, usage_log
 from clairechan.conversations.accounts import Account
@@ -109,8 +111,10 @@ def recorded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def unsynced_database(monkeypatch: pytest.MonkeyPatch) -> None:
-	""" A hub database commits without waiting for the disk: a test's file is thrown away, and the commits of a new one took 1 s. """
+	""" A hub database commits without waiting for the disk: a test's file is thrown away, and the commits of a new one took 1 s.
+	The test reads and writes it beside its hub, each on a connection of its own. """
 	monkeypatch.setattr(database, "SYNCHRONOUS", "OFF")
+	monkeypatch.setattr(database, "sqlite3", SimpleNamespace(connect=Connections, Row=sqlite3.Row))
 
 
 @pytest.fixture
@@ -164,6 +168,13 @@ def own_model_catalog(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 	monkeypatch.setattr(catalog, "HOME", tmp_path)
 	monkeypatch.setattr(catalog, "COMMAND", (sys.executable, "-c", f"print({answer!r})"))
 	monkeypatch.setattr(updates, "COMMAND", (sys.executable, "-c", ""))
+
+
+@pytest.fixture(autouse=True)
+def own_payloads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	""" The formats last seen of Claude Code in files of the test, so that its payloads never tell the running app that one broke. """
+	monkeypatch.setattr(hooks, "SEEN", tmp_path / "user" / "payloads_seen.json")
+	monkeypatch.setattr(stream, "SEEN", tmp_path / "user" / "lines_seen.json")
 
 
 @pytest.fixture

@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -62,6 +63,21 @@ def test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_star
 		assert json.loads(alarms.PENDING.read_text(encoding="utf-8")) == []
 	finally:
 		ALARMS.rang.disconnect(rang.append)
+
+
+def test_a_timer_of_months_waits_in_steps_qt_takes_and_rings_once_due(
+	app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	monkeypatch.setattr(alarms, "PENDING", tmp_path / "alarms.json")
+	monkeypatch.setattr(alarms, "LONGEST_S", 0.01)
+	rang: list[str] = []
+	timers = alarms.Alarms()
+	timers.rang.connect(rang.append)
+	timers.start(90 * 86400, "le passeport")
+	timers.arm(time.time() + 0.05, "le four")
+	eventually(lambda: rang, "the timer due after several steps to ring")
+	assert rang == ["le four"]
+	assert [label for _due, label in json.loads(alarms.PENDING.read_text(encoding="utf-8"))] == ["le passeport"]
 
 
 def test_the_weather_of_a_city_is_told_in_words(monkeypatch: pytest.MonkeyPatch) -> None:

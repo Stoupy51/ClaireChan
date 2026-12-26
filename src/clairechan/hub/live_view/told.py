@@ -17,11 +17,11 @@ if TYPE_CHECKING:
 def listing(hub: Hub) -> str:
 	""" A paragraph per session of the view, the ones whose turn started last first. """
 	now, names = time.time(), hub.machine_names()
-	shown = sorted(sessions(hub, now - RECENT_S), key=lambda pair: -pair[1].since)
-	paragraphs = [
-		paragraph(hub, conversation, each, f"{state_of(each, now)}, on {names.get(conversation.runner, conversation.runner)}")
-		for conversation, each in shown
-	]
+	paragraphs: list[str] = []
+	for conversation, each in sorted(sessions(hub, now - RECENT_S), key=lambda pair: -pair[1].since):
+		running = conversation.id in hub.busy or conversation.child == "running"
+		state = state_of(each, now) if running or each.ended else f"stopped {(now - conversation.updated) / 60:.0f} min ago"
+		paragraphs.append(paragraph(hub, conversation, each, f"{state}, on {names.get(conversation.runner, conversation.runner)}"))
 	return "\n".join(paragraphs) or "No session works or ended a turn lately."
 
 
@@ -59,11 +59,13 @@ def state_of(each: Session, now: float) -> str:
 	>>> from clairechan.hub.store.turns import Step
 	>>> state_of(Session(conversation="c1", since=1000, ended=Step(kind="failed", at=1060, text="Stopped.")), 1180)
 	'failed 2 min ago: Stopped.'
+	>>> state_of(Session(conversation="c1", since=1000), 1180), state_of(Session(conversation="just started"), 1180)
+	('works for 3 min', 'works')
 	"""
 	if each.asked:
 		return f"waits for the user's answer: {asked_for(each.asked)}"
 	if each.ended is None:
-		return f"works for {(now - each.since) / 60:.0f} min"
+		return f"works for {(now - each.since) / 60:.0f} min" if each.since else "works"
 	ago = f"{(now - each.ended.at) / 60:.0f} min ago"
 	return f"done {ago}" if each.ended.kind == "reply" else f"failed {ago}: {each.ended.text}"
 

@@ -1,6 +1,12 @@
 """ The devices of a test of the hub: its runners and what they receive, and the ears it is given. """
 # Imports
+import sqlite3
+import threading
 from collections.abc import Iterable
+from functools import partial
+from pathlib import Path
+from types import TracebackType
+from typing import Any
 
 import msgspec
 import numpy as np
@@ -26,13 +32,42 @@ class EchoEars:
 		return text
 
 
+class Connections:
+	""" A database's connection as a test shares it with its hub, one for each of their threads.
+	The hub alone uses a single thread: on one connection, the two would commit each other's changes halfway. """
+
+	def __init__(self, path: Path, **options: Any) -> None:
+		self.open = partial(sqlite3.connect, path, **options)
+		self.opened: dict[int, sqlite3.Connection] = {}
+
+	@property
+	def own(self) -> sqlite3.Connection:
+		thread = threading.get_ident()
+		if thread not in self.opened:
+			self.opened[thread] = connection = self.open()
+			connection.row_factory = sqlite3.Row
+			connection.execute("PRAGMA synchronous = OFF")
+		return self.opened[thread]
+
+	def __enter__(self) -> sqlite3.Connection:
+		return self.own.__enter__()
+
+	def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None) -> bool:
+		return self.own.__exit__(kind, error, trace)
+
+	def __getattr__(self, name: str) -> object:
+		return getattr(self.own, name)
+
+	def close(self) -> None:
+		for connection in self.opened.values():
+			connection.close()
+
+
 # Constants
 ears: EchoEars = EchoEars()
 
 
 # Functions
-
-
 def runner(client: TestClient, token: str) -> WebSocketTestSession:
 	return client.websocket_connect("/ws/runner", headers={"Authorization": f"Bearer {token}"}, subprotocols=[SUBPROTOCOL])
 

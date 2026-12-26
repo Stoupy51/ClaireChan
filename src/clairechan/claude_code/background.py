@@ -4,6 +4,7 @@ and the command that opens one in a terminal. """
 import json
 import re
 from collections.abc import Mapping
+from contextlib import suppress
 from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
@@ -107,29 +108,34 @@ def live(config: Path | None = None) -> dict[str, Row]:
 	""" The rows of `sessions` that have a process, read from the files `claude agents` makes them from:
 	each run of that command takes half a second of processor and 150 MB, too much to follow a session with. """
 	env = environment(config)
-	files = (account_folder(env) / "sessions").glob("*.json")
-	processes = [msgspec.json.decode(job_text(file), type=Process) for file in files]
-	return {
-		process.job_id: Row(
-			state="working" if process.status == "busy" else resting_state(process, env),
-			session_id=process.session_id, name=process.name, status=process.status, since=process.status_updated_at,
-		)
-		# A crash leaves the file behind
-		for process in processes if process.job_id and psutil.pid_exists(process.pid)
-	}
+	found: dict[str, Row] = {}
+	for file in (account_folder(env) / "sessions").glob("*.json"):
+		# A session that ends takes its file away, and one that is removed its job
+		with suppress(FileNotFoundError):
+			process = kept(file, Process)
+			# A crash leaves the file behind
+			if process.job_id and psutil.pid_exists(process.pid):
+				found[process.job_id] = Row(
+					state="working" if process.status == "busy" else resting_state(process, env),
+					session_id=process.session_id, name=process.name, status=process.status, since=process.status_updated_at,
+				)
+	return found
 
 
 def resting_state(process: Process, env: Mapping[str, str]) -> str:
 	""" The state the job of a background session tells while its process is not busy. An idle one is "blocked":
 	its job goes on calling it "working" while it waits for its first prompt, and once its turn was interrupted. """
-	state: str = json.loads(job_text(job_file(process.job_id, env)))["state"]
+	state = str(kept(job_file(process.job_id, env), dict[str, object])["state"])
 	return "blocked" if state == "working" and process.status == "idle" else state
 
 
 def jobs(config: Path | None = None) -> dict[str, Job]:
 	""" Every background session the account of `config` keeps, by id. """
-	files = (account_folder(environment(config)) / "jobs").glob("*/state.json")
-	return {file.parent.name: msgspec.json.decode(job_text(file), type=Job) for file in files}
+	found: dict[str, Job] = {}
+	for file in (account_folder(environment(config)) / "jobs").glob("*/state.json"):
+		with suppress(FileNotFoundError):
+			found[file.parent.name] = kept(file, Job)
+	return found
 
 
 def row_of(child_id: str, config: Path | None) -> Row:
@@ -161,16 +167,16 @@ def job_file(child_id: str, env: Mapping[str, str]) -> Path:
 	return account_folder(env) / "jobs" / child_id / "state.json"
 
 
-@stp.retry(exceptions=PermissionError, max_attempts=5, delay=0.05)
-def job_text(file: Path) -> str:
-	""" Tried again when refused, as Windows does while Claude Code replaces the file. """
-	return file.read_text(encoding="utf-8")
+@stp.retry(exceptions=(PermissionError, msgspec.DecodeError), max_attempts=5, delay=0.05)
+def kept[T](file: Path, shape: type[T]) -> T:
+	""" What Claude Code keeps in a file, read again when Windows refuses it or it is cut short, as while it is written. """
+	return msgspec.json.decode(file.read_text(encoding="utf-8"), type=shape)
 
 
 def flags_of(child_id: str, env: Mapping[str, str]) -> list[str]:
 	""" The options a child runs with, those picked inside it among them, empty when this account keeps no job of it. """
 	file = job_file(child_id, env)
-	return json.loads(job_text(file))["respawnFlags"] if file.exists() else []
+	return msgspec.convert(kept(file, dict[str, object])["respawnFlags"], list[str]) if file.exists() else []
 
 
 def settings_of(child_id: str, env: Mapping[str, str]) -> str:
@@ -195,9 +201,9 @@ def change_flags(child_id: str, env: Mapping[str, str], choice: Choice, settings
 	""" Writes what a child runs with next into the options `claude respawn` gives it, as a running one reads none again.
 	What the choice leaves empty stays, and so does the exact model of a family the child already runs. """
 	file = job_file(child_id, env)
-	job = json.loads(job_text(file))
+	job = kept(file, dict[str, object])
 	window = {"autoCompactWindow": choice.autocompact} if choice.autocompact else {}
-	flags = with_settings(job["respawnFlags"], {**settings, **window})
+	flags = with_settings(flags_of(child_id, env), {**settings, **window})
 	if choice.model and choice.model != choice_of(flags).model:
 		flags = with_option(flags, "--model", choice.model)
 	if choice.effort:
@@ -237,14 +243,14 @@ def with_option(flags: list[str], option: str, value: str) -> list[str]:
 
 def dialog(child_id: str, config: Path | None) -> Dialog:
 	""" The dialog a background session waits in, one that says nothing when it waits in none. """
-	return msgspec.json.decode(job_text(job_file(child_id, environment(config))), type=Dialog)
+	return kept(job_file(child_id, environment(config)), Dialog)
 
 
 def broken_job(child_id: str, env: Mapping[str, str]) -> str | None:
 	""" What the app reads of a background session's job that it does not have, None when it has it all. """
 	file = job_file(child_id, env)
-	kept: dict[str, object] = json.loads(job_text(file)) if file.exists() else {}
-	missing = [key for key in JOB_KEYS if key not in kept]
+	job: dict[str, object] = kept(file, dict[str, object]) if file.exists() else {}
+	missing = [key for key in JOB_KEYS if key not in job]
 	return f"no {missing[0]} in {file}" if missing else None
 
 

@@ -61,6 +61,14 @@ def test_every_key_the_page_uses_exists() -> None:
 	assert used_keys() <= dictionaries()["en"].keys()
 
 
+def test_every_fixed_error_the_hub_shows_is_worded_in_the_language_of_the_page() -> None:
+	worded = set(re.findall(r'^\t"([^"]+)": "\w+",$', (SCRIPTS / "i18n.js").read_text(encoding="utf-8"), re.MULTILINE))
+	hub = "\n".join(path.read_text(encoding="utf-8") for path in sorted(STATIC.parent.rglob("*.py")))
+	shown = set(re.findall(r'\bto_client\.Error\([^"]*text="([^"]+)"', hub)) | set(re.findall(r'"error": "([A-Z][^"]+)"', hub))
+	assert len(shown) > 5
+	assert shown <= worded
+
+
 def test_no_french_is_left_outside_the_french_dictionary() -> None:
 	for name, text in {**scripts(), "index.html": (STATIC / "index.html").read_text(encoding="utf-8")}.items():
 		for number, line in enumerate(text.splitlines(), start=1):

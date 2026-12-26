@@ -150,7 +150,7 @@ function autoCompactRow(measured) {
 	// A sister session was started with a size of its own, which its panel measures, and has no automatic one
 	const current = conversation.autocompact || (child ? measured : 0);
 	const choose = async (autocompact) => {
-		if (child && !await confirmAction("restartSisterConfirm", "restartSister")) return renderContext();
+		if (child && !await confirmAction(t("restartSisterConfirm"), "restartSister")) return renderContext();
 		const { id, model = "", effort = "", reviewer = "" } = conversation;
 		if (!send({ kind: "model", conversation: id, model, effort, reviewer, autocompact })) notice(t("noConnection"));
 	};

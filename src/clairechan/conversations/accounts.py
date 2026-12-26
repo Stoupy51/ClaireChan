@@ -64,9 +64,9 @@ class Account:
 	token: Path | None = None
 	""" The file of its `claude setup-token` login, which outlasts the one of `config`: needed on a server nobody signs in to. """
 	engine: str = "claude"
+	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
 	reviewer: str = ""
 	effort: str = ""
-	""" What runs its conversations: `claude` (Claude Code) or `codex` (Codex, whose `config` is its `CODEX_HOME`). """
 
 	@property
 	def codex_models(self) -> list[str]:

@@ -162,15 +162,15 @@ def plain(text: str) -> str:
 def hard_breaks(text: str) -> str:
 	""" The Markdown with each end of line kept as a line break, as she writes one thought per line, code left as it is.
 
-	>>> hard_breaks("Why\\nBecause.\\n\\nEnd")
-	'Why  \\nBecause.\\n\\nEnd'
+	>>> hard_breaks("Why\\nBecause.\\n\\nEnd"), hard_breaks("")
+	('Why  \\nBecause.\\n\\nEnd', '')
 	>>> hard_breaks("```\\nx\\ny\\n```\\nz")
 	'```\\nx\\ny\\n```\\nz'
 	"""
 	lines = text.splitlines()
 	fenced = False
 	kept: list[str] = []
-	for line, after in zip(lines, [*lines[1:], ""], strict=True):
+	for line, after in zip(lines, [*lines, ""][1:], strict=True):
 		if FENCE.match(line):
 			fenced = not fenced
 		elif not fenced and line.strip() and after.strip() and not FENCE.match(after):

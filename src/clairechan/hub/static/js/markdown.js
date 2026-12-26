@@ -186,7 +186,8 @@ function listItem(node, lists, [, indent, marker, text]) {
 
 // A table of the lines from `start`, its header then its rows, and returns the index of its last line
 function table(node, lines, start) {
-	const cells = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+	// A pipe written \| is text of its cell
+	const cells = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replaceAll("\\|", "|").trim());
 	const grid = element("table");
 	const head = element("tr");
 	cells(lines[start]).forEach((cell) => head.append(inline(element("th"), cell)));

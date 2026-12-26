@@ -51,6 +51,11 @@ const HUB_TEXTS = {
 	"The machine did not answer.": "machineSilent",
 	"A picture could not be read.": "pictureUnreadable",
 	"It runs a turn: move it once done.": "turnRunning",
+	"It runs a turn: clear it once done.": "turnRunningClear",
+	"Its machine is out of reach: clear it once back.": "awayClear",
+	"Its machine is out of reach: undo once back.": "awayUnclear",
+	"No such video on that machine.": "noSuchVideo",
+	"That machine runs an older version, which updates once it is idle.": "machineOutdated",
 	"Only a conversation that ran a turn on a Claude account becomes a sister session.": "sisterNeedsClaude",
 	"The PC is off: its tools can change only while it is connected.": "pcOff",
 };

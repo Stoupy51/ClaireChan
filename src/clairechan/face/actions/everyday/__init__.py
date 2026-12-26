@@ -32,6 +32,7 @@ ACTIONS: list[Action] = [
 		r"(?: (?:à|a|de|pour|sur|in|at) (?P<city>.+))?",
 		run=lambda arguments: forecast(arguments.get("city") or ""),
 		parameters={"city": Parameter("Name of the city.", required=True)},
+		threaded=True,
 	),
 	Action(
 		name="google",

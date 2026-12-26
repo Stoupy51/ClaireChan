@@ -12,7 +12,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QObject
 from waiting import eventually
 
 from clairechan.app import hub_service
@@ -34,8 +34,11 @@ def url(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
 	return url
 
 
-def test_the_hub_starts_once_it_has_a_certificate_and_again_once_it_stopped(app: QApplication, tmp_path: Path, url: str) -> None:
-	hub = hub_service.HubService(app, tmp_path)
+@pytest.mark.usefixtures("app")
+def test_the_hub_starts_once_it_has_a_certificate_and_again_once_it_stopped(tmp_path: Path, url: str) -> None:
+	# Freed with the test: under `app`, its timer would start a hub with the settings and the log of whoever runs the tests
+	owner = QObject()
+	hub = hub_service.HubService(owner, tmp_path)
 	assert hub.process is None
 
 	write_certificate(tmp_path)

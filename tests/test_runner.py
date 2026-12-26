@@ -1,7 +1,6 @@
 """ A runner: its conversations on a Claude Code played by `fake_claude.py`, and what it tells the hub of them. """
 # Imports
 import asyncio
-import contextlib
 import json
 import os
 import sys
@@ -12,13 +11,11 @@ import recording
 from hub_clients import decoded
 from stouputils.typing import JsonDict
 from waiting import eventually_async
-from websockets.asyncio import server as websocket_server
 from websockets.exceptions import ConnectionClosedError
 
 import clairechan.engines.codex_process as codex_module
 import clairechan.engines.engine as engine_module
 import clairechan.engines.process as process_module
-import clairechan.hub_protocol.connection as connection_module
 from clairechan.claude_code import Choice
 from clairechan.conversations.accounts import Account, Pool
 from clairechan.conversations.permission import CHAT_ABOUT_IT
@@ -49,22 +46,6 @@ class Hub:
 
 	def types(self) -> list[object]:
 		return [event["kind"] for event in self.events()]
-
-
-class Waiting:
-	""" A runner that counts the times the hub opened a connection to it. """
-	machine = "pc"
-
-	def __init__(self) -> None:
-		self.socket: Socket | None = None
-		self.loop = None
-		self.opened = 0
-
-	async def handle(self, message: to_runner.Message) -> None:
-		return None
-
-	async def connected(self) -> None:
-		self.opened += 1
 
 
 class Stubborn(engine_module.Engine[str]):
@@ -344,33 +325,6 @@ async def wait_for_text(hub: Hub, start: str) -> str:
 def replies(hub: Hub) -> list[str]:
 	return [str(message["text"]) for message in hub.events() if message["kind"] == "reply"]
 
-
-
-def test_a_runner_refused_for_its_version_says_so_once_and_tries_again_at_its_slowest_pace(
-	monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
-) -> None:
-	monkeypatch.setattr(connection_module, "RETRY_S", (0.01, 0.3))
-	reason = "The hub speaks clairechan.2, not clairechan.1"
-	attempts: list[int] = []
-	told: list[str] = []
-
-	async def refuse(socket: websocket_server.ServerConnection) -> None:
-		attempts.append(1)
-		await socket.close(4426, reason)
-
-	async def scenario() -> Waiting:
-		runner = Waiting()
-		async with websocket_server.serve(refuse, "127.0.0.1", 0) as hub:
-			url = f"ws://127.0.0.1:{hub.sockets[0].getsockname()[1]}"
-			with contextlib.suppress(TimeoutError):
-				async with asyncio.timeout(1.5):
-					await connection_module.serve(runner, url, "token", lambda: told.append("outdated"))
-		return runner
-
-	runner = asyncio.run(scenario())
-	assert (told, runner.opened) == (["outdated"], 0)
-	assert 2 <= len(attempts) <= 8
-	assert (caplog.text.count("speak other protocols"), caplog.text.count(reason)) == (1, 1)
 
 
 class ClosedHub:

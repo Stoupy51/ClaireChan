@@ -251,11 +251,13 @@ function onEvent({ conversation: id, event }) {
 		state.events.get(id).push(event);
 	} else state.loading.get(id)?.push(event);
 	const active = id === state.current;
+	const replied = event.kind === "reply" && Boolean(event.text);
+	const toRead = replied || ["asked", "failed"].includes(event.kind);
 	if (active) {
 		renderThread(event.kind !== "expired");
-		if (event.kind === "reply" && !isChild(id)) say(id, event);
-		if (["reply", "asked", "failed"].includes(event.kind) && !state.stick) $("jump").classList.add("new");
-	} else if (["reply", "asked", "failed"].includes(event.kind)) {
+		if (replied && !isChild(id)) say(id, event);
+		if (toRead && !state.stick) $("jump").classList.add("new");
+	} else if (toRead) {
 		state.unread.add(id);
 		renderList();
 		return;

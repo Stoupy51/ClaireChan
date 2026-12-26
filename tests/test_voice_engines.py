@@ -1,7 +1,9 @@
 """ Her voice engines: picked by name, a package's among them, what each says of a line, and the mouth without vowels. """
 # Imports
+import io
 import urllib.error
 import wave
+from pathlib import Path
 from types import SimpleNamespace
 from typing import override
 
@@ -73,6 +75,67 @@ def test_voicevox_not_running_is_told_rather_than_started(monkeypatch: pytest.Mo
 	monkeypatch.setattr(aivisspeech.Engine, "get", refused)
 	with pytest.raises(OSError, match="start the VOICEVOX app"):
 		Voicevox().ready(1)
+
+
+def test_an_engine_that_ended_is_started_again_with_her_voice_for_her_next_line(monkeypatch: pytest.MonkeyPatch) -> None:
+	class Process:
+		def __init__(self) -> None:
+			self.ended: int | None = None
+
+		def poll(self) -> int | None:
+			return self.ended
+
+		def kill(self) -> None:
+			self.ended = 1
+
+	def refused(_self: object, _path: str, timeout: float = 1) -> bytes:
+		raise urllib.error.URLError("refused")
+
+	started: list[Process] = []
+	loaded: list[str] = []
+
+	def start_engine() -> Process:
+		started.append(Process())
+		return started[-1]
+
+	def post(_self: object, path: str) -> bytes:
+		loaded.append(path)
+		return b""
+
+	monkeypatch.setattr(aivisspeech.Engine, "get", refused)
+	monkeypatch.setattr(aivisspeech.Engine, "post", post)
+	monkeypatch.setattr(aivisspeech, "start_engine", start_engine)
+	voice = AivisSpeech()
+	voice.ready(1)
+	voice.ready(1)
+	assert (len(started), len(loaded)) == (1, 1)
+	started[0].kill()
+	voice.ready(1)
+	assert (len(started), len(loaded)) == (2, 2)
+
+
+def test_her_voice_is_installed_only_once_its_download_is_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+	model = tmp_path / "voices" / "mai.aivmx"
+	cut = io.BytesIO(b"half")
+
+	def urlopen(url: str) -> io.BytesIO:
+		if url == aivisspeech.ENGINE_URL:
+			return io.BytesIO(b"engine")
+		return cut
+
+	def copyfileobj(source: io.BytesIO, target: io.BufferedWriter) -> None:
+		target.write(source.read())
+		if source is cut:
+			raise ConnectionResetError("cut")
+
+	monkeypatch.setattr(aivisspeech, "ENGINE", tmp_path / "engine")
+	monkeypatch.setattr(aivisspeech, "MODEL", model)
+	monkeypatch.setattr(aivisspeech.urllib.request, "urlopen", urlopen)
+	monkeypatch.setattr(aivisspeech.shutil, "copyfileobj", copyfileobj)
+	with pytest.raises(ConnectionResetError):
+		aivisspeech.install_engine()
+	assert (tmp_path / "engine.7z").read_bytes() == b"engine"
+	assert not model.exists()
 
 
 def test_the_windows_voice_says_a_line_and_her_mouth_follows_its_loudness(monkeypatch: pytest.MonkeyPatch) -> None:

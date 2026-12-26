@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 
+import psutil
 import pytest
 from pc_app import sent_by
 
@@ -42,6 +43,26 @@ def listed_done(_config: Path | None = None) -> dict[str, background.Row]:
 
 def never_watched(*_: object) -> None:
 	return None
+
+
+def test_a_process_that_ends_as_its_priority_is_lowered_leaves_the_others_lowered(monkeypatch: pytest.MonkeyPatch) -> None:
+	class Process:
+		def __init__(self, session: str, *, ended: bool = False) -> None:
+			self.info = {"cmdline": ["claude", "--session-id", session]}
+			self.ended = ended
+
+		def nice(self, value: int) -> None:
+			if self.ended:
+				raise psutil.NoSuchProcess(1)
+			lowered.append(value)
+
+	def running(_attributes: list[str]) -> list[Process]:
+		return [Process("ab12-0000", ended=True), Process("cd34-0000"), Process("ab12-0000")]
+
+	lowered: list[int] = []
+	monkeypatch.setattr(psutil, "process_iter", running)
+	asked.lower_priority("ab12")
+	assert lowered == [psutil.IDLE_PRIORITY_CLASS]
 
 
 @pytest.mark.parametrize("wake", [True, False])
@@ -131,19 +152,45 @@ def test_a_sister_with_a_process_is_followed_from_its_files_without_starting_cla
 	assert (background.row_of("gone", tmp_path).state, asked) == ("failed", [tmp_path])
 
 
-def test_a_job_claude_code_is_rewriting_is_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("found", ["refused", "cut"])
+def test_a_job_claude_code_is_rewriting_is_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: str) -> None:
 	job = tmp_path / "jobs" / "ab12" / "state.json"
 	job.parent.mkdir(parents=True)
 	job.write_text(json.dumps({"respawnFlags": ["--effort", "max"]}), encoding="utf-8")
-	read_text, refusals = Path.read_text, [PermissionError(13, "Permission denied")]
+	read_text, rewritten = Path.read_text, [found]
 
-	def refused_once(path: Path, encoding: str) -> str:
-		if refusals:
-			raise refusals.pop()
+	def rewritten_once(path: Path, encoding: str) -> str:
+		text = read_text(path, encoding=encoding)
+		if not rewritten:
+			return text
+		if rewritten.pop() == "refused":
+			raise PermissionError(13, "Permission denied")
+		return text[:20]
+
+	monkeypatch.setattr(Path, "read_text", rewritten_once)
+	assert background.flags_of("ab12", {"CLAUDE_CONFIG_DIR": str(tmp_path)}) == ["--effort", "max"]
+
+
+def test_a_sister_that_ends_while_the_files_are_read_leaves_the_others_followed(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	(tmp_path / "sessions").mkdir()
+	for child_id in ("ended", "removed", "busy"):
+		job = tmp_path / "jobs" / child_id / "state.json"
+		job.parent.mkdir(parents=True)
+		job.write_text(json.dumps({"state": "working", "sessionId": child_id, "updatedAt": "2026-01-01T00:00:00Z"}), encoding="utf-8")
+		told = {"pid": os.getpid(), "sessionId": child_id, "jobId": child_id, "status": "idle" if child_id == "removed" else "busy"}
+		(tmp_path / "sessions" / f"{child_id}.json").write_text(json.dumps(told), encoding="utf-8")
+	read_text = Path.read_text
+
+	def gone_once_listed(path: Path, encoding: str) -> str:
+		if path in (tmp_path / "sessions" / "ended.json", tmp_path / "jobs" / "removed" / "state.json"):
+			path.unlink(missing_ok=True)
 		return read_text(path, encoding=encoding)
 
-	monkeypatch.setattr(Path, "read_text", refused_once)
-	assert background.flags_of("ab12", {"CLAUDE_CONFIG_DIR": str(tmp_path)}) == ["--effort", "max"]
+	monkeypatch.setattr(Path, "read_text", gone_once_listed)
+	assert list(background.live(tmp_path)) == ["busy"]
+	assert set(background.jobs(tmp_path)) == {"ended", "busy"}
 
 
 @pytest.mark.parametrize("working", [True, False])

@@ -65,7 +65,9 @@ class AivisSpeech(Synthesizer):
 			self.readied.add(style)
 
 	def start(self) -> None:
-		""" Starts the engine unless one answers. """
+		""" Starts the engine unless one answers, again when the one started before has ended. """
+		if self.process and self.process.poll() is not None:
+			self.stop()
 		if not self.process and not self.api.answers():
 			self.process = start_engine()
 
@@ -139,7 +141,7 @@ def start_engine() -> subprocess.Popen[bytes]:
 		stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
 	)
 	deadline = time.monotonic() + STARTUP_S
-	while not ENGINE_API.answers() and time.monotonic() < deadline:
+	while engine.poll() is None and not ENGINE_API.answers() and time.monotonic() < deadline:
 		time.sleep(0.5)
 	return engine
 
@@ -149,8 +151,11 @@ def install_engine() -> None:
 	package = ENGINE.with_suffix(".7z")
 	for url, path in ((ENGINE_URL, package), (MODEL_URL, MODEL)):
 		path.parent.mkdir(parents=True, exist_ok=True)
-		with urllib.request.urlopen(url) as response, path.open("wb") as file:
+		# Under its name once whole: a download cut short would pass for her voice at the next start
+		part = path.with_name(f"{path.name}.part")
+		with urllib.request.urlopen(url) as response, part.open("wb") as file:
 			shutil.copyfileobj(response, file)
+		part.replace(path)
 	with py7zr.SevenZipFile(package) as archive:
 		archive.extractall(ENGINE)
 	package.unlink()

@@ -1,6 +1,7 @@
 """ What the hub asks of a sister session, which her face does on a thread of its own, and the priority of its process. """
 # Imports
 import threading
+from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
@@ -90,5 +91,7 @@ def lower_priority(child_id: str) -> None:
 		# A child started again on its conversation resumes it by its id or by the path of its transcript
 		sessions = [cmdline[at + 1] for at, argument in enumerate(cmdline[:-1]) if argument in ("--session-id", "--resume")]
 		if any(Path(session).stem.startswith(child_id) for session in sessions):
-			process.nice(psutil.IDLE_PRIORITY_CLASS)
+			# One that ended meanwhile must not keep the child it belonged to from being watched
+			with suppress(psutil.NoSuchProcess):
+				process.nice(psutil.IDLE_PRIORITY_CLASS)
 

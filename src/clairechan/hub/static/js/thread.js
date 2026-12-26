@@ -163,6 +163,8 @@ function renderEvent(event, next, brief) {
 			return node;
 		}
 		case "reply": {
+			// A turn may end without a word
+			if (!event.text) return null;
 			const text = hubText(event.text);
 			const node = rich(element("div", "msg hers"), text);
 			node.append(...fileButtons(state.current, text), copyButton(() => text));

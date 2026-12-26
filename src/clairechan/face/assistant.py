@@ -212,6 +212,11 @@ class Assistant(QObject):
 	def on_stop(self, reply: str) -> None:
 		LOG.info("Reply: %s", reply)
 		self.turn.end()
+		if not reply:
+			self.presence.stay(HEARD_MS)
+			self.turn.flush()
+			return
+
 		if not self.turn.agents:
 			avatar_module.chime("done")
 		self.appear("present" if self.turn.worked else "happy", bubble=reply)

@@ -209,6 +209,9 @@ def test_each_answer_wears_a_round_mark_for_one_answer_and_a_square_one_for_seve
 		card.tap("Blue")
 		card.tap("Tests")
 		card.tap("Lint")
+		# A row pressed shrinks, and grows back for a moment
+		still = "!document.querySelector(':active') && !document.getAnimations().some((each) => each instanceof CSSTransition)"
+		eventually(lambda: card.run(still), "the rows to be still")
 		marks = card.run("""choices().map((node) => {
 			const mark = node.querySelector(".mark");
 			if (!mark) return [label(node)];

@@ -181,10 +181,17 @@ class HubLink(QObject):
 	def send(self, message: to_hub.Frame) -> None:
 		""" Sends a message from any thread, dropped while the hub is out of reach: it keeps its own history,
 		but for what ends a turn or a request, which the hub would otherwise show as running. """
+		ending = message if isinstance(message, to_hub.Event) and isinstance(message.event, ENDINGS) else None
+
+		def keep_unsent(sending: concurrent.futures.Future[None]) -> None:
+			if ending and (sending.cancelled() or sending.exception()):
+				self.missed.append(ending)
+
 		if socket := self.socket:
-			asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
-		elif isinstance(message, to_hub.Event) and isinstance(message.event, ENDINGS):
-			self.missed.append(message)
+			sending = asyncio.run_coroutine_threadsafe(socket.send(to_hub.ENCODER.encode(message).decode()), self.loop)
+			sending.add_done_callback(keep_unsent)
+		elif ending:
+			self.missed.append(ending)
 
 	def resend(self) -> None:
 		""" Tells the hub what ended while it was out of reach. """

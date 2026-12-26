@@ -17,6 +17,9 @@
 		"file children: {}",
 		"link agents_logged: {kind: str}"
 	],
+	"test_a_timer_of_months_waits_in_steps_qt_takes_and_rings_once_due": [
+		"file alarms: [[number, str]]"
+	],
 	"test_a_timer_set_by_voice_rings_with_what_it_is_for_even_after_her_face_started_again": [
 		"file alarms: []"
 	],

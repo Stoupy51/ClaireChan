@@ -33,11 +33,11 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 	""" Hands prompts to a runner and follows its events until it goes away. """
 	await socket.accept(subprotocol=SUBPROTOCOL)
 	hub.runners[name] = socket
-	await hub.send_runner(name, hub.listing())
-	await hub.copying.connected(name)
-	await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
-	await queues.resume_queues(hub, name)
 	try:
+		await hub.send_runner(name, hub.listing())
+		await hub.copying.connected(name)
+		await hub.broadcast(to_client.Runners(runners=sorted(hub.runners)))
+		await queues.resume_queues(hub, name)
 		while True:
 			text = await socket.receive_text()
 			try:
@@ -45,7 +45,11 @@ async def serve(hub: Hub, socket: WebSocket, name: str) -> None:
 			except msgspec.DecodeError as error:
 				LOG.warning("Dropped a message of the %s runner: %s", name, error)
 				continue
-			await on_message(hub, name, message)
+			# One that fails must not cut the machine, and the turns it runs with it
+			try:
+				await on_message(hub, name, message)
+			except Exception:
+				LOG.exception("Could not take the %s runner's %s", name, type(message).__name__)
 	except WebSocketDisconnect:
 		pass
 	finally:
@@ -168,7 +172,7 @@ async def on_event(hub: Hub, runner: str, conversation_id: str, event: to_hub.Ev
 	number = hub.store.add_event(conversation.id, kind, fields) if kind in KEPT else 0
 	await hub.broadcast(to_client.frame(conversation.id, kind, {"id": number, "at": time.time()} | fields))
 	match event:
-		case to_hub.Reply(text=text):
+		case to_hub.Reply(text=text) if text:
 			if hub.notifications:
 				hub.notifications.on_reply(conversation.id, text)
 			if number and conversation.id in hub.listening.values():

@@ -47,6 +47,13 @@ def test_the_reasoning_of_a_turn_is_folded_with_its_tool_calls_and_a_tap_shows_i
 		assert json.loads(str(phone.run("JSON.stringify(window.__errors)"))) == []
 
 
+def test_a_pipe_escaped_in_a_table_is_text_of_its_cell(chrome: Devtools) -> None:
+	table = "| Type | Meaning |\n|---|---|\n| `str \\| None` | text \\| nothing |\n| a | b \\|"
+	with driven(chrome, [{"id": 13, "kind": "reply", "text": table, "at": 13}], "table", touch=True) as phone:
+		cells = phone.run("[...document.querySelectorAll('.msg tr')].map((row) => [...row.children].map((cell) => cell.textContent))")
+		assert cells == [["Type", "Meaning"], ["str | None", "text | nothing"], ["a", "b |"]]
+
+
 def test_a_cut_turn_the_app_takes_up_again_is_not_shown_as_a_sister_sessions_report(chrome: Devtools) -> None:
 	report: JsonDict = {"id": 13, "kind": "prompt", "text": "The session is done.", "origin": "child", "at": 13}
 	again: JsonDict = {"id": 14, "kind": "prompt", "text": "Go on with that turn.", "origin": "app", "at": 14}

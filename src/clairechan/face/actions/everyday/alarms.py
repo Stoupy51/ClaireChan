@@ -13,6 +13,8 @@ from clairechan.paths import APP_DATA
 # Constants
 PENDING: Path = APP_DATA / "alarms.json"
 """ When each timer not rung yet rings, in seconds since the epoch, with what it was set for. """
+LONGEST_S: float = 86400.0
+""" The longest wait asked of Qt at once, which refuses one of more than 24 days. """
 
 
 # Classes
@@ -41,14 +43,20 @@ class Alarms(QObject):
 			self.arm(alarm.due, alarm.label)
 
 	def arm(self, due: float, label: str) -> None:
-		self.pending.append(Alarm(due, label))
+		alarm = Alarm(due, label)
+		self.pending.append(alarm)
 		self.save()
-		QTimer.singleShot(max(0, round(1000 * (due - time.time()))), partial(self.ring, due, label))
+		self.wait(alarm)
 
-	def ring(self, due: float, label: str) -> None:
-		self.pending.remove(Alarm(due, label))
+	def wait(self, alarm: Alarm) -> None:
+		left = alarm.due - time.time()
+		after = self.ring if left <= LONGEST_S else self.wait
+		QTimer.singleShot(max(0, round(1000 * min(left, LONGEST_S))), partial(after, alarm))
+
+	def ring(self, alarm: Alarm) -> None:
+		self.pending.remove(alarm)
 		self.save()
-		self.rang.emit(label)
+		self.rang.emit(alarm.label)
 
 	def save(self) -> None:
 		with stp.super_open(PENDING, "wb") as file:

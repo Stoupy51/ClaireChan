@@ -70,6 +70,14 @@ def test_the_file_declares_themes_that_take_groups_and_servers_from_their_defaul
 	assert not actions.CURRENT[0].switched("games", on=False).server_on(where, "unityMCP", "play")
 
 
+def test_a_switch_writes_a_file_it_reads_again_whatever_the_id_of_a_declared_theme(current: Path) -> None:
+	current.write_text('[groups."été"]\ntitle = "Été"\nactions = ["keys"]\n', encoding="utf-8")
+	assert actions.reload_matrix()
+	actions.switch("été", on=False)
+	assert matrix.load(current) == actions.CURRENT[0]
+	assert "mute" not in names()
+
+
 def test_a_broken_file_keeps_the_matrix_read_before(current: Path) -> None:
 	actions.switch("minecraft", on=False)
 	current.write_text("off = [", encoding="utf-8")
